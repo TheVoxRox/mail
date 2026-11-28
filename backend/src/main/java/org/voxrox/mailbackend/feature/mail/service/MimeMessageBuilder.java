@@ -122,7 +122,7 @@ public class MimeMessageBuilder {
 
     public MimeMessage build(Session session, AccountEntity account, MailRequest request, AddressPolicy addressPolicy,
             BodyFormat bodyFormat) throws MessagingException, UnsupportedEncodingException {
-        MimeMessage message = new MimeMessage(session);
+        MimeMessage message = new OutgoingMimeMessage(session);
 
         message.setFrom(new InternetAddress(account.getEmail(), account.getDisplayName(), "UTF-8"));
 

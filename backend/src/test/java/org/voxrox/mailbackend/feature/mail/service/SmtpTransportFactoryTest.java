@@ -18,6 +18,7 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.Session;
 import jakarta.mail.Transport;
 
+import org.eclipse.angus.mail.smtp.SMTPTransport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -193,6 +194,19 @@ class SmtpTransportFactoryTest {
             // transport, and a transport here is per message sent (audit B1-6).
             assertThat(session.getProperties().get("mail.smtp.executor.writetimeout"))
                     .isSameAs(MailWriteTimeoutScheduler.shared());
+        }
+
+        @Test
+        @DisplayName("Implicit SSL and STARTTLS alike -> EHLO names loopback, not the computer (B1-29)")
+        void ehloNamesLoopbackNotTheComputer() throws Exception {
+            for (boolean useSsl : new boolean[]{true, false}) {
+                Session session = factory.createSession(details(AuthType.PASSWORD, useSsl));
+
+                // What Angus will send, read from the transport rather than the property:
+                // unset, this is InetAddress.getLocalHost()'s canonical name.
+                SMTPTransport transport = (SMTPTransport) session.getTransport("smtp");
+                assertThat(transport.getLocalHost()).as("useSsl=%s", useSsl).isEqualTo("[127.0.0.1]");
+            }
         }
     }
 
