@@ -50,7 +50,7 @@
   ],
   "docs/API_SURFACE_AUDIT.md": {
     "reviewedTrees": {
-      "frontend/src-tauri/src/redact.rs": "1ebcf05a6a70ef8bf45641d728dd7ca2310c0495"
+      "frontend/src-tauri/src/redact.rs": "93e23503d271de812e998a0a4b03bccaf8a7341e"
     },
     "acknowledgements": [
       {
@@ -131,7 +131,7 @@
     "reviewedTrees": {
       ".github/workflows/windows-signed-release.yml": "01ae5c54c1b9e9d9eec19b63c947be67df0b34c8",
       "frontend/src/lib/components/settings/AboutSettings.svelte": "dd7b7be73e5b10f2f45b2bc0a2e37ab08a64bc06",
-      "frontend/src-tauri/src": "4e3e675731b43a4904f8539c3375b4a631cedbbd",
+      "frontend/src-tauri/src": "a37ae37140eb662fce305b1ece7f7bfe4d0a12a1",
       "frontend/src/lib/components/boot/BootErrorView.svelte": "9f2b14166a26ce7fc4999c185f801eab23a35dfe",
       "frontend/src/lib/components/UpdateFailureDialog.svelte": "d73f5b6bf2db919049bce1e3b211c9162a5a01ce"
     },
