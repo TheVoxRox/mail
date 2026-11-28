@@ -50,6 +50,9 @@ public class SmtpTransportFactory {
 
     private static final Logger log = LoggerFactory.getLogger(SmtpTransportFactory.class);
 
+    /** What the client names itself in {@code EHLO}: loopback, not the computer. */
+    static final String EHLO_NAME = "[127.0.0.1]";
+
     private final OAuth2TokenServiceRegistry oauth2TokenServiceRegistry;
     private final MailClientProperties mailProperties;
     private final MailTlsContext tls;
@@ -75,6 +78,13 @@ public class SmtpTransportFactory {
         // Without this Angus builds a scheduler for the write timeout per transport,
         // and a transport here is per message sent — see MailWriteTimeoutScheduler.
         props.put("mail.smtp.executor.writetimeout", MailWriteTimeoutScheduler.shared());
+        // The name the client gives in EHLO. Unset, Angus gives the computer's name
+        // (InetAddress.getLocalHost()), and a server may write it into the Received
+        // header every recipient reads (IMAP/SMTP audit B1-29). A desktop has no name
+        // that resolves, so RFC 5321 4.1.4 asks for an address literal anyway, and a
+        // server must not refuse mail because that literal does not match the
+        // connection's address.
+        props.put("mail.smtp.localhost", EHLO_NAME);
 
         // Verify the server certificate hostname on the TLS handshake (implicit SSL and
         // STARTTLS alike), set explicitly rather than relying on the Angus Mail

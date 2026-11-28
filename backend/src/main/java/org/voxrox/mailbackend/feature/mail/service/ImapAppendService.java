@@ -342,9 +342,11 @@ public class ImapAppendService {
      * Nothing else on the send path reads the content: the recipient check, the
      * SMTP envelope and the Sent append read the top-level headers, and the SMTP
      * transport converts content to 8-bit only under
-     * {@code mail.smtp.allow8bitmime}, which this application never sets.
+     * {@code mail.smtp.allow8bitmime}, which this application never sets. The new
+     * {@code Message-ID} is minted by {@link OutgoingMimeMessage}, so it names no
+     * computer either.
      */
-    static final class UntouchedDraft extends MimeMessage {
+    static final class UntouchedDraft extends OutgoingMimeMessage {
 
         UntouchedDraft(Session session, java.io.InputStream in) throws MessagingException {
             super(session, in);

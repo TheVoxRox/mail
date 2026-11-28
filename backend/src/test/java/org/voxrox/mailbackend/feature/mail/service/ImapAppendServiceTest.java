@@ -365,8 +365,10 @@ class ImapAppendServiceTest {
             assertThat(detached.getHeader("To")).containsExactly("b@example.com");
             assertThat(detached.getHeader("MIME-Version")).containsExactly("1.0");
             assertThat(detached.getHeader("Date")).hasSize(1);
-            // Saving gives the message a Message-ID of its own, as every send did.
-            assertThat(detached.getHeader("Message-ID")).doesNotContain("<original@example.com>");
+            // Saving gives the message a Message-ID of its own, as every send did, and
+            // one that names no computer (B1-29).
+            assertThat(detached.getHeader("Message-ID")).singleElement().asString()
+                    .matches(MimeMessageBuilderTest.UUID_AT_VOXROX);
         }
 
         /**

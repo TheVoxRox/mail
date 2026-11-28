@@ -123,7 +123,7 @@ public class DraftPersistenceService {
     public DraftIdentity prepareDraftIdentity(Long accountId) {
         accountService.getAccountOrThrow(accountId);
         String draftsFolder = imapFolderService.findFolderNameByRoleOrThrow(accountId, FolderRole.DRAFTS);
-        String messageId = "<" + UUID.randomUUID() + "@voxrox.org>";
+        String messageId = OutgoingMimeMessage.newMessageId();
         String stableId = MessageStableId.compute(accountId, draftsFolder, messageId, null, null);
         return new DraftIdentity(messageId, draftsFolder, stableId);
     }

@@ -61,7 +61,7 @@
   },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "334c44494e5d4b61321640aed6f58b1e5f086700",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "893fb48c262bef15a85de92d29422209e7b282a8",
       "backend/src/main/resources/tls": "2e932f9120b9559f77b727463ced362f4cc65a32",
       "backend/src/main/java/org/voxrox/mailbackend/util/HeaderAddresses.java": "7b365556d5b17a312b182f5a32f6dec77b48e6b3"
     },
@@ -85,6 +85,10 @@
       {
         "date": "2026-11-24",
         "note": "Review follow-up to #1016, in MailDraftService.buildQuotedBody alone: the quoted header's date replaces every horizontal space the formatter writes with a plain space (CLDR's narrow no-break space before AM), and it is formatted in the language of the bundle that answered (its app.locale key) rather than the request's, so a request with no bundle for its language gets the default bundle's labels with a date to match. Every changed line was read. Only text in the prefilled body moves; no IMAP or SMTP command, header, recipient or bound changes. Verdict unchanged."
+      },
+      {
+        "date": "2026-11-28",
+        "note": "#1034, B1-29, written by the session that records it and waiting for its pass (IMAP_SMTP_AUDIT 1.93, section 4ad). SmtpTransportFactory sets mail.smtp.localhost to [127.0.0.1], so EHLO no longer gives the computer's name; the new OutgoingMimeMessage overrides updateMessageID with a random UUID under voxrox.org, MimeMessageBuilder builds one, UntouchedDraft extends it, and DraftPersistenceService mints a draft's id through its newMessageId. No TLS, authentication, recipient, bound or other header setting changes. Verdict unchanged."
       }
     ]
   },

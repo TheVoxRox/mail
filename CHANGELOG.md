@@ -74,6 +74,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   answered 500. The rule now refuses an address longer than 254 characters,
   the most an SMTP path leaves for an address, before it matches, and the
   compose form counts the same way (API surface audit A8, #1033).
+- A message you send no longer carries your computer's name. Its
+  `Message-ID` ended in `@` and the name of the computer it was sent from,
+  which every recipient keeps and every reply quotes, and the backend gave the
+  same name to the mail server when it introduced itself, which a server may
+  write into the `Received` header recipients see. The `Message-ID` is now a
+  random identifier under `voxrox.org`, the form a draft's already had, and
+  the backend introduces itself as `[127.0.0.1]`, on a new message and on a
+  sent draft alike (IMAP/SMTP audit B1-29, #1034).
 
 ### Frontend
 
@@ -207,6 +215,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   accepted), an attachment part path of a few thousand segments that overflows
   its pattern's stack, and the same shape in the IMAP layer for the IMAP/SMTP
   audit's next pass. The threat model and the verdict index follow (#1033).
+- The IMAP/SMTP audit records B1-29 (1.93), the computer's name in every sent
+  message, with its fix, and waits for an independent pass over it.
+  `SentMailHostNameGreenMailIT` is the first test to deliver over SMTP, to
+  GreenMail through the production session; the threat model gains a
+  Boundary 1 **I** row, and the verdict index follows (#1034).
 - The contact DTOs put `@Valid` on the list's element type
   (`List<@Valid ContactEmailRequest>`) instead of on the list, which Hibernate
   Validator deprecates and logged as `HV000271` whenever a contact was

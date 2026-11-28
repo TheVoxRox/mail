@@ -686,6 +686,34 @@ read word lists from the message files, `commandKeywords.<name>` and
 script written without spaces between words, as Chinese or Japanese), or the
 message files come to hold more kinds of data than these two lists.
 
+### A sent message names no computer
+
+_Decided 2026-11-28_ by the maintainer, on finding that every message sent
+carried the name of the computer it was sent from (IMAP/SMTP audit B1-29).
+
+Angus Mail takes the computer's name from `InetAddress.getLocalHost()` for
+two things a session does not set: the name in `EHLO`, and the part after the
+`@` of the `Message-ID` it mints. The backend now sets both.
+`SmtpTransportFactory` gives `mail.smtp.localhost` as `[127.0.0.1]`, and every
+message the backend writes is an `OutgoingMimeMessage`, whose `Message-ID` is
+a random UUID under `voxrox.org`, the form a draft's identity already had.
+
+- A loopback address literal rather than the computer's own address: a
+  desktop has no name that resolves, so RFC 5321 4.1.4 asks for a literal
+  anyway, and the computer's address on its own network would trade one
+  identifier for another. The server learns nothing from it it does not
+  already have, since it sees the connection's address, and RFC 5321 forbids
+  refusing mail because the literal does not match that address.
+- `voxrox.org` rather than the sender's domain: one form for drafts and sends,
+  and a `Message-ID` that names the application rather than the person or the
+  computer. The sender's domain would hide the application too; nobody has
+  asked for that.
+- Not covered: the address the server sees. That is the network's, as for
+  every mail client, and not the application's to hide.
+
+**Revisit when** a server refuses `EHLO [127.0.0.1]`, or a user asks that a
+sent message not name the application.
+
 ## Release process
 
 ### The release runbook holds steps; the reasons for them live here

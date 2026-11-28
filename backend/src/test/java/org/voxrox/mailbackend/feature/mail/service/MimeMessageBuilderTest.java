@@ -108,6 +108,27 @@ class MimeMessageBuilderTest {
     }
 
     @Nested
+    @DisplayName("Message-ID")
+    class MessageIdHeader {
+
+        @Test
+        @DisplayName("Written out -> a random UUID under voxrox.org, never the computer's name (B1-29)")
+        void namesNoComputer() throws Exception {
+            MimeMessage msg = buildSend(req("to@example.com", null, null, "s", "**b**", List.of(), null, null));
+
+            // writeTo saves the message first, which is where Jakarta Mail mints the id:
+            // from InetAddress.getLocalHost() in a session without mail.from or mail.host.
+            String mime = toMime(msg);
+
+            assertThat(msg.getMessageID()).matches(UUID_AT_VOXROX);
+            assertThat(mime).contains("Message-ID: " + msg.getMessageID());
+        }
+    }
+
+    /** A {@code Message-ID} from {@link OutgoingMimeMessage#newMessageId()}. */
+    static final String UUID_AT_VOXROX = "<\\p{XDigit}{8}(-\\p{XDigit}{4}){3}-\\p{XDigit}{12}@voxrox\\.org>";
+
+    @Nested
     @DisplayName("Recipients")
     class Recipients {
 

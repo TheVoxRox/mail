@@ -76,12 +76,11 @@ import com.icegreen.greenmail.util.ServerSetup;
  *
  * <p>
  * <b>Out of scope here (stays unit-level):</b> B2 send-supersede and the
- * failed-send recovery draft. Both hinge on a successful SMTP delivery, and
- * {@code SmtpTransportFactory} mandates verified TLS (STARTTLS-required or
- * implicit SSL with {@code checkserveridentity}); GreenMail's loopback SMTP
- * cannot satisfy that without weakening the production security posture, so the
- * delivery is stubbed in {@code SmtpMessageServiceTest}
- * (supersede-on-delivered, keep-on-failure, recovery-draft) instead.
+ * failed-send recovery draft. Both hinge on an SMTP delivery, which is stubbed
+ * in {@code SmtpMessageServiceTest} (supersede-on-delivered, keep-on-failure,
+ * recovery-draft). A real delivery to GreenMail is possible through the
+ * production factory's verified TLS since {@link TestTls} (#928):
+ * {@link SentMailHostNameGreenMailIT} sends over SMTPS.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         // Keep the background scheduler out of the test — draft saves and syncs are
