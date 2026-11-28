@@ -14,13 +14,15 @@ import jakarta.mail.internet.MimeMessage;
  * {@link MimeMessage#updateMessageID()} takes the part after the {@code @} from
  * {@code InternetAddress.getLocalAddress}, which falls back to
  * {@code InetAddress.getLocalHost()} when the session sets neither
- * {@code mail.from} nor {@code mail.host}, and no session here sets either. So
- * every message sent went out as {@code <…@computer-name>}: every recipient
- * keeps that header, and every reply quotes it in {@code In-Reply-To} and
+ * {@code mail.from} nor {@code mail.host}, and until B1-30 no session here set
+ * either; the session a draft is built in still sets neither. So every message
+ * sent went out as {@code <…@computer-name>}: every recipient keeps that
+ * header, and every reply quotes it in {@code In-Reply-To} and
  * {@code References}. The id here is a random UUID under the application's
  * domain, the form a draft's identity was already minted in.
  * <p>
- * The other name a send gives away is the one in {@code EHLO}, which
+ * The other names a send gave away are the one in {@code EHLO} and the envelope
+ * sender of a message with no {@code From} or {@code Sender}, both of which
  * {@link SmtpTransportFactory} pins.
  */
 class OutgoingMimeMessage extends MimeMessage {

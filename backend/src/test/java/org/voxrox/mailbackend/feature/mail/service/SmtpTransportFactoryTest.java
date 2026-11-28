@@ -17,6 +17,7 @@ import javax.net.ssl.SSLSocketFactory;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Session;
 import jakarta.mail.Transport;
+import jakarta.mail.internet.InternetAddress;
 
 import org.eclipse.angus.mail.smtp.SMTPTransport;
 import org.junit.jupiter.api.BeforeEach;
@@ -206,6 +207,23 @@ class SmtpTransportFactoryTest {
                 // unset, this is InetAddress.getLocalHost()'s canonical name.
                 SMTPTransport transport = (SMTPTransport) session.getTransport("smtp");
                 assertThat(transport.getLocalHost()).as("useSsl=%s", useSsl).isEqualTo("[127.0.0.1]");
+            }
+        }
+
+        @Test
+        @DisplayName("A message with no From or Sender -> MAIL FROM falls back to the account, not the computer (B1-30)")
+        void envelopeFallbackIsTheAccountNotTheComputer() {
+            for (AuthType authType : AuthType.values()) {
+                for (boolean useSsl : new boolean[]{true, false}) {
+                    Session session = factory.createSession(details(authType, useSsl));
+
+                    // What Angus gives as MAIL FROM for such a message. Unset, it is
+                    // <user.name>@<computer name>; compared rather than printed, so a
+                    // failure does not write either into the report.
+                    InternetAddress fallback = InternetAddress.getLocalAddress(session);
+                    assertThat(fallback != null && "user@gmail.com".equals(fallback.getAddress()))
+                            .as("%s, useSsl=%s", authType, useSsl).isTrue();
+                }
             }
         }
     }
