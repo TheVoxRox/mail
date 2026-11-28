@@ -70,6 +70,14 @@ someone a rework at least once. For the human-facing versions see
   HISTORICAL SNAPSHOT banner, never updated) or **worksheet** (filled per
   release candidate). Check the type before "fixing" a stale-looking claim in a
   snapshot — it is stale on purpose.
+- **Name no machine or account of the maintainer's.** The repository and its
+  pull requests are public. A worksheet, a measurement or a PR says "the
+  desktop" or "the laptop", never a computer's network name; tests, fixtures
+  and examples use placeholders (`C:\Users\Jan`, `jan.novak@`,
+  `example.com`), never the maintainer's Windows account or address. This
+  one edit is allowed in a snapshot or a published sheet too
+  (`docs/DECISIONS.md`, "The repository names no machine or account of the
+  maintainer's").
 - Changing `PRIVACY*.md` or `SECURITY.md` means resyncing
   [voxrox.org](https://voxrox.org) — a **separate repo** at
   `C:\dev\java\TheVoxRox.github.io`, both CS and EN, plus the version header.

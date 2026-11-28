@@ -265,7 +265,7 @@ mod tests {
 
     #[test]
     fn a_line_that_keeps_the_rules_is_unchanged() {
-        let line = "Initial sync of folder Lawyer/Divorce for j***k@seznam.cz in C:\\Users\\Lukas\\AppData";
+        let line = "Initial sync of folder Lawyer/Divorce for j***k@seznam.cz in C:\\Users\\Jan\\AppData";
         assert_eq!(redact(line), format!("{HEAD}{line}"));
     }
 

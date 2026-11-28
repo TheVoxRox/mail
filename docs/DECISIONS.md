@@ -1473,3 +1473,29 @@ and the settings page of keyboard shortcuts lists the keys.
 **Revisit when:** a toolbar gains a control that needs ArrowLeft or ArrowRight
 itself, such as a slider, which the pattern lets keep them only by ending the
 toolbar's arrow movement at it.
+
+### The repository names no machine or account of the maintainer's
+
+_Decided 2026-11-28_ by the maintainer, who counts a computer's name, the
+Windows account name and the e-mail address as theirs to keep, in a
+repository anyone can read.
+
+The release sheets named the two computers they were taken on by their
+network names, the sheet template asked for one, and tests and fixtures used
+the maintainer's Windows account (`C:\Users\…`) and the first half of their
+address. They now say "the desktop" and "the laptop", the template asks for
+the kind, and the tests use `C:\Users\Jan` and `jan.novak@`. Hardware models
+stay where a measurement depends on them: they say how fast a machine is, not
+whose it is.
+
+- A published sheet and the pre-2026-09-09 Czech changelog are dated records,
+  and this edit is made in them anyway: what they record is which kind of
+  machine, which the label keeps.
+- Git history is not rewritten. The repository is public and squash-merged
+  behind a ruleset; a rewrite would reach no clone, fork or archive already
+  made, and would cost every open branch a rebase for names that open no
+  door by themselves.
+
+**Revisit when** something that does open a door is found in the history (a
+credential, a token, a private address): then the history is rewritten and
+GitHub is asked to purge its caches, whatever it costs.
