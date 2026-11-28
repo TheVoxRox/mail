@@ -236,8 +236,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   independent pass over B1-29's fix and the five changes acknowledged before
   it, the trust path of #928 among them, clearing its ledger. The pass blocked
   on B1-30, found in Angus's envelope sender, which 1.95 fixes and which waits
-  for a pass of its own; the threat model and the verdict index follow
-  (#1036).
+  for a pass of its own; the threat model and the verdict index follow. The
+  two draft sends in `SentMailHostNameGreenMailIT` now wait for the expunge
+  after delivery, which on CI overlapped the next test's send (#1036).
 - The contact DTOs put `@Valid` on the list's element type
   (`List<@Valid ContactEmailRequest>`) instead of on the list, which Hibernate
   Validator deprecates and logged as `HV000271` whenever a contact was

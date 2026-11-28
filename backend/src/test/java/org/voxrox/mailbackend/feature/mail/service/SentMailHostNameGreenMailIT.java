@@ -173,6 +173,7 @@ class SentMailHostNameGreenMailIT {
         smtpMessageService.sendDraftAsync(account.getId(), draft.stableId(), "send-draft");
 
         assertNamesNoComputer(awaitDelivered(subject));
+        awaitDraftRemoved(draft.stableId());
     }
 
     /**
@@ -202,6 +203,18 @@ class SentMailHostNameGreenMailIT {
         // account and the computer, and a failure message would carry both.
         assertThat(returnPath[0].equals("<" + EMAIL + ">")).as("MAIL FROM is the account's address").isTrue();
         assertNamesNoComputer(delivered);
+        awaitDraftRemoved(draft.getStableId());
+    }
+
+    /**
+     * Waits for the bookkeeping a draft send does after delivery, whose last IMAP
+     * step expunges the draft from Drafts and is followed by the delete of its row.
+     * The class shares one GreenMail. On CI the expunge was still running when the
+     * next test sent its own draft, and that send was refused as the server's copy
+     * naming other recipients, so its message was never delivered.
+     */
+    private void awaitDraftRemoved(String stableId) {
+        await(() -> messageService.getByStableId(stableId).isEmpty() ? Optional.of(true) : Optional.empty());
     }
 
     private static void assertNamesNoComputer(MimeMessage delivered) throws Exception {
