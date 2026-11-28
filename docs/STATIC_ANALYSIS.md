@@ -10,15 +10,15 @@ records the _policy_ behind all three.
 
 ### Tooling
 
-| Tool                                    | When                            | Gate                                                                 |
-| --------------------------------------- | ------------------------------- | -------------------------------------------------------------------- |
-| Error Prone                             | every `javac` run (main + test) | ERROR-level bug patterns fail the build                              |
-| NullAway                                | main sources only               | ERROR (burn-down completed, see below)                               |
-| javac doclint, `reference` group        | every `javac` run (main + test) | a `{@link}`/`@see`/`@throws` that does not resolve fails the build   |
-| `check:java-callers`                    | `npm run check` / pre-push      | a main-source declaration with no caller (three verdicts, see below) |
-| SpotBugs (effort Max, threshold Medium) | `mvn verify`                    | fails the build                                                      |
-| Spotless (Eclipse formatter)            | `mvn verify`                    | fails the build                                                      |
-| JaCoCo merged check                     | `mvn verify`                    | instruction 70 % / branch 50 % / line 70 % floors                    |
+| Tool                                    | When                                         | Gate                                                                 |
+| --------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------- |
+| Error Prone                             | every `javac` run (main + test)              | ERROR-level bug patterns fail the build                              |
+| NullAway                                | main sources only                            | ERROR (burn-down completed, see below)                               |
+| javac doclint, `reference` group        | every `javac` run (main + test)              | a `{@link}`/`@see`/`@throws` that does not resolve fails the build   |
+| `check:java-callers`                    | `npm run check` / pre-push                   | a main-source declaration with no caller (three verdicts, see below) |
+| SpotBugs (effort Max, threshold Medium) | `mvn verify`                                 | fails the build                                                      |
+| Spotless (Eclipse formatter)            | `mvn verify`, pre-commit on a `.java` change | fails the build, or the commit                                       |
+| JaCoCo merged check                     | `mvn verify`                                 | instruction 70 % / branch 50 % / line 70 % floors                    |
 
 Error Prone needs `jdk.compiler` add-exports flags; they live in
 [backend/.mvn/jvm.config](../backend/.mvn/jvm.config) because the plugin runs
@@ -243,12 +243,12 @@ unreadable, and judge by the three categories above, not by the number alone.
 
 ## Tauri (Rust)
 
-| Tool                                    | When                             | Gate                        |
-| --------------------------------------- | -------------------------------- | --------------------------- |
-| `cargo fmt --check`                     | CI `tauri` job                   | any diff fails the build    |
-| `cargo check`                           | CI `tauri` job / pre-release     | clean compile               |
-| `cargo clippy --no-deps -- -D warnings` | CI `tauri` job / pre-release     | any warning fails the build |
-| `cargo audit` (RustSec)                 | CI `tauri` job + `vuln-scan.yml` | advisory hit fails the job  |
+| Tool                                    | When                                         | Gate                                    |
+| --------------------------------------- | -------------------------------------------- | --------------------------------------- |
+| `cargo fmt --check`                     | CI `tauri` job, pre-commit on a `.rs` change | any diff fails the build, or the commit |
+| `cargo check`                           | CI `tauri` job / pre-release                 | clean compile                           |
+| `cargo clippy --no-deps -- -D warnings` | CI `tauri` job / pre-release                 | any warning fails the build             |
+| `cargo audit` (RustSec)                 | CI `tauri` job + `vuln-scan.yml`             | advisory hit fails the job              |
 
 `--no-deps` keeps clippy on our own crate: the Tauri dependency tree is large
 and we do not own its lints. cargo-audit is pinned (`0.22.2`) and cached, so a

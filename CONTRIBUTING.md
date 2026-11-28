@@ -119,7 +119,9 @@ git config core.hooksPath .githooks
   whitelist (`check:translations:strict`); when it touches the backend
   `messages*.properties` bundles, runs the backend i18n parity guard
   (`check:i18n:backend`); when it touches any `*.md`, runs the repo-wide
-  Markdown format check (`check:md`). These are the cheap, deterministic checks
+  Markdown format check (`check:md`); when it touches a `*.rs` file under
+  `frontend/src-tauri`, runs `cargo fmt --check`; and when it touches a
+  `*.java` file under `backend/`, runs `mvn spotless:check`. These are the cheap, deterministic checks
   that otherwise drift between sessions because nothing enforced them at commit
   time.
 - **pre-push** (fuller): `npm run lint`, `npm run check:i18n:backend`, strict

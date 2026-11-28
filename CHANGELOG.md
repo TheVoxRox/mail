@@ -226,6 +226,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   use `C:\Users\Jan` and `jan.novak@` placeholders; `CLAUDE.md` and
   `docs/DECISIONS.md` carry the rule. The API surface and updater ledgers
   acknowledge the one test string it changes in `redact.rs` (#1035).
+- The pre-commit hook checks Java and Rust formatting: `mvn spotless:check`
+  when the commit touches a `.java` file and `cargo fmt --check` when it
+  touches a `.rs` file, about two seconds together. Nothing before CI checked
+  either, so a formatter nobody ran came back as a red job and a style commit,
+  as in #1033 and #1035 (#1037).
 - The contact DTOs put `@Valid` on the list's element type
   (`List<@Valid ContactEmailRequest>`) instead of on the list, which Hibernate
   Validator deprecates and logged as `HV000271` whenever a contact was
