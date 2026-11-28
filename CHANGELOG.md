@@ -224,7 +224,8 @@ Entries before 2026-09-17 predate that split and are left as written.
   sheets say "the desktop" and "the laptop" where they gave the computers'
   network names, the sheet template asks for the kind, and tests and fixtures
   use `C:\Users\Jan` and `jan.novak@` placeholders; `CLAUDE.md` and
-  `docs/DECISIONS.md` carry the rule (#1035).
+  `docs/DECISIONS.md` carry the rule. The API surface and updater ledgers
+  acknowledge the one test string it changes in `redact.rs` (#1035).
 - The contact DTOs put `@Valid` on the list's element type
   (`List<@Valid ContactEmailRequest>`) instead of on the list, which Hibernate
   Validator deprecates and logged as `HV000271` whenever a contact was

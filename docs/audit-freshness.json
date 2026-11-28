@@ -48,6 +48,17 @@
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
   ],
+  "docs/API_SURFACE_AUDIT.md": {
+    "reviewedTrees": {
+      "frontend/src-tauri/src/redact.rs": "1ebcf05a6a70ef8bf45641d728dd7ca2310c0495"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-11-28",
+        "note": "#1035: one test string in redact.rs's own tests, a_line_that_keeps_the_rules_is_unchanged, names the Windows home C:\\Users\\Jan instead of the maintainer's account, as the shared redaction vector beside it does. The line still has no address, token or key to mask and is still asserted unchanged; no rule, pattern or production line of the redactor moves. Verdict unchanged."
+      }
+    ]
+  },
   "docs/CRYPTO_STORAGE_AUDIT.md": {
     "reviewedTrees": {
       "backend/src/main/java/org/voxrox/mailbackend/core/init": "3a662cc7b24259c517a45651cdedca497bf9b628"
@@ -120,7 +131,7 @@
     "reviewedTrees": {
       ".github/workflows/windows-signed-release.yml": "01ae5c54c1b9e9d9eec19b63c947be67df0b34c8",
       "frontend/src/lib/components/settings/AboutSettings.svelte": "dd7b7be73e5b10f2f45b2bc0a2e37ab08a64bc06",
-      "frontend/src-tauri/src": "3f35e8fb18eff9b8d8497dd16cbcf6e20b55b936",
+      "frontend/src-tauri/src": "4e3e675731b43a4904f8539c3375b4a631cedbbd",
       "frontend/src/lib/components/boot/BootErrorView.svelte": "9f2b14166a26ce7fc4999c185f801eab23a35dfe",
       "frontend/src/lib/components/UpdateFailureDialog.svelte": "d73f5b6bf2db919049bce1e3b211c9162a5a01ce"
     },
@@ -144,6 +155,10 @@
       {
         "date": "2026-11-25",
         "note": "#1025: UpdateFailureDialog.svelte keeps update.failure.description alone in the DialogDescription and moves the updater's own message, with its lang, into a bits-ui Collapsible after the button row, closed by default; the releases link keeps RELEASES_URL, target and rel under a new label (update.failure.openReleases, \"Otevřít stránku ke stažení\"). BootErrorView.svelte only takes its disclosure label from common.technicalDetails instead of app.bootFailure.technicalDetails. Every changed line was read. updateFailureState, showUpdateFailure and dismissUpdateFailure are untouched (updates.ts changed in a comment only), and the dialog still opens with focus on its first control, now pinned on the releases link by the boot e2e test. Display only; nothing reaches the updater, its endpoints or its key. Verdict unchanged."
+      },
+      {
+        "date": "2026-11-28",
+        "note": "#1035, in redact.rs alone: one string in the module's own tests names the Windows home C:\\Users\\Jan instead of the maintainer's account. Every changed line was read; it is test code, compiled only under cfg(test), and no updater, signature, endpoint or install path moves. Verdict unchanged."
       }
     ]
   }
