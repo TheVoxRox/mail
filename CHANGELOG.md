@@ -239,6 +239,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   for a pass of its own; the threat model and the verdict index follow. The
   two draft sends in `SentMailHostNameGreenMailIT` now wait for the expunge
   after delivery, which on CI overlapped the next test's send (#1036).
+- The pre-commit hook checks Java and Rust formatting: `mvn spotless:check`
+  when the commit touches a `.java` file and `cargo fmt --check` when it
+  touches a `.rs` file, about two seconds together. Nothing before CI checked
+  either, so a formatter nobody ran came back as a red job and a style commit,
+  as in #1033 and #1035. The IMAP/SMTP ledger is re-anchored to the tree #1036
+  landed with: it named a tree that existed only on that PR's deleted branch,
+  which CI cannot read (#1037).
 - The contact DTOs put `@Valid` on the list's element type
   (`List<@Valid ContactEmailRequest>`) instead of on the list, which Hibernate
   Validator deprecates and logged as `HV000271` whenever a contact was

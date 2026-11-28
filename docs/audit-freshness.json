@@ -72,12 +72,12 @@
   },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "73d2755dbdb2b509f9f74c9d208c1b7ff91eca12"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "acf3d96de4aa732f578dd0ed895d6313d2e6e67e"
     },
     "acknowledgements": [
       {
         "date": "2026-11-28",
-        "note": "#1036, B1-30, written by the session that ran the pass of 1.94 and so waiting for an independent pass (IMAP_SMTP_AUDIT 1.95, section 4ae). SmtpTransportFactory.createSession sets mail.from to the account's address, so the envelope sender Angus falls back to for a message with neither From nor Sender is the account rather than <user.name>@<computer name>; a message with a From keeps it, since mail.smtp.from stays unset. OutgoingMimeMessage changes in its comment alone. No TLS, authentication, recipient, bound or other header setting changes. Verdict unchanged."
+        "note": "#1036, B1-30, written by the session that ran the pass of 1.94 and so waiting for an independent pass (IMAP_SMTP_AUDIT 1.95, section 4ae). SmtpTransportFactory.createSession sets mail.from to the account's address, so the envelope sender Angus falls back to for a message with neither From nor Sender is the account rather than <user.name>@<computer name>; a message with a From keeps it, since mail.smtp.from stays unset. OutgoingMimeMessage changes in its comment alone. No TLS, authentication, recipient, bound or other header setting changes. Verdict unchanged. Re-anchored to the tree #1036 landed with: the id first recorded existed only on its branch before that merged main, and differs from it only by #1035's comment reflow in MimeMessageBuilder."
       }
     ]
   },
