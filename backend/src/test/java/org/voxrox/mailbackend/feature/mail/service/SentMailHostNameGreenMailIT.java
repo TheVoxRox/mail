@@ -2,6 +2,7 @@ package org.voxrox.mailbackend.feature.mail.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
@@ -19,7 +20,9 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import jakarta.mail.Flags;
 import jakarta.mail.Folder;
+import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Session;
 import jakarta.mail.Store;
@@ -40,7 +43,10 @@ import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
 import org.voxrox.mailbackend.feature.account.service.AccountService;
 import org.voxrox.mailbackend.feature.mail.dto.DraftRequest;
+import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
 import org.voxrox.mailbackend.feature.mail.dto.MailRequest;
+import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
+import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 
 import com.icegreen.greenmail.junit5.GreenMailExtension;
 import com.icegreen.greenmail.util.ServerSetup;
@@ -56,7 +62,9 @@ import com.icegreen.greenmail.util.ServerSetup;
  * delivered message, as a recipient would read it from a server that does the
  * same. The rest of the message is what the client wrote, and it must not carry
  * the computer's name either; before the fix the {@code Message-ID} did, as
- * {@code <…@computer-name>}.
+ * {@code <…@computer-name>}. A third case sends a draft with no sender, whose
+ * envelope sender Angus used to make up from the Windows account and the
+ * computer's name (B1-30).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "mail.client.sync.initial-delay=PT1H", "mail.test-context=SentMailHostNameGreenMailIT"})
@@ -119,6 +127,10 @@ class SentMailHostNameGreenMailIT {
     private DraftPersistenceService draftPersistenceService;
     @Autowired
     private MessageService messageService;
+    @Autowired
+    private MailSyncService mailSyncService;
+    @Autowired
+    private MessageRepository messageRepository;
 
     private AccountEntity account;
 
@@ -161,6 +173,35 @@ class SentMailHostNameGreenMailIT {
         smtpMessageService.sendDraftAsync(account.getId(), draft.stableId(), "send-draft");
 
         assertNamesNoComputer(awaitDelivered(subject));
+    }
+
+    /**
+     * A draft another client stored with neither {@code From} nor {@code Sender},
+     * sent untouched. Angus takes {@code MAIL FROM} from the message's
+     * {@code From}, falling back to {@code Sender}, and without either from
+     * {@code InternetAddress.getLocalAddress(session)}, which without
+     * {@code mail.from} is {@code <user.name>@<computer name>} (IMAP/SMTP audit
+     * B1-30). GreenMail writes the {@code MAIL FROM} it was given as
+     * {@code Return-Path}, as a delivering server does.
+     */
+    @Test
+    @DisplayName("A draft with no From, sent untouched, gives the account's address as MAIL FROM, not the computer")
+    void draftWithoutFromGivesTheAccountAsEnvelopeSender() throws Exception {
+        String subject = "Draft without From " + UUID.randomUUID();
+        String messageId = "<" + UUID.randomUUID() + "@greenmail.local>";
+        appendDraftWithoutFrom(subject, messageId);
+        assertThat(mailSyncService.performFullSyncCycle(account, "Drafts", FolderRole.DRAFTS)).isTrue();
+        MessageEntity draft = messageRepository.findByAccountIdAndMessageId(account.getId(), messageId).getFirst();
+
+        smtpMessageService.sendDraftAsync(account.getId(), draft.getStableId(), "send-draft-without-from");
+
+        MimeMessage delivered = awaitDelivered(subject);
+        String[] returnPath = delivered.getHeader("Return-Path");
+        assertThat(returnPath).as("GreenMail's Return-Path").hasSize(1);
+        // Compared rather than printed: what it held before the fix names the Windows
+        // account and the computer, and a failure message would carry both.
+        assertThat(returnPath[0].equals("<" + EMAIL + ">")).as("MAIL FROM is the account's address").isTrue();
+        assertNamesNoComputer(delivered);
     }
 
     private static void assertNamesNoComputer(MimeMessage delivered) throws Exception {
@@ -214,6 +255,28 @@ class SentMailHostNameGreenMailIT {
             }
         }
         throw new AssertionError("Not delivered within " + AWAIT_TIMEOUT);
+    }
+
+    /**
+     * Stores a draft with neither {@code From} nor {@code Sender} in Drafts, as
+     * another client could. Parsed from its bytes, so it is saved as written and
+     * nothing mints a header on the way.
+     */
+    private static void appendDraftWithoutFrom(String subject, String messageId) throws Exception {
+        String raw = String.join("\r\n", "To: " + RECIPIENT, "Subject: " + subject, "Message-ID: " + messageId,
+                "Date: Sat, 28 Nov 2026 12:00:00 +0100", "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8",
+                "", "Written elsewhere, with no sender.", "");
+        Properties props = new Properties();
+        props.put("mail.store.protocol", "imaps");
+        Session session = Session.getInstance(props);
+        try (Store store = session.getStore("imaps")) {
+            store.connect("127.0.0.1", greenMail.getImaps().getPort(), LOGIN, PASSWORD);
+            Folder drafts = store.getFolder("Drafts");
+            MimeMessage draft = new MimeMessage(session,
+                    new ByteArrayInputStream(raw.getBytes(StandardCharsets.US_ASCII)));
+            draft.setFlag(Flags.Flag.DRAFT, true);
+            drafts.appendMessages(new Message[]{draft});
+        }
     }
 
     private static void createFolders(String... names) throws Exception {

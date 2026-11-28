@@ -692,11 +692,14 @@ _Decided 2026-11-28_ by the maintainer, on finding that every message sent
 carried the name of the computer it was sent from (IMAP/SMTP audit B1-29).
 
 Angus Mail takes the computer's name from `InetAddress.getLocalHost()` for
-two things a session does not set: the name in `EHLO`, and the part after the
-`@` of the `Message-ID` it mints. The backend now sets both.
-`SmtpTransportFactory` gives `mail.smtp.localhost` as `[127.0.0.1]`, and every
-message the backend writes is an `OutgoingMimeMessage`, whose `Message-ID` is
-a random UUID under `voxrox.org`, the form a draft's identity already had.
+three things a session does not set: the name in `EHLO`, the part after the
+`@` of the `Message-ID` it mints, and, with the Windows account name before
+the `@`, the `MAIL FROM` of a message that has neither `From` nor `Sender`
+(B1-30, found by the pass over B1-29's fix). The backend now sets all three.
+`SmtpTransportFactory` gives `mail.smtp.localhost` as `[127.0.0.1]` and
+`mail.from` as the account's address, and every message the backend writes is
+an `OutgoingMimeMessage`, whose `Message-ID` is a random UUID under
+`voxrox.org`, the form a draft's identity already had.
 
 - A loopback address literal rather than the computer's own address: a
   desktop has no name that resolves, so RFC 5321 4.1.4 asks for a literal
@@ -708,6 +711,11 @@ a random UUID under `voxrox.org`, the form a draft's identity already had.
   and a `Message-ID` that names the application rather than the person or the
   computer. The sender's domain would hide the application too; nobody has
   asked for that.
+- The account's address as the envelope fallback rather than refusing to
+  send a draft with no sender: the account is the sender the server
+  authenticated in any case, and a draft another client stored that way
+  still goes out as it was written. A message that has a `From` keeps it as
+  `MAIL FROM`, as before.
 - Not covered: the address the server sees. That is the network's, as for
   every mail client, and not the application's to hide.
 

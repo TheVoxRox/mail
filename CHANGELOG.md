@@ -82,6 +82,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   random identifier under `voxrox.org`, the form a draft's already had, and
   the backend introduces itself as `[127.0.0.1]`, on a new message and on a
   sent draft alike (IMAP/SMTP audit B1-29, #1034).
+- A draft with no sender, written by another mail client and sent unchanged,
+  no longer goes out under your Windows account name and your computer's
+  name. With neither a `From` nor a `Sender` in it, the backend made the
+  envelope sender up from the two, and a mail server may write that into the
+  `Return-Path` recipients see. It is now your account's address
+  (IMAP/SMTP audit B1-30, #1036).
 
 ### Frontend
 
@@ -220,6 +226,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   `SentMailHostNameGreenMailIT` is the first test to deliver over SMTP, to
   GreenMail through the production session; the threat model gains a
   Boundary 1 **I** row, and the verdict index follows (#1034).
+- The IMAP/SMTP audit is re-verified against `256b9fd5` (1.94) by an
+  independent pass over B1-29's fix and the five changes acknowledged before
+  it, the trust path of #928 among them, clearing its ledger. The pass blocked
+  on B1-30, found in Angus's envelope sender, which 1.95 fixes and which waits
+  for a pass of its own; the threat model and the verdict index follow
+  (#1036).
 - The contact DTOs put `@Valid` on the list's element type
   (`List<@Valid ContactEmailRequest>`) instead of on the list, which Hibernate
   Validator deprecates and logged as `HV000271` whenever a contact was

@@ -85,6 +85,12 @@ public class SmtpTransportFactory {
         // server must not refuse mail because that literal does not match the
         // connection's address.
         props.put("mail.smtp.localhost", EHLO_NAME);
+        // The sender Angus falls back to. MAIL FROM is the message's From, else its
+        // Sender, else InternetAddress.getLocalAddress(session), which without
+        // mail.from is <user.name>@<computer name>: a draft another client stored with
+        // neither header, sent untouched, gave the Windows account and the computer to
+        // the server, which may write them into Return-Path (IMAP/SMTP audit B1-30).
+        props.put("mail.from", details.email());
 
         // Verify the server certificate hostname on the TLS handshake (implicit SSL and
         // STARTTLS alike), set explicitly rather than relying on the Angus Mail
