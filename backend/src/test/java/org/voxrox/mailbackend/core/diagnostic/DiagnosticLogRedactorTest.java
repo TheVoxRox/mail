@@ -22,7 +22,7 @@ class DiagnosticLogRedactorTest {
     void lineThatKeepsTheRulesIsUnchanged() {
         DiagnosticLogRedactor redactor = new DiagnosticLogRedactor("canary-api-key-4417-abcdefghij");
         String line = HEAD + "[SYNC] Initial sync of folder Lawyer/Divorce for j***k@seznam.cz, data in "
-                + "C:\\Users\\Lukas\\AppData\\Local\\VoxRox\\Mail";
+                + "C:\\Users\\Jan\\AppData\\Local\\VoxRox\\Mail";
 
         assertThat(redactor.redact(line)).isEqualTo(line);
         assertThat(redactor.counts()).isEqualTo(new DiagnosticLogRedactor.Counts(0, 0, 0));

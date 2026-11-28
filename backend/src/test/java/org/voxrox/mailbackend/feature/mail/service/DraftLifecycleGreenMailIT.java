@@ -98,7 +98,7 @@ class DraftLifecycleGreenMailIT {
     private static final String DRAFTS = "Drafts";
     private static final String BCC_ADDRESS = "hidden@greenmail.local";
     /** One finished recipient, one still being typed (no domain yet). */
-    private static final String HALF_TYPED_TO = "to@greenmail.local, luke.lacina@";
+    private static final String HALF_TYPED_TO = "to@greenmail.local, jan.novak@";
 
     /**
      * Async draft saves run on a real virtual-thread executor; poll their side
@@ -250,7 +250,7 @@ class DraftLifecycleGreenMailIT {
         // The finished recipient survived; only the incomplete token stayed off the
         // wire.
         assertThat(halfTypedReSynced.getRecipientsTo()).contains("to@greenmail.local");
-        assertThat(halfTypedReSynced.getRecipientsTo()).doesNotContain("luke.lacina");
+        assertThat(halfTypedReSynced.getRecipientsTo()).doesNotContain("jan.novak");
     }
 
     // ---- helpers --------------------------------------------------------

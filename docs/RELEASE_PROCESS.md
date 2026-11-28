@@ -202,11 +202,14 @@ in a follow-up pull request.
 
 ### Candidate sheet
 
+The machine is named by its kind, never by its network name: the sheet is
+public, and which of the two it was is all a reader needs.
+
 ````markdown
 ### Candidate YYYY-MM-DD — tag `vX.Y.Z-beta.N` (see the object ids below)
 
 ```text
-Platform:  Windows 11 Pro x64, machine <name> (§0–§2)
+Platform:  Windows 11 Pro x64, the <desktop|laptop> (§0–§2)
 Tester:    machine half automated; §3–§9 are the maintainer's
 ```
 
