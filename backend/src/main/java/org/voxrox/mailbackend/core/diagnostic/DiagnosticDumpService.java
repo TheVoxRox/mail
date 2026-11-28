@@ -226,7 +226,7 @@ public class DiagnosticDumpService {
     /**
      * {@code user.home} without the separator it may end with, because the check
      * above requires the next character to be one — that is what keeps
-     * {@code C:\Users\Lukas2} from matching the home {@code C:\Users\Lukas}. A home
+     * {@code C:\Users\Jan2} from matching the home {@code C:\Users\Jan}. A home
      * that already ends in a separator ({@code -Duser.home}, or a HOME the
      * environment set that way) therefore left {@code rest} starting with a
      * directory name, which read as "a different directory that starts the same

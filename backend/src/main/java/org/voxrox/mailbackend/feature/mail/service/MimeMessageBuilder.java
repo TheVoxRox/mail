@@ -78,15 +78,14 @@ public class MimeMessageBuilder {
          * save.
          *
          * <p>
-         * Dropping rather than writing the raw token is deliberate:
-         * {@code luke.lacina@} is not a legal RFC 5322 {@code addr-spec}, and a message
-         * carrying one is malformed on the wire. Servers are entitled to reject it —
-         * GreenMail fails to build the IMAP ENVELOPE for such a message, and every
-         * subsequent read of it throws, which would strand an *unreadable* draft in the
-         * user's mailbox ({@code MessageFetcher} skips a message whose envelope will
-         * not load). Losing an incomplete address beats losing the whole draft. The
-         * typed text is not lost meanwhile: the local row stores the raw
-         * {@code to/cc/bcc} strings
+         * Dropping rather than writing the raw token is deliberate: {@code jan.novak@}
+         * is not a legal RFC 5322 {@code addr-spec}, and a message carrying one is
+         * malformed on the wire. Servers are entitled to reject it — GreenMail fails to
+         * build the IMAP ENVELOPE for such a message, and every subsequent read of it
+         * throws, which would strand an *unreadable* draft in the user's mailbox
+         * ({@code MessageFetcher} skips a message whose envelope will not load). Losing
+         * an incomplete address beats losing the whole draft. The typed text is not
+         * lost meanwhile: the local row stores the raw {@code to/cc/bcc} strings
          * ({@code DraftPersistenceService.upsertLocalDraftRow}), so the composer still
          * shows it; only a draft re-downloaded from the server (fresh device, reset DB)
          * comes back without the incomplete token.

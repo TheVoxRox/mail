@@ -169,7 +169,7 @@ class MimeMessageBuilderTest {
     /**
      * The recipient field of a draft is work in progress, so an address the user
      * has not finished typing must not fail the save — but it must not reach the
-     * header either. {@code luke.lacina@} is not a legal addr-spec, and a message
+     * header either. {@code jan.novak@} is not a legal addr-spec, and a message
      * carrying one is malformed on the wire: GreenMail cannot build an IMAP
      * ENVELOPE for it and every later read throws, so the draft would be stranded
      * in the mailbox unreadable (proven end-to-end in
@@ -179,7 +179,7 @@ class MimeMessageBuilderTest {
     @DisplayName("Address policy")
     class AddressPolicyRules {
 
-        private static final String HALF_TYPED = "luke.lacina@";
+        private static final String HALF_TYPED = "jan.novak@";
 
         @Test
         @DisplayName("STRICT: a half-typed recipient fails the build — a send must never silently drop a recipient")
@@ -239,7 +239,7 @@ class MimeMessageBuilderTest {
         @Test
         @DisplayName("DRAFT: a recipient with no @ at all is dropped rather than failing the save")
         void draftDropsBareLocalPart() throws Exception {
-            MimeMessage msg = buildDraft(req("luke.lacina", null, null, "s", "b", List.of(), null, null));
+            MimeMessage msg = buildDraft(req("jan.novak", null, null, "s", "b", List.of(), null, null));
 
             assertThat(msg.getRecipients(Message.RecipientType.TO)).isNull();
         }

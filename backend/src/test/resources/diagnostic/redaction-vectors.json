@@ -10,8 +10,8 @@
   "apiKey": "canary-api-key-4417-abcdefghij",
   "vectors": [
     {
-      "line": "Initial sync of folder Lawyer/Divorce for j***k@seznam.cz in C:\\Users\\Lukas\\AppData",
-      "redacted": "Initial sync of folder Lawyer/Divorce for j***k@seznam.cz in C:\\Users\\Lukas\\AppData",
+      "line": "Initial sync of folder Lawyer/Divorce for j***k@seznam.cz in C:\\Users\\Jan\\AppData",
+      "redacted": "Initial sync of folder Lawyer/Divorce for j***k@seznam.cz in C:\\Users\\Jan\\AppData",
       "addresses": 0,
       "tokens": 0,
       "apiKeys": 0,
