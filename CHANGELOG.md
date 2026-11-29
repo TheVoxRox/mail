@@ -288,6 +288,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   (`frontend/src-tauri/src`), where the window's Czech first title had gone
   unseen because the gate looked only at `frontend/src` and the Java tree
   (#1021).
+- Dependabot holds `@formatjs/icu-messageformat-parser` below 3 until
+  svelte-i18n brings a 3.x: `check:i18n` reads every message with the parser
+  svelte-i18n formats with, and a parser the app does not run would judge
+  messages by a grammar no user meets. The release checklist's review of
+  temporary exceptions finds the holds in `.github/dependabot.yml`, where it
+  still said the TypeScript one was not there (#1041).
 
 ## [0.2.1] - 2026-11-24
 
