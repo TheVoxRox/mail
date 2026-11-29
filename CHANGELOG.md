@@ -246,6 +246,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   as in #1033 and #1035. The IMAP/SMTP ledger is re-anchored to the tree #1036
   landed with: it named a tree that existed only on that PR's deleted branch,
   which CI cannot read (#1037).
+- The IMAP/SMTP audit is re-verified against `9e3681ea` (1.96) by an
+  independent pass over B1-30's fix, clearing its ledger. The fix holds; one
+  sentence that called the envelope fallback the sender the server
+  authenticated, untrue for a password account whose username is not its
+  address, is corrected there and in `docs/DECISIONS.md`. The threat model
+  and the verdict index follow (#1038).
 - The accessibility suite runs its tests in parallel (`fullyParallel` on the
   `a11y` Playwright project). It is one file, and Playwright spreads files,
   not the tests inside one, over its workers, so the whole suite ran in one

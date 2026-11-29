@@ -712,10 +712,12 @@ an `OutgoingMimeMessage`, whose `Message-ID` is a random UUID under
   computer. The sender's domain would hide the application too; nobody has
   asked for that.
 - The account's address as the envelope fallback rather than refusing to
-  send a draft with no sender: the account is the sender the server
-  authenticated in any case, and a draft another client stored that way
-  still goes out as it was written. A message that has a `From` keeps it as
-  `MAIL FROM`, as before.
+  send a draft with no sender: every message the backend builds already
+  gives that address as `From`, and so as `MAIL FROM`, so the server learns
+  nothing new from it, and a draft another client stored that way still goes
+  out as it was written. It is not always the name the server authenticated,
+  since a password account signs in with its username. A message that has a
+  `From` keeps it as `MAIL FROM`, as before.
 - Not covered: the address the server sees. That is the network's, as for
   every mail client, and not the application's to hide.
 
