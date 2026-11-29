@@ -1,15 +1,15 @@
 # VoxRox Mail — OAuth Handshake Audit
 
-|                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Version**        | 1.10                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| **Date**           | 2026-11-25                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| **Applies to**     | VoxRox Mail V0.2.0-beta.3 (`63159d4`), whose files under `Code paths` are the anchor's; the post-filter half of §1's failure hygiene describes the code after #1029, which no release has yet                                                                                                                                                                                                                                                                                   |
-| **Audited commit** | `0ea4017` (every claim re-verified 2026-11-09, clearing four acknowledgements; 1.5 to 1.7: `55f4afa`, the delta since `64633fe`, B2-1's fix, verified 2026-10-05; 1.3: `64633fe`, every claim re-verified 2026-10-04; 1.1 and 1.2: `cad05cb`, recorded pre-squash as `5799e8b`; 1.0 baseline: `d55b753`)                                                                                                                                                                        |
-| **Code paths**     | `backend/src/main/java/org/voxrox/mailbackend/feature/auth`, `backend/src/main/java/org/voxrox/mailbackend/core/config/SecurityConfig.java`, `backend/src/main/java/org/voxrox/mailbackend/core/config/OAuth2CompletedStateTracker.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/account/service/ExternalProviderLoginService.java`, `backend/src/main/resources/static`                                                                                         |
-| **Auditor**        | Claude (Fable 5) + owner review; 1.3 re-verified by Claude Opus 5.5; 1.5 the verification pass over B2-1's fix, by Claude Opus 5.5, a separate agent from the author of 1.4; 1.8 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read (#636, #640, #679, #763); 1.9 the test cover #883 asked for, by Claude Opus 5.5; 1.10 the failure page after the filter (#1029), by Claude Opus 5.5, its author, the drift acknowledged rather than re-verified |
-| **Subsystem**      | OAuth handshake — Boundary 2 of [SECURITY_THREAT_MODEL.md](../SECURITY_THREAT_MODEL.md)                                                                                                                                                                                                                                                                                                                                                                                         |
-| **Verdict**        | **Security: PASS** — **B2-1** (High) **fixed** 2026-10-05 and confirmed by the independent verification pass of AUDIT_GUIDE §5 (1.5): the session an OAuth sign-in leaves in the system browser passed the sidecar API's default-deny without the `X-API-KEY`; the API now requires the key's own authority, and `/success` ends the session (§3). Every claim re-verified at 1.8 against `0ea4017`, where the one naming the source of Google's PKCE is corrected (§1).        |
+|                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Version**        | 1.11                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Date**           | 2026-11-29                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| **Applies to**     | VoxRox Mail V0.2.1 (`2ee6265`), which under `Code paths` lacks only #1028 and #1029: there a `/success` rejection still answers the system browser with the problem document 1.10's change log describes, and the failure page keeps its earlier words; every other claim holds for it, §1's Spring Security reading at 7.1.2, the version it resolves                                                                                                                                                                                                                                          |
+| **Audited commit** | `4f179326`, the squash commit of #1048 on `main`, whose last change under `Code paths` is #1029 (every claim re-verified 2026-11-29, clearing four acknowledgements; 1.8 to 1.10: `0ea4017`, every claim re-verified 2026-11-09, clearing four acknowledgements; 1.5 to 1.7: `55f4afa`, the delta since `64633fe`, B2-1's fix, verified 2026-10-05; 1.3: `64633fe`, every claim re-verified 2026-10-04; 1.1 and 1.2: `cad05cb`, recorded pre-squash as `5799e8b`; 1.0 baseline: `d55b753`)                                                                                                      |
+| **Code paths**     | `backend/src/main/java/org/voxrox/mailbackend/feature/auth`, `backend/src/main/java/org/voxrox/mailbackend/core/config/SecurityConfig.java`, `backend/src/main/java/org/voxrox/mailbackend/core/config/OAuth2CompletedStateTracker.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/account/service/ExternalProviderLoginService.java`, `backend/src/main/resources/static`                                                                                                                                                                                                         |
+| **Auditor**        | Claude (Fable 5) + owner review; 1.3 re-verified by Claude Opus 5.5; 1.5 the verification pass over B2-1's fix, by Claude Opus 5.5, a separate agent from the author of 1.4; 1.8 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read (#636, #640, #679, #763); 1.9 the test cover #883 asked for, by Claude Opus 5.5; 1.10 the failure page after the filter (#1029), by Claude Opus 5.5, its author, the drift acknowledged rather than re-verified; 1.11 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read (#917, #942, #1028, #1029) |
+| **Subsystem**      | OAuth handshake — Boundary 2 of [SECURITY_THREAT_MODEL.md](../SECURITY_THREAT_MODEL.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| **Verdict**        | **Security: PASS** — **B2-1** (High) **fixed** 2026-10-05 and confirmed by the independent verification pass of AUDIT_GUIDE §5 (1.5): the session an OAuth sign-in leaves in the system browser passed the sidecar API's default-deny without the `X-API-KEY`; the API now requires the key's own authority, and `/success` ends the session (§3). Every claim re-verified at 1.11 against `4f179326`, the failure page after the filter (#1029) included (§1); 1.8 corrected the claim naming the source of Google's PKCE.                                                                     |
 
 Focused verification audit of the boundary **"OAuth provider ↔ system browser ↔
 sidecar"**: every mitigation claimed by the Boundary 2 STRIDE rows was traced to
@@ -77,6 +77,46 @@ account, whose field already defaults to true. The sweep needs `mvn clean`
 first: a class glob also matches the `__BeanDefinitions` classes an AOT build
 leaves in `target/`, and PIT then fails writing their report.
 
+**Method (1.11).** The delta since `0ea4017`
+(`git diff 0ea4017 4f179326 -- <Code paths>`) read as one change rather than as
+the four acknowledgements it had been recorded in: the address as the argument
+of the sign-in-again error (#917), one lambda parameter renamed to `_` (#942),
+the failure page's words (#1028), and the failure page after the filter
+(#1029), whose 1.10 entry its author wrote. The `SecurityConfig` javadoc and
+comment #882 corrected, and one comment of #906, are comment only and were
+read against §1. `OAuth2CallbackController`, `auth-failed.html` and the
+`getAccessToken` path of `OAuth2TokenService` were read in full at
+`4f179326`, together with what the controller's map is keyed by: the message
+keys of the four guards in `OAuth2LoginService`, of
+`AccountAlreadyExistsException` and of the controller's own two checks, and
+the message each of them writes for the log. The rest of `Code paths`,
+byte-identical to `0ea4017` apart from those comments, was checked claim by
+claim. The build now resolves Spring Security 7.2.0 (Spring Boot 4.2.0,
+#1011), outside `Code paths` by the rule in [DECISIONS.md](DECISIONS.md), so
+§1's PKCE reading was repeated on its bytecode: `ClientSettings.Builder` sets
+`requireProofKey` to true, `DefaultOAuth2AuthorizationRequestResolver` applies
+PKCE for `client-authentication-method=none` or that setting, and neither
+`CommonOAuth2Provider` nor Spring Boot 4.2.0's `OAuth2ClientPropertiesMapper`
+touches client settings. Re-run at `4f179326` and passing with none skipped:
+the tests the 1.3 method names, with `ApiKeyFilterTest`,
+`OAuth2SignInSessionTest`, `AccountRepositoryIT` and
+`ExternalProviderLoginServiceIT`. Then two mutations, each reverted after its
+run. With the catch in `/success` rethrowing, which is the controller before
+#1029 apart from its log line, the nine rejection cases of
+`OAuth2CallbackControllerTest` and both failure-page cases of
+`OAuth2SignInSessionTest` fail, and nothing else in those suites does;
+dropping #917's argument in the same run fails `GoogleTokenServiceTest`'s
+missing-refresh-token case alone. With one message key of the map renamed
+(`error.mail.oauth2ScopeNotGranted`), exactly the three tests that reach
+`missing_scope` fail. The failure page's script was read, not run: no test
+executes it. The pass was held to the default rule of
+[AUDIT_GUIDE.md](AUDIT_GUIDE.md) §5, which its brief did not replace: a claim
+false at the audited commit, or a finding that reaches confidentiality or
+integrity, blocks the record; an availability-only finding, or an observation
+on code the delta did not touch, is recorded and not chased. Not done, as at
+1.3: a sign-in against a real provider, a real browser, and the provider
+consoles.
+
 `Code paths` knowingly leaves out what the sections cite but which changes for
 other reasons: `backend/src/main/resources/application.properties` (the
 registrations and scopes of §1; it is in B3's `Code paths`, so a change there
@@ -87,10 +127,11 @@ path, Boundary 5), `ApiKeyFilter` (Boundary 3) and the client's
 ## 1. Authorization flow (confirmed, two claims corrected)
 
 - **PKCE (S256) for both providers, twice over (corrected in 1.8).** Spring
-  Security 7.1 adds PKCE to a registration whose
+  Security 7.1 and 7.2 add PKCE to a registration whose
   `client-authentication-method` is `none` or whose `requireProofKey` client
   setting is on, and that setting defaults to on (`ClientSettings.Builder`, the
-  same in 7.1.0, 7.1.1 and 7.1.2). Nothing here turns it off: neither
+  same in 7.1.0, 7.1.1 and 7.1.2, and in 7.2.0, which the build resolves since
+  Spring Boot 4.2.0, #1011, read in 1.11). Nothing here turns it off: neither
   `application.properties`, nor Spring Boot's property mapper, nor the `google`
   template of `CommonOAuth2Provider` sets client settings. So both
   registrations get PKCE from Spring itself, the confidential Google client
@@ -144,8 +185,9 @@ path, Boundary 5), `ApiKeyFilter` (Boundary 3) and the client's
   uses it as markup or as a selector. Until 1.10 the browser got the problem
   document `GlobalExceptionHandler` writes for the API client, carrying the
   error code and the localized text of the message key (#607, #608).
-  `OAuth2SignInSessionTest` drives one such rejection, a token without the mail
-  scope, through the real filter chain, and `OAuth2CallbackControllerTest` each
+  `OAuth2SignInSessionTest` drives two such rejections through the real filter
+  chain, a token without the mail scope and a `/success` opened outside a
+  sign-in (1.10 named the first alone), and `OAuth2CallbackControllerTest` each
   guard through the real `OAuth2LoginService`. `/start` accepts
   a provider only if it matches `^[a-z0-9_-]+$` within 50 characters and names
   a registration, so the value it echoes in `validation.oauth2.unknownProvider`
@@ -459,6 +501,31 @@ confirmed at 1.5.
 
 ## 6. Change log
 
+- **1.11** (2026-11-29) — **re-verified against `4f179326`, clearing the four
+  acknowledgements recorded since 2026-11-16 (#917, #942, #1028, #1029);
+  verdict stays PASS.** By a session that wrote none of the delta: the
+  independent pass over #1029 that 1.10 said it was not. The delta since
+  `0ea4017` was read as one change (method above). The stopping rule was the
+  default of AUDIT_GUIDE §5, which the brief did not replace: a claim false at
+  the audited commit, or a finding that reaches confidentiality or integrity,
+  blocks the record; an availability-only finding, or an observation on code
+  the delta did not touch, is recorded and not chased. **No finding, and no
+  claim false at the audited commit.** §1's account of #1029 holds as 1.10
+  wrote it: every exception `/success` meets ends on `auth-failed.html` with a
+  code from the fixed list, the URL carries neither exception text nor an
+  address, the session invalidation and the authorized-client removal still
+  run on every outcome, and the log keeps `GlobalExceptionHandler`'s levels
+  with the address masked at the source. Reverting the catch, or renaming a
+  key of its map, fails the tests §1 names (method above). #917 gives the
+  address to the local client as a message argument; the log line it writes
+  is unchanged and carries none. #942 and #1028 move no claim. Made more
+  precise: §1's PKCE reading holds for Spring Security 7.2.0, which the build
+  resolves since #1011, and the threat model's Boundary 2 **S** row names both
+  versions; `OAuth2SignInSessionTest` drives two `/success` rejections, not
+  one. The header's `Applies to` names `v0.2.1`, which lacks #1028 and #1029,
+  and the Boundary 2 introduction of the threat model names the new anchor.
+  Static apart from the tests, the mutations and the bytecode reads the method
+  lists; CI on `main` at `4f179326` passed.
 - **1.10** (2026-11-25) — **one §1 claim corrected, the code changed to
   match** (#1029): a sign-in `/success` rejects no longer answers the system
   browser with a problem document but redirects to `auth-failed.html` with a
