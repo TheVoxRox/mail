@@ -54,6 +54,17 @@ updates:
       - dependency-name: typescript
         update-types:
           - version-update:semver-major
+      # The ICU message parser stays on the version svelte-i18n formats with.
+      # `npm run check:i18n` (frontend/scripts/check-i18n-keys.mjs) parses
+      # every message with it to prove the app can render it, so a parser the
+      # app does not run would judge messages by a grammar no user meets.
+      # svelte-i18n 4.x formats through intl-messageformat 10.x, which pins
+      # the parser at exactly 2.11.4, the last 2.x. Delete this entry once
+      # `npm ls @formatjs/icu-messageformat-parser` shows svelte-i18n
+      # bringing a 3.x; dependabot then proposes it again.
+      - dependency-name: '@formatjs/icu-messageformat-parser'
+        update-types:
+          - version-update:semver-major
 
   - package-ecosystem: cargo
     directory: /frontend/src-tauri
