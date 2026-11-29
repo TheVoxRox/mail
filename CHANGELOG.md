@@ -336,6 +336,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   retry-scoping claims to match, and waits for an independent pass. Its
   ledger and the API surface audit's each acknowledge the change, at 2 of 8;
   the threat model and the verdict index follow (#1051).
+- The IMAP/SMTP audit is re-verified against `e9a4a0d2` (1.98) by an
+  independent pass over #1050 and #1051, clearing its ledger at two of eight
+  acknowledgements. No finding: the retry and the degradation give Outlook's
+  "authenticated but not connected" no more than an I/O error gets, and a
+  revoked grant is still flagged by the token refresh. A reply that lasts is
+  recorded as a Low availability cost, not chased. The threat model and the
+  verdict index follow (#1052).
 
 ## [0.2.1] - 2026-11-24
 
