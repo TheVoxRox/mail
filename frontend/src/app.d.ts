@@ -72,6 +72,8 @@ declare global {
 			setFolderAuthFailure: (enabled: boolean) => void;
 			/** Folder list and sync answer MAIL_ACCOUNT_REQUIRES_REAUTH, as for an account to sign in again. */
 			setReauthRequired: (enabled: boolean) => void;
+			/** Stands in for the callback of a sign-in again: clears the flag and the standing error. */
+			completeReauth: (accountId: number) => void;
 			setConnectionTestAuthFailure: (enabled: boolean) => void;
 			setVCardExportDelayMs: (delayMs: number) => void;
 			failNextVCardExport: () => void;

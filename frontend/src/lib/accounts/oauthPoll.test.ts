@@ -3,9 +3,11 @@ import {
 	OAUTH_POLL_MAX_ATTEMPTS,
 	isOtherIdentity,
 	pollForOAuthAccount,
+	pollForReauth,
 	signedInAccountFor,
 	type OAuthPollAccount,
-	type OAuthPollOptions
+	type OAuthPollOptions,
+	type ReauthPollAccount
 } from './oauthPoll.js';
 
 type TestAccount = OAuthPollAccount;
@@ -172,6 +174,63 @@ describe('pollForOAuthAccount', () => {
 		);
 
 		expect(result).toBeNull();
+	});
+});
+
+describe('pollForReauth', () => {
+	const BLOCKED: ReauthPollAccount = { id: 7, requiresReauth: true };
+	const RENEWED: ReauthPollAccount = { id: 7, requiresReauth: false };
+	/** Another account, healthy all along. */
+	const BYSTANDER: ReauthPollAccount = { id: 8, requiresReauth: false };
+
+	const poll = (listAccounts: () => Promise<ReauthPollAccount[]>, shouldContinue?: () => boolean) =>
+		pollForReauth({ accountId: 7, listAccounts, sleep: async () => {}, shouldContinue });
+
+	/*
+	 * The account list kept the error it loaded before the sign-in, after a
+	 * sign-in that had succeeded: the backend clears the flag when the callback
+	 * lands, and nothing told the app.
+	 */
+	it('resolves the account once the sign-in has cleared its flag', async () => {
+		let calls = 0;
+		const listAccounts = vi.fn(async () => {
+			calls += 1;
+			return calls >= 3 ? [BYSTANDER, RENEWED] : [BYSTANDER, BLOCKED];
+		});
+
+		expect(await poll(listAccounts)).toEqual(RENEWED);
+		expect(calls).toBe(3);
+	});
+
+	it('does not take another, healthy account for the one signing in', async () => {
+		const listAccounts = vi.fn(async () => [BYSTANDER, BLOCKED]);
+
+		expect(await poll(listAccounts)).toBeNull();
+		expect(listAccounts).toHaveBeenCalledTimes(OAUTH_POLL_MAX_ATTEMPTS + 1);
+	});
+
+	it('ignores transient list errors and keeps polling', async () => {
+		let calls = 0;
+		const listAccounts = vi.fn(async () => {
+			calls += 1;
+			if (calls < 3) throw new Error('network down');
+			return [RENEWED];
+		});
+
+		expect(await poll(listAccounts)).toEqual(RENEWED);
+	});
+
+	it('stops when a newer sign-in takes over', async () => {
+		const listAccounts = vi.fn(async () => [BLOCKED]);
+		let checks = 0;
+
+		const result = await poll(listAccounts, () => {
+			checks += 1;
+			return checks <= 4;
+		});
+
+		expect(result).toBeNull();
+		expect(listAccounts.mock.calls.length).toBeLessThan(OAUTH_POLL_MAX_ATTEMPTS);
 	});
 });
 

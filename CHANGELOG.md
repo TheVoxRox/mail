@@ -88,6 +88,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   envelope sender up from the two, and a mail server may write that into the
   `Return-Path` recipients see. It is now your account's address
   (IMAP/SMTP audit B1-30, #1036).
+- An account whose Google or Microsoft sign-in stopped working keeps the
+  message that says so and where to sign in again. Every sync of such an
+  account fails because of the sign-in, and recording that failure overwrote
+  the message: an Outlook account read "Synchronizace složky Inbox selhala:
+  neočekávaná chyba, podrobnosti jsou v protokolu aplikace", which sent the
+  user to the log rather than to the button that fixes it.
 
 ### Frontend
 
@@ -192,6 +198,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   English inside the Czech sentence. A failed sync toast says "Účet …: …",
   as its detail already starts by saying what failed and it used to read
   "Synchronizace účtu … selhala: Synchronizace selhala: …" (#1028).
+- Signing an account in again from **Účty** brings the list up to date once
+  the sign-in in the browser has gone through: the warning, the **Znovu
+  přihlásit** button and the error under them go, a toast says the account
+  is signed in again, and the account syncs at once rather than at the next
+  scheduled pass. The list used to keep the error until the app was
+  restarted, after a sign-in that had succeeded, because nothing told it the
+  mail service had cleared it.
 
 ### Tauri / Release
 

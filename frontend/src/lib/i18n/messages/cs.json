@@ -340,6 +340,7 @@
 		"deleting": "Mažu…",
 		"reauth": "Znovu přihlásit",
 		"reauthStarting": "Otevírám prohlížeč…",
+		"reauthDoneToast": "Účet {account} je znovu přihlášený.",
 		"goToAccounts": "Přejít na účty",
 		"deleteAccount": "Smazat účet",
 		"remoteImages": {
