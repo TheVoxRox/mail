@@ -294,6 +294,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   messages by a grammar no user meets. The release checklist's review of
   temporary exceptions finds the holds in `.github/dependabot.yml`, where it
   still said the TypeScript one was not there (#1041).
+- The updater audit is re-verified against `403aaaba` (1.28) by an independent
+  pass over #1002 to #1035, clearing its ledger at six of eight
+  acknowledgements. No finding: the four `v0.2.1` releases are signed by the
+  pinned key, and §4 now places the failure dialog's message behind the
+  disclosure #1025 moved it to. The threat model and the verdict index follow
+  (#1048).
 
 ## [0.2.1] - 2026-11-24
 
