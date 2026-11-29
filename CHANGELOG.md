@@ -300,6 +300,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   pinned key, and §4 now places the failure dialog's message behind the
   disclosure #1025 moved it to. The threat model and the verdict index follow
   (#1048).
+- The OAuth audit is re-verified against `4f179326` (1.11) by an independent
+  pass over #917, #942, #1028 and #1029, clearing its ledger. No finding:
+  #1029's failure page after the filter holds as its author wrote it, and
+  reverting its catch fails the tests that cover it. §1's PKCE reading is
+  repeated for Spring Security 7.2.0, which the build resolves since #1011.
+  The threat model and the verdict index follow (#1049).
 
 ## [0.2.1] - 2026-11-24
 
