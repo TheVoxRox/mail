@@ -1,5 +1,6 @@
 /**
- * Polls the backend for the account created by an external-browser OAuth login.
+ * Polls the backend for the account created by an external-browser OAuth login,
+ * and for the account a sign-in again renewed ({@link pollForReauth}).
  *
  * The OAuth callback lands on the backend (loopback redirect), so the wizard has
  * no direct completion signal — it polls the account list until the account
@@ -56,17 +57,77 @@ export interface OAuthPollOptions<A extends OAuthPollAccount> {
  * Resolves with the matching account once it appears, or `null` if the budget
  * (plus a final grace reconcile) is exhausted or polling is aborted.
  */
-export async function pollForOAuthAccount<A extends OAuthPollAccount>(
+export function pollForOAuthAccount<A extends OAuthPollAccount>(
 	options: OAuthPollOptions<A>
 ): Promise<A | null> {
 	const { email, baseline, listAccounts, sleep, shouldContinue } = options;
-	const active = () => (shouldContinue ? shouldContinue() : true);
 	const signedInBefore = new Set(baseline.filter(isSignedIn).map((a) => a.id));
-
-	const findMatch = async (): Promise<A | null> => {
-		try {
-			const made = (await listAccounts()).filter((a) => isSignedIn(a) && !signedInBefore.has(a.id));
+	return pollAccounts(
+		listAccounts,
+		(accounts) => {
+			const made = accounts.filter((a) => isSignedIn(a) && !signedInBefore.has(a.id));
 			return made.find((a) => hasAddress(a, email)) ?? made[0] ?? null;
+		},
+		sleep,
+		shouldContinue
+	);
+}
+
+/** The account fields the re-sign-in poll reads. */
+export interface ReauthPollAccount {
+	id: number;
+	requiresReauth: boolean;
+}
+
+export interface ReauthPollOptions<A extends ReauthPollAccount> {
+	/** The account the user is signing in again. */
+	accountId: number;
+	/** Fetches the current account list (one poll). Network errors are ignored. */
+	listAccounts: () => Promise<A[]>;
+	/** Resolves after the given delay; injected so tests can run instantly. */
+	sleep: (ms: number) => Promise<void>;
+	/** Returns false to abort polling (a newer sign-in started). Optional. */
+	shouldContinue?: () => boolean;
+}
+
+/**
+ * Resolves with the account once a sign-in in the browser has renewed it, or
+ * `null` if the budget (plus the final reconcile) runs out or polling is
+ * aborted.
+ *
+ * Renewed means no longer flagged for a new sign-in: the backend clears that
+ * flag, and the account's standing error with it, when the sign-in's callback
+ * lands (ExternalProviderLoginService). Nothing else tells the app that it
+ * happened, which is why the account list showed the old error after a sign-in
+ * that had succeeded.
+ */
+export function pollForReauth<A extends ReauthPollAccount>(
+	options: ReauthPollOptions<A>
+): Promise<A | null> {
+	const { accountId, listAccounts, sleep, shouldContinue } = options;
+	return pollAccounts(
+		listAccounts,
+		(accounts) => accounts.find((a) => a.id === accountId && !a.requiresReauth) ?? null,
+		sleep,
+		shouldContinue
+	);
+}
+
+/**
+ * The polling both sign-in flows share: the budget, the two intervals and the
+ * final reconcile, around a test of the account list.
+ */
+async function pollAccounts<A, M>(
+	listAccounts: () => Promise<A[]>,
+	match: (accounts: A[]) => M | null,
+	sleep: (ms: number) => Promise<void>,
+	shouldContinue?: () => boolean
+): Promise<M | null> {
+	const active = () => (shouldContinue ? shouldContinue() : true);
+
+	const findMatch = async (): Promise<M | null> => {
+		try {
+			return match(await listAccounts());
 		} catch {
 			// Network blip — treat as "not yet" and keep polling.
 			return null;

@@ -231,7 +231,7 @@ class MailSyncServiceTest {
             service.syncAllFolders(account, SyncTrigger.SCHEDULED);
 
             verify(imapFolderService).executeInFolderResynced(eq(ACCOUNT_ID), any(), eq("INBOX"), any(), any());
-            verify(accountRepository, never()).updateLastError(eq(ACCOUNT_ID), any(AccountLastError.class),
+            verify(accountRepository, never()).updateLastErrorUnlessReauth(eq(ACCOUNT_ID), any(AccountLastError.class),
                     any(LocalDateTime.class));
             verify(lockManager).unlock(ACCOUNT_ID);
         }
@@ -359,7 +359,8 @@ class MailSyncServiceTest {
 
             verify(lockManager).unlock(ACCOUNT_ID);
             ArgumentCaptor<AccountLastError> captor = ArgumentCaptor.forClass(AccountLastError.class);
-            verify(accountRepository).updateLastError(eq(ACCOUNT_ID), captor.capture(), any(LocalDateTime.class));
+            verify(accountRepository).updateLastErrorUnlessReauth(eq(ACCOUNT_ID), captor.capture(),
+                    any(LocalDateTime.class));
             assertThat(captor.getValue().code()).isEqualTo(AccountLastErrorCode.MAIL_SYNC_ACCOUNT_FAILED);
             // The exception's own text stays in the log the catch writes, out of what an
             // account endpoint returns (API surface audit, §3).
@@ -387,7 +388,8 @@ class MailSyncServiceTest {
 
             verify(imapFolderService, times(2)).getFolders(ACCOUNT_ID);
             verify(imapFolderService).invalidateConnection(ACCOUNT_ID);
-            verify(accountRepository, never()).updateLastError(anyLong(), any(AccountLastError.class), any());
+            verify(accountRepository, never()).updateLastErrorUnlessReauth(anyLong(), any(AccountLastError.class),
+                    any());
             verify(accountRepository).clearLastError(eq(ACCOUNT_ID), any(LocalDateTime.class));
         }
 
@@ -405,7 +407,8 @@ class MailSyncServiceTest {
             verify(imapFolderService, times(3)).getFolders(ACCOUNT_ID);
             verify(imapFolderService, times(2)).invalidateConnection(ACCOUNT_ID);
             ArgumentCaptor<AccountLastError> captor = ArgumentCaptor.forClass(AccountLastError.class);
-            verify(accountRepository).updateLastError(eq(ACCOUNT_ID), captor.capture(), any(LocalDateTime.class));
+            verify(accountRepository).updateLastErrorUnlessReauth(eq(ACCOUNT_ID), captor.capture(),
+                    any(LocalDateTime.class));
             assertThat(captor.getValue().code()).isEqualTo(AccountLastErrorCode.MAIL_SYNC_CONNECTION_FAILED);
             verify(lockManager).unlock(ACCOUNT_ID);
         }
@@ -427,7 +430,8 @@ class MailSyncServiceTest {
             verify(imapFolderService).getFolders(ACCOUNT_ID);
             verify(imapFolderService, never()).invalidateConnection(anyLong());
             ArgumentCaptor<AccountLastError> captor = ArgumentCaptor.forClass(AccountLastError.class);
-            verify(accountRepository).updateLastError(eq(ACCOUNT_ID), captor.capture(), any(LocalDateTime.class));
+            verify(accountRepository).updateLastErrorUnlessReauth(eq(ACCOUNT_ID), captor.capture(),
+                    any(LocalDateTime.class));
             assertThat(captor.getValue().code()).isEqualTo(AccountLastErrorCode.MAIL_SYNC_CONNECTION_FAILED);
         }
 
@@ -442,7 +446,7 @@ class MailSyncServiceTest {
 
             verify(imapFolderService).getFolders(ACCOUNT_ID);
             verify(imapFolderService, never()).invalidateConnection(anyLong());
-            verify(accountRepository).updateLastError(eq(ACCOUNT_ID), any(AccountLastError.class),
+            verify(accountRepository).updateLastErrorUnlessReauth(eq(ACCOUNT_ID), any(AccountLastError.class),
                     any(LocalDateTime.class));
         }
 
@@ -464,7 +468,8 @@ class MailSyncServiceTest {
             service.syncAllFolders(account, SyncTrigger.SCHEDULED);
 
             ArgumentCaptor<AccountLastError> captor = ArgumentCaptor.forClass(AccountLastError.class);
-            verify(accountRepository).updateLastError(eq(ACCOUNT_ID), captor.capture(), any(LocalDateTime.class));
+            verify(accountRepository).updateLastErrorUnlessReauth(eq(ACCOUNT_ID), captor.capture(),
+                    any(LocalDateTime.class));
             assertThat(captor.getValue().code()).isEqualTo(AccountLastErrorCode.MAIL_SYNC_CONNECTION_FAILED);
             assertThat(captor.getValue().args()).isEmpty();
             // The developer string survives where it belongs, in the log the catch
@@ -484,7 +489,8 @@ class MailSyncServiceTest {
             service.syncAllFolders(account, SyncTrigger.SCHEDULED);
 
             ArgumentCaptor<AccountLastError> captor = ArgumentCaptor.forClass(AccountLastError.class);
-            verify(accountRepository).updateLastError(eq(ACCOUNT_ID), captor.capture(), any(LocalDateTime.class));
+            verify(accountRepository).updateLastErrorUnlessReauth(eq(ACCOUNT_ID), captor.capture(),
+                    any(LocalDateTime.class));
             assertThat(captor.getValue().code()).isEqualTo(AccountLastErrorCode.MAIL_SYNC_AUTH_FAILED);
         }
 
@@ -504,7 +510,7 @@ class MailSyncServiceTest {
             service.syncAllFolders(account, SyncTrigger.SCHEDULED);
 
             verify(accountRepository).clearLastError(eq(ACCOUNT_ID), any(LocalDateTime.class));
-            verify(accountRepository, never()).updateLastError(anyLong(), any(AccountLastError.class),
+            verify(accountRepository, never()).updateLastErrorUnlessReauth(anyLong(), any(AccountLastError.class),
                     any(LocalDateTime.class));
         }
 
@@ -527,7 +533,8 @@ class MailSyncServiceTest {
 
             // The INBOX failure is recorded...
             ArgumentCaptor<AccountLastError> captor = ArgumentCaptor.forClass(AccountLastError.class);
-            verify(accountRepository).updateLastError(eq(ACCOUNT_ID), captor.capture(), any(LocalDateTime.class));
+            verify(accountRepository).updateLastErrorUnlessReauth(eq(ACCOUNT_ID), captor.capture(),
+                    any(LocalDateTime.class));
             assertThat(captor.getValue().code()).isEqualTo(AccountLastErrorCode.MAIL_SYNC_FOLDER_FAILED);
             // ...and the later successful SENT cycle must not erase it.
             verify(accountRepository, never()).clearLastError(anyLong(), any(LocalDateTime.class));
@@ -951,7 +958,8 @@ class MailSyncServiceTest {
             service.syncAndBackfillAsync(account, "INBOX", 0);
 
             ArgumentCaptor<AccountLastError> captor = ArgumentCaptor.forClass(AccountLastError.class);
-            verify(accountRepository).updateLastError(eq(ACCOUNT_ID), captor.capture(), any(LocalDateTime.class));
+            verify(accountRepository).updateLastErrorUnlessReauth(eq(ACCOUNT_ID), captor.capture(),
+                    any(LocalDateTime.class));
             assertThat(captor.getValue().code()).isEqualTo(AccountLastErrorCode.MAIL_SYNC_FOLDER_FAILED);
             assertThat(captor.getValue().fallbackMessage()).contains("Folder sync INBOX failed")
                     .contains("RuntimeException").doesNotContain("folder open failed");
@@ -1359,7 +1367,8 @@ class MailSyncServiceTest {
 
             assertThat(result).isFalse();
             ArgumentCaptor<AccountLastError> captor = ArgumentCaptor.forClass(AccountLastError.class);
-            verify(accountRepository).updateLastError(eq(ACCOUNT_ID), captor.capture(), any(LocalDateTime.class));
+            verify(accountRepository).updateLastErrorUnlessReauth(eq(ACCOUNT_ID), captor.capture(),
+                    any(LocalDateTime.class));
             assertThat(captor.getValue().code()).isEqualTo(AccountLastErrorCode.MAIL_SYNC_FOLDER_FAILED);
             assertThat(captor.getValue().fallbackMessage()).contains("Folder sync INBOX failed")
                     .contains("RuntimeException").doesNotContain("IMAP timeout");
@@ -1382,7 +1391,8 @@ class MailSyncServiceTest {
             service.performFullSyncCycle(account, "INBOX", FolderRole.INBOX);
 
             ArgumentCaptor<AccountLastError> captor = ArgumentCaptor.forClass(AccountLastError.class);
-            verify(accountRepository).updateLastError(eq(ACCOUNT_ID), captor.capture(), any(LocalDateTime.class));
+            verify(accountRepository).updateLastErrorUnlessReauth(eq(ACCOUNT_ID), captor.capture(),
+                    any(LocalDateTime.class));
             assertThat(captor.getValue().code()).isEqualTo(AccountLastErrorCode.MAIL_SYNC_FOLDER_FAILED);
             assertThat(captor.getValue().fallbackMessage()).contains("Folder sync INBOX failed")
                     .contains("OptimisticLockingFailureException");
@@ -1411,7 +1421,7 @@ class MailSyncServiceTest {
 
             assertThat(result).isTrue();
             verify(imapFolderService).invalidateConnection(ACCOUNT_ID);
-            verify(accountRepository, never()).updateLastError(anyLong(), any(AccountLastError.class),
+            verify(accountRepository, never()).updateLastErrorUnlessReauth(anyLong(), any(AccountLastError.class),
                     any(LocalDateTime.class));
         }
 
@@ -1432,7 +1442,8 @@ class MailSyncServiceTest {
             // maxAttempts=3 -> two reconnect-and-retry rounds before giving up.
             verify(imapFolderService, times(2)).invalidateConnection(ACCOUNT_ID);
             ArgumentCaptor<AccountLastError> captor = ArgumentCaptor.forClass(AccountLastError.class);
-            verify(accountRepository).updateLastError(eq(ACCOUNT_ID), captor.capture(), any(LocalDateTime.class));
+            verify(accountRepository).updateLastErrorUnlessReauth(eq(ACCOUNT_ID), captor.capture(),
+                    any(LocalDateTime.class));
             assertThat(captor.getValue().code()).isEqualTo(AccountLastErrorCode.MAIL_SYNC_FOLDER_FAILED);
         }
     }
