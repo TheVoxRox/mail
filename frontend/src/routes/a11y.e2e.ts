@@ -803,7 +803,19 @@ test.describe('Přístupnost', () => {
 		await expect(dialog).toBeVisible();
 
 		// The merge target is chosen from a labelled radio group (fieldset/legend).
-		await expect(dialog.getByRole('group', { name: 'Hlavní kontakt po sloučení' })).toBeVisible();
+		const targetGroup = dialog.getByRole('group', { name: 'Hlavní kontakt po sloučení' });
+		await expect(targetGroup).toBeVisible();
+		// Each choice is a radio and one line, the contact and its first address,
+		// as in the app's other radio groups, with nothing read after it. No list
+		// inside the group: a screen reader said "list, 2 items" between the
+		// legend and the first choice.
+		await expect(targetGroup.getByRole('radio')).toHaveCount(2);
+		for (const name of ['Jana Novak, jana@example.com', 'Jan Novak, jan@example.com']) {
+			await expect(
+				targetGroup.getByRole('radio', { name, exact: true })
+			).toHaveAccessibleDescription('');
+		}
+		await expect(targetGroup.getByRole('list')).toHaveCount(0);
 
 		// The preview lives in a polite, atomic live region so a screen reader reads
 		// the whole resulting address set — and re-reads it when the target changes.

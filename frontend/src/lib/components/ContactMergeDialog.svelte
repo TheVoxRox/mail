@@ -20,6 +20,7 @@
 		mergedNoteLength
 	} from '#lib/contacts/mergePreview.js';
 	import type { ContactResponse } from '#lib/types.js';
+	import { cn } from '#lib/utils.js';
 
 	interface Props {
 		open: boolean;
@@ -81,6 +82,13 @@
 		return c.emails[0]?.email ?? $_('contacts.noName');
 	}
 
+	/** A target choice: the contact and its first address, which a nameless contact is already named by. */
+	function choiceLabel(c: ContactResponse): string {
+		const label = contactLabel(c);
+		const address = c.emails[0]?.email;
+		return address && address !== label ? `${label}, ${address}` : label;
+	}
+
 	function close(): void {
 		if (busy) return;
 		onOpenChange(false);
@@ -122,39 +130,34 @@
 			{$_('contacts.mergeNeedsTwo')}
 		</StateMessage>
 	{:else}
-		<fieldset class="mt-4 space-y-2">
-			<legend class="text-sm font-medium text-foreground">{$_('contacts.mergeTargetLegend')}</legend
-			>
-			<ul class="space-y-1.5">
-				{#each contacts as c (c.id)}
-					{@const inputId = `contact-merge-target-${c.id}`}
-					<li>
-						<label
-							for={inputId}
-							class="block cursor-pointer rounded-md border border-border bg-background px-3 py-2 text-sm hover:bg-muted/40 has-[:checked]:border-primary has-[:checked]:bg-primary/10"
-						>
-							<span class={nativeChoiceClass}>
-								<input
-									id={inputId}
-									type="radio"
-									name="contact-merge-target"
-									class={nativeChoiceControlClass}
-									value={c.id}
-									checked={targetId === c.id}
-									onchange={() => (targetId = c.id)}
-									disabled={busy}
-								/>
-								<span class="font-medium text-foreground">{contactLabel(c)}</span>
-								<span class="mt-0.5 block text-xs text-muted-foreground">
-									{$_('contacts.mergeContactEmailCount', {
-										values: { count: c.emails.length }
-									})}{#if c.emails[0]}, {c.emails[0].email}{/if}
-								</span>
-							</span>
-						</label>
-					</li>
-				{/each}
-			</ul>
+		<!--
+			The choices follow the Contact us form's radio group: straight in the
+			fieldset, each a radio and one line of text. A list around them made a
+			screen reader say "list, 2 items" between the legend and the first
+			choice, and the address count on a block line of its own was read as a
+			second line in NVDA's browse mode. The line names the contact and its
+			first address, so two contacts of one name still differ.
+		-->
+		<fieldset class="mt-4 space-y-1">
+			<legend class="mb-1 block text-sm font-medium text-foreground">
+				{$_('contacts.mergeTargetLegend')}
+			</legend>
+			{#each contacts as c (c.id)}
+				{@const inputId = `contact-merge-target-${c.id}`}
+				<label for={inputId} class={cn(nativeChoiceClass, 'text-sm')}>
+					<input
+						id={inputId}
+						type="radio"
+						name="contact-merge-target"
+						class={nativeChoiceControlClass}
+						value={c.id}
+						checked={targetId === c.id}
+						onchange={() => (targetId = c.id)}
+						disabled={busy}
+					/>
+					<span class="text-foreground">{choiceLabel(c)}</span>
+				</label>
+			{/each}
 		</fieldset>
 
 		<section
