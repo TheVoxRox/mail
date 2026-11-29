@@ -74,21 +74,5 @@
         "note": "#997: HandshakeService alone moved under core/init. The app_started audit event's dbSchemaChecksum, the newest applied migration's checksum, becomes dbSchemaChecksums, the version and recorded checksum of every applied migration (V1:<n>,V2:<none>), still non-secret integers from flyway_schema_history, the property 1.1 recorded for the field. Every changed line was read. No key material, KDF, salt, AAD, DPAPI call, crypto.bin handling or storage guard is touched; the API key generation and session.json are unchanged. Verdict unchanged."
       }
     ]
-  },
-  "docs/IMAP_SMTP_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "2f2bd0725ff4567f7ccf1e7f08a23ee60149bc42",
-      "backend/src/main/java/org/voxrox/mailbackend/core/config/RetryConfig.java": "c2551beec3add62973cfb433329bb3d89562c267"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-11-29",
-        "note": "#1050: MailSyncService alone moved under feature/mail/service. Its three sync-failure writes of last_error (the account pass, the folder cycle, the read path's syncAndBackfillAsync) go through AccountRepository.updateLastErrorUnlessReauth, one UPDATE that skips an account flagged requires_reauth, so the flag's own OAUTH2_IMAP_ACCESS_DENIED / OAUTH2_REFRESH_REJECTED is not overwritten by the failure the flag itself causes. Every changed line was read. No IMAP command, bound, connection or lane handling, retry, classification (MailFailureCause, classifyCause), crash-guard write or send-pipeline write moves; a flagged account opens no connection (requireUsableAccount), so no other failure is hidden but one racing the flag, which the next pass after the re-login records. Verdict unchanged."
-      },
-      {
-        "date": "2026-11-29",
-        "note": "#1051, written by the session that records it and waiting for its pass (IMAP_SMTP_AUDIT 1.97, section 1). Outlook's 'User is authenticated but not connected' (MailFailureCause.isSessionNotConnected) is a connection failure: RetryConfig's new ImapConnectClassifier retries it within the same attempts and backoff, ImapConnectionManager.executeLocked neither refreshes the token nor flags requires_reauth for it and throws MailConnectionException instead, connectOrDegrade degrades the interactive lane on it under the same cooldown, and TransientMailErrors.isTransient counts it transient. Every changed line was read. Any other AuthenticationFailedException keeps the single-shot refresh and the persistent classification; no bound, TLS setting, command or lock order moves. Section 1's degradation and retry-scoping claims are rewritten to match. Verdict unchanged."
-      }
-    ]
   }
 }
