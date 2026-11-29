@@ -60,6 +60,15 @@
 		<failsafeArgLine></failsafeArgLine>
 		<!-- The accelerated soak (SyncSoakIT) runs only in the soak profile. -->
 		<failsafe.excludedGroups>soak</failsafe.excludedGroups>
+		<!--
+			Integration test classes run in two JVMs at once. In one they took
+			two thirds of the CI job's verify step, on a runner with four cores.
+			Each JVM gets its own data directory through voxrox.it.fork (see
+			application-it.properties); everything else an IT touches is already
+			its own (a random port, a data dir named after its class, a @TempDir).
+			-Dfailsafe.forkCount=1 runs them in one JVM again.
+		-->
+		<failsafe.forkCount>2</failsafe.forkCount>
 	</properties>
 
 	<dependencies>
@@ -604,8 +613,9 @@
 					     -javaagent mockito-core: load Mockito as an agent so it no longer
 					     self-attaches at runtime (self-attach is deprecated and warns on
 					     JDK 25+). The jar path is resolved by maven-dependency-plugin below. -->
-					<argLine>@{failsafeArgLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
+					<argLine>@{failsafeArgLine} -javaagent:${org.mockito:mockito-core:jar} -Dvoxrox.it.fork=${surefire.forkNumber}</argLine>
 					<excludedGroups>${failsafe.excludedGroups}</excludedGroups>
+					<forkCount>${failsafe.forkCount}</forkCount>
 				</configuration>
 				<executions>
 					<execution>

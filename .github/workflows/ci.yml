@@ -577,7 +577,11 @@ jobs:
           exit 1
 
       - name: Run accessibility tests
-        run: npm run test:a11y
+        # Three workers on the runner's four cores, one more than Playwright's
+        # default of half the cores: with two this job finished level with
+        # Backend quality, so neither alone set the length of the run any more.
+        # Here only, so the functional job keeps the default.
+        run: npm run test:a11y -- --workers=3
 
       - name: Upload Playwright artifacts
         if: failure()

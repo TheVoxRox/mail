@@ -256,6 +256,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   `a11y` Playwright project). It is one file, and Playwright spreads files,
   not the tests inside one, over its workers, so the whole suite ran in one
   worker and its job set the length of every CI run (#1039).
+- The backend's integration tests run in two JVMs, which took two thirds of
+  the Backend quality job in one; each JVM has its own data directory and its
+  own test TLS certificate, which two JVMs sharing one file kept replacing
+  under each other. The accessibility job runs three Playwright workers
+  rather than two, since the two jobs had come to finish level (#1040).
 - The contact DTOs put `@Valid` on the list's element type
   (`List<@Valid ContactEmailRequest>`) instead of on the list, which Hibernate
   Validator deprecates and logged as `HV000271` whenever a contact was
