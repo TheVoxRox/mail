@@ -69,5 +69,16 @@
         "note": "#997: HandshakeService alone moved under core/init. The app_started audit event's dbSchemaChecksum, the newest applied migration's checksum, becomes dbSchemaChecksums, the version and recorded checksum of every applied migration (V1:<n>,V2:<none>), still non-secret integers from flyway_schema_history, the property 1.1 recorded for the field. Every changed line was read. No key material, KDF, salt, AAD, DPAPI call, crypto.bin handling or storage guard is touched; the API key generation and session.json are unchanged. Verdict unchanged."
       }
     ]
+  },
+  "docs/IMAP_SMTP_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "281d9d407e36fc2a1be4da3c53189da9060c60bf"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-11-29",
+        "note": "#1050: MailSyncService alone moved under feature/mail/service. Its three sync-failure writes of last_error (the account pass, the folder cycle, the read path's syncAndBackfillAsync) go through AccountRepository.updateLastErrorUnlessReauth, one UPDATE that skips an account flagged requires_reauth, so the flag's own OAUTH2_IMAP_ACCESS_DENIED / OAUTH2_REFRESH_REJECTED is not overwritten by the failure the flag itself causes. Every changed line was read. No IMAP command, bound, connection or lane handling, retry, classification (MailFailureCause, classifyCause), crash-guard write or send-pipeline write moves; a flagged account opens no connection (requireUsableAccount), so no other failure is hidden but one racing the flag, which the next pass after the re-login records. Verdict unchanged."
+      }
+    ]
   }
 }

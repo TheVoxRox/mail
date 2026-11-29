@@ -93,7 +93,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   account fails because of the sign-in, and recording that failure overwrote
   the message: an Outlook account read "Synchronizace složky Inbox selhala:
   neočekávaná chyba, podrobnosti jsou v protokolu aplikace", which sent the
-  user to the log rather than to the button that fixes it.
+  user to the log rather than to the button that fixes it (#1050).
 
 ### Frontend
 
@@ -204,7 +204,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   is signed in again, and the account syncs at once rather than at the next
   scheduled pass. The list used to keep the error until the app was
   restarted, after a sign-in that had succeeded, because nothing told it the
-  mail service had cleared it.
+  mail service had cleared it (#1050).
 
 ### Tauri / Release
 
@@ -319,6 +319,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   reverting its catch fails the tests that cover it. §1's PKCE reading is
   repeated for Spring Security 7.2.0, which the build resolves since #1011.
   The threat model and the verdict index follow (#1049).
+- The sync-error fix lies under the IMAP/SMTP audit's code paths
+  (`MailSyncService`), and its ledger acknowledges the change, at 1 of 8: the
+  three sync-failure writes skip an account flagged for a new sign-in, and no
+  IMAP handling moves (#1050).
 
 ## [0.2.1] - 2026-11-24
 
