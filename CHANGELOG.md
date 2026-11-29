@@ -94,6 +94,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   the message: an Outlook account read "Synchronizace složky Inbox selhala:
   neočekávaná chyba, podrobnosti jsou v protokolu aplikace", which sent the
   user to the log rather than to the button that fixes it (#1050).
+- An Outlook account is no longer asked to sign in again when Outlook answers
+  a sign-in it accepted with "User is authenticated but not connected." The
+  answer looks like a rejected sign-in, and the backend took it for one: it
+  refreshed the token, met the answer again and flagged the account, which
+  stopped its sync until the user signed in, although nothing was wrong with
+  the sign-in. The connection is now retried after a short wait, an action of
+  the user's falls back to the connection the sync holds, and an answer that
+  lasts shows as a connection failure until a later sync gets through (#1051).
 
 ### Frontend
 
@@ -323,6 +331,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   (`MailSyncService`), and its ledger acknowledges the change, at 1 of 8: the
   three sync-failure writes skip an account flagged for a new sign-in, and no
   IMAP handling moves (#1050).
+- The IMAP/SMTP audit records the sign-in a provider accepts without a
+  session as a connection failure (1.97), rewrites §1's degradation and
+  retry-scoping claims to match, and waits for an independent pass. Its
+  ledger and the API surface audit's each acknowledge the change, at 2 of 8;
+  the threat model and the verdict index follow (#1051).
 
 ## [0.2.1] - 2026-11-24
 

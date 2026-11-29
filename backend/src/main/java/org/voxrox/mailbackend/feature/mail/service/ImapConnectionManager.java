@@ -18,6 +18,7 @@ import org.voxrox.mailbackend.core.metrics.MailMetrics;
 import org.voxrox.mailbackend.exception.ErrorCode;
 import org.voxrox.mailbackend.exception.MailAuthenticationException;
 import org.voxrox.mailbackend.exception.MailConnectionException;
+import org.voxrox.mailbackend.exception.MailFailureCause;
 import org.voxrox.mailbackend.exception.MailOperationException;
 import org.voxrox.mailbackend.feature.account.AccountLastError;
 import org.voxrox.mailbackend.feature.account.AccountLastErrorCode;
@@ -170,7 +171,10 @@ public class ImapConnectionManager {
      * current sync iteration would fail and the user would see a 401 even when a
      * background token refresh would suffice. The retry is strictly single-shot —
      * if auth still fails with a fresh token, the problem is persistent (revoked
-     * refresh token, wrong scopes) and propagates outwards.
+     * refresh token, wrong scopes) and propagates outwards. The provider's
+     * "authenticated but not connected" answer takes the same exception type and
+     * none of this path: it is a connection failure (see
+     * {@code sessionNotConnected}).
      */
     public <R> @Nullable R executeWithLock(Long accountId, Lane lane, StoreAction<R> action) {
         requireUsableAccount(accountId);
@@ -344,17 +348,28 @@ public class ImapConnectionManager {
              * Not a lane problem — the credentials are the account's, so the background
              * lane would fail identically. Hand it to the refresh-and-retry path in
              * executeLocked instead of degrading.
+             *
+             * Except the provider's "authenticated but not connected": the credentials were
+             * accepted and the session is what failed, a second one beside the background
+             * lane's, so it is the case the degradation is for.
              */
-            throw e;
+            if (!MailFailureCause.isSessionNotConnected(e)) {
+                throw e;
+            }
+            throw degradeInteractiveLane(accountId, e);
         } catch (MessagingException e) {
-            interactiveLaneCooldown.put(accountId, Instant.now().plus(mailProps.imap().interactiveLaneRetryAfter()));
-            log.warn(
-                    "{} Could not open an interactive connection for account {} ({}); "
-                            + "running on the background lane and not retrying the interactive one for {}.",
-                    LogCategory.IMAP, accountId, e.getMessage(), mailProps.imap().interactiveLaneRetryAfter());
-            metrics.incrementImapLaneFallback();
-            throw new InteractiveLaneUnavailable();
+            throw degradeInteractiveLane(accountId, e);
         }
+    }
+
+    private InteractiveLaneUnavailable degradeInteractiveLane(Long accountId, MessagingException cause) {
+        interactiveLaneCooldown.put(accountId, Instant.now().plus(mailProps.imap().interactiveLaneRetryAfter()));
+        log.warn(
+                "{} Could not open an interactive connection for account {} ({}); "
+                        + "running on the background lane and not retrying the interactive one for {}.",
+                LogCategory.IMAP, accountId, cause.getMessage(), mailProps.imap().interactiveLaneRetryAfter());
+        metrics.incrementImapLaneFallback();
+        return new InteractiveLaneUnavailable();
     }
 
     /*
@@ -388,6 +403,9 @@ public class ImapConnectionManager {
                 Store store = connectOrDegrade(accountId, lane);
                 return action.execute(store);
             } catch (AuthenticationFailedException firstAuthFail) {
+                if (MailFailureCause.isSessionNotConnected(firstAuthFail)) {
+                    throw sessionNotConnected(accountId, lane, firstAuthFail);
+                }
                 log.warn("{} IMAP auth failed for account {} ({} lane), trying to refresh the token and reconnect.",
                         LogCategory.IMAP, accountId, lane);
                 metrics.incrementImapAuthRefresh();
@@ -407,6 +425,9 @@ public class ImapConnectionManager {
                     Store fresh = connectOrDegrade(accountId, lane);
                     return action.execute(fresh);
                 } catch (AuthenticationFailedException secondAuthFail) {
+                    if (MailFailureCause.isSessionNotConnected(secondAuthFail)) {
+                        throw sessionNotConnected(accountId, lane, secondAuthFail);
+                    }
                     log.error("{} IMAP auth failed even after token refresh for account {}", LogCategory.IMAP,
                             accountId, secondAuthFail);
                     throw persistentAuthenticationFailure(accountId, secondAuthFail);
@@ -415,6 +436,23 @@ public class ImapConnectionManager {
         } catch (MessagingException | IOException e) {
             throw new MailConnectionException("Critical IMAP error for account " + accountId, e);
         }
+    }
+
+    /**
+     * The provider accepted the sign-in and could not open the session behind it
+     * ({@link MailFailureCause#isSessionNotConnected}). A connection failure, not a
+     * rejected sign-in: the token is not refreshed, and the account is not flagged
+     * for a new sign-in, which could not help and would stop its sync until the
+     * user acted. On 2026-11-29 that is what it did to an outlook.com account whose
+     * token had been refreshed a second earlier. The connect retry has already
+     * backed off by the time it arrives here (RetryConfig); what is left is the
+     * caller's failure and the next attempt, the next sync pass's included.
+     */
+    private MailConnectionException sessionNotConnected(Long accountId, Lane lane, AuthenticationFailedException e) {
+        log.warn("{} The provider accepted the sign-in of account {} ({} lane) but did not open the session: {}",
+                LogCategory.IMAP, accountId, lane, e.getMessage());
+        removeConnectionLocked(accountId, lane);
+        return new MailConnectionException("IMAP session not opened by the provider for account " + accountId, e);
     }
 
     private RuntimeException persistentAuthenticationFailure(Long accountId, AuthenticationFailedException cause) {
@@ -736,7 +774,9 @@ public class ImapConnectionManager {
          * AuthenticationFailedException is explicitly false in the retry policy => it
          * propagates immediately to executeWithLock, which has its own refresh-token
          * path (retry with backoff would not help here — the token will not fix
-         * itself).
+         * itself). The provider's "authenticated but not connected" answer is retried
+         * here despite its type (RetryConfig.ImapConnectClassifier): it passes, and no
+         * token is at fault.
          */
         final int finalPort = port;
         var sample = metrics.startImapConnect();
