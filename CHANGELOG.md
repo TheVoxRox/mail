@@ -246,6 +246,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   as in #1033 and #1035. The IMAP/SMTP ledger is re-anchored to the tree #1036
   landed with: it named a tree that existed only on that PR's deleted branch,
   which CI cannot read (#1037).
+- The accessibility suite runs its tests in parallel (`fullyParallel` on the
+  `a11y` Playwright project). It is one file, and Playwright spreads files,
+  not the tests inside one, over its workers, so the whole suite ran in one
+  worker and its job set the length of every CI run (#1039).
 - The contact DTOs put `@Valid` on the list's element type
   (`List<@Valid ContactEmailRequest>`) instead of on the list, which Hibernate
   Validator deprecates and logged as `HV000271` whenever a contact was
