@@ -104,6 +104,36 @@ class RetryConfigTest {
             })).isInstanceOf(AuthenticationFailedException.class);
             assertThat(attempts.get()).as("auth failure must not be retried").isEqualTo(1);
         }
+
+        /*
+         * Outlook's answer to a sign-in it accepted when the session behind it could
+         * not be opened. It takes the auth failure's type, so it was not retried, and
+         * the refresh-token path then flagged the account for a new sign-in.
+         */
+        @Test
+        @DisplayName("Outlook's \"authenticated but not connected\" is retried with a backoff")
+        void sessionNotConnectedIsRetried() throws Throwable {
+            AtomicInteger attempts = new AtomicInteger();
+            String result = template.execute(_ -> {
+                if (attempts.incrementAndGet() < 2) {
+                    throw new AuthenticationFailedException("User is authenticated but not connected.");
+                }
+                return "connected";
+            });
+            assertThat(result).isEqualTo("connected");
+            assertThat(attempts.get()).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("A lasting \"authenticated but not connected\" ends after the attempts, as itself")
+        void lastingSessionNotConnectedEndsAfterTheAttempts() {
+            AtomicInteger attempts = new AtomicInteger();
+            assertThatThrownBy(() -> template.execute(_ -> {
+                attempts.incrementAndGet();
+                throw new AuthenticationFailedException("User is authenticated but not connected.");
+            })).isInstanceOf(AuthenticationFailedException.class).hasMessageContaining("not connected");
+            assertThat(attempts.get()).as("3 attempts per RetryProperties").isEqualTo(3);
+        }
     }
 
     @Nested
