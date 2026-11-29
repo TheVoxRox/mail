@@ -252,6 +252,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   authenticated, untrue for a password account whose username is not its
   address, is corrected there and in `docs/DECISIONS.md`. The threat model
   and the verdict index follow (#1038).
+- The accessibility suite runs its tests in parallel (`fullyParallel` on the
+  `a11y` Playwright project). It is one file, and Playwright spreads files,
+  not the tests inside one, over its workers, so the whole suite ran in one
+  worker and its job set the length of every CI run (#1039).
 - The contact DTOs put `@Valid` on the list's element type
   (`List<@Valid ContactEmailRequest>`) instead of on the list, which Hibernate
   Validator deprecates and logged as `HV000271` whenever a contact was

@@ -3,7 +3,14 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
 	testMatch: '**/*.e2e.{ts,js}',
 	projects: [
-		{ name: 'a11y', testMatch: '**/a11y.e2e.ts' },
+		/*
+		 * The accessibility suite is one file, and Playwright spreads files over
+		 * its workers, not the tests inside one, so without fullyParallel every
+		 * test ran in a single worker and the suite set the length of every CI
+		 * run. Its tests share nothing: each opens its own page against the
+		 * static preview, with the mock state set by beforeEach.
+		 */
+		{ name: 'a11y', testMatch: '**/a11y.e2e.ts', fullyParallel: true },
 		{ name: 'functional', testMatch: '**/*.functional.e2e.ts' }
 	],
 	use: {
