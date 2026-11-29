@@ -113,6 +113,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   merge runs, so a merge the server refuses leaves the focus on it, inside
   the dialog and beside the error, where it used to drop to the page and Tab
   did nothing (#1010).
+- In the same dialog, the choice of the main contact reads like the app's
+  other radio groups: each choice is a radio and one line, the contact and its
+  first address ("Jan Novák, jan@example.com"), so two contacts of one name
+  still differ. A screen reader used to announce a list between the group's
+  name and its first choice, and NVDA's browse mode read the contact's address
+  count on a line of its own (#1053).
 - A vCard import no longer loses a hundred contacts over one address. The
   import let through any address with an `@` in it, the backend refuses one
   such as `jan@moje_firma.cz` or `petr@localhost`, and the bulk endpoint
