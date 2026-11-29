@@ -29,11 +29,11 @@ import org.jspecify.annotations.Nullable;
  * GreenMail's bundled certificate names nobody, so a key pair is generated with
  * the JDK's {@code keytool} at first use; nothing key-shaped is committed.
  * <p>
- * <b>One per JVM, on purpose.</b> Failsafe runs every integration test class in
- * one JVM, and GreenMail builds its TLS server socket factory once, from the
- * {@code greenmail.tls.*} system properties it finds the first time a TLS
- * listener starts. A keystore per test class would leave every class after the
- * first presenting a certificate it does not trust. {@link #install()} is
+ * <b>One per JVM, on purpose.</b> Failsafe runs many integration test classes
+ * in each of its JVMs, and GreenMail builds its TLS server socket factory once,
+ * from the {@code greenmail.tls.*} system properties it finds the first time a
+ * TLS listener starts. A keystore per test class would leave every class after
+ * the first presenting a certificate it does not trust. {@link #install()} is
  * therefore idempotent, and every test that starts a TLS mail server calls it
  * from its static initializer, before the server starts.
  * <p>
@@ -51,8 +51,14 @@ public final class TestTls {
 
     public static final String PASSWORD = "changeit";
 
-    private static final Path KEYSTORE = Path.of("target", "test-tmp", "tls", "test-mail-server.p12").toAbsolutePath()
-            .normalize();
+    /*
+     * One file per failsafe JVM (voxrox.it.fork, set in pom.xml), since each JVM
+     * generates its own key pair: two JVMs writing one file each trusted a key the
+     * other had already replaced.
+     */
+    private static final Path KEYSTORE = Path
+            .of("target", "test-tmp", "tls-" + System.getProperty("voxrox.it.fork", "0"), "test-mail-server.p12")
+            .toAbsolutePath().normalize();
     private static final String ALIAS = "test-mail-server";
 
     private static @Nullable KeyStore installed;
