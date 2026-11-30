@@ -1,15 +1,15 @@
 # VoxRox Mail — Auto-Updater Audit
 
-|                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Version**        | 1.27                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| **Date**           | 2026-11-18                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| **Applies to**     | VoxRox Mail V0.2.0 (`d49c12b`), the app (§1, §3–§5) and the pipeline (§2) both, which under `Code paths` lacks only the `lang` that #929 gives the English error text of the update failure dialog, the boot error view and the About page, and the download bar on bits-ui's Progress (#950), both display only; `v0.2.0-beta.2` (`f66d8f0`) was the first release the two-job workflow built and signed with the new key, and `v0.2.0-beta.1` and `v0.1.0` (`0d84ec6`) were built and signed by the single-job workflow with the retired key (U-2)                                                                                                                                                                                                                                                                             |
-| **Audited commit** | `8e64a7f`, the squash commit of #949 on `main`, whose last change under `Code paths` is #950 (re-verified 2026-11-18, clearing six acknowledgements; v1.26 anchor: `721bc6e`, re-verified 2026-11-09, clearing six; v1.24/1.25 anchor: `c8b09a6`, re-verified 2026-11-02, clearing seven; v1.19–1.23 anchor: `246b2ba`, re-verified 2026-10-25, clearing seven; v1.18 anchor: `5def679`, re-verified 2026-10-12, clearing seven; v1.16/1.17 anchor: `a2e6d43`, re-verified 2026-09-16, clearing seven; v1.5–1.15 anchor: `0165149`, itself a re-verification on 2026-09-07 clearing five; v1.10/1.11 anchor: `3e71529`; v1.5–v1.9 anchor: `c6744a1`; v1.4 anchor: `cad05cb`, recorded pre-squash as `5799e8b`; v1.2/1.3 anchor: `3162e6a` (#144), v1.0/1.1 baseline: `d55b753`)                                                  |
-| **Code paths**     | `frontend/src-tauri/src`, `frontend/src-tauri/tauri.conf.json`, `frontend/src-tauri/capabilities`, `frontend/src/lib/updates.ts`, `frontend/src/lib/nativeShell.ts`, `frontend/src/lib/bootstrap.ts`, `frontend/src/lib/components/boot/BootErrorView.svelte`, `frontend/src/lib/components/UpdatePromptDialog.svelte`, `frontend/src/lib/components/UpdateFailureDialog.svelte`, `frontend/src/lib/components/settings/AboutSettings.svelte`, `.github/workflows/windows-signed-release.yml`, `.github/workflows/beta-channel.yml`, `frontend/scripts/beta-channel-guard.mjs`, `frontend/scripts/generate-tauri-latest-windows.mjs`, `frontend/scripts/verify-updater-signature.mjs`, `frontend/scripts/lib/minisign.mjs`, `frontend/scripts/prepare-tauri-windows-release-config.mjs`, `frontend/scripts/lib/tauri-config.mjs` |
-| **Auditor**        | 1.27 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read, #886 to #950; 1.26 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read, #833 to #878; 1.24 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read, #780 to #831, the release-pipeline changes #828 to #831 among them; 1.19 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read, #704 to #755; 1.18 re-verified by Claude, an independent agent and not the author of #701; the revisions before it did not record their auditor                                                                                                                                                                                                                              |
-| **Subsystem**      | Tauri auto-updater — Boundary 6 of [SECURITY_THREAT_MODEL.md](../SECURITY_THREAT_MODEL.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| **Verdict**        | **Security: PASS** — re-verified against `8e64a7f`. All three findings are fixed: U-1 (workflow script injection, **Low**), U-2 (the updater signing key readable by dependency code in the build, **Medium**, v1.20) and U-3 (any `v*` tag reaching that key while nothing restricted who could push one, **Low**, v1.24, fixed in the repository's settings), and so is the HTTPS-only note §6 had carried since v1.0; one procedural note stays open. The v1.5 code changes came from the operational review in `todo.md`, not from this audit.                                                                                                                                                                                                                                                                               |
+|                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Version**        | 1.28                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| **Date**           | 2026-11-29                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Applies to**     | VoxRox Mail V0.2.1 (`2ee6265`), the app (§1, §3–§5) and the pipeline (§2) both, which under `Code paths` lacks only #1014, #1021, #1023, #1025 and #1035: the About page's link to Contact us, the window's first title, the error's English text moved behind a disclosure on the boot error view and the update failure dialog, a comment in `updates.ts` and one test string in `redact.rs`, none of them on the update path; `v0.2.0-beta.2` (`f66d8f0`) was the first release the two-job workflow built and signed with the new key, and `v0.2.0-beta.1` and `v0.1.0` (`0d84ec6`) were built and signed by the single-job workflow with the retired key (U-2)                                                                                                                                                                                                          |
+| **Audited commit** | `403aaaba`, the squash commit of #1041 on `main`, whose last change under `Code paths` is #1035 (re-verified 2026-11-29, clearing six acknowledgements; v1.27 anchor: `8e64a7f`, the squash commit of #949, re-verified 2026-11-18, clearing six; v1.26 anchor: `721bc6e`, re-verified 2026-11-09, clearing six; v1.24/1.25 anchor: `c8b09a6`, re-verified 2026-11-02, clearing seven; v1.19–1.23 anchor: `246b2ba`, re-verified 2026-10-25, clearing seven; v1.18 anchor: `5def679`, re-verified 2026-10-12, clearing seven; v1.16/1.17 anchor: `a2e6d43`, re-verified 2026-09-16, clearing seven; v1.5–1.15 anchor: `0165149`, itself a re-verification on 2026-09-07 clearing five; v1.10/1.11 anchor: `3e71529`; v1.5–v1.9 anchor: `c6744a1`; v1.4 anchor: `cad05cb`, recorded pre-squash as `5799e8b`; v1.2/1.3 anchor: `3162e6a` (#144), v1.0/1.1 baseline: `d55b753`) |
+| **Code paths**     | `frontend/src-tauri/src`, `frontend/src-tauri/tauri.conf.json`, `frontend/src-tauri/capabilities`, `frontend/src/lib/updates.ts`, `frontend/src/lib/nativeShell.ts`, `frontend/src/lib/bootstrap.ts`, `frontend/src/lib/components/boot/BootErrorView.svelte`, `frontend/src/lib/components/UpdatePromptDialog.svelte`, `frontend/src/lib/components/UpdateFailureDialog.svelte`, `frontend/src/lib/components/settings/AboutSettings.svelte`, `.github/workflows/windows-signed-release.yml`, `.github/workflows/beta-channel.yml`, `frontend/scripts/beta-channel-guard.mjs`, `frontend/scripts/generate-tauri-latest-windows.mjs`, `frontend/scripts/verify-updater-signature.mjs`, `frontend/scripts/lib/minisign.mjs`, `frontend/scripts/prepare-tauri-windows-release-config.mjs`, `frontend/scripts/lib/tauri-config.mjs`                                             |
+| **Auditor**        | 1.28 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read, #1002 to #1035; 1.27 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read, #886 to #950; 1.26 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read, #833 to #878; 1.24 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read, #780 to #831, the release-pipeline changes #828 to #831 among them; 1.19 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read, #704 to #755; 1.18 re-verified by Claude, an independent agent and not the author of #701; the revisions before it did not record their auditor                                                                                                                                                                     |
+| **Subsystem**      | Tauri auto-updater — Boundary 6 of [SECURITY_THREAT_MODEL.md](../SECURITY_THREAT_MODEL.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Verdict**        | **Security: PASS** — re-verified against `403aaaba`. All three findings are fixed: U-1 (workflow script injection, **Low**), U-2 (the updater signing key readable by dependency code in the build, **Medium**, v1.20) and U-3 (any `v*` tag reaching that key while nothing restricted who could push one, **Low**, v1.24, fixed in the repository's settings), and so is the HTTPS-only note §6 had carried since v1.0; one procedural note stays open. The v1.5 code changes came from the operational review in `todo.md`, not from this audit.                                                                                                                                                                                                                                                                                                                          |
 
 Per-subsystem release audit of the update channel **"GitHub release →
 signature-verified install"**. This is the one path that cannot be fixed after a
@@ -167,6 +167,53 @@ locally at `8e64a7f` and passed: the unit tests of `updates.ts`,
 `api/errors.ts` and `BootErrorView.svelte`, those of the manifest generator
 and the key-pair gate, and every Rust unit test of the shell
 (`cargo test --lib`), of which CI runs only the redactor's.
+
+**Method (1.28).** The delta since `8e64a7f`
+(`git diff 8e64a7f 403aaaba -- <Code paths>`) read as one change rather than as
+the six acknowledgements it had been recorded in: the build job's setup-java
+bump (#1002), the About page's link to Contact us (#1014), the window created
+under the product name (#1021), the error's English text moved behind a
+disclosure on the boot error view and the update failure dialog (#1023,
+#1025), one test string in `redact.rs` (#1035), and the version of the
+`v0.2.1` cuts in `tauri.conf.json`. `lib.rs`, `UpdateFailureDialog.svelte` and
+`BootErrorView.svelte` were read in full at `403aaaba`. The other five files
+the delta touched each moved by one link, comment, test string, version or pin
+(`AboutSettings.svelte`, `updates.ts`, `redact.rs`, `tauri.conf.json`,
+`windows-signed-release.yml`), and were read as a diff together with what
+§1 to §5 claim about them: the update parts of `AboutSettings.svelte`,
+`showUpdateFailure` and `updateFailureState` in `updates.ts`, and the jobs,
+permissions and key steps of the workflow. The rest of `Code paths`,
+byte-identical to `8e64a7f`, was checked claim by claim rather than re-read
+line by line: `beta-channel.yml`, the six release scripts, `nativeShell.ts`,
+`bootstrap.ts`, `UpdatePromptDialog.svelte`, `capabilities/default.json`,
+`new_mail.rs`, `tray.rs`, `update_preference.rs`, `webview_defaults.rs`,
+`logs.rs` and `main.rs`. bits-ui 2.21.0's Collapsible, which both disclosures
+use, was read for what its content element writes. The setup-java pin was
+resolved against the upstream tag its comment names (`v6.3.0`, a commit), and
+every `uses:` in every workflow is pinned to a 40-hex commit. The commands of
+§1 re-run, `{@html}` counted for §4, and U-1's property re-checked over every
+workflow with a scanner that finds the two interpolations `ci.yml` keeps (§6).
+U-3's claim that no job holds both `contents: write` and `actions: write` was
+re-read over every job of every workflow, since `ci.yml` changed outside
+`Code paths` in #1003, #1017 and #1040. The repository settings §2 and U-3
+name were read with the commands they list. The four releases since 1.27 were
+read off their runs and their manifests: the publish job of `v0.2.1-beta.1`,
+`v0.2.1-beta.2`, `v0.2.1-beta.3` and `v0.2.1` (runs 44490961300, 45071232226,
+45187168105 and 45270208727) passed the tag-on-`main` check and the key-pair
+gate, and the `latest.json` of each, and the `beta` one, carries a signature
+whose key id, decoded from the signature, is `068F68E532BCF6DC`, with the
+version bound into its trusted comment. The pinned pubkey's key id was decoded
+from its payload. The pass was held to the default rule of
+[AUDIT_GUIDE.md](AUDIT_GUIDE.md) §5, which its brief did not replace: a claim
+false at the audited commit, or a finding that reaches confidentiality or
+integrity, blocks the record; an availability-only finding, or an observation
+on code the delta did not touch, is recorded with its severity, reason and
+upgrade path and not chased. Nothing was built for release. Run locally at
+`403aaaba` and passed: the unit tests of `updates.ts`, `bootstrap.ts`, the
+startup-check store, `api/errors.ts`, `BootErrorView.svelte` and
+`bootFailureText.ts`, those of the manifest generator and the key-pair gate,
+and every Rust unit test of the shell (`cargo test --lib`). The push run of
+`ci.yml` on `main` at `403aaaba` passed.
 
 ## 1. Signature verification — no bypass (confirmed)
 
@@ -362,9 +409,9 @@ generated by [prepare-tauri-windows-release-config.mjs](../frontend/scripts/prep
   `gh api repos/TheVoxRox/mail/environments/release/deployment-branch-policies`
   (one policy, `tag v*`), and `gh secret list` naming neither key secret at
   repository level while `gh secret list --env release` names both; all four
-  read as stated on 2026-11-02 (1.24) and again on 2026-11-09 (1.26) and
-  2026-11-18 (1.27), with no protection rule on the environment besides that
-  policy. Who may push a `v*` tag is a setting of its
+  read as stated on 2026-11-02 (1.24) and again on 2026-11-09 (1.26),
+  2026-11-18 (1.27) and 2026-11-29 (1.28), with no protection rule on the
+  environment besides that policy. Who may push a `v*` tag is a setting of its
   own, the tag ruleset of U-3 (§6), checked with the command listed there. The
   key
   in the environment is not the one U-2 exposed: `068F68E532BCF6DC` was
@@ -374,9 +421,10 @@ generated by [prepare-tauri-windows-release-config.mjs](../frontend/scripts/prep
   bridge release carried the new pubkey, because the maintainer's own were
   the only installations: those of `0.1.0` and `0.2.0-beta.1` trust the
   retired key and take the next release by hand, not through the updater.
-  The new key has signed four releases since, `v0.2.0-beta.2` and
-  `v0.2.0-beta.3` (1.26) and `v0.2.0-beta.4` and `v0.2.0` (1.27), all built by
-  the two-job workflow with the key-pair gate passing (methods above).
+  The new key has signed eight releases since, `v0.2.0-beta.2` and
+  `v0.2.0-beta.3` (1.26), `v0.2.0-beta.4` and `v0.2.0` (1.27), and
+  `v0.2.1-beta.1` to `v0.2.1-beta.3` and `v0.2.1` (1.28), all built by the
+  two-job workflow with the key-pair gate passing (methods above).
 - **A published release cannot be changed** (v1.23). Immutable releases are on
   since 2026-11-02 (`gh api repos/TheVoxRox/mail/immutable-releases` reports
   `enabled: true`): from publication on, the installer, its `.sig`, its
@@ -386,12 +434,13 @@ generated by [prepare-tauri-windows-release-config.mjs](../frontend/scripts/prep
   so the signed build still uploads with `--clobber` before publication. The
   setting covers only releases published after it: `v0.2.0-beta.2` and
   `v0.2.0-beta.3` read `immutable: true` (1.26, 1.27), and so do
-  `v0.2.0-beta.4` and `v0.2.0` (1.27), while `v0.1.0` and
-  `v0.2.0-beta.1` read `immutable: false` (1.24, 1.26, 1.27), so their assets can still be
+  `v0.2.0-beta.4` and `v0.2.0` (1.27, 1.28) and `v0.2.1-beta.1` to
+  `v0.2.1-beta.3` and `v0.2.1` (1.28), while `v0.1.0` and
+  `v0.2.0-beta.1` read `immutable: false` (1.24, 1.26, 1.27, 1.28), so their assets can still be
   replaced by a write token, which reaches a first install from those release
   pages and no update, since an update still has to verify against the pinned
   key. It also keeps the moving `beta` release writable (`immutable: false`,
-  1.24, 1.26, 1.27) for
+  1.24, 1.26, 1.27, 1.28) for
   [beta-channel.yml](../.github/workflows/beta-channel.yml); that workflow no
   longer creates `beta` when it is missing and fails instead, since a new one
   would be locked and the beta channel's compiled-in URL would stop moving.
@@ -501,12 +550,17 @@ The failure dialog ([UpdateFailureDialog.svelte](../frontend/src/lib/components/
 is the one place where remote-influenced text can reach the screen: the error
 string bubbled out of the Rust commands can quote a manifest version (the
 mismatch messages in `take_expected_update` and `install_pending_update` do). It
-renders through `{message}` in a `<span>` — Svelte text interpolation, no
+renders through `{message}` in a `<p>` — Svelte text interpolation, no
 `{@html}` — so it is escaped on the same terms as the prompt. Since #929 the
 text comes from `diagnosticErrorText`, which for an error the shell raised is
-the error's own text, the same as `toErrorMessage` gave it before. The `span`
+the error's own text, the same as `toErrorMessage` gave it before. The `<p>`
 also carries a `lang`, which is the constant `en` or nothing and never comes
-from the error (1.27).
+from the error (1.27). Since #1025 it is no longer part of the dialog's
+description but sits after the button row in bits-ui's `Collapsible.Content`,
+`hidden` until the user opens Technical details; what bits-ui writes on that
+element (an `id`, `hidden`, `data-state` and a style of measured sizes) comes
+from the disclosure's state and never from the message (1.28, which replaces
+the `<span>` inside the description that 1.27 described at its anchor).
 
 ## 5. Install sequence & failure handling (confirmed)
 
@@ -622,8 +676,11 @@ from the error (1.27).
   same installer. It passed on the `v0.2.0-beta.1` candidate on 2026-11-01
   (run 41348557084, `v0.1.0` → `v0.2.0-beta.1`), and again on the
   `v0.2.0-beta.2` and `v0.2.0-beta.3` candidates (runs 41453536494 and
-  41646566234, 1.26), and on the `v0.2.0-beta.4` and `v0.2.0` candidates (runs
-  42888620251 and 42988069119, 1.27). This bullet said it had not
+  41646566234, 1.26), on the `v0.2.0-beta.4` and `v0.2.0` candidates (runs
+  42888620251 and 42988069119, 1.27), and on the `v0.2.1-beta.1`,
+  `v0.2.1-beta.2`, `v0.2.1-beta.3` and `v0.2.1` candidates, each updated from
+  `v0.2.0` (runs 44493056872, 45072731020, 45189785211 and 45272877662, 1.28).
+  This bullet said it had not
   yet passed on a candidate, and that the bundled NSIS template ended only the
   shell before installing, so that a manual reinstall over a running app had
   nothing covering the sidecar; the template has ended the sidecar too since
@@ -742,8 +799,8 @@ from the error (1.27).
   It should read target `tag`, enforcement `active`, include
   `["refs/tags/v*"]`, rules `creation`, `update` and `deletion`, and one
   bypass actor, `RepositoryRole` 5 (admin) with `bypass_mode` `always`; it read
-  so on 2026-11-02, when it was created, and again on 2026-11-09 (1.26) and
-  2026-11-18 (1.27).
+  so on 2026-11-02, when it was created, and again on 2026-11-09 (1.26),
+  2026-11-18 (1.27) and 2026-11-29 (1.28).
   `gh api repos/TheVoxRox/mail/rulesets`
   lists it beside the default branch's.
 
@@ -790,6 +847,17 @@ from the error (1.27).
     work for comments in files that change for other reasons. It does not say
     the comments matter: they misname a hook, and no claim and no code reads
     them.
+  - **Re-read in 1.28**, each in the tree at `403aaaba`: all four stand, and
+    the 1.28 pass adds none. Three more changes went by them: #1002 in
+    `windows-signed-release.yml`, #1021 in `lib.rs`, a few lines above the
+    `install_pending_update` comment that names `beforeunload`, and #1025,
+    which rewrote the `showUpdateFailure` comment in `updates.ts` and left the
+    `installPromptedUpdate` one. Of these stale comments, the ones in
+    `updates.ts`, `verify-updater-signature.mjs` and `lib/tauri-config.mjs`
+    are ones a change of their own would correct without an acknowledgement,
+    since [comment-only.mjs](../frontend/scripts/lib/comment-only.mjs) reads
+    TypeScript and JavaScript exactly; those in Rust and YAML would still cost
+    one.
 - **Base-config updater block is a dev reference, not the release source of
   truth.** [tauri.conf.json](../frontend/src-tauri/tauri.conf.json) carries a
   hardcoded pubkey + `TheVoxRox/mail` endpoint; the shipped values come from the
@@ -821,6 +889,51 @@ from the error (1.27).
 - [backend/SECURITY_RELEASE_CHECK.md](../backend/SECURITY_RELEASE_CHECK.md) — per-release security gate.
 
 ## 8. Change log
+
+- **1.28** (2026-11-29) — **re-verified against `403aaaba`, clearing the six
+  acknowledgements recorded since 2026-11-23; verdict stays PASS.** By a
+  session that wrote none of the delta, #1002 to #1035. It ran at 6 of 8, when
+  `check:audits` warned that the cap was near. The delta since `8e64a7f` was
+  read as one change (method above). The stopping rule was the default of
+  AUDIT_GUIDE §5, which the brief did not replace: a claim false at the audited
+  commit, or a finding that reaches confidentiality or integrity, blocks the
+  record; an availability-only finding, or an observation on code the delta
+  did not touch, is recorded and not chased. **No finding, and no claim false
+  at the audited commit.** Nothing in the trust chain moved:
+  - `check_for_update`, `download_pending_update`, `install_pending_update`,
+    `take_expected_update`, `PendingUpdate`, `DownloadedUpdate` and
+    `beta_endpoint_override` are byte-identical to the anchor. Under
+    `frontend/src-tauri/src` the delta is the window builder's title in
+    `lib.rs` (#1021) and one test string in `redact.rs` (#1035), and
+    `generate_handler!` lists the same commands as at `8e64a7f`.
+  - `capabilities/` is byte-identical: nothing under `updater:` or
+    `notification:`, and no `emit`.
+  - `tauri.conf.json` moved only its version, with the pinned key still
+    `068F68E532BCF6DC`.
+  - In `windows-signed-release.yml` only the build job's setup-java pin moved,
+    to the commit upstream's `v6.3.0` names. That job holds no updater key,
+    and `publish-release`, which does, runs no setup-java. `beta-channel.yml`
+    and the six release scripts are byte-identical. No `${{ }}` sits inside a
+    `run:` block of either workflow.
+  - `{@html}` is still absent from `frontend/src`. The failure dialog shows
+    the same text as at the anchor, now behind a disclosure.
+
+  **One claim had gone stale with the delta, and it now follows the code.** §4
+  placed the failure dialog's message in a `<span>` inside the description.
+  Since #1025 it is a `<p>` in a closed bits-ui Collapsible after the buttons,
+  still a text node with a constant `lang`. It was true at `8e64a7f`, so it is
+  not a false claim under the rule, and the threat model names neither
+  element, so no row moves.
+
+  Made more precise, from the four releases since 1.27: the key-pair gate and
+  the tag-on-`main` check passed on `v0.2.1-beta.1` to `v0.2.1`, and all four
+  are signed by the new key (§2). All four read `immutable: true` (§2), and
+  the update smoke passed on each candidate, updating from `v0.2.0` (§5). The
+  header's `Applies to` names `v0.2.1`. The four 1.24 observations stand (§6),
+  three more changes went by them, and §6 says which of the stale comments a
+  change of its own would correct at no cost to the ledger. Static apart from
+  the tests and the reads the method lists. The tests named there passed
+  locally at `403aaaba`, and CI on `main` at `403aaaba` passed.
 
 - **1.27** (2026-11-18) — **re-verified against `8e64a7f`, clearing the six
   acknowledgements recorded since 2026-11-09; verdict stays PASS.** By a

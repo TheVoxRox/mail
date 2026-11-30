@@ -13,6 +13,7 @@ import jakarta.mail.AuthenticationFailedException;
 import jakarta.mail.FolderClosedException;
 import jakarta.mail.StoreClosedException;
 
+import org.voxrox.mailbackend.exception.MailFailureCause;
 import org.voxrox.mailbackend.util.Throwables;
 
 /**
@@ -37,7 +38,8 @@ import org.voxrox.mailbackend.util.Throwables;
  * one-shot refresh-token path in
  * {@link ImapConnectionManager#executeWithLock(Long, ImapConnectionManager.Lane, ImapConnectionManager.StoreAction)};
  * a backoff cannot heal a stale or revoked token, so it is excluded even when
- * it appears wrapped deeper in the cause chain.
+ * it appears wrapped deeper in the cause chain. The one that only takes the
+ * type — the provider's "authenticated but not connected" — is transient.
  */
 final class TransientMailErrors {
 
@@ -56,6 +58,14 @@ final class TransientMailErrors {
      * (never transient).
      */
     static boolean isTransient(Throwable error) {
+        /*
+         * Ahead of the auth pass: the provider's "authenticated but not connected"
+         * takes the auth failure's type, but the sign-in went through and it passes,
+         * which is what a retry after a backoff is for (MailFailureCause).
+         */
+        if (MailFailureCause.isSessionNotConnected(error)) {
+            return true;
+        }
         // Bounded walk (see Throwables.causalChain) — an undetected transient cause
         // past the bound degrades to a recorded last_error, never to a hang.
         List<Throwable> chain = Throwables.causalChain(error);

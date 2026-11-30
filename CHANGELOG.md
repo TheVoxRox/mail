@@ -88,6 +88,20 @@ Entries before 2026-09-17 predate that split and are left as written.
   envelope sender up from the two, and a mail server may write that into the
   `Return-Path` recipients see. It is now your account's address
   (IMAP/SMTP audit B1-30, #1036).
+- An account whose Google or Microsoft sign-in stopped working keeps the
+  message that says so and where to sign in again. Every sync of such an
+  account fails because of the sign-in, and recording that failure overwrote
+  the message: an Outlook account read "Synchronizace složky Inbox selhala:
+  neočekávaná chyba, podrobnosti jsou v protokolu aplikace", which sent the
+  user to the log rather than to the button that fixes it (#1050).
+- An Outlook account is no longer asked to sign in again when Outlook answers
+  a sign-in it accepted with "User is authenticated but not connected." The
+  answer looks like a rejected sign-in, and the backend took it for one: it
+  refreshed the token, met the answer again and flagged the account, which
+  stopped its sync until the user signed in, although nothing was wrong with
+  the sign-in. The connection is now retried after a short wait, an action of
+  the user's falls back to the connection the sync holds, and an answer that
+  lasts shows as a connection failure until a later sync gets through (#1051).
 
 ### Frontend
 
@@ -99,6 +113,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   merge runs, so a merge the server refuses leaves the focus on it, inside
   the dialog and beside the error, where it used to drop to the page and Tab
   did nothing (#1010).
+- In the same dialog, the choice of the main contact reads like the app's
+  other radio groups: each choice is a radio and one line, the contact and its
+  first address ("Jan Novák, jan@example.com"), so two contacts of one name
+  still differ. A screen reader used to announce a list between the group's
+  name and its first choice, and NVDA's browse mode read the contact's address
+  count on a line of its own (#1053).
 - A vCard import no longer loses a hundred contacts over one address. The
   import let through any address with an `@` in it, the backend refuses one
   such as `jan@moje_firma.cz` or `petr@localhost`, and the bulk endpoint
@@ -192,6 +212,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   English inside the Czech sentence. A failed sync toast says "Účet …: …",
   as its detail already starts by saying what failed and it used to read
   "Synchronizace účtu … selhala: Synchronizace selhala: …" (#1028).
+- Signing an account in again from **Účty** brings the list up to date once
+  the sign-in in the browser has gone through: the warning, the **Znovu
+  přihlásit** button and the error under them go, a toast says the account
+  is signed in again, and the account syncs at once rather than at the next
+  scheduled pass. The list used to keep the error until the app was
+  restarted, after a sign-in that had succeeded, because nothing told it the
+  mail service had cleared it (#1050).
 
 ### Tauri / Release
 
@@ -203,6 +230,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The CodeQL action moves up a patch to 4.39.4, still pinned to a commit, and
+  takes the CodeQL bundle 2.27.5. Neither workflow it touches lies under an
+  audit's code paths, so no ledger entry follows (#1046).
 - The packaged sidecar smoke checks the Czech locale data through a page of
   contacts larger than the API allows. Its probe used the 404 for a missing
   account, whose message stopped quoting the id with #1028, so the smoke failed
@@ -294,6 +324,34 @@ Entries before 2026-09-17 predate that split and are left as written.
   messages by a grammar no user meets. The release checklist's review of
   temporary exceptions finds the holds in `.github/dependabot.yml`, where it
   still said the TypeScript one was not there (#1041).
+- The updater audit is re-verified against `403aaaba` (1.28) by an independent
+  pass over #1002 to #1035, clearing its ledger at six of eight
+  acknowledgements. No finding: the four `v0.2.1` releases are signed by the
+  pinned key, and §4 now places the failure dialog's message behind the
+  disclosure #1025 moved it to. The threat model and the verdict index follow
+  (#1048).
+- The OAuth audit is re-verified against `4f179326` (1.11) by an independent
+  pass over #917, #942, #1028 and #1029, clearing its ledger. No finding:
+  #1029's failure page after the filter holds as its author wrote it, and
+  reverting its catch fails the tests that cover it. §1's PKCE reading is
+  repeated for Spring Security 7.2.0, which the build resolves since #1011.
+  The threat model and the verdict index follow (#1049).
+- The sync-error fix lies under the IMAP/SMTP audit's code paths
+  (`MailSyncService`), and its ledger acknowledges the change, at 1 of 8: the
+  three sync-failure writes skip an account flagged for a new sign-in, and no
+  IMAP handling moves (#1050).
+- The IMAP/SMTP audit records the sign-in a provider accepts without a
+  session as a connection failure (1.97), rewrites §1's degradation and
+  retry-scoping claims to match, and waits for an independent pass. Its
+  ledger and the API surface audit's each acknowledge the change, at 2 of 8;
+  the threat model and the verdict index follow (#1051).
+- The IMAP/SMTP audit is re-verified against `e9a4a0d2` (1.98) by an
+  independent pass over #1050 and #1051, clearing its ledger at two of eight
+  acknowledgements. No finding: the retry and the degradation give Outlook's
+  "authenticated but not connected" no more than an I/O error gets, and a
+  revoked grant is still flagged by the token refresh. A reply that lasts is
+  recorded as a Low availability cost, not chased. The threat model and the
+  verdict index follow (#1052).
 
 ## [0.2.1] - 2026-11-24
 
