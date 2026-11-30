@@ -190,11 +190,11 @@
 						aria-busy={busy === 'read' || busy === 'unread' ? 'true' : undefined}
 					>
 						<Icon name="envelope" />
-						<span
-							>{busy === 'read' || busy === 'unread'
+						<span>
+							{busy === 'read' || busy === 'unread'
 								? $_('messages.bulkMarkingRead')
-								: $_('messages.bulkSeenMenu')}</span
-						>
+								: $_('messages.bulkSeenMenu')}
+						</span>
 						<Icon name="chevron-down" size={16} />
 					</Toolbar.Button>
 				{/snippet}

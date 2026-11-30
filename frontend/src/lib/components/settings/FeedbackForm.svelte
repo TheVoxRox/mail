@@ -201,8 +201,9 @@
 							aria-describedby={fieldErrors.category ? errorIdOf('category') : undefined}
 							class={nativeChoiceControlClass}
 						/>
-						<span class="text-foreground">{$_(`settings.feedback.category.options.${option}`)}</span
-						>
+						<span class="text-foreground">
+							{$_(`settings.feedback.category.options.${option}`)}
+						</span>
 					</label>
 				{/each}
 				{#if fieldErrors.category}

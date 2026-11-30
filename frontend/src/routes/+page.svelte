@@ -133,14 +133,18 @@
 					autofocus
 					aria-describedby="empty-mail-reason"
 					class="mt-4"
-					onclick={() => goto(resolve('settings/accounts/new'))}>{$_('accounts.addAccount')}</Button
+					onclick={() => goto(resolve('settings/accounts/new'))}
 				>
+					{$_('accounts.addAccount')}
+				</Button>
 			{:else}
 				<Button
 					aria-describedby="empty-mail-reason"
 					class="mt-4"
-					href={resolve('settings/accounts')}>{$_('accounts.goToAccounts')}</Button
+					href={resolve('settings/accounts')}
 				>
+					{$_('accounts.goToAccounts')}
+				</Button>
 			{/if}
 		</div>
 	{:else}
