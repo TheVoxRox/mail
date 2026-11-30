@@ -484,50 +484,47 @@
 								not reach: that filter matches on groupId, so dropping
 								org.springdoc left everything it pulls in sitting in the fat
 								jar. Measured in the shipped artifact rather than inferred
-								from the tree: swagger-core/models/annotations, the whole
-								Jackson 2 stack, the swagger-ui webjar and webjars-locator.
-								Nothing else in the tree depends on any of them (verified
-								with `mvn dependency:tree -Dverbose`), and at runtime none
-								could be reached anyway with springdoc itself absent.
+								from the tree: swagger-core/models/annotations, Jackson 3's
+								YAML dataformat with the snakeyaml-engine under it, the
+								swagger-ui webjar and webjars-locator. Nothing else in the
+								tree depends on any of them (verified with
+								`mvn dependency:tree -Dverbose`), and at runtime none could
+								be reached anyway with springdoc itself absent.
 
-								com.fasterxml.jackson.core:jackson-annotations is
-								deliberately NOT here. It looks like part of the same
-								group, but Jackson 3 depends on it
+								commons-lang3 is not here although springdoc is its only
+								compile-scope path: the jar already carried it when
+								springdoc 3.2.1 came in, and dropping it changes what ships,
+								which is a change of its own to smoke-test on the packaged
+								sidecar. com.fasterxml.jackson.core:jackson-annotations is
+								deliberately NOT here: Jackson 3 depends on it
 								(tools.jackson.core:jackson-databind -> jackson-annotations
-								2.21), so excluding the groupId wholesale breaks
-								serialization. Artifact-level excludes are what makes the
-								distinction possible; the Jackson 2 artifacts below share
-								their names with Jackson 3 ones under the tools.jackson.core
-								groupId, which is why both coordinates matter.
+								2.21), so excluding by groupId would break serialization;
+								artifact-level excludes are what makes the distinction
+								possible. springdoc 3.2.1 moved to swagger-core 3.0, which
+								renamed the swagger artifacts (dropping -jakarta) and runs
+								on Jackson 3, so the Jackson 2 stack these excludes used to
+								name is no longer in the tree.
 							-->
 							<excludes>
 								<exclude>
 									<groupId>io.swagger.core.v3</groupId>
-									<artifactId>swagger-core-jakarta</artifactId>
+									<artifactId>swagger-core</artifactId>
 								</exclude>
 								<exclude>
 									<groupId>io.swagger.core.v3</groupId>
-									<artifactId>swagger-annotations-jakarta</artifactId>
+									<artifactId>swagger-annotations</artifactId>
 								</exclude>
 								<exclude>
 									<groupId>io.swagger.core.v3</groupId>
-									<artifactId>swagger-models-jakarta</artifactId>
+									<artifactId>swagger-models</artifactId>
 								</exclude>
 								<exclude>
-									<groupId>com.fasterxml.jackson.core</groupId>
-									<artifactId>jackson-databind</artifactId>
-								</exclude>
-								<exclude>
-									<groupId>com.fasterxml.jackson.core</groupId>
-									<artifactId>jackson-core</artifactId>
-								</exclude>
-								<exclude>
-									<groupId>com.fasterxml.jackson.dataformat</groupId>
+									<groupId>tools.jackson.dataformat</groupId>
 									<artifactId>jackson-dataformat-yaml</artifactId>
 								</exclude>
 								<exclude>
-									<groupId>com.fasterxml.jackson.datatype</groupId>
-									<artifactId>jackson-datatype-jsr310</artifactId>
+									<groupId>org.snakeyaml</groupId>
+									<artifactId>snakeyaml-engine</artifactId>
 								</exclude>
 								<exclude>
 									<groupId>org.webjars</groupId>
@@ -998,31 +995,23 @@
 									<excludes>
 										<exclude>
 											<groupId>io.swagger.core.v3</groupId>
-											<artifactId>swagger-core-jakarta</artifactId>
+											<artifactId>swagger-core</artifactId>
 										</exclude>
 										<exclude>
 											<groupId>io.swagger.core.v3</groupId>
-											<artifactId>swagger-annotations-jakarta</artifactId>
+											<artifactId>swagger-annotations</artifactId>
 										</exclude>
 										<exclude>
 											<groupId>io.swagger.core.v3</groupId>
-											<artifactId>swagger-models-jakarta</artifactId>
+											<artifactId>swagger-models</artifactId>
 										</exclude>
 										<exclude>
-											<groupId>com.fasterxml.jackson.core</groupId>
-											<artifactId>jackson-databind</artifactId>
-										</exclude>
-										<exclude>
-											<groupId>com.fasterxml.jackson.core</groupId>
-											<artifactId>jackson-core</artifactId>
-										</exclude>
-										<exclude>
-											<groupId>com.fasterxml.jackson.dataformat</groupId>
+											<groupId>tools.jackson.dataformat</groupId>
 											<artifactId>jackson-dataformat-yaml</artifactId>
 										</exclude>
 										<exclude>
-											<groupId>com.fasterxml.jackson.datatype</groupId>
-											<artifactId>jackson-datatype-jsr310</artifactId>
+											<groupId>org.snakeyaml</groupId>
+											<artifactId>snakeyaml-engine</artifactId>
 										</exclude>
 										<exclude>
 											<groupId>org.webjars</groupId>

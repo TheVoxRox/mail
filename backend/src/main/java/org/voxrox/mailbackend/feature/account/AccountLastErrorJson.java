@@ -10,11 +10,11 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Jackson 3 ({@code tools.jackson}), like the rest of the application. Jackson
- * 2 is not shipped: {@code backend/pom.xml} excludes
- * {@code com.fasterxml.jackson.core} from the fat jar, because it only entered
- * the tree through springdoc, which is excluded too. The compile classpath
- * still has it, so a Jackson 2 import here compiles and every test passes — and
- * then the packaged sidecar dies on the first account it maps. See
+ * 2 is not shipped. It used to reach the compile classpath through springdoc,
+ * which the fat jar drops, so a Jackson 2 import here compiled and every test
+ * passed — and then the packaged sidecar died on the first account it mapped.
+ * Since springdoc 3.2.1 nothing brings it in, apart from the annotations
+ * Jackson 3 uses itself. See
  * {@code ArchitectureTest.productionCodeDoesNotUseJackson2}.
  */
 public final class AccountLastErrorJson {
