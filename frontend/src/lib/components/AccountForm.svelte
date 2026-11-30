@@ -19,7 +19,7 @@
 	import CustomServerFields from '#lib/components/account-form/CustomServerFields.svelte';
 	import { badgeVariants } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Field } from '#lib/components/ui/field/index.js';
+	import { Field, RequiredFieldsNote } from '#lib/components/ui/field/index.js';
 	import { focusRingWithin } from '#lib/components/ui/focus-ring/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
@@ -251,6 +251,15 @@
 	 * after the provider is the sign-in, its note read as its description.
 	 */
 	let signInOnly = $derived(oauthCtaPreset?.imapPassword === 'none');
+
+	/*
+	 * Whether the form shows a field marked required, and so needs the note
+	 * that explains the mark (#1054). The full form always does (the account
+	 * name at least); the compact one only when it asks for a password.
+	 */
+	const requiredFieldShown = $derived(
+		!compact || (!isOAuthAccount && !signInOnly && passwordField !== 'stored')
+	);
 	const OAUTH_SIGN_IN_ID = 'acc-oauth-sign-in';
 	let oauthNote = $derived.by(() => {
 		if (!oauthCtaPreset) return null;
@@ -735,9 +744,13 @@
 	class="max-w-2xl space-y-4"
 	aria-label={$_('accounts.form.label')}
 >
+	{#if requiredFieldShown}
+		<RequiredFieldsNote />
+	{/if}
 	{#if !compact}
 		<Field
 			for="acc-email"
+			required
 			label={$_('accounts.form.email')}
 			hint={$_('accounts.form.emailHint')}
 			error={fieldErrors.email}
@@ -752,7 +765,6 @@
 					bind:value={email}
 					bind:ref={emailInputEl}
 					oninput={scheduleResolve}
-					required
 					{...control}
 				/>
 			{/snippet}
@@ -810,6 +822,7 @@
 
 		<Field
 			for="acc-accountName"
+			required
 			label={$_('accounts.form.accountName')}
 			hint={$_('accounts.form.accountNameHint')}
 			error={fieldErrors.accountName}
@@ -822,7 +835,6 @@
 					type="text"
 					bind:value={accountName}
 					oninput={handleAccountNameInput}
-					required
 					{...control}
 				/>
 			{/snippet}
@@ -911,6 +923,7 @@
 			{:else}
 				<Field
 					for="acc-provider"
+					required
 					label={$_('accounts.form.provider')}
 					error={fieldErrors.provider}
 					errorId={errorIdOf('provider')}
@@ -920,7 +933,6 @@
 						<Select
 							id="acc-provider"
 							bind:value={providerId}
-							required
 							width="full"
 							onchange={handleProviderChange}
 							{...control}
@@ -996,6 +1008,7 @@
 	{#if !compact && !isOAuthAccount && !signInOnly}
 		<Field
 			for="acc-username"
+			required
 			label={$_('accounts.form.username')}
 			hint={$_('accounts.form.usernameHint')}
 			error={fieldErrors.username}
@@ -1008,7 +1021,6 @@
 					type="text"
 					autocomplete="username"
 					bind:value={username}
-					required
 					{...control}
 				/>
 			{/snippet}
@@ -1042,6 +1054,7 @@
 		<div class="space-y-1">
 			<Field
 				for="acc-password"
+				required
 				label={$_('accounts.form.password')}
 				hint={appPasswordHint?.text ?? null}
 				hintClass={appPasswordHint?.warning ? 'text-warning-foreground' : undefined}
@@ -1061,7 +1074,6 @@
 						type="password"
 						bind:value={password}
 						bind:ref={passwordInputEl}
-						required
 						autocomplete="current-password"
 						{...control}
 					/>

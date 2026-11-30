@@ -27,6 +27,13 @@
 export interface FieldControlProps {
 	'aria-describedby': string | undefined;
 	'aria-invalid': 'true' | undefined;
+	/**
+	 * The control's own `required`, so the mark beside the label and what a
+	 * screen reader says ("required") come from one prop and cannot disagree.
+	 * Every form that takes required fields is `novalidate`: the browser's
+	 * own bubble never shows, and the form's message says what is missing.
+	 */
+	required: true | undefined;
 }
 
 export interface FieldControlInput {
@@ -38,6 +45,8 @@ export interface FieldControlInput {
 	error?: string | null;
 	/** The id the caller gave the error element. */
 	errorId?: string;
+	/** Whether the field must be filled (see FieldControlProps.required). */
+	required?: boolean;
 }
 
 /** The id Field gives its hint element, or undefined when it renders none. */
@@ -58,13 +67,15 @@ export function fieldControlProps({
 	for: forId,
 	hint,
 	error,
-	errorId
+	errorId,
+	required
 }: FieldControlInput): FieldControlProps {
 	const ids = [hint ? fieldHintId(forId) : undefined, error ? errorId : undefined].filter(
 		(id): id is string => Boolean(id)
 	);
 	return {
 		'aria-describedby': ids.length > 0 ? ids.join(' ') : undefined,
-		'aria-invalid': error ? 'true' : undefined
+		'aria-invalid': error ? 'true' : undefined,
+		required: required ? true : undefined
 	};
 }

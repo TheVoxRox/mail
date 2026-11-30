@@ -68,4 +68,18 @@ describe('fieldControlProps', () => {
 			'aria-invalid': 'true'
 		});
 	});
+
+	/*
+	 * The mark beside the label is aria-hidden, so `required` on the control is
+	 * the only thing a screen reader hears (#1054). Both come from the Field's
+	 * one prop, so a field cannot show the mark and stay silent, or the reverse.
+	 */
+	it('makes the control required when the field is', () => {
+		expect(fieldControlProps({ for: 'acc-username', required: true }).required).toBe(true);
+	});
+
+	it('leaves the control optional otherwise, with no attribute at all', () => {
+		expect(fieldControlProps({ for: 'acc-displayName' }).required).toBeUndefined();
+		expect(fieldControlProps({ for: 'acc-displayName', required: false }).required).toBeUndefined();
+	});
 });

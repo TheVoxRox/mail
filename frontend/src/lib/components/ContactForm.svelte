@@ -8,7 +8,7 @@
 	import { announcePolite } from '#lib/stores/toasts.js';
 	import { installLeaveGuard } from '#lib/leaveGuard.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Field } from '#lib/components/ui/field/index.js';
+	import { Field, RequiredFieldsNote } from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Select } from '#lib/components/ui/select/index.js';
 	import { Surface } from '#lib/components/ui/surface/index.js';
@@ -345,6 +345,7 @@
 			<p id="contact-form-hint" class="mt-1 text-sm text-muted-foreground">
 				{$_('contacts.formHint')}
 			</p>
+			<RequiredFieldsNote class="mt-1" />
 		</div>
 	</div>
 
@@ -382,6 +383,7 @@
 				>
 					<Field
 						for={`contact-email-${index}`}
+						required={index === 0}
 						label={$_('contacts.emailFieldLabel', { values: { index: index + 1 } })}
 						error={emailErrors[index]}
 						errorId={emailErrorId(index)}
@@ -394,7 +396,6 @@
 								oninput={() => clearEmailError(index)}
 								placeholder={$_('contacts.emailPlaceholder')}
 								maxlength={255}
-								required={index === 0}
 								readonly={busy}
 								{...control}
 							/>

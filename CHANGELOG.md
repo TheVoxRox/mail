@@ -115,6 +115,13 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Frontend
 
+- Forms show which fields must be filled. A required field has an asterisk
+  after its label, and a note at the head of the form says what it means; a
+  screen reader says "povinné" on the field itself. Contact us and the contact
+  label dialog marked nothing, so the user learned what was required from the
+  errors after sending, and the account forms marked their fields for a screen
+  reader only. The marking now covers Contact us, the new-account wizard, the
+  account form, the contact form and the label dialog (#1054).
 - A button that starts a save, a delete, a check or a download keeps the
   focus while the work runs, and keeps it when the work fails. It used to turn
   disabled as it was pressed, and a disabled control loses the focus to the

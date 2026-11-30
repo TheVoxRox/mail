@@ -57,7 +57,8 @@
 		"technicalDetails": "Technické podrobnosti",
 		"close": "Zavřít",
 		"errorHttpStatus": "Akci se nepodařilo dokončit (kód chyby {status}). Zkuste to znovu.",
-		"errorUnexpected": "Nastala neočekávaná chyba."
+		"errorUnexpected": "Nastala neočekávaná chyba.",
+		"requiredFieldsNote": "Pole označená * jsou povinná."
 	},
 	"nav": {
 		"switchAccount": "Přepnout účet",

@@ -26,7 +26,7 @@
 		type FeedbackMessage
 	} from '#lib/feedback/message.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Field } from '#lib/components/ui/field/index.js';
+	import { Field, RequiredFieldsNote, RequiredMark } from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Surface } from '#lib/components/ui/surface/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
@@ -185,9 +185,10 @@
 		<h2 class="text-sm font-semibold">{$_('settings.feedback.form.heading')}</h2>
 
 		<form novalidate onsubmit={handleSubmit} class="space-y-4">
+			<RequiredFieldsNote />
 			<fieldset class="space-y-1">
 				<legend class="mb-1 block text-sm font-medium text-foreground">
-					{$_('settings.feedback.category.legend')}
+					{$_('settings.feedback.category.legend')}<RequiredMark />
 				</legend>
 				{#each FEEDBACK_CATEGORIES as option (option)}
 					<label for={`feedback-category-${option}`} class={cn(nativeChoiceClass, 'text-sm')}>
@@ -197,6 +198,7 @@
 							name="feedback-category"
 							value={option}
 							bind:group={category}
+							required
 							onchange={() => clearFieldError('category')}
 							aria-describedby={fieldErrors.category ? errorIdOf('category') : undefined}
 							class={nativeChoiceControlClass}
@@ -219,6 +221,7 @@
 
 			<Field
 				for={FIELD_INPUT_IDS.summary}
+				required
 				label={$_('settings.feedback.summary.label')}
 				hint={$_('settings.feedback.summary.hint', {
 					values: { max: FEEDBACK_SUMMARY_MAX_LENGTH }
@@ -240,6 +243,7 @@
 
 			<Field
 				for={FIELD_INPUT_IDS.description}
+				required
 				label={$_('settings.feedback.description.label')}
 				hint={$_(descriptionHintKey)}
 				error={fieldErrors.description}
