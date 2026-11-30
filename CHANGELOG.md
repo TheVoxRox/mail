@@ -19,6 +19,8 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+## [0.2.2-beta.1] - 2026-11-30
+
 ### Backend
 
 - The sidecar no longer ships Apache Commons Lang. Only springdoc pulled it
@@ -296,6 +298,46 @@ Entries before 2026-09-17 predate that split and are left as written.
   them, for the log export. Tauri's code generator takes sha2 0.11 at build
   time. The license list and the notice follow the tree (#1044).
 
+### Known issues
+
+Provisional until §9 of the 2026-11-30 candidate sheet, per
+[RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. The three of 0.2.1 that
+remain; the fourth, the merge dialog's silent unavailable button (#1007), is
+fixed above (#1010):
+
+- **A transient IMAP hiccup, `failed to create new store connection`, appears
+  in the log a couple of times a day.** A bounded retry with backoff recovers it
+  on the next attempt.
+- **Google sign-in works only for accounts on the test list.** The OAuth
+  consent screen stays in `Testing`.
+- **A hostile mail server can still run the mail service out of memory when
+  two such accounts sync at once.** What one account keeps is bounded by an
+  account budget, so a single hostile server costs only its own account. Three
+  restarts in a row still pause that account's sync.
+
+### Manual steps
+
+- **For the user:** an installation switched to the beta channel, on 0.2.0,
+  on 0.2.0-beta.2 to 0.2.0-beta.4, or on 0.2.1-beta.1 to 0.2.1, takes this
+  release through the updater; the stable channel stays on 0.2.1. An
+  installation of 0.1.0 or 0.2.0-beta.1 trusts only the retired signing key and
+  installs this release by hand: run its installer over the existing
+  installation, which keeps mail, accounts and settings. The release brings no
+  new migration; an installation older than 0.2.1-beta.2 runs
+  `V2__Fold_keys_and_strip_text`, as described under 0.2.1-beta.2.
+- **For the operator:** of the updater's inputs, `lib.rs` moved only in the
+  window's first title (#1021) and `updates.ts` only in a comment (#1025);
+  `release:status` judges whether §3b carries once this sheet is on `main`, and
+  if it does not, §3b is taken from an installation of 0.2.1 on the beta
+  channel once this prerelease is published. The screen-reader passes of
+  #1010, #1014, #1015 and #1053 were heard by the maintainer during
+  development, each with its `Heard by the maintainer: …` note, and so were
+  #1058 to #1061. Left for this beta, from `Not verified` notes nothing answers
+  yet: the Outlook fixes against a live account (#1050, #1051), a send through
+  a real provider under `EHLO [127.0.0.1]` (#1034), a reply and a forward in
+  the running app in both languages (#1016), and a first start on a Windows
+  display language other than Czech or English (#1018).
+
 ### Repo
 
 - The CodeQL action moves up a patch to 4.39.4, still pinned to a commit, and
@@ -446,6 +488,8 @@ Entries before 2026-09-17 predate that split and are left as written.
   updater audit's code paths, and its ledger acknowledges the change as the
   first of the eight it allows. The license list and the notice follow the
   tree (#1047).
+- The `0.2.2-beta.1` cut: the version in the seven files `bump:version`
+  writes, and the 2026-11-30 candidate sheet with §0 to §2 ticked (#1062).
 
 ## [0.2.1] - 2026-11-24
 
