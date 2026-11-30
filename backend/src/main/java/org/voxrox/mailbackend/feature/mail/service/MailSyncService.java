@@ -300,7 +300,7 @@ public class MailSyncService {
      */
     private void recordAccountSyncFailure(AccountEntity account, Exception e) {
         AuditLog.failure("sync_account", LogMasker.maskEmail(account.getEmail()), e.getClass().getSimpleName());
-        accountRepository.updateLastError(account.getId(), buildAccountSyncError(e), LocalDateTime.now());
+        accountRepository.updateLastErrorUnlessReauth(account.getId(), buildAccountSyncError(e), LocalDateTime.now());
     }
 
     /**
@@ -679,7 +679,8 @@ public class MailSyncService {
         String auditAction = isOptimisticLockConflict(e) ? "sync_optimistic_lock_conflict" : "sync_folder";
         AuditLog.failure(auditAction, LogMasker.maskEmail(account.getEmail()),
                 "folder=" + folderName + " " + e.getClass().getSimpleName());
-        accountRepository.updateLastError(account.getId(), buildFolderSyncError(folderName, e), LocalDateTime.now());
+        accountRepository.updateLastErrorUnlessReauth(account.getId(), buildFolderSyncError(folderName, e),
+                LocalDateTime.now());
     }
 
     /**
@@ -946,7 +947,7 @@ public class MailSyncService {
                     LogMasker.maskEmail(account.getEmail()), e.getMessage(), e);
             AuditLog.failure("sync_backfill_async", LogMasker.maskEmail(account.getEmail()),
                     "folder=" + folderName + " " + e.getClass().getSimpleName());
-            accountRepository.updateLastError(account.getId(), buildFolderSyncError(folderName, e),
+            accountRepository.updateLastErrorUnlessReauth(account.getId(), buildFolderSyncError(folderName, e),
                     LocalDateTime.now());
         }
     }
