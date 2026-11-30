@@ -342,26 +342,27 @@ public class MailFacade {
     }
 
     /*
-     * Deliberately not @Transactional: the local flag update is a single
-     * self-committing @Modifying statement, so by the time the async server action
-     * is dispatched the local write is durable — a rollback can no longer undo it
-     * while the server-side flag change proceeds.
+     * Deliberately not @Transactional: the local flag update commits in its own
+     * short transaction (MessageService.updateFlagByUser), so by the time the async
+     * server action is dispatched the local write is durable — a rollback can no
+     * longer undo it while the server-side flag change proceeds.
+     *
+     * That transaction also marks the flag as waiting for the server (#1063), and
+     * the server write clears the mark once the server has stored the value. A
+     * write that fails leaves it, so the folder's next sync writes the flag again
+     * and its reconciliation does not undo the change meanwhile. Before, a failed
+     * write was logged and dropped: a server without CONDSTORE then put the old
+     * value back on the next sync, and one with it never reported the message
+     * again.
      */
     public void updateMessageFlag(String stableId, MessageFlag flag, boolean value) {
         MessageEntity entity = messageService.getByStableId(stableId)
                 .orElseThrow(() -> new ResourceNotFoundException("Message not found for flag update: " + stableId,
                         "error.message.notFound"));
 
-        withDbWriteRetry(() -> {
-            switch (flag) {
-                case SEEN -> messageRepository.updateSeenStatus(stableId, value);
-                case FLAGGED -> messageRepository.updateFlaggedStatus(stableId, value);
-                case ANSWERED -> messageRepository.updateAnsweredStatus(stableId, value);
-            }
-        });
+        withDbWriteRetry(() -> messageService.updateFlagByUser(stableId, flag, value));
 
-        imapActionService.updateFlagsOnServerAsync(entity.getAccount().getId(), entity.getFolderName(), entity.getUid(),
-                flag, value);
+        imapActionService.writePendingFlagsAsync(entity.getAccount().getId(), entity.getFolderName(), entity.getUid());
     }
 
     public InputStream getAttachment(String stableId, String partPath) {

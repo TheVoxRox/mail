@@ -103,6 +103,8 @@ class MailSyncServiceTest {
     private FolderCountCache folderCountCache;
     @Mock
     private SyncCrashGuard crashGuard;
+    @Mock
+    private ImapActionService imapActionService;
 
     private MailSyncService service;
 
@@ -115,7 +117,7 @@ class MailSyncServiceTest {
     void setUp() {
         service = new MailSyncService(imapFolderService, messageRepository, syncStateService, lockManager,
                 maintenanceService, transactionTemplate, mailProps, eventPublisher, messageDownloader, flagSyncService,
-                mailMetrics, accountRepository, folderCountCache, crashGuard);
+                mailMetrics, accountRepository, folderCountCache, crashGuard, imapActionService);
 
         account = new AccountEntity();
         account.setId(ACCOUNT_ID);
@@ -1398,6 +1400,32 @@ class MailSyncServiceTest {
                     .contains("OptimisticLockingFailureException");
         }
 
+    }
+
+    @Nested
+    @DisplayName("performFullSyncCycle — flags waiting for the server (#1063)")
+    class WaitingFlags {
+
+        @Test
+        @DisplayName("Written once before the folder is opened, so the reconciliation reads them, retry or not")
+        void writtenOnceBeforeTheCycleOpensTheFolder() throws Exception {
+            stubExecuteInFolderRunCallback(mock(Folder.class));
+            stubTransactionTemplateExecuteRunCallback();
+            when(syncStateService.getOrCreateState(eq(ACCOUNT_ID), eq("INBOX"), eq(FolderRole.INBOX)))
+                    .thenReturn(new FolderSyncStateEntity());
+            when(flagSyncService.handleUidValidity(any())).thenReturn(true);
+            // The first attempt meets a blip, the retried one succeeds.
+            when(messageDownloader.syncNewMessages(any()))
+                    .thenThrow(new MessagingException("failed to create new store connection")).thenReturn(0);
+
+            assertThat(service.performFullSyncCycle(account, "INBOX", FolderRole.INBOX)).isTrue();
+
+            InOrder order = inOrder(imapActionService, imapFolderService);
+            order.verify(imapActionService).replayPendingFlags(ACCOUNT_ID, "INBOX");
+            order.verify(imapFolderService, times(2)).executeInFolderResynced(eq(ACCOUNT_ID), any(), eq("INBOX"), any(),
+                    any());
+            verify(imapActionService, times(1)).replayPendingFlags(ACCOUNT_ID, "INBOX");
+        }
     }
 
     @Nested

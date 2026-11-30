@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import jakarta.persistence.EntityManager;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +26,7 @@ import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.account.entity.MailServerConfig;
 import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
+import org.voxrox.mailbackend.feature.mail.entity.PendingFlagWriteEntity;
 
 /**
  * Integration tests for {@link MessageRepository} against a real SQLite +
@@ -63,6 +66,10 @@ class MessageRepositoryIT {
     private MessageRepository messageRepository;
     @Autowired
     private AccountRepository accountRepository;
+    @Autowired
+    private EntityManager entityManager;
+    @Autowired
+    private PendingFlagWriteRepository pendingFlagWrites;
 
     @Test
     @DisplayName("In-Reply-To match finds a genuine late-arriving-parent orphan (the root-only query missed it)")
@@ -472,6 +479,114 @@ class MessageRepositoryIT {
         m.setThreadPosition(1);
         m.setSeen(seen);
         return messageRepository.saveAndFlush(m);
+    }
+
+    /*
+     * Flags waiting for the server (#1063). These run the real SQL: the EXISTS in
+     * the reconciliation, the value condition on the clear and the cascade are what
+     * decide whether a user's change survives, and a mocked repository cannot say
+     * any of them.
+     */
+
+    @Test
+    @DisplayName("Marking a flag adds a row for the message, and a second flag joins the same row")
+    void markingAddsOneRowPerMessage() {
+        AccountEntity account = newAccount("pending-mark@example.com");
+        MessageEntity message = newMessage(account, 1L, "<pm@example.com>", null, "T-pm", "<pm@example.com>");
+
+        messageRepository.updateFlaggedStatus(message.getStableId(), true);
+        pendingFlagWrites.markFlagged(message.getStableId());
+        pendingFlagWrites.markSeen(message.getStableId());
+
+        PendingFlagWriteEntity row = pendingFlagWrites.findById(message.getId()).orElseThrow();
+        assertThat(row.getMessageId()).isEqualTo(message.getId());
+        assertThat(row.isFlaggedPending()).isTrue();
+        assertThat(row.isSeenPending()).isTrue();
+        assertThat(row.isAnsweredPending()).isFalse();
+        assertThat(pendingFlagWrites.findPending(account.getId(), "INBOX")).singleElement().satisfies(pending -> {
+            assertThat(pending.uid()).isEqualTo(1L);
+            assertThat(pending.uidValidity()).isEqualTo(1L);
+            assertThat(pending.flagged()).isTrue();
+            assertThat(pending.flaggedPending()).isTrue();
+            assertThat(pending.seen()).isFalse();
+            assertThat(pending.seenPending()).isTrue();
+        });
+        assertThat(pendingFlagWrites.findPendingOfUid(account.getId(), "INBOX", 1L)).hasSize(1);
+        assertThat(pendingFlagWrites.countPending(account.getId(), "INBOX")).isEqualTo(1L);
+        assertThat(pendingFlagWrites.countPending(account.getId(), "Archive")).isZero();
+    }
+
+    @Test
+    @DisplayName("The reconciliation leaves a waiting flag alone and still takes the server's others")
+    void reconciliationLeavesWaitingFlagAlone() {
+        AccountEntity account = newAccount("pending-reconcile@example.com");
+        MessageEntity message = newMessage(account, 1L, "<pr@example.com>", null, "T-pr", "<pr@example.com>");
+        messageRepository.updateSeenStatus(message.getStableId(), true);
+        pendingFlagWrites.markSeen(message.getStableId());
+
+        // The server still has the message unread, and another client flagged it.
+        messageRepository.updateFlagsIfChanged(account.getId(), "INBOX", 1L, false, true, false);
+
+        MessageEntity row = reload(message);
+        assertThat(row.isSeen()).as("the user's read, which the server has not stored").isTrue();
+        assertThat(row.isFlagged()).as("the server's flag, which nobody here changed").isTrue();
+    }
+
+    @Test
+    @DisplayName("Once the mark is cleared the reconciliation takes the server's value, as before")
+    void reconciliationTakesServerValueWithoutMark() {
+        AccountEntity account = newAccount("pending-none@example.com");
+        MessageEntity message = newMessage(account, 1L, "<pn@example.com>", null, "T-pn", "<pn@example.com>");
+        messageRepository.updateSeenStatus(message.getStableId(), true);
+        pendingFlagWrites.markSeen(message.getStableId());
+        pendingFlagWrites.clearSeen(account.getId(), "INBOX", List.of(1L), true);
+
+        messageRepository.updateFlagsIfChanged(account.getId(), "INBOX", 1L, false, false, false);
+
+        assertThat(reload(message).isSeen()).isFalse();
+    }
+
+    @Test
+    @DisplayName("A mark is cleared only while the message still holds the value the server stored")
+    void clearOnlyForTheStoredValue() {
+        AccountEntity account = newAccount("pending-clear@example.com");
+        MessageEntity message = newMessage(account, 1L, "<pc@example.com>", null, "T-pc", "<pc@example.com>");
+        // Read, then unread again before the write of the read came back.
+        messageRepository.updateSeenStatus(message.getStableId(), true);
+        pendingFlagWrites.markSeen(message.getStableId());
+        messageRepository.updateSeenStatus(message.getStableId(), false);
+        pendingFlagWrites.markSeen(message.getStableId());
+
+        assertThat(pendingFlagWrites.clearSeen(account.getId(), "INBOX", List.of(1L), true)).isZero();
+        pendingFlagWrites.deleteSettled();
+        assertThat(pendingFlagWrites.findPending(account.getId(), "INBOX")).as("after the stale clear").hasSize(1);
+
+        assertThat(pendingFlagWrites.clearSeen(account.getId(), "INBOX", List.of(1L), false)).isOne();
+        assertThat(pendingFlagWrites.deleteSettled()).isOne();
+        assertThat(pendingFlagWrites.findById(message.getId())).as("after the clear of the newest value").isEmpty();
+    }
+
+    @Test
+    @DisplayName("A message's waiting flags go with it, and a deletion by UID takes only the ones named")
+    void waitingFlagsGoWithTheirMessage() {
+        AccountEntity account = newAccount("pending-cascade@example.com");
+        MessageEntity first = newMessage(account, 1L, "<pd1@example.com>", null, "T-pd1", "<pd1@example.com>");
+        MessageEntity second = newMessage(account, 2L, "<pd2@example.com>", null, "T-pd2", "<pd2@example.com>");
+        MessageEntity third = newMessage(account, 3L, "<pd3@example.com>", null, "T-pd3", "<pd3@example.com>");
+        pendingFlagWrites.markSeen(first.getStableId());
+        pendingFlagWrites.markSeen(second.getStableId());
+        pendingFlagWrites.markSeen(third.getStableId());
+
+        messageRepository.deleteAllByAccountIdAndFolderNameAndUidIn(account.getId(), "INBOX", List.of(1L));
+        assertThat(pendingFlagWrites.deleteForUids(account.getId(), "INBOX", List.of(2L))).isOne();
+
+        assertThat(pendingFlagWrites.findPending(account.getId(), "INBOX")).extracting(PendingFlagRow::uid)
+                .containsExactly(3L);
+    }
+
+    private MessageEntity reload(MessageEntity message) {
+        entityManager.clear();
+        return messageRepository.findById(message.getId()).orElseThrow();
     }
 
     private AccountEntity newAccount(String email) {

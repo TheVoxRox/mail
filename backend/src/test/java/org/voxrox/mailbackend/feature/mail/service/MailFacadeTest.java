@@ -585,8 +585,8 @@ class MailFacadeTest {
 
             mailFacade.updateMessageFlag(STABLE_ID, MessageFlag.SEEN, true);
 
-            verify(messageRepository).updateSeenStatus(STABLE_ID, true);
-            verify(imapActionService).updateFlagsOnServerAsync(ACCOUNT_ID, FOLDER_INBOX, UID, MessageFlag.SEEN, true);
+            verify(messageService).updateFlagByUser(STABLE_ID, MessageFlag.SEEN, true);
+            verify(imapActionService).writePendingFlagsAsync(ACCOUNT_ID, FOLDER_INBOX, UID);
         }
 
         @Test
@@ -596,9 +596,8 @@ class MailFacadeTest {
 
             mailFacade.updateMessageFlag(STABLE_ID, MessageFlag.FLAGGED, true);
 
-            verify(messageRepository).updateFlaggedStatus(STABLE_ID, true);
-            verify(imapActionService).updateFlagsOnServerAsync(ACCOUNT_ID, FOLDER_INBOX, UID, MessageFlag.FLAGGED,
-                    true);
+            verify(messageService).updateFlagByUser(STABLE_ID, MessageFlag.FLAGGED, true);
+            verify(imapActionService).writePendingFlagsAsync(ACCOUNT_ID, FOLDER_INBOX, UID);
         }
 
         @Test
@@ -608,9 +607,8 @@ class MailFacadeTest {
 
             mailFacade.updateMessageFlag(STABLE_ID, MessageFlag.ANSWERED, false);
 
-            verify(messageRepository).updateAnsweredStatus(STABLE_ID, false);
-            verify(imapActionService).updateFlagsOnServerAsync(ACCOUNT_ID, FOLDER_INBOX, UID, MessageFlag.ANSWERED,
-                    false);
+            verify(messageService).updateFlagByUser(STABLE_ID, MessageFlag.ANSWERED, false);
+            verify(imapActionService).writePendingFlagsAsync(ACCOUNT_ID, FOLDER_INBOX, UID);
         }
 
         @Test
@@ -860,13 +858,13 @@ class MailFacadeTest {
         @DisplayName("Transient lock failure on a flag update is retried, then succeeds")
         void retriesTransientLockFailureOnFlagUpdate() {
             when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
-            doThrow(new CannotAcquireLockException("SQLITE_BUSY")).doNothing().when(messageRepository)
-                    .updateSeenStatus(STABLE_ID, true);
+            doThrow(new CannotAcquireLockException("SQLITE_BUSY")).doNothing().when(messageService)
+                    .updateFlagByUser(STABLE_ID, MessageFlag.SEEN, true);
 
             mailFacade.updateMessageFlag(STABLE_ID, MessageFlag.SEEN, true);
 
-            verify(messageRepository, times(2)).updateSeenStatus(STABLE_ID, true);
-            verify(imapActionService).updateFlagsOnServerAsync(ACCOUNT_ID, FOLDER_INBOX, UID, MessageFlag.SEEN, true);
+            verify(messageService, times(2)).updateFlagByUser(STABLE_ID, MessageFlag.SEEN, true);
+            verify(imapActionService).writePendingFlagsAsync(ACCOUNT_ID, FOLDER_INBOX, UID);
         }
     }
 

@@ -6,8 +6,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.voxrox.mailbackend.feature.mail.dto.MailSummaryResponse;
+import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingFlagWriteRepository;
 
 import module java.base;
 
@@ -15,9 +17,37 @@ import module java.base;
 public class MessageService {
 
     private final MessageRepository messageRepository;
+    private final PendingFlagWriteRepository pendingFlagWriteRepository;
 
-    public MessageService(MessageRepository messageRepository) {
+    public MessageService(MessageRepository messageRepository, PendingFlagWriteRepository pendingFlagWriteRepository) {
         this.messageRepository = messageRepository;
+        this.pendingFlagWriteRepository = pendingFlagWriteRepository;
+    }
+
+    /**
+     * The user's change to one flag: the value on the message row, and the mark
+     * that the server has yet to store it (#1063), in one transaction, so neither
+     * is ever written without the other. The mark is set even when the row already
+     * holds the value: the server write follows either way, and a value the row
+     * holds may be one the server never took. A short transaction with no IMAP
+     * inside it; the server write is dispatched after it commits.
+     */
+    @Transactional
+    public void updateFlagByUser(String stableId, MessageFlag flag, boolean value) {
+        switch (flag) {
+            case SEEN -> {
+                messageRepository.updateSeenStatus(stableId, value);
+                pendingFlagWriteRepository.markSeen(stableId);
+            }
+            case FLAGGED -> {
+                messageRepository.updateFlaggedStatus(stableId, value);
+                pendingFlagWriteRepository.markFlagged(stableId);
+            }
+            case ANSWERED -> {
+                messageRepository.updateAnsweredStatus(stableId, value);
+                pendingFlagWriteRepository.markAnswered(stableId);
+            }
+        }
     }
 
     /**

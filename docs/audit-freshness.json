@@ -101,5 +101,17 @@
         "note": "#1055: UpdatePromptDialog's three buttons and About's Check for updates, Reconnect and diagnostics buttons go from disabled={busy} to aria-disabled={busy}, so the pressed one keeps its focus while the work runs. Button now refuses a press while aria-disabled, so none of them can start an update check, an install, a skip or a postpone during an install or a check, as the native attribute did. Every changed line was read; no update check, channel, signature verification, download, install or failure path is touched. Verdict unchanged."
       }
     ]
+  },
+  "docs/IMAP_SMTP_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "477510ee772e89bb4b3dafc3daa87905bff4263f",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "afb7188f00814cc09ff658167bd27ab417401252"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-11-30",
+        "note": "#1063: a flag the user changes now waits until the server stores it. MessageService.updateFlagByUser writes the value and a mark in pending_flag_writes (a new table from V3; its entity and repository sit outside Code paths) in one transaction. ImapActionService.writePendingFlagsAsync stores the row's value while it holds the lane, clears the mark only for the value it stored, and keeps it on every failure but a NO or BAD to the STORE, a read-only folder, a message gone from the folder or a moved UIDVALIDITY, which the old write never checked. MailSyncService.runFolderCycle first calls replayPendingFlags, which opens the folder READ_WRITE only when a mark waits, and MessageRepository.updateFlagsIfChanged leaves a marked flag alone. Every changed line was read. What a server can make of it: the replay sends a UID FETCH (UID) for the marked UIDs and one STORE per flag, value and batch of batch-size, all through BoundedImapProtocol like every other command (B1-8, B1-14). The marked UIDs are rows the user changed, and the READ_WRITE open closes as every user action's does (ImapFolderExecutor). No fetch, parse, persistence or window bound moves; deleteOlderThan and the pruner are unchanged. No TLS, sign-in or connect path changes. Verdict unchanged."
+      }
+    ]
   }
 }

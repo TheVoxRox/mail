@@ -353,6 +353,59 @@ a released Java migration, for example to keep V2 compiling against a changed
 `TextFold`, which needs a mechanism for an acknowledged exception rather than a
 weaker gate.
 
+### A flag the user changes is kept until the server takes it
+
+**Decided 2026-11-30** (#1063). A change to a message's read, flagged or
+answered state is written to its row, and in the same transaction marked as
+not yet stored by the server (`pending_flag_writes`, migration V3: one row per
+message with a flag waiting, deleted with the message). The server write that
+follows stores the row's value at the time it runs, not the value of the
+click, and clears the mark only while the row still holds what it stored. A
+write that fails leaves the mark. The folder's next sync writes every marked
+flag before it reads the server's, and its reconciliation does not overwrite a
+marked flag.
+
+A mark ends without the server storing the value in three cases only. The
+server answers the STORE with NO or BAD, or opens the folder read-only. The
+message is no longer in the folder on the server. Or the folder's UIDVALIDITY
+moved, so the UID names another message. In each the server's answer is final,
+and its flags win from the next reconciliation on. Every other failure keeps
+the mark, however often it repeats.
+
+Why: before, a write that failed was logged and dropped, and what followed
+depended on the server. A server without CONDSTORE (Exchange Online, seznam.cz)
+reports every flag on every cycle, so the next sync put the old value back and
+the user's click was gone. A server with CONDSTORE (Gmail) or QRESYNC reports
+only what changed since the folder's MODSEQ, so the message was never reported
+again. It stayed read here and unread on the server, in every other client and
+in this client's own unread badge, which counts from the server. The mark says
+only which flags wait, not their values, because the message row already holds
+the value the user wants. A later click replaces it without any ordering to
+keep, and a message that is deleted takes its mark with it. A mark kept in
+memory would have been lost with the app. On the CONDSTORE path nothing else
+would ever correct that, so the mark is durable. Retrying in place, a backoff
+inside the write, was the smaller change, but it covers only an outage shorter
+than its budget. The mark is a table of its own rather than three columns on
+`messages`: `ALTER TABLE ADD COLUMN` puts a column behind the cached body,
+where every read walks the body's overflow pages (`MessagesColumnOrderTest`),
+and moving it in front means rebuilding the largest table of every
+installation.
+
+The same drop exists for a move, a delete and a delete in trash
+(`ImapActionService.moveOnServerAsync`, `hardDeleteAsync`). It is not covered
+by this, because their local row is already gone when the server write runs, so
+nothing is left to carry a mark. Nor is the local window's eviction: a marked
+row past the limit is deleted like any other. Keeping it would leave a row
+below the window, and the cycle's hole scan would then download everything
+between it and the window, against the bound the window exists for (IMAP/SMTP
+audit, B1-14). The loss needs the replay at the start of a cycle to fail while
+the same cycle downloads enough new mail to push the row out, so the server is
+reachable for one and not the other.
+
+**Revisit when:** moves and deletes get a durable record of their own, which
+could then carry flag changes too; or a server is found to answer NO to a
+STORE for a reason that passes, which would make "refused" a failure to keep.
+
 ### An incomplete Let's Encrypt chain is completed from bundled intermediates, not fetched
 
 **Decided 2026-11-18** (#928). The sidecar's JDK trusts ISRG Root X1 and X2

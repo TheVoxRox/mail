@@ -2,6 +2,10 @@ package org.voxrox.mailbackend.feature.mail.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -9,18 +13,35 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
+import java.time.Duration;
+import java.util.List;
+
 import jakarta.mail.Flags;
 import jakarta.mail.Folder;
+import jakarta.mail.FolderClosedException;
 import jakarta.mail.Message;
+import jakarta.mail.MessagingException;
+import jakarta.mail.ReadOnlyFolderException;
 import jakarta.mail.UIDFolder;
 
+import org.eclipse.angus.mail.iap.CommandFailedException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
+import org.voxrox.mailbackend.core.config.MailClientProperties;
+import org.voxrox.mailbackend.core.config.mail.SyncProperties;
 import org.voxrox.mailbackend.core.metrics.MailMetrics;
-import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
+import org.voxrox.mailbackend.exception.ErrorCode;
+import org.voxrox.mailbackend.exception.MailConnectionException;
+import org.voxrox.mailbackend.exception.MailOperationException;
+import org.voxrox.mailbackend.feature.mail.repository.PendingFlagRow;
+import org.voxrox.mailbackend.feature.mail.repository.PendingFlagWriteRepository;
 import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
 
 import ch.qos.logback.classic.Level;
@@ -44,10 +65,20 @@ class ImapActionServiceTest {
     @Mock
     private MailMetrics metrics;
 
+    @Mock
+    private PendingFlagWriteRepository pendingFlagWrites;
+
+    private ImapActionService service(FolderListCache folderListCache) {
+        SyncProperties sync = new SyncProperties(100, 2, Duration.ofMinutes(5), Duration.ofSeconds(10), 50, 30, 300, 4,
+                256, 200, Duration.ofMinutes(30), Duration.ofSeconds(30), Duration.ofHours(1));
+        // ImapActionService reads only mailProps.sync().batchSize().
+        return new ImapActionService(folderExecutor, connectionManager, metrics, folderListCache, pendingFlagWrites,
+                new MailClientProperties(null, null, sync, null));
+    }
+
     @Test
     void moveOnServerAsyncShouldRecordFailureWhenExecutorThrowsBeforeAction() {
-        ImapActionService service = new ImapActionService(folderExecutor, connectionManager, metrics,
-                new FolderListCache());
+        ImapActionService service = service(new FolderListCache());
         doThrow(new RuntimeException("connection down")).when(folderExecutor).executeReadWrite(eq(7L),
                 eq(Lane.BACKGROUND), eq("INBOX"), any());
 
@@ -56,22 +87,229 @@ class ImapActionServiceTest {
         verify(metrics).recordMove(MailMetrics.OUTCOME_FAILURE);
     }
 
-    @Test
-    void updateFlagsOnServerAsyncShouldSwallowExecutorFailure() {
-        ImapActionService service = new ImapActionService(folderExecutor, connectionManager, metrics,
-                new FolderListCache());
-        doThrow(new RuntimeException("connection down")).when(folderExecutor).executeReadWrite(eq(7L),
-                eq(Lane.BACKGROUND), eq("INBOX"), any());
+    /**
+     * The server half of a flag the user changed (#1063). The row already holds the
+     * value and marks it as waiting; these pin which outcomes clear that mark and
+     * which keep it for the folder's next sync.
+     */
+    @Nested
+    @DisplayName("Writing waiting flags to the server")
+    class PendingFlags {
 
-        service.updateFlagsOnServerAsync(7L, "INBOX", 42L, MessageFlag.SEEN, true);
+        private static final String INBOX = "INBOX";
+        private static final long UID = 42L;
+        private static final long UID_VALIDITY = 3L;
 
-        verify(folderExecutor).executeReadWrite(eq(7L), eq(Lane.BACKGROUND), eq("INBOX"), any());
+        private final FolderListCache folderListCache = mock(FolderListCache.class);
+        private ImapActionService service;
+        private final Folder folder = mock(Folder.class);
+        private final UIDFolder uidFolder = mock(UIDFolder.class);
+        private final Message message = mock(Message.class);
+
+        // Not in the field initializer: the outer test's @Mock fields are filled only
+        // before each test, after this nested instance is built.
+        @BeforeEach
+        void setUp() {
+            service = service(folderListCache);
+        }
+
+        @Test
+        @DisplayName("Stores the row's value and clears its mark")
+        void storesTheRowValueAndClearsItsMark() throws Exception {
+            List<PendingFlagRow> rows = List.of(seenRow(UID, UID_VALIDITY, true));
+            when(pendingFlagWrites.findPendingOfUid(ACCOUNT_ID, INBOX, UID)).thenReturn(rows);
+            serverHolds(UID_VALIDITY, new long[]{UID}, message);
+
+            service.writePendingFlagsAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(folder).setFlags(new Message[]{message}, new Flags(Flags.Flag.SEEN), true);
+            verify(pendingFlagWrites).clearSeen(ACCOUNT_ID, INBOX, List.of(UID), true);
+            verify(folderListCache).invalidate(ACCOUNT_ID);
+        }
+
+        @Test
+        @DisplayName("Nothing waiting: the folder is not opened")
+        void nothingWaitingOpensNothing() {
+            when(pendingFlagWrites.findPendingOfUid(ACCOUNT_ID, INBOX, UID)).thenReturn(List.of());
+
+            service.writePendingFlagsAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(folderExecutor, never()).executeReadWrite(anyLong(), any(), anyString(), any());
+        }
+
+        @Test
+        @DisplayName("A connection that cannot be opened keeps the mark, and nothing escapes the async task")
+        void connectionFailureKeepsTheMark() {
+            when(pendingFlagWrites.findPendingOfUid(ACCOUNT_ID, INBOX, UID))
+                    .thenReturn(List.of(seenRow(UID, UID_VALIDITY, true)));
+            doThrow(new MailConnectionException("IMAP session not opened by the provider",
+                    new IOException("User is authenticated but not connected."))).when(folderExecutor)
+                    .executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(INBOX), any());
+
+            service.writePendingFlagsAsync(ACCOUNT_ID, INBOX, UID);
+
+            verifyNoMarkCleared();
+        }
+
+        @Test
+        @DisplayName("A connection that drops under the STORE keeps the mark")
+        void droppedStoreKeepsTheMark() throws Exception {
+            when(pendingFlagWrites.findPendingOfUid(ACCOUNT_ID, INBOX, UID))
+                    .thenReturn(List.of(seenRow(UID, UID_VALIDITY, true)));
+            when(uidFolder.getUIDValidity()).thenReturn(UID_VALIDITY);
+            when(uidFolder.getMessagesByUID(new long[]{UID})).thenReturn(new Message[]{message});
+            FolderClosedException dropped = new FolderClosedException(folder, "connection reset");
+            doThrow(dropped).when(folder).setFlags(any(Message[].class), any(Flags.class), eq(true));
+            // What ImapFolderExecutor makes of a MessagingException the action throws.
+            when(folderExecutor.executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(INBOX), any()))
+                    .thenAnswer(invocation -> {
+                        try {
+                            return invocation.<ImapFolderAction<?>>getArgument(3).apply(folder, uidFolder);
+                        } catch (MessagingException e) {
+                            throw new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR, "Failed", e);
+                        }
+                    });
+
+            service.writePendingFlagsAsync(ACCOUNT_ID, INBOX, UID);
+
+            verifyNoMarkCleared();
+        }
+
+        @Test
+        @DisplayName("A STORE the server answers NO settles the change: the mark is cleared")
+        void refusedStoreClearsTheMark() throws Exception {
+            when(pendingFlagWrites.findPendingOfUid(ACCOUNT_ID, INBOX, UID))
+                    .thenReturn(List.of(seenRow(UID, UID_VALIDITY, true)));
+            serverHolds(UID_VALIDITY, new long[]{UID}, message);
+            doThrow(new MessagingException("STORE failed", new CommandFailedException("NO STORE failed"))).when(folder)
+                    .setFlags(any(Message[].class), any(Flags.class), eq(true));
+
+            service.writePendingFlagsAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(pendingFlagWrites).clearSeen(ACCOUNT_ID, INBOX, List.of(UID), true);
+            verify(folderListCache, never()).invalidate(ACCOUNT_ID);
+        }
+
+        @Test
+        @DisplayName("A message the server no longer has settles the change")
+        void goneMessageClearsTheMark() throws Exception {
+            when(pendingFlagWrites.findPendingOfUid(ACCOUNT_ID, INBOX, UID))
+                    .thenReturn(List.of(seenRow(UID, UID_VALIDITY, true)));
+            serverHolds(UID_VALIDITY, new long[]{UID}, (Message) null);
+
+            service.writePendingFlagsAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(folder, never()).setFlags(any(Message[].class), any(Flags.class), anyBoolean());
+            verify(pendingFlagWrites).deleteForUids(ACCOUNT_ID, INBOX, List.of(UID));
+        }
+
+        @Test
+        @DisplayName("A UID fetched under another UIDVALIDITY is never stored: it names another message now")
+        void uidOfAnotherUidValidityIsNotStored() throws Exception {
+            when(pendingFlagWrites.findPendingOfUid(ACCOUNT_ID, INBOX, UID))
+                    .thenReturn(List.of(seenRow(UID, UID_VALIDITY, true)));
+            when(uidFolder.getUIDValidity()).thenReturn(UID_VALIDITY + 1);
+            stubExecutorRuns(INBOX);
+
+            service.writePendingFlagsAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(uidFolder, never()).getMessagesByUID(any(long[].class));
+            verify(folder, never()).setFlags(any(Message[].class), any(Flags.class), anyBoolean());
+            verify(pendingFlagWrites).deleteForUids(ACCOUNT_ID, INBOX, List.of(UID));
+        }
+
+        @Test
+        @DisplayName("A folder the server opens read-only settles every change in it")
+        void readOnlyFolderClearsTheMarks() {
+            List<PendingFlagRow> rows = List.of(seenRow(UID, UID_VALIDITY, true));
+            when(pendingFlagWrites.findPendingOfUid(ACCOUNT_ID, INBOX, UID)).thenReturn(rows);
+            doThrow(new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR, "Failed",
+                    new ReadOnlyFolderException(folder, "Cannot open in desired mode"))).when(folderExecutor)
+                    .executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(INBOX), any());
+
+            service.writePendingFlagsAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(pendingFlagWrites).deleteForUids(ACCOUNT_ID, INBOX, List.of(UID));
+        }
+
+        @Test
+        @DisplayName("The sync's replay stores one command per flag, value and batch, and clears each batch")
+        void replayGroupsByFlagValueAndBatch() throws Exception {
+            // Batch size 2: three messages to mark read take two STOREs.
+            Message m1 = mock(Message.class);
+            Message m2 = mock(Message.class);
+            Message m3 = mock(Message.class);
+            Message m4 = mock(Message.class);
+            Message m5 = mock(Message.class);
+            List<PendingFlagRow> rows = List.of(seenRow(1L, UID_VALIDITY, true), seenRow(2L, UID_VALIDITY, true),
+                    seenRow(3L, UID_VALIDITY, true), seenRow(4L, UID_VALIDITY, false),
+                    new PendingFlagRow(5L, UID_VALIDITY, false, false, true, true, false, false));
+            when(pendingFlagWrites.countPending(ACCOUNT_ID, INBOX)).thenReturn(5L);
+            when(pendingFlagWrites.findPending(ACCOUNT_ID, INBOX)).thenReturn(rows);
+            serverHolds(UID_VALIDITY, new long[]{1L, 2L, 3L, 4L, 5L}, m1, m2, m3, m4, m5);
+
+            service.replayPendingFlags(ACCOUNT_ID, INBOX);
+
+            Flags seen = new Flags(Flags.Flag.SEEN);
+            verify(folder).setFlags(new Message[]{m1, m2}, seen, true);
+            verify(folder).setFlags(new Message[]{m3}, seen, true);
+            verify(folder).setFlags(new Message[]{m4}, seen, false);
+            verify(folder).setFlags(new Message[]{m5}, new Flags(Flags.Flag.FLAGGED), true);
+            verify(pendingFlagWrites).clearSeen(ACCOUNT_ID, INBOX, List.of(1L, 2L), true);
+            verify(pendingFlagWrites).clearSeen(ACCOUNT_ID, INBOX, List.of(3L), true);
+            verify(pendingFlagWrites).clearSeen(ACCOUNT_ID, INBOX, List.of(4L), false);
+            verify(pendingFlagWrites).clearFlagged(ACCOUNT_ID, INBOX, List.of(5L), true);
+        }
+
+        @Test
+        @DisplayName("The sync's replay opens nothing when no flag waits")
+        void replayWithNothingWaitingOpensNothing() {
+            when(pendingFlagWrites.countPending(ACCOUNT_ID, INBOX)).thenReturn(0L);
+
+            service.replayPendingFlags(ACCOUNT_ID, INBOX);
+
+            verify(folderExecutor, never()).executeReadWrite(anyLong(), any(), anyString(), any());
+        }
+
+        @Test
+        @DisplayName("The sync's replay never throws: a failure keeps the marks for the next cycle")
+        void replayFailureKeepsTheMarks() {
+            when(pendingFlagWrites.countPending(ACCOUNT_ID, INBOX)).thenReturn(1L);
+            doThrow(new MailConnectionException("Critical IMAP error", new IOException("Connection refused")))
+                    .when(folderExecutor).executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(INBOX), any());
+
+            service.replayPendingFlags(ACCOUNT_ID, INBOX);
+
+            verifyNoMarkCleared();
+        }
+
+        private void serverHolds(long uidValidity, long[] uids, Message... messages) throws MessagingException {
+            when(uidFolder.getUIDValidity()).thenReturn(uidValidity);
+            when(uidFolder.getMessagesByUID(uids)).thenReturn(messages);
+            stubExecutorRuns(INBOX);
+        }
+
+        private void stubExecutorRuns(String folderName) {
+            when(folderExecutor.executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(folderName), any()))
+                    .thenAnswer(invocation -> invocation.<ImapFolderAction<?>>getArgument(3).apply(folder, uidFolder));
+        }
+
+        private void verifyNoMarkCleared() {
+            verify(pendingFlagWrites, never()).clearSeen(anyLong(), anyString(), anyList(), anyBoolean());
+            verify(pendingFlagWrites, never()).clearFlagged(anyLong(), anyString(), anyList(), anyBoolean());
+            verify(pendingFlagWrites, never()).clearAnswered(anyLong(), anyString(), anyList(), anyBoolean());
+            verify(pendingFlagWrites, never()).deleteForUids(anyLong(), anyString(), anyList());
+            verify(pendingFlagWrites, never()).deleteSettled();
+        }
+
+        private static PendingFlagRow seenRow(long uid, long uidValidity, boolean seen) {
+            return new PendingFlagRow(uid, uidValidity, seen, true, false, false, false, false);
+        }
     }
 
     @Test
     void moveOnServerAsyncShouldUseReadWriteSourceFolder() {
-        ImapActionService service = new ImapActionService(folderExecutor, connectionManager, metrics,
-                new FolderListCache());
+        ImapActionService service = service(new FolderListCache());
 
         service.moveOnServerAsync(7L, "INBOX", "Archive", 42L);
 
@@ -87,8 +325,7 @@ class ImapActionServiceTest {
      */
     @Test
     void hardDeleteIsIdempotentAndDoesNotWarnWhenUidAlreadyGone() throws Exception {
-        ImapActionService service = new ImapActionService(folderExecutor, connectionManager, metrics,
-                new FolderListCache());
+        ImapActionService service = service(new FolderListCache());
         Folder folder = mock(Folder.class);
         UIDFolder uidFolder = mock(UIDFolder.class);
         when(uidFolder.getMessageByUID(DRAFT_UID)).thenReturn(null);
@@ -110,8 +347,7 @@ class ImapActionServiceTest {
 
     @Test
     void hardDeleteExpungesAndLogsWhenMessageIsPresent() throws Exception {
-        ImapActionService service = new ImapActionService(folderExecutor, connectionManager, metrics,
-                new FolderListCache());
+        ImapActionService service = service(new FolderListCache());
         Folder folder = mock(Folder.class);
         UIDFolder uidFolder = mock(UIDFolder.class);
         Message msg = mock(Message.class);
@@ -136,7 +372,7 @@ class ImapActionServiceTest {
     @Test
     void hardDeleteAsyncRecordsSuccessAndInvalidatesFolderListOnPurge() throws Exception {
         FolderListCache folderListCache = mock(FolderListCache.class);
-        ImapActionService service = new ImapActionService(folderExecutor, connectionManager, metrics, folderListCache);
+        ImapActionService service = service(folderListCache);
         Folder folder = mock(Folder.class);
         UIDFolder uidFolder = mock(UIDFolder.class);
         Message msg = mock(Message.class);
@@ -153,7 +389,7 @@ class ImapActionServiceTest {
     @Test
     void hardDeleteAsyncRecordsFailureWhenExpungeFails() throws Exception {
         FolderListCache folderListCache = mock(FolderListCache.class);
-        ImapActionService service = new ImapActionService(folderExecutor, connectionManager, metrics, folderListCache);
+        ImapActionService service = service(folderListCache);
         Folder folder = mock(Folder.class);
         UIDFolder uidFolder = mock(UIDFolder.class);
         Message msg = mock(Message.class);
@@ -170,7 +406,7 @@ class ImapActionServiceTest {
     @Test
     void hardDeleteAsyncRecordsFailureWhenExecutorThrows() {
         FolderListCache folderListCache = mock(FolderListCache.class);
-        ImapActionService service = new ImapActionService(folderExecutor, connectionManager, metrics, folderListCache);
+        ImapActionService service = service(folderListCache);
         doThrow(new RuntimeException("connection down")).when(folderExecutor).executeReadWrite(eq(ACCOUNT_ID),
                 eq(Lane.BACKGROUND), eq(DRAFTS), any());
 

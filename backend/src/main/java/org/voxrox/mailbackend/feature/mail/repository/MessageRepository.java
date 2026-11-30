@@ -209,9 +209,26 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
     @Query("SELECT m.stableId FROM MessageEntity m WHERE m.stableId IN :stableIds")
     List<String> findExistingStableIds(@Param("stableIds") List<String> stableIds);
 
+    /**
+     * The sync's reconciliation: the server's flags over the row's, except where
+     * the row holds a change the user made that the server has not stored yet
+     * (#1063, {@code pending_flag_writes}). Such a flag keeps its local value,
+     * because the server's is the one the user replaced; writing it over the row
+     * would undo the change on a server without CONDSTORE, which reports every flag
+     * on every cycle. The flag reaches the server through
+     * {@code ImapActionService.replayPendingFlags} instead, which the cycle runs
+     * before this. Decided per row inside the statement, so a click that marks a
+     * flag while the cycle runs is never overwritten by a value read before it.
+     */
     @Modifying
     @Transactional
-    @Query("UPDATE MessageEntity m SET m.seen = :seen, m.flagged = :flagged, m.answered = :answered "
+    @Query("UPDATE MessageEntity m SET "
+            + "m.seen = CASE WHEN EXISTS (SELECT p.messageId FROM PendingFlagWriteEntity p "
+            + "WHERE p.messageId = m.id AND p.seenPending = true) THEN m.seen ELSE :seen END, "
+            + "m.flagged = CASE WHEN EXISTS (SELECT p.messageId FROM PendingFlagWriteEntity p "
+            + "WHERE p.messageId = m.id AND p.flaggedPending = true) THEN m.flagged ELSE :flagged END, "
+            + "m.answered = CASE WHEN EXISTS (SELECT p.messageId FROM PendingFlagWriteEntity p "
+            + "WHERE p.messageId = m.id AND p.answeredPending = true) THEN m.answered ELSE :answered END "
             + "WHERE m.account.id = :accId AND m.folderName = :folder AND m.uid = :uid "
             + "AND (m.seen != :seen OR m.flagged != :flagged OR m.answered != :answered)")
     void updateFlagsIfChanged(@Param("accId") Long accountId, @Param("folder") String folderName,
