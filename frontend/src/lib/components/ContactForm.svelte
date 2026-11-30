@@ -59,12 +59,17 @@
 	let emails = $state<EmailDraft[]>([newRow('', '', true)]);
 	let emailErrors = $state<(string | null)[]>([null]);
 	/*
-	 * A note longer than a contact may hold. The textarea's maxlength stops typing
-	 * past it, but not a note that is already longer: a merge before that limit was
-	 * checked could store one, and saving it then failed with a message that did
-	 * not name the field.
+	 * A note longer than a contact may hold. Checked on save and said by the
+	 * field, never stopped by maxlength, which cut a pasted note short without a
+	 * word and could not catch a note already longer: a merge before that limit
+	 * was checked could store one, and saving it then failed with a message that
+	 * did not name the field.
 	 */
 	let noteError = $state<string | null>(null);
+	/** The backend's `@Size` on a contact's name and surname, checked the same way. */
+	const MAX_NAME_LENGTH = 255;
+	let nameError = $state<string | null>(null);
+	let surnameError = $state<string | null>(null);
 	/*
 	 * The save is a PUT with replace semantics, so this always travels with the
 	 * request — an edit that never opens the label group must still send back
@@ -218,8 +223,17 @@
 		focusEmailInput(Math.min(index, emails.length - 1));
 	}
 
+	function tooLong(value: string, key: string): string | null {
+		return value.length > MAX_NAME_LENGTH
+			? $_(key, { values: { length: value.length, max: MAX_NAME_LENGTH } })
+			: null;
+	}
+
 	function validate(): boolean {
 		let ok = true;
+		nameError = tooLong(name, 'contacts.firstNameTooLong');
+		surnameError = tooLong(surname, 'contacts.lastNameTooLong');
+		if (nameError || surnameError) ok = false;
 		// Measured as it is stored: a block without its blank lines at the ends.
 		const noteLength = storedNote(note).length;
 		noteError =
@@ -264,7 +278,11 @@
 		stripTextFields();
 		if (!validate()) {
 			const firstErrorIdx = emailErrors.findIndex((e) => e);
-			if (firstErrorIdx >= 0) {
+			if (nameError) {
+				document.getElementById('contact-name')?.focus();
+			} else if (surnameError) {
+				document.getElementById('contact-surname')?.focus();
+			} else if (firstErrorIdx >= 0) {
 				document.getElementById(`contact-email-${firstErrorIdx}`)?.focus();
 			} else if (noteError) {
 				document.getElementById('contact-note')?.focus();
@@ -351,26 +369,49 @@
 
 	<div class="flex flex-1 flex-col gap-4 p-4">
 		<div class="grid gap-3 md:grid-cols-2">
-			<Field for="contact-name" label={$_('contacts.firstName')} class="min-w-0">
-				<Input
-					id="contact-name"
-					type="text"
-					bind:value={name}
-					bind:ref={nameInputEl}
-					placeholder={$_('contacts.firstName')}
-					maxlength={255}
-					readonly={busy}
-				/>
+			<!--
+				Errors are announced for the first invalid field only, the one focus
+				goes to; the others are read with their fields (see Field's announce).
+			-->
+			<Field
+				for="contact-name"
+				label={$_('contacts.firstName')}
+				class="min-w-0"
+				error={nameError}
+				errorId="contact-name-error"
+			>
+				{#snippet children(control)}
+					<Input
+						id="contact-name"
+						type="text"
+						bind:value={name}
+						bind:ref={nameInputEl}
+						oninput={() => (nameError = null)}
+						placeholder={$_('contacts.firstName')}
+						readonly={busy}
+						{...control}
+					/>
+				{/snippet}
 			</Field>
-			<Field for="contact-surname" label={$_('contacts.lastName')} class="min-w-0">
-				<Input
-					id="contact-surname"
-					type="text"
-					bind:value={surname}
-					placeholder={$_('contacts.lastName')}
-					maxlength={255}
-					readonly={busy}
-				/>
+			<Field
+				for="contact-surname"
+				label={$_('contacts.lastName')}
+				class="min-w-0"
+				error={surnameError}
+				errorId="contact-surname-error"
+				announce={!nameError}
+			>
+				{#snippet children(control)}
+					<Input
+						id="contact-surname"
+						type="text"
+						bind:value={surname}
+						oninput={() => (surnameError = null)}
+						placeholder={$_('contacts.lastName')}
+						readonly={busy}
+						{...control}
+					/>
+				{/snippet}
 			</Field>
 		</div>
 
@@ -387,6 +428,7 @@
 						label={$_('contacts.emailFieldLabel', { values: { index: index + 1 } })}
 						error={emailErrors[index]}
 						errorId={emailErrorId(index)}
+						announce={!nameError && !surnameError}
 					>
 						{#snippet children(control)}
 							<Input
@@ -395,7 +437,6 @@
 								bind:value={row.email}
 								oninput={() => clearEmailError(index)}
 								placeholder={$_('contacts.emailPlaceholder')}
-								maxlength={255}
 								readonly={busy}
 								{...control}
 							/>
@@ -522,9 +563,10 @@
 			for="contact-note"
 			label={$_('contacts.noteLabel')}
 			class="flex flex-1 flex-col"
+			hint={$_('common.lengthHint', { values: { max: MAX_NOTE_LENGTH } })}
 			error={noteError}
 			errorId="contact-note-error"
-			announce={!emailErrors.some(Boolean)}
+			announce={!nameError && !surnameError && !emailErrors.some(Boolean)}
 		>
 			{#snippet children(control)}
 				<Textarea
@@ -533,7 +575,6 @@
 					oninput={() => (noteError = null)}
 					placeholder={$_('contacts.notePlaceholder')}
 					rows={8}
-					maxlength={MAX_NOTE_LENGTH}
 					readonly={busy}
 					class="min-h-32 flex-1 resize-none"
 					{...control}

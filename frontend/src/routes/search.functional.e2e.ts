@@ -14,6 +14,34 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('Search', () => {
+	/*
+	 * Longer than the backend searches for (searchQueryMaxLength, 256 in the
+	 * mock). The box used to stop typing there and cut a pasted query short
+	 * without a word, and the cut text was searched for. Now the whole query
+	 * goes in and the page says why it was not searched.
+	 */
+	test('příliš dlouhý dotaz řekne délku a nehledá', async ({ page }) => {
+		const searches: string[] = [];
+		page.on('request', (request) => {
+			if (/\/messages\/account\/\d+\/search/.test(request.url())) searches.push(request.url());
+		});
+		await openApp(page, '/search/1?q=foo');
+		const searchInput = page.locator('#search-input');
+		await expect(searchInput).not.toHaveAttribute('maxlength');
+
+		const query = 'a'.repeat(257);
+		await searchInput.fill(query);
+		await expect(searchInput).toHaveValue(query);
+		searches.length = 0;
+		await searchInput.press('Enter');
+
+		await page.waitForURL(`**/search/1?q=${query}`);
+		await expect(page.getByRole('alert')).toHaveText(
+			'Hledaný text má 257 znaků, může mít nejvýš 256. Zkraťte ho.'
+		);
+		expect(searches).toHaveLength(0);
+	});
+
 	test('synchronizuje SearchBar s parametrem q v URL', async ({ page }) => {
 		await openApp(page, '/search/1?q=foo');
 

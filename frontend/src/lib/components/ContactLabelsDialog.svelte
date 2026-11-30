@@ -12,6 +12,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { DialogDescription, DialogShell, DialogTitle } from '#lib/components/ui/dialog/index.js';
 	import { RequiredFieldsNote, RequiredMark } from '#lib/components/ui/field/index.js';
+	import { fieldControlProps, fieldHintId } from '#lib/components/ui/field/field.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { StateMessage } from '#lib/components/ui/state-message/index.js';
 	import { tick } from 'svelte';
@@ -24,6 +25,28 @@
 	}
 
 	let { open, onOpenChange, onChanged }: Props = $props();
+
+	/*
+	 * The backend's `@Size` on a label name. Said in a hint and checked on
+	 * submit, never stopped by maxlength: that cut a pasted name short and
+	 * stopped typing at the limit without a word, and nothing ever said there
+	 * was one.
+	 */
+	const MAX_LABEL_NAME_LENGTH = 60;
+	const NEW_NAME_ID = 'contact-label-new';
+	const renameId = (labelId: number) => `contact-label-rename-${labelId}`;
+	const nameHint = $derived($_('common.lengthHint', { values: { max: MAX_LABEL_NAME_LENGTH } }));
+
+	/** Why a stripped name cannot be saved, or null when it can. */
+	function nameProblem(name: string): string | null {
+		if (name.length === 0) return $_('contacts.labelNameRequired');
+		if (name.length > MAX_LABEL_NAME_LENGTH) {
+			return $_('contacts.labelNameTooLong', {
+				values: { length: name.length, max: MAX_LABEL_NAME_LENGTH }
+			});
+		}
+		return null;
+	}
 
 	/*
 	 * The counts store is the single source for labels: it is loaded per account,
@@ -76,8 +99,9 @@
 		if (creating) return;
 		// Said rather than prevented: a disabled Add is not a tab stop, and Enter
 		// in the empty field did nothing at all (WCAG 3.3.1).
-		if (name.length === 0) {
-			createError = $_('contacts.labelNameRequired');
+		const problem = nameProblem(name);
+		if (problem) {
+			createError = problem;
 			newNameInput?.focus();
 			return;
 		}
@@ -121,9 +145,10 @@
 		event.preventDefault();
 		const name = strip(renameValue);
 		if (renameBusy) return;
-		if (name.length === 0) {
-			renameError = $_('contacts.labelNameRequired');
-			document.getElementById(`contact-label-rename-${labelId}`)?.focus();
+		const problem = nameProblem(name);
+		if (problem) {
+			renameError = problem;
+			document.getElementById(renameId(labelId))?.focus();
 			return;
 		}
 		renameBusy = true;
@@ -204,22 +229,29 @@
 				<RequiredMark class="text-sm font-medium text-foreground" />
 			</div>
 			<Input
-				id="contact-label-new"
+				id={NEW_NAME_ID}
 				type="text"
 				bind:value={newName}
 				bind:ref={newNameInput}
 				placeholder={$_('contacts.labelNamePlaceholder')}
-				maxlength={60}
-				required
 				readonly={creating}
-				aria-invalid={createError ? 'true' : undefined}
-				aria-describedby={createError ? 'contact-label-new-error' : undefined}
+				{...fieldControlProps({
+					for: NEW_NAME_ID,
+					hint: nameHint,
+					error: createError,
+					errorId: `${NEW_NAME_ID}-error`,
+					required: true
+				})}
 			/>
 		</div>
 		<Button type="submit" aria-disabled={creating}>
 			{$_('contacts.addLabel')}
 		</Button>
 	</form>
+	<!-- Below the row, not under the field, so Add stays level with the field. Read with the field. -->
+	<p id={fieldHintId(NEW_NAME_ID)} aria-hidden="true" class="mt-1 text-xs text-muted-foreground">
+		{nameHint}
+	</p>
 	{#if createError}
 		<StateMessage
 			variant="error"
@@ -255,17 +287,18 @@
 									<RequiredMark class="text-xs text-muted-foreground" />
 								</div>
 								<Input
-									id={`contact-label-rename-${label.id}`}
+									id={renameId(label.id)}
 									type="text"
 									bind:value={renameValue}
-									maxlength={60}
 									size="sm"
-									required
 									readonly={renameBusy}
-									aria-invalid={renameError ? 'true' : undefined}
-									aria-describedby={renameError
-										? `contact-label-rename-${label.id}-error`
-										: undefined}
+									{...fieldControlProps({
+										for: renameId(label.id),
+										hint: nameHint,
+										error: renameError,
+										errorId: `${renameId(label.id)}-error`,
+										required: true
+									})}
 								/>
 							</div>
 							<Button type="submit" size="xs" aria-disabled={renameBusy}>
@@ -281,6 +314,13 @@
 								{$_('common.cancel')}
 							</Button>
 						</form>
+						<p
+							id={fieldHintId(renameId(label.id))}
+							aria-hidden="true"
+							class="mt-1 text-xs text-muted-foreground"
+						>
+							{nameHint}
+						</p>
 						{#if renameError}
 							<StateMessage
 								variant="error"

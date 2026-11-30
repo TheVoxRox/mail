@@ -58,7 +58,8 @@
 		"close": "Zavřít",
 		"errorHttpStatus": "Akci se nepodařilo dokončit (kód chyby {status}). Zkuste to znovu.",
 		"errorUnexpected": "Nastala neočekávaná chyba.",
-		"requiredFieldsNote": "Pole označená * jsou povinná."
+		"requiredFieldsNote": "Pole označená * jsou povinná.",
+		"lengthHint": "Nejvýš {max} znaků."
 	},
 	"nav": {
 		"switchAccount": "Přepnout účet",
@@ -107,7 +108,8 @@
 		"paginationLandmark": "Stránkování výsledků",
 		"contactsLandmark": "Hledání v kontaktech",
 		"contactsLabel": "Hledat kontakty",
-		"contactsPlaceholder": "Hledat podle jména nebo e-mailu…"
+		"contactsPlaceholder": "Hledat podle jména nebo e-mailu…",
+		"queryTooLong": "Hledaný text má {length} znaků, může mít nejvýš {max}. Zkraťte ho."
 	},
 	"messages": {
 		"listLabel": "Seznam zpráv",
@@ -423,7 +425,11 @@
 			"verifyingCredentials": "Ověřuji přihlášení…",
 			"testConnectionSuccess": "Připojení k serverům pro příjem i odesílání pošty je ověřené.",
 			"submitCreate": "Vytvořit",
-			"submitSave": "Uložit"
+			"submitSave": "Uložit",
+			"errorDisplayNameTooLong": "Zobrazované jméno může mít nejvýš 100 znaků.",
+			"errorAccountNameTooLong": "Název účtu může mít nejvýš 100 znaků.",
+			"errorUsernameTooLong": "Uživatelské jméno může mít nejvýš 255 znaků.",
+			"errorSignatureTooLong": "Podpis může mít nejvýš 10 000 znaků."
 		},
 		"wizard": {
 			"emailHint": "Když doménu známe, nastavíme účet automaticky.",
@@ -613,7 +619,10 @@
 		"formLabelsLegend": "Štítky",
 		"formLabelsEmpty": "Zatím žádné štítky. Vytvoříte je v postranním panelu, akcí Spravovat štítky.",
 		"vcardImportLabelsFailed": "Štítky ze souboru .vcf se nepodařilo vytvořit, kontakty se importují bez nich.",
-		"assignPartialCount": "{carriers} z {total} vybraných"
+		"assignPartialCount": "{carriers} z {total} vybraných",
+		"firstNameTooLong": "Jméno má {length} znaků, může mít nejvýš {max}.",
+		"lastNameTooLong": "Příjmení má {length} znaků, může mít nejvýš {max}.",
+		"labelNameTooLong": "Název štítku má {length} znaků, může mít nejvýš {max}."
 	},
 	"settings": {
 		"nav": {
