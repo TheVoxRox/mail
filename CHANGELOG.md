@@ -230,6 +230,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The CodeQL action moves up a patch to 4.39.4, still pinned to a commit, and
+  takes the CodeQL bundle 2.27.5. Neither workflow it touches lies under an
+  audit's code paths, so no ledger entry follows (#1046).
 - The packaged sidecar smoke checks the Czech locale data through a page of
   contacts larger than the API allows. Its probe used the 404 for a missing
   account, whose message stopped quoting the id with #1028, so the smoke failed
