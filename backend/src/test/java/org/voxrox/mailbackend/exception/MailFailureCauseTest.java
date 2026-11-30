@@ -81,6 +81,25 @@ class MailFailureCauseTest {
     }
 
     @Test
+    @DisplayName("Outlook's \"authenticated but not connected\" is a connection failure, not a rejected sign-in")
+    void sessionNotConnectedIsNotARejectedSignIn() {
+        // The text Angus carries over from the NO response, as the log showed it.
+        AuthenticationFailedException notConnected = new AuthenticationFailedException(
+                "User is authenticated but not connected.");
+
+        assertThat(MailFailureCause.isSessionNotConnected(notConnected)).isTrue();
+        assertThat(MailFailureCause.classify(notConnected)).isEqualTo(MailFailureCause.CONNECTION);
+        // Wrapped the way ImapConnectionManager hands it on.
+        assertThat(MailFailureCause.classify(new MailConnectionException("not opened", notConnected)))
+                .isEqualTo(MailFailureCause.CONNECTION);
+        // A rejected token stays a rejected sign-in.
+        AuthenticationFailedException rejected = new AuthenticationFailedException("AUTHENTICATE failed.");
+        assertThat(MailFailureCause.isSessionNotConnected(rejected)).isFalse();
+        assertThat(MailFailureCause.classify(rejected)).isEqualTo(MailFailureCause.AUTHENTICATION);
+        assertThat(MailFailureCause.isSessionNotConnected(null)).isFalse();
+    }
+
+    @Test
     @DisplayName("A send the server refused tells rejected recipients from any other refusal")
     void sendFailuresAreSplit() throws Exception {
         SendFailedException badRecipient = new SendFailedException("550 no such user", null, new InternetAddress[0],

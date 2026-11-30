@@ -340,6 +340,7 @@
 		"deleting": "Mažu…",
 		"reauth": "Znovu přihlásit",
 		"reauthStarting": "Otevírám prohlížeč…",
+		"reauthDoneToast": "Účet {account} je znovu přihlášený.",
 		"goToAccounts": "Přejít na účty",
 		"deleteAccount": "Smazat účet",
 		"remoteImages": {
@@ -514,7 +515,6 @@
 		"mergeDialogIntro": "Vyberte hlavní kontakt – ostatní budou sloučeny do něj a smazány. Jméno, příjmení a hlavní e-mail se převezmou z hlavního kontaktu, e-maily ze zbylých se přidají bez duplicit, poznámky se zřetězí.",
 		"mergeNeedsTwo": "Pro sloučení vyberte aspoň dva kontakty.",
 		"mergeTargetLegend": "Hlavní kontakt po sloučení",
-		"mergeContactEmailCount": "{count, plural, one {{count} e-mail} few {{count} e-maily} other {{count} e-mailů}}",
 		"mergePreviewHeading": "Po sloučení ({count, plural, one {{count} e-mail} few {{count} e-maily} other {{count} e-mailů}})",
 		"mergePreviewSubject": "Hlavní kontakt: {label}",
 		"mergeFromSource": "ze sloučeného",

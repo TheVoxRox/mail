@@ -128,6 +128,8 @@ export interface MockFlags {
 	noAccounts?: boolean;
 	/** Adds a Gmail account a Google sign-in owns (`oauth.user@gmail.com`). */
 	oauthAccount?: boolean;
+	/** Adds that Gmail account, id 3, flagged for a new sign-in with its standing error. */
+	oauthAccountRequiresReauth?: boolean;
 	/** Adds a password account on hand-typed servers, id 4, with no provider. */
 	customAccount?: boolean;
 	/** Adds a password account on the Seznam provider, id 5 (`jana@seznam.cz`). */

@@ -75,6 +75,19 @@ public enum MailFailureCause implements MessageSourceResolvable {
      */
     static final String SMTP_AUTH_DISABLED_MARKER = "SmtpClientAuthentication is disabled";
 
+    /**
+     * What Outlook.com and Exchange Online answer an IMAP sign-in they accepted
+     * when the session behind it could not be opened:
+     * {@code NO User is authenticated but not connected.} It arrives as an
+     * {@code AuthenticationFailedException}, the type a rejected token takes, but
+     * the sign-in went through — the text says so — and it passes: on 2026-11-29 an
+     * outlook.com account met it twice within a second, right after its token had
+     * been refreshed, minutes after syncing with the same token. Signing in again
+     * cannot help, so it is told apart by its text and handled as the connection
+     * failure it is.
+     */
+    static final String SESSION_NOT_CONNECTED_MARKER = "User is authenticated but not connected";
+
     /** How deep {@link #classify} follows a cause chain. */
     private static final int MAX_CHAIN = 20;
 
@@ -112,6 +125,10 @@ public enum MailFailureCause implements MessageSourceResolvable {
         }
         if (anyInChain(failure, MailFailureCause::isSmtpAuthDisabled)) {
             return SMTP_AUTH_DISABLED;
+        }
+        // Ahead of the sign-in rule: it comes as a rejected sign-in, and is not one.
+        if (isSessionNotConnected(failure)) {
+            return CONNECTION;
         }
         if (anyInChain(failure,
                 e -> e instanceof AuthenticationFailedException || e instanceof MailAuthenticationException)) {
@@ -159,6 +176,18 @@ public enum MailFailureCause implements MessageSourceResolvable {
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
+    }
+
+    /**
+     * Whether {@code failure} is the provider saying it accepted the sign-in but
+     * could not open the session ({@link #SESSION_NOT_CONNECTED_MARKER}), anywhere
+     * in its cause chain.
+     */
+    public static boolean isSessionNotConnected(@Nullable Throwable failure) {
+        return failure != null && anyInChain(failure, e -> {
+            String message = e.getMessage();
+            return message != null && message.contains(SESSION_NOT_CONNECTED_MARKER);
+        });
     }
 
     private static boolean anyInChain(Throwable failure, Predicate<Throwable> rule) {
