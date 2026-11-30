@@ -584,12 +584,16 @@ An address is capped by its own validation (254 characters), whose message is
 the invalid-address one. A search query over `searchQueryMaxLength` is not
 searched for, and the results page says why.
 
-The composer's subject is the one capped field without a check of its own:
-the backend refuses a subject over 500 characters, and nothing in the
-composer says so in advance.
+The composer's subject (500) follows the same rule, with one addition,
+since the composer saves on its own: Send and Save draft refuse it at the
+field, and autosave holds off while it is over, the status saying why in
+place of the last save's time (`MAX_SUBJECT_LENGTH` in
+[request.ts](../frontend/src/lib/compose/request.ts), held to the OpenAPI
+snapshot). Every autosave of such a subject used to fail with a message that
+named no limit. Amended 2026-11-30.
 
 **Revisit when:** a field gets a limit that people reach often enough to
-want a live count, or the composer's subject limit is met in use.
+want a live count.
 
 ### A required field carries an asterisk, explained once per form
 

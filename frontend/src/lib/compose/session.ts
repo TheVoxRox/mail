@@ -34,7 +34,12 @@ import { saveDraft as apiSaveDraft } from '#lib/api/drafts.js';
 import { deleteMessage } from '#lib/api/mailAction.js';
 import { toErrorMessage } from '#lib/api/errors.js';
 import { getClientConfigSnapshot } from '#lib/stores/clientConfig.js';
-import { buildDraftRequest, draftFingerprint, type ComposeDraft } from './request.js';
+import {
+	buildDraftRequest,
+	draftFingerprint,
+	subjectOverLimit,
+	type ComposeDraft
+} from './request.js';
 
 export type ComposeFlushOutcome = 'saved' | 'skipped' | 'blocked' | 'failed';
 
@@ -293,6 +298,10 @@ export function createComposeSession(): ComposeSession {
 	async function runLatest(): Promise<ComposeFlushOutcome> {
 		if (!dirty) return 'skipped';
 		if (attachmentReading) return 'blocked'; // dirty stays set; settling retries
+		// A subject the backend refuses is not sent: every autosave of it failed
+		// with a message that named no limit. The composer says why in its status
+		// and at the field; dirty stays set, so the edit that shortens it saves.
+		if (latest && subjectOverLimit(latest.draft.subject) != null) return 'blocked';
 		dirty = false;
 		const snapshot = latest;
 		if (!snapshot) return 'skipped';

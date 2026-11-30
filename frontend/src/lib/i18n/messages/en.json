@@ -316,7 +316,9 @@
 		"forgetSuggestion": "Remove from suggestions",
 		"suggestionForgotten": "Removed from suggestions: {address}",
 		"suggestionForgetFailed": "Could not remove {address} from suggestions.",
-		"suggestionIsContact": "This suggestion comes from Contacts; remove it there."
+		"suggestionIsContact": "This suggestion comes from Contacts; remove it there.",
+		"errorSubjectTooLong": "The subject has {length} characters; it can have at most {max}.",
+		"autosaveBlockedBySubject": "The draft is not being saved: the subject is longer than {max} characters."
 	},
 	"accounts": {
 		"listPageTitle": "Mail – Settings – Accounts",

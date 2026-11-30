@@ -5,6 +5,8 @@ import {
 	buildMailRequest,
 	draftFingerprint,
 	MAX_ATTACHMENTS,
+	MAX_SUBJECT_LENGTH,
+	subjectOverLimit,
 	type ComposeAttachment,
 	type ComposeDraft
 } from './request.js';
@@ -76,6 +78,34 @@ describe('MAX_ATTACHMENTS', () => {
 		expect(apiDocs.components.schemas[schema]?.properties.attachments.maxItems).toBe(
 			MAX_ATTACHMENTS
 		);
+	});
+});
+
+/*
+ * The composer refuses a longer subject at the field and stops autosaving it;
+ * past the backend's own limit the send and every autosave failed with a
+ * message that did not say which limit. Held to the snapshot as MAX_ATTACHMENTS is.
+ */
+describe('MAX_SUBJECT_LENGTH', () => {
+	const apiDocs = JSON.parse(
+		readFileSync(
+			new URL('../../../../backend/src/test/resources/openapi/api-docs.json', import.meta.url),
+			'utf8'
+		)
+	) as {
+		components: { schemas: Record<string, { properties: { subject: { maxLength?: number } } }> };
+	};
+
+	it.each(['MailRequest', 'DraftRequest'])('matches maxLength of %s.subject', (schema) => {
+		expect(apiDocs.components.schemas[schema]?.properties.subject.maxLength).toBe(
+			MAX_SUBJECT_LENGTH
+		);
+	});
+
+	it('measures the subject as it is sent, without the whitespace around it', () => {
+		expect(subjectOverLimit('a'.repeat(500))).toBeNull();
+		expect(subjectOverLimit(`  ${'a'.repeat(500)}  `)).toBeNull();
+		expect(subjectOverLimit('a'.repeat(501))).toBe(501);
 	});
 });
 
