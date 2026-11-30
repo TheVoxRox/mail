@@ -238,6 +238,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   account, whose message stopped quoting the id with #1028, so the smoke failed
   every package by blaming `jdk.localedata`; a message without the number now
   fails as a probe to repoint, not as missing locale data (#1032).
+- Spotless moves up to 3.12.0. Its new defaults, palantir-java-format 2.103.0
+  among them, do not apply here, since the formatter is the pinned Eclipse
+  4.37, and the build plugin moves nothing in the jar (#1045).
 - The API surface audit is re-verified against `7446e171` (1.34) by an
   independent pass over the seven changes acknowledged since `a82a5954`,
   clearing its ledger one short of the cap. Two sentences of §3 that #1028 made
