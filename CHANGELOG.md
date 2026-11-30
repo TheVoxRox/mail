@@ -33,6 +33,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   the app. A new database migration adds the small table that records which
   changes wait (#1063).
 
+### Repo
+
+- The `v0.2.2-beta.1` release decision: §9 of the 2026-11-30 sheet, with no
+  open blocker and the three known issues of 0.2.1 that remain, §3b left for
+  after publishing, and the release notes in
+  `docs/release-notes/v0.2.2-beta.1.md` (#1064).
+
 ## [0.2.2-beta.1] - 2026-11-30
 
 ### Backend
@@ -314,7 +321,7 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Known issues
 
-Provisional until §9 of the 2026-11-30 candidate sheet, per
+Reconciled with §9 of the 2026-11-30 candidate sheet, per
 [RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. The three of 0.2.1 that
 remain; the fourth, the merge dialog's silent unavailable button (#1007), is
 fixed above (#1010):
@@ -341,16 +348,19 @@ fixed above (#1010):
   `V2__Fold_keys_and_strip_text`, as described under 0.2.1-beta.2.
 - **For the operator:** of the updater's inputs, `lib.rs` moved only in the
   window's first title (#1021) and `updates.ts` only in a comment (#1025);
-  `release:status` judges whether §3b carries once this sheet is on `main`, and
-  if it does not, §3b is taken from an installation of 0.2.1 on the beta
-  channel once this prerelease is published. The screen-reader passes of
-  #1010, #1014, #1015 and #1053 were heard by the maintainer during
-  development, each with its `Heard by the maintainer: …` note, and so were
-  #1058 to #1061. Left for this beta, from `Not verified` notes nothing answers
-  yet: the Outlook fixes against a live account (#1050, #1051), a send through
-  a real provider under `EHLO [127.0.0.1]` (#1034), a reply and a forward in
-  the running app in both languages (#1016), and a first start on a Windows
-  display language other than Czech or English (#1018).
+  `release:status` reports §3b as a re-take, so it is taken from an
+  installation of 0.2.1 on the beta channel once this prerelease is published.
+  The screen-reader passes of #1010, #1014, #1015 and #1053 were heard by the
+  maintainer during development, each with its `Heard by the maintainer: …`
+  note, and so were #1058 to #1061. On 2026-11-30 the maintainer took a reply
+  and a forward in both languages (#1016) and Outlook and Gmail syncing on the
+  sidecar of this tree, and #1051's reply met a live Outlook account the same
+  evening. Left for this beta, from `Not verified` notes nothing answers yet:
+  the screen-reader passes of the start screens and the update failure dialog
+  (#1021 to #1023, #1025), signing in again a live Outlook account from
+  **Účty** (#1050), a send through a real provider under `EHLO [127.0.0.1]`
+  (#1034), and a first start on a Windows display language other than Czech or
+  English (#1018).
 
 ### Repo
 
