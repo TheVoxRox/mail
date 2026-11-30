@@ -709,6 +709,46 @@ test.describe('Accounts', () => {
 		).toBeVisible();
 	});
 
+	/*
+	 * A sign-in that succeeded left the row as it was, warning badge, button and
+	 * the provider's refusal under them, until the app was restarted: the backend
+	 * clears the flag when the sign-in's callback lands, and nothing told the list.
+	 */
+	test('úspěšné nové přihlášení z výpisu smaže chybu, kterou výpis ukazoval', async ({ page }) => {
+		await setMockFlags(page, { oauthAccountRequiresReauth: true });
+		const syncRequests: string[] = [];
+		page.on('request', (request) => {
+			if (
+				request.method() === 'POST' &&
+				/\/api\/v1\/messages\/account\/3\/sync$/.test(request.url())
+			) {
+				syncRequests.push(request.url());
+			}
+		});
+
+		await openApp(page, '/settings/accounts');
+
+		const row = page.getByRole('listitem').filter({ hasText: 'oauth.user@gmail.com' });
+		const refusal = row.getByText(/Poskytovatel pošty odmítl aplikaci přístup ke schránce/);
+		await expect(row.getByText('Vyžaduje nové přihlášení')).toBeVisible();
+		await expect(refusal).toBeVisible();
+
+		await row.getByRole('button', { name: 'Znovu přihlásit' }).click();
+		// The e2e build opens no browser; this is the sign-in's callback landing.
+		await page.evaluate(() => window.__MAIL_MSW__?.completeReauth(3));
+
+		await expect(row.getByText('Aktivní')).toBeVisible();
+		await expect(refusal).toHaveCount(0);
+		await expect(row.getByRole('button', { name: 'Znovu přihlásit' })).toHaveCount(0);
+		await expect(
+			page
+				.getByRole('region', { name: 'Oznámení' })
+				.getByText('Účet oauth.user@gmail.com je znovu přihlášený.')
+		).toBeVisible();
+		// Synchronized now, not at the next scheduled pass.
+		await expect.poll(() => syncRequests.length).toBe(1);
+	});
+
 	test('smazání účtu z výpisu zavolá DELETE a odebere řádek ze seznamu', async ({ page }) => {
 		const deleteUrls: string[] = [];
 		page.on('request', (request) => {

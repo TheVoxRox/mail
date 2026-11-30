@@ -45,6 +45,7 @@ import org.voxrox.mailbackend.core.metrics.MailMetrics;
 import org.voxrox.mailbackend.exception.ErrorCode;
 import org.voxrox.mailbackend.exception.MailAuthenticationException;
 import org.voxrox.mailbackend.exception.MailConnectionException;
+import org.voxrox.mailbackend.exception.MailFailureCause;
 import org.voxrox.mailbackend.exception.MailOperationException;
 import org.voxrox.mailbackend.feature.account.AccountLastError;
 import org.voxrox.mailbackend.feature.account.AccountLastErrorCode;
@@ -311,6 +312,63 @@ class ImapConnectionManagerTest {
             verifyNoInteractions(eventPublisher);
         }
 
+        /*
+         * Outlook's answer to a sign-in it accepted when the session behind it could
+         * not be opened. On 2026-11-29 an outlook.com account met it twice within a
+         * second, the refresh between them succeeded, and the account was flagged for a
+         * new sign-in that could not help.
+         */
+        @Test
+        @DisplayName("Outlook's \"authenticated but not connected\" is a connection failure: no token refresh, no new sign-in")
+        void sessionNotConnectedDoesNotFlagTheAccount() throws Exception {
+            Store store = mock(Store.class);
+            ImapConnectionManager spy = spy(manager);
+            doReturn(store).when(spy).getConnectedStore(ACCOUNT_ID, Lane.BACKGROUND);
+            pool().put(key(Lane.BACKGROUND), store);
+
+            assertThatThrownBy(() -> spy.executeWithLock(ACCOUNT_ID, Lane.BACKGROUND, _ -> {
+                throw new AuthenticationFailedException("User is authenticated but not connected.");
+            })).isInstanceOf(MailConnectionException.class).extracting("messageKey", "messageArgs")
+                    .containsExactly("error.mail.connectionFailed", new Object[]{MailFailureCause.CONNECTION});
+
+            verifyNoInteractions(oauth2TokenServiceRegistry, oauth2TokenService, eventPublisher);
+            verify(mailMetrics, never()).incrementImapAuthRefresh();
+            verify(accountRepository, never()).updateRequiresReauth(anyLong(), anyBoolean());
+            verify(accountRepository, never()).updateLastError(anyLong(), any(), any());
+            // The session the provider did not open is not handed out again.
+            verify(store).close();
+            assertThat(pool()).doesNotContainKey(key(Lane.BACKGROUND));
+        }
+
+        @Test
+        @DisplayName("\"Authenticated but not connected\" after a refreshed token does not flag the account either")
+        void sessionNotConnectedAfterARefreshDoesNotFlagTheAccount() throws Exception {
+            Store first = mock(Store.class);
+            Store second = mock(Store.class);
+            ImapConnectionManager spy = spy(manager);
+            doReturn(first).doReturn(second).when(spy).getConnectedStore(ACCOUNT_ID, Lane.BACKGROUND);
+            pool().put(key(Lane.BACKGROUND), first);
+
+            AccountConnectionDetails details = oauth2Details(GoogleTokenService.PROVIDER_NAME);
+            when(connectionDetailsService.getImapConnectionDetails(ACCOUNT_ID)).thenReturn(details);
+            when(oauth2TokenServiceRegistry.resolve(GoogleTokenService.PROVIDER_NAME)).thenReturn(oauth2TokenService);
+
+            int[] calls = {0};
+            assertThatThrownBy(() -> spy.executeWithLock(ACCOUNT_ID, Lane.BACKGROUND, _ -> {
+                if (++calls[0] == 1) {
+                    throw new AuthenticationFailedException("token expired");
+                }
+                throw new AuthenticationFailedException("User is authenticated but not connected.");
+            })).isInstanceOf(MailConnectionException.class);
+
+            // The expired token was refreshed, as before; the second answer is not about
+            // it.
+            verify(oauth2TokenService).invalidate(ACCOUNT_ID);
+            verify(accountRepository, never()).updateRequiresReauth(anyLong(), anyBoolean());
+            verify(accountRepository, never()).updateLastError(anyLong(), any(), any());
+            verifyNoInteractions(eventPublisher);
+        }
+
         @Test
         @DisplayName("MessagingException is wrapped in MailConnectionException")
         void wrapsMessagingException() throws Exception {
@@ -572,6 +630,26 @@ class ImapConnectionManagerTest {
             verify(spy, never()).getConnectedStore(ACCOUNT_ID, Lane.BACKGROUND);
             verify(mailMetrics, never()).incrementImapLaneFallback();
             verify(mailMetrics).incrementImapAuthRefresh();
+        }
+
+        @Test
+        @DisplayName("An interactive session the provider did not open runs the action on the background lane instead")
+        void sessionNotConnectedOnTheInteractiveLaneDegrades() throws Exception {
+            Store background = mock(Store.class);
+            ImapConnectionManager spy = spy(manager);
+            doThrow(new AuthenticationFailedException("User is authenticated but not connected.")).when(spy)
+                    .getConnectedStore(ACCOUNT_ID, Lane.INTERACTIVE);
+            doReturn(background).when(spy).getConnectedStore(ACCOUNT_ID, Lane.BACKGROUND);
+            stubInteractiveRetryAfter(Duration.ofMinutes(5));
+
+            Store used = spy.executeWithLock(ACCOUNT_ID, Lane.INTERACTIVE, s -> s);
+
+            // The sign-in was accepted; a second session beside the background lane's is
+            // what failed, which is what the degradation is for.
+            assertThat(used).isSameAs(background);
+            verify(mailMetrics).incrementImapLaneFallback();
+            verify(mailMetrics, never()).incrementImapAuthRefresh();
+            verifyNoInteractions(oauth2TokenServiceRegistry);
         }
 
         @Test

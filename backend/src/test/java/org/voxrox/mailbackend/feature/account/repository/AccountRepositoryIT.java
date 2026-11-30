@@ -185,6 +185,39 @@ class AccountRepositoryIT {
         assertThat(cleared.getLastErrorArgs()).isNull();
     }
 
+    /*
+     * Every sync of a flagged account fails because of the flag, and recording that
+     * failure overwrote the reason the flag was raised with: an Outlook account
+     * read "folder sync failed: unexpected error" instead of the instruction to
+     * sign in again.
+     */
+    @Test
+    @DisplayName("A sync failure keeps the reason an account flagged for a new sign-in carries")
+    void syncFailureKeepsTheReasonOfAnAccountFlaggedForSignIn() {
+        Long flagged = accountRepository.saveAndFlush(account("flagged@example.com")).getId();
+        Long healthy = accountRepository.saveAndFlush(account("healthy@example.com")).getId();
+        java.time.LocalDateTime flaggedAt = java.time.LocalDateTime.of(2026, 11, 29, 15, 37, 21);
+        accountRepository.updateRequiresReauth(flagged, true);
+        accountRepository.updateLastError(flagged,
+                AccountLastError.of(AccountLastErrorCode.OAUTH2_IMAP_ACCESS_DENIED, "IMAP access denied"), flaggedAt);
+
+        AccountLastError syncFailure = AccountLastError.of(AccountLastErrorCode.MAIL_SYNC_FOLDER_FAILED,
+                java.util.Map.of("folder", "Inbox", "cause", "UNEXPECTED"),
+                "Folder sync Inbox failed: MailOperationException (UNEXPECTED)");
+        accountRepository.updateLastErrorUnlessReauth(flagged, syncFailure, flaggedAt.plusSeconds(1));
+        accountRepository.updateLastErrorUnlessReauth(healthy, syncFailure, flaggedAt.plusSeconds(1));
+        em.clear();
+
+        AccountEntity kept = accountRepository.findById(flagged).orElseThrow();
+        assertThat(kept.getLastErrorCode()).isEqualTo("OAUTH2_IMAP_ACCESS_DENIED");
+        assertThat(kept.getLastError()).isEqualTo("IMAP access denied");
+        // The guard is the flag, not a standing error: an account without it records
+        // the failure.
+        AccountEntity recorded = accountRepository.findById(healthy).orElseThrow();
+        assertThat(recorded.getLastErrorCode()).isEqualTo("MAIL_SYNC_FOLDER_FAILED");
+        assertThat(recorded.getLastErrorArgs()).contains("\"folder\":\"Inbox\"");
+    }
+
     @Test
     @DisplayName("The crash guard counts three restarts out of a sync on the real schema and pauses the account")
     void crashGuardPausesAfterThreeRestartsOnTheRealSchema() {

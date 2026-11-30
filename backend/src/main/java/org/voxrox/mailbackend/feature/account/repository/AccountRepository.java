@@ -112,6 +112,34 @@ public interface AccountRepository extends JpaRepository<AccountEntity, Long> {
         updateLastErrorFields(id, null, null, null, timestamp);
     }
 
+    @Modifying
+    @Transactional
+    @Query("UPDATE AccountEntity a SET a.lastError = :error, a.lastErrorCode = :code, "
+            + "a.lastErrorArgs = :argsJson, a.lastSyncAt = :timestamp WHERE a.id = :id AND a.requiresReauth = false")
+    void updateLastErrorFieldsUnlessReauth(@Param("id") Long id, @Param("error") String error,
+            @Param("code") String code, @Param("argsJson") @Nullable String argsJson,
+            @Param("timestamp") LocalDateTime timestamp);
+
+    /**
+     * Records a sync failure, unless the account is flagged for a new sign-in. The
+     * code that raises that flag writes the error that says why in the same breath
+     * — {@code OAUTH2_IMAP_ACCESS_DENIED} or {@code OAUTH2_REFRESH_REJECTED}, both
+     * telling the user to sign in again — and every sync of the account fails from
+     * then on <em>because</em> of the flag, with nothing in its own failure that
+     * says so. Recorded unconditionally, that failure overwrote the reason: on
+     * 2026-11-29 an Outlook account read "folder sync failed: unexpected error, the
+     * details are in the app's log" instead of the instruction to sign in.
+     * <p>
+     * One conditional UPDATE rather than a read and a write, so a flag raised
+     * between the two cannot be overwritten either. The re-login that clears the
+     * flag clears the error with it (ExternalProviderLoginService), so nothing is
+     * left to keep.
+     */
+    default void updateLastErrorUnlessReauth(Long id, AccountLastError error, LocalDateTime timestamp) {
+        updateLastErrorFieldsUnlessReauth(id, error.fallbackMessage(), error.code().name(),
+                AccountLastErrorJson.write(error.args()), timestamp);
+    }
+
     /**
      * Clears {@code last_error} only when the standing error carries one of the
      * given codes. The slot is account-scoped and shared between the sync and the

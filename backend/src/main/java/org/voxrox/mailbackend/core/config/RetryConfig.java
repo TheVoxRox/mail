@@ -9,6 +9,7 @@ import javax.net.ssl.SSLException;
 
 import jakarta.mail.AuthenticationFailedException;
 
+import org.springframework.classify.BinaryExceptionClassifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.dao.TransientDataAccessException;
@@ -16,6 +17,7 @@ import org.springframework.retry.backoff.ExponentialRandomBackOffPolicy;
 import org.springframework.retry.policy.SimpleRetryPolicy;
 import org.springframework.retry.support.RetryTemplate;
 import org.voxrox.mailbackend.core.config.mail.RetryProperties;
+import org.voxrox.mailbackend.exception.MailFailureCause;
 
 /**
  * Spring-retry configuration for IMAP connect attempts.
@@ -33,6 +35,8 @@ import org.voxrox.mailbackend.core.config.mail.RetryProperties;
  * {@link AuthenticationFailedException} explicitly is NOT retryable — it has
  * its own refresh-token path in {@code executeWithLock}; retrying with backoff
  * here would be counterproductive (the token will not heal itself within 4 s).
+ * The one exception is the provider's "authenticated but not connected" answer
+ * ({@link ImapConnectClassifier}), which only takes the type.
  */
 @Configuration
 public class RetryConfig {
@@ -51,8 +55,8 @@ public class RetryConfig {
                 ConnectException.class, true, SSLException.class, true, IOException.class, true,
                 AuthenticationFailedException.class, false);
 
-        SimpleRetryPolicy retryPolicy = new SimpleRetryPolicy(retryProperties.maxAttempts(), retryable,
-                /* traverseCauses */ true);
+        SimpleRetryPolicy retryPolicy = new SimpleRetryPolicy(retryProperties.maxAttempts(),
+                new ImapConnectClassifier(retryable));
         template.setRetryPolicy(retryPolicy);
 
         // Jitter prevents concurrent accounts from retrying in the same second after an
@@ -64,6 +68,29 @@ public class RetryConfig {
         template.setBackOffPolicy(backOff);
 
         return template;
+    }
+
+    /**
+     * The connect retry's classification: the types in the map, causes traversed,
+     * and one exception to the rule that a rejected sign-in is not retried — the
+     * provider's answer that it accepted the sign-in but could not open the session
+     * ({@link MailFailureCause#isSessionNotConnected}). It arrives as an
+     * {@link AuthenticationFailedException}, yet no token is at fault and it
+     * passes, so a backoff is the cure for it that refreshing the token, and then
+     * flagging the account for a new sign-in, is not.
+     */
+    static final class ImapConnectClassifier extends BinaryExceptionClassifier {
+
+        private static final long serialVersionUID = 1L;
+
+        ImapConnectClassifier(Map<Class<? extends Throwable>, Boolean> retryable) {
+            super(retryable, /* defaultValue */ false, /* traverseCauses */ true);
+        }
+
+        @Override
+        public Boolean classify(Throwable classifiable) {
+            return MailFailureCause.isSessionNotConnected(classifiable) || super.classify(classifiable);
+        }
     }
 
     /**

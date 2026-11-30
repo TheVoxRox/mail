@@ -726,6 +726,50 @@ export function seedOAuthAccount(): E2EFixtureState {
 	return fixtureState;
 }
 
+/** The Gmail account {@link seedOAuthAccount} adds. */
+const OAUTH_ACCOUNT_ID = 3;
+
+/**
+ * Flags the Gmail account a Google sign-in owns for a new sign-in, with the
+ * standing error that flagged it, the way ImapConnectionManager leaves an
+ * account whose sign-in the provider refused. The account list offers its
+ * sign-in-again button for it.
+ */
+export function requireOAuthAccountReauth(): E2EFixtureState {
+	fixtureState.accounts = fixtureState.accounts.map((account) =>
+		account.id === OAUTH_ACCOUNT_ID
+			? {
+					...account,
+					requiresReauth: true,
+					lastError:
+						'Poskytovatel pošty odmítl aplikaci přístup ke schránce. Přihlaste se znovu tlačítkem Znovu přihlásit v Nastavení, Účty.',
+					lastErrorCode: 'OAUTH2_IMAP_ACCESS_DENIED',
+					lastErrorArgs: {}
+				}
+			: account
+	);
+	return fixtureState;
+}
+
+/**
+ * What a sign-in again does on the backend once its callback lands
+ * (ExternalProviderLoginService): the flag goes, and the standing error with
+ * it. The e2e build opens no browser, so a test stands in for the callback.
+ */
+export function completeReauth(accountId: number): void {
+	fixtureState.accounts = fixtureState.accounts.map((account) =>
+		account.id === accountId
+			? {
+					...account,
+					requiresReauth: false,
+					lastError: null,
+					lastErrorCode: null,
+					lastErrorArgs: {}
+				}
+			: account
+	);
+}
+
 /**
  * A password account on servers typed in by hand. The backend gives such an
  * account no provider and names it by `account.provider.custom`, so the
