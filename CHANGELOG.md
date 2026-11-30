@@ -109,6 +109,14 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Frontend
 
+- Interface libraries move up a patch or a minor: bits-ui 2.22.0,
+  tailwind-merge 3.7.1 and `@tauri-apps/api` 2.12.5. bits-ui's fixes are to
+  focus in WebKit, submenus in right-to-left layouts and components the app
+  does not use, such as Popover and PinInput. tailwind-merge now keeps a
+  `leading-*` that comes before a font size, and every `leading-*` here comes
+  after one. The Tauri API's fixes are to `mockIPC` and `onScaleChanged`,
+  neither of which the app calls. Nothing is expected to change on screen; the
+  license list and the notice follow the tree (#1042).
 - In the dialog that merges contacts, an unavailable **Sloučit kontakty**
   stays reachable by Tab, so a screen reader landing on it says that it is
   unavailable and why: the merged contact would go over ten addresses or over
@@ -237,6 +245,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   it as "VoxRox Mail – načítání…" whatever the interface language, so a
   screen reader read Czech to an English user as the very first thing the app
   said (#1021).
+- The shell moves up to Tauri 2.12.7, with zip 9.8.1 and regex 1.13.2 beside
+  it. Tauri's fixes are to a deadlock under its `tracing` feature, touch
+  resizing on Linux, focus after a restart on macOS and screen-reader hit tests
+  on frameless windows, none of which this app's framed Windows window meets;
+  zip's are to header checks when reading an archive, and the app only writes
+  them, for the log export. Tauri's code generator takes sha2 0.11 at build
+  time. The license list and the notice follow the tree (#1044).
 
 ### Repo
 

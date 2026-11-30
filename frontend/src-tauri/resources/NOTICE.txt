@@ -20,7 +20,7 @@ published alongside the installer on the GitHub Releases page.
 
 ------------------------------------------------------------------
 
-## MIT  —  152 component(s)
+## MIT  —  151 component(s)
 
 License text:
 
@@ -58,7 +58,7 @@ Components and their copyright notices:
       (no author in package.json — see git+https://github.com/rolldown/rolldown.git#packages/rolldown)
       git+https://github.com/rolldown/rolldown.git#packages/rolldown
 
-  * bits-ui 2.21.0  [npm]
+  * bits-ui 2.22.0  [npm]
       Hunter Johnston
       git+https://github.com/huntabyte/bits-ui.git
 
@@ -189,10 +189,6 @@ Components and their copyright notices:
   * gen-mapping 0.3.13  [npm]
       Justin Ridgewell
       git+https://github.com/jridgewell/sourcemaps.git#packages/gen-mapping
-
-  * generic-array 0.14.7  [cargo]
-      Bartłomiej Kamiński <fizyk20@gmail.com>, Aaron Trent <novacrazy@gmail.com>
-      https://github.com/fizyk20/generic-array.git
 
   * globalyzer 0.1.0  [npm]
       Terkel Gjervig
@@ -482,7 +478,7 @@ Components and their copyright notices:
       David Clark
       git+https://github.com/focus-trap/tabbable.git
 
-  * tailwind-merge 3.7.0  [npm]
+  * tailwind-merge 3.7.1  [npm]
       Dany Castillo
       git+https://github.com/dcastil/tailwind-merge.git#packages/tailwind-merge
 
@@ -646,7 +642,7 @@ Components and their copyright notices:
       (no author in package.json — see git+https://github.com/sveltejs/zimmerframe.git)
       git+https://github.com/sveltejs/zimmerframe.git
 
-  * zip 9.6.0  [cargo]
+  * zip 9.8.1  [cargo]
       Mathijs van de Nes <git@mathijs.vd-nes.nl>, Marli Frost <marli@frost.red>, Ryan Levick <ryan.levick@gmail.com>, Chris Hennick <hennickc@amazon.com>
       https://github.com/zip-rs/zip2
 
@@ -678,7 +674,7 @@ Components and their copyright notices:
       The Rust Project Developers
       https://github.com/bitflags/bitflags
 
-  * block-buffer 0.10.4  [cargo]
+  * block-buffer 0.12.1  [cargo]
       RustCrypto Developers
       https://github.com/RustCrypto/utils
 
@@ -702,10 +698,6 @@ Components and their copyright notices:
       Thom Chiovoloni <chiovolonit@gmail.com>
       https://github.com/thomcc/core_detect
 
-  * cpufeatures 0.2.17  [cargo]
-      RustCrypto Developers
-      https://github.com/RustCrypto/utils
-
   * cpufeatures 0.3.1  [cargo]
       RustCrypto Developers
       https://github.com/RustCrypto/utils
@@ -722,7 +714,7 @@ Components and their copyright notices:
       (copyright not declared)
       https://github.com/crossbeam-rs/crossbeam
 
-  * crypto-common 0.1.7  [cargo]
+  * crypto-common 0.2.2  [cargo]
       RustCrypto Developers
       https://github.com/RustCrypto/traits
 
@@ -734,7 +726,7 @@ Components and their copyright notices:
       Jacob Pratt <jacob@jhpratt.dev>
       https://github.com/jhpratt/deranged
 
-  * digest 0.10.7  [cargo]
+  * digest 0.11.3  [cargo]
       RustCrypto Developers
       https://github.com/RustCrypto/traits
 
@@ -837,6 +829,10 @@ Components and their copyright notices:
   * httparse 1.10.1  [cargo]
       Sean McArthur <sean@seanmonstar.com>
       https://github.com/seanmonstar/httparse
+
+  * hybrid-array 0.4.15  [cargo]
+      RustCrypto Developers
+      https://github.com/RustCrypto/hybrid-array
 
   * chacha20 0.10.2  [cargo]
       RustCrypto Developers
@@ -950,15 +946,15 @@ Components and their copyright notices:
       The Rand Project Developers
       https://github.com/rust-random/rand_core
 
-  * regex 1.13.1  [cargo]
+  * regex 1.13.2  [cargo]
       The Rust Project Developers, Andrew Gallant <jamslam@gmail.com>
       https://github.com/rust-lang/regex
 
-  * regex-automata 0.4.18  [cargo]
+  * regex-automata 0.4.19  [cargo]
       The Rust Project Developers, Andrew Gallant <jamslam@gmail.com>
       https://github.com/rust-lang/regex
 
-  * regex-syntax 0.8.11  [cargo]
+  * regex-syntax 0.8.12  [cargo]
       The Rust Project Developers, Andrew Gallant <jamslam@gmail.com>
       https://github.com/rust-lang/regex
 
@@ -1042,7 +1038,7 @@ Components and their copyright notices:
       The Servo Project Developers
       https://github.com/servo/stylo
 
-  * sha2 0.10.9  [cargo]
+  * sha2 0.11.2  [cargo]
       RustCrypto Developers
       https://github.com/RustCrypto/hashes
 
@@ -1782,13 +1778,13 @@ Components and their copyright notices:
 
 ------------------------------------------------------------------
 
-## Apache-2.0 OR MIT  —  34 component(s)
+## Apache-2.0 OR MIT  —  35 component(s)
 
 License text: see https://spdx.org/licenses/Apache-2.0%20OR%20MIT.html
 
 Components and their copyright notices:
 
-  * api 2.12.4  [npm]
+  * api 2.12.5  [npm]
       (no author in package.json — see git+https://github.com/tauri-apps/tauri.git)
       git+https://github.com/tauri-apps/tauri.git
 
@@ -1803,6 +1799,10 @@ Components and their copyright notices:
   * bit-vec 0.8.0  [cargo]
       Alexis Beingessner <a.beingessner@gmail.com>
       https://github.com/contain-rs/bit-vec
+
+  * const-oid 0.10.3  [cargo]
+      RustCrypto Developers
+      https://github.com/RustCrypto/formats
 
   * ctor 1.0.13  [cargo]
       Matt Mastracci <matthew@mastracci.com>
@@ -1844,15 +1844,15 @@ Components and their copyright notices:
       The Rust Project Developers
       https://github.com/rust-lang/rustc-hash
 
-  * tauri 2.12.5  [cargo]
+  * tauri 2.12.7  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
-  * tauri-codegen 2.7.4  [cargo]
+  * tauri-codegen 2.7.6  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
-  * tauri-macros 2.7.4  [cargo]
+  * tauri-macros 2.7.6  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
@@ -1884,15 +1884,15 @@ Components and their copyright notices:
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/plugins-workspace
 
-  * tauri-runtime 2.12.2  [cargo]
+  * tauri-runtime 2.12.4  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
-  * tauri-runtime-wry 2.12.3  [cargo]
+  * tauri-runtime-wry 2.12.5  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
-  * tauri-utils 2.10.2  [cargo]
+  * tauri-utils 2.10.4  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
