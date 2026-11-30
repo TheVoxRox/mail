@@ -58,7 +58,7 @@ Components and their copyright notices:
       (no author in package.json — see git+https://github.com/rolldown/rolldown.git#packages/rolldown)
       git+https://github.com/rolldown/rolldown.git#packages/rolldown
 
-  * bits-ui 2.21.0  [npm]
+  * bits-ui 2.22.0  [npm]
       Hunter Johnston
       git+https://github.com/huntabyte/bits-ui.git
 
@@ -478,7 +478,7 @@ Components and their copyright notices:
       David Clark
       git+https://github.com/focus-trap/tabbable.git
 
-  * tailwind-merge 3.7.0  [npm]
+  * tailwind-merge 3.7.1  [npm]
       Dany Castillo
       git+https://github.com/dcastil/tailwind-merge.git#packages/tailwind-merge
 
@@ -1784,7 +1784,7 @@ License text: see https://spdx.org/licenses/Apache-2.0%20OR%20MIT.html
 
 Components and their copyright notices:
 
-  * api 2.12.4  [npm]
+  * api 2.12.5  [npm]
       (no author in package.json — see git+https://github.com/tauri-apps/tauri.git)
       git+https://github.com/tauri-apps/tauri.git
 
