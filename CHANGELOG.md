@@ -233,6 +233,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   it as "VoxRox Mail – načítání…" whatever the interface language, so a
   screen reader read Czech to an English user as the very first thing the app
   said (#1021).
+- The shell moves up to Tauri 2.12.7, with zip 9.8.1 and regex 1.13.2 beside
+  it. Tauri's fixes are to a deadlock under its `tracing` feature, touch
+  resizing on Linux, focus after a restart on macOS and screen-reader hit tests
+  on frameless windows, none of which this app's framed Windows window meets;
+  zip's are to header checks when reading an archive, and the app only writes
+  them, for the log export. Tauri's code generator takes sha2 0.11 at build
+  time. The license list and the notice follow the tree (#1044).
 
 ### Repo
 

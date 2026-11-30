@@ -3,6 +3,6 @@
 	"inventories": {
 		"frontend/THIRD_PARTY_LICENSES.md": "e51d0fbf7977b83787bf5ebdee1856ebb04b98da1676350c80401b0c4cf7c23e",
 		"backend/THIRD_PARTY_LICENSES.md": "23ee1ff32a2dda58890c47b4c840ac8c33f4e40d55fe9236b10a6f0cafd7e0c8",
-		"frontend/src-tauri/THIRD_PARTY_LICENSES.md": "ffb373b3d7c2efe609d842547de4120dca3bdc7f065e43be7b864ab846c54bb5"
+		"frontend/src-tauri/THIRD_PARTY_LICENSES.md": "6708270fd5f0f9ab64c455f091bccdc0b3385b30c26b20262f6c28dc80bb5524"
 	}
 }
