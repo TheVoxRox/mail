@@ -485,17 +485,18 @@
 								org.springdoc left everything it pulls in sitting in the fat
 								jar. Measured in the shipped artifact rather than inferred
 								from the tree: swagger-core/models/annotations, Jackson 3's
-								YAML dataformat with the snakeyaml-engine under it, the
-								swagger-ui webjar and webjars-locator. Nothing else in the
-								tree depends on any of them (verified with
-								`mvn dependency:tree -Dverbose`), and at runtime none could
-								be reached anyway with springdoc itself absent.
+								YAML dataformat with the snakeyaml-engine under it,
+								commons-lang3, the swagger-ui webjar and webjars-locator.
+								Nothing else in the tree depends on any of them at compile or
+								runtime scope (verified with `mvn dependency:tree -Dverbose`;
+								testcontainers' commons-compress takes commons-lang3 at test
+								scope only), and at runtime none could be reached anyway with
+								springdoc itself absent. For commons-lang3, which the jar
+								carried until it was added here, that was also checked in the
+								bytecode: no class in BOOT-INF/classes or in any other
+								BOOT-INF/lib jar names org/apache/commons/lang3.
 
-								commons-lang3 is not here although springdoc is its only
-								compile-scope path: the jar already carried it when
-								springdoc 3.2.1 came in, and dropping it changes what ships,
-								which is a change of its own to smoke-test on the packaged
-								sidecar. com.fasterxml.jackson.core:jackson-annotations is
+								com.fasterxml.jackson.core:jackson-annotations is
 								deliberately NOT here: Jackson 3 depends on it
 								(tools.jackson.core:jackson-databind -> jackson-annotations
 								2.21), so excluding by groupId would break serialization;
@@ -525,6 +526,10 @@
 								<exclude>
 									<groupId>org.snakeyaml</groupId>
 									<artifactId>snakeyaml-engine</artifactId>
+								</exclude>
+								<exclude>
+									<groupId>org.apache.commons</groupId>
+									<artifactId>commons-lang3</artifactId>
 								</exclude>
 								<exclude>
 									<groupId>org.webjars</groupId>
@@ -1012,6 +1017,10 @@
 										<exclude>
 											<groupId>org.snakeyaml</groupId>
 											<artifactId>snakeyaml-engine</artifactId>
+										</exclude>
+										<exclude>
+											<groupId>org.apache.commons</groupId>
+											<artifactId>commons-lang3</artifactId>
 										</exclude>
 										<exclude>
 											<groupId>org.webjars</groupId>

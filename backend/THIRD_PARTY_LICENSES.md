@@ -1,12 +1,11 @@
 # Third-Party Licenses — Backend (Maven)
 
-VoxRox Mail redistributes the following Maven artifacts: every jar inside `BOOT-INF/lib` of the packaged backend, which is what a user's machine receives. Licence data comes from the compile / runtime dependency tree, but the tree alone would describe the build rather than the product — 25 artifacts it resolves are not distributed (excluded from `repackage` in `backend/pom.xml`, or Spring Boot starters, which are POM aggregators with no jar), and one artifact that is distributed appears in no scope at all because `repackage` injects it. Multi-licensed artifacts (e.g., Jakarta EE specs licensed under EPL-2.0 + EDL-1.0 + GPL-2.0 with Classpath Exception) are grouped under the license most relevant for redistribution; a parenthesised suffix after the version names the classifiers the artifact ships under.
+VoxRox Mail redistributes the following Maven artifacts: every jar inside `BOOT-INF/lib` of the packaged backend, which is what a user's machine receives. Licence data comes from the compile / runtime dependency tree, but the tree alone would describe the build rather than the product — 26 artifacts it resolves are not distributed (excluded from `repackage` in `backend/pom.xml`, or Spring Boot starters, which are POM aggregators with no jar), and one artifact that is distributed appears in no scope at all because `repackage` injects it. Multi-licensed artifacts (e.g., Jakarta EE specs licensed under EPL-2.0 + EDL-1.0 + GPL-2.0 with Classpath Exception) are grouped under the license most relevant for redistribution; a parenthesised suffix after the version names the classifiers the artifact ships under.
 
-Counts: 106 artifacts total. 84 Apache-2.0, 10 EDL-1.0 (BSD-3-Clause), 5 EPL-2.0, 3 MIT, 2 BSD-2-Clause, 2 BSD-3-Clause.
+Counts: 105 artifacts total. 83 Apache-2.0, 10 EDL-1.0 (BSD-3-Clause), 5 EPL-2.0, 3 MIT, 2 BSD-2-Clause, 2 BSD-3-Clause.
 
-## Apache-2.0 (84)
+## Apache-2.0 (83)
 
-- **Apache Commons Lang** `org.apache.commons:commons-lang3:3.21.0` — [https://commons.apache.org/proper/commons-lang/](https://commons.apache.org/proper/commons-lang/)
 - **Apache Commons Logging** `commons-logging:commons-logging:1.4.0` — [https://commons.apache.org/proper/commons-logging/](https://commons.apache.org/proper/commons-logging/)
 - **Apache Log4j API** `org.apache.logging.log4j:log4j-api:2.26.1` — [https://logging.apache.org/log4j/2.x/](https://logging.apache.org/log4j/2.x/)
 - **ASM based accessors helper used by json-smart** `net.minidev:accessors-smart:2.6.1` — [https://urielch.github.io/](https://urielch.github.io/)
