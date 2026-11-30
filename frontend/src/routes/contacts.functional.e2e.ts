@@ -750,6 +750,124 @@ test.describe('Contacts', () => {
 		await expect(submit).not.toHaveAttribute('aria-disabled');
 	});
 
+	test('správa štítků po chybě serveru nechá fokus tam, odkud šel požadavek', async ({ page }) => {
+		const writes: string[] = [];
+		page.on('request', (request) => {
+			if (['POST', 'PATCH'].includes(request.method()) && /\/contact-labels/.test(request.url())) {
+				writes.push(`${request.method()} ${request.url()}`);
+			}
+		});
+
+		await openApp(page, '/contacts');
+		const sidebar = page.getByRole('region', { name: 'Podokno kontaktů' });
+		await sidebar.getByRole('button', { name: 'Spravovat štítky' }).click();
+		const dialog = page.getByRole('dialog', { name: 'Štítky kontaktů' });
+		const field = dialog.getByLabel('Název nového štítku');
+		const add = dialog.getByRole('button', { name: 'Přidat štítek' });
+
+		// A name that exists is a 409. The button that sent it keeps the focus
+		// through the request and after it; a disabled one dropped it to <body>,
+		// outside the dialog, where it stayed after the failure (#1055).
+		await field.fill('Klienti');
+		await add.press('Enter');
+		await expect.poll(() => writes.length).toBe(1);
+		await expect(dialog.getByRole('alert')).toBeVisible();
+		await expect(add).toBeFocused();
+		await expect(add).not.toHaveAttribute('aria-disabled');
+
+		// Enter in the field sends it through the same button, and the field,
+		// which turned disabled as well, keeps the focus.
+		await field.fill('');
+		await add.press('Enter');
+		await expect(dialog.getByRole('alert')).toHaveText('Vyplňte název štítku.');
+		await field.fill('Rodina');
+		await field.press('Enter');
+		await expect.poll(() => writes.length).toBe(2);
+		await expect(dialog.getByRole('alert')).not.toHaveText('Vyplňte název štítku.');
+		await expect(field).toBeFocused();
+		await expect(field).not.toHaveAttribute('readonly');
+
+		// Renaming to a name another label has: the same, on its Save.
+		await dialog.getByRole('button', { name: 'Upravit štítek Klienti' }).click();
+		await dialog.getByLabel('Nový název štítku Klienti').fill('Rodina');
+		const save = dialog.getByRole('button', { name: 'Uložit' });
+		await save.press('Enter');
+		await expect.poll(() => writes.length).toBe(3);
+		await expect(dialog.getByRole('alert').last()).toBeVisible();
+		await expect(save).toBeFocused();
+	});
+
+	test('správa štítků po neúspěšném smazání nechá otevřené potvrzení s fokusem', async ({
+		page
+	}) => {
+		await openApp(page, '/contacts');
+		const sidebar = page.getByRole('region', { name: 'Podokno kontaktů' });
+		await sidebar.getByRole('button', { name: 'Spravovat štítky' }).click();
+		const dialog = page.getByRole('dialog', { name: 'Štítky kontaktů' });
+		await dialog.getByRole('button', { name: 'Smazat štítek Klienti' }).click();
+		const prompt = dialog.getByRole('alert').filter({ hasText: 'Smazat štítek Klienti?' });
+		const confirm = prompt.getByRole('button', { name: 'Smazat', exact: true });
+		await expect(confirm).toBeVisible();
+
+		// The label goes away behind the open dialog, so the delete is a 404.
+		const status = await page.evaluate(async () => {
+			const headers = { Accept: 'application/json', 'X-API-KEY': 'e2e-test-key' };
+			const res = await fetch('/api/v1/contact-labels/1', { method: 'DELETE', headers });
+			return res.status;
+		});
+		expect(status).toBe(204);
+
+		// The prompt used to close before the request, taking the focused button
+		// with it to <body> (#1055). Now it stays, and the focus with it.
+		await confirm.press('Enter');
+		await expect(
+			page.getByRole('region', { name: 'Oznámení' }).getByText(/kód chyby 404/)
+		).toBeVisible();
+		await expect(prompt).toBeVisible();
+		await expect(confirm).toBeFocused();
+		await expect(confirm).not.toHaveAttribute('aria-disabled');
+	});
+
+	test('formulář kontaktu po chybě serveru nechá fokus na Uložit i v poli', async ({ page }) => {
+		const puts: string[] = [];
+		page.on('request', (request) => {
+			if (request.method() === 'PUT' && /\/api\/v1\/contacts\/1$/.test(request.url())) {
+				puts.push(request.url());
+			}
+		});
+
+		await openApp(page, '/contacts');
+		await page.getByRole('link', { name: 'Upravit kontakt Jana Novak' }).click();
+		await page.waitForURL('**/contacts?edit=1');
+		await expect(page.locator('#contact-name')).toBeFocused();
+
+		// The contact goes away behind the form, so saving it is a 404.
+		const status = await page.evaluate(async () => {
+			const headers = { Accept: 'application/json', 'X-API-KEY': 'e2e-test-key' };
+			const res = await fetch('/api/v1/contacts/1', { method: 'DELETE', headers });
+			return res.status;
+		});
+		expect(status).toBe(204);
+
+		// Saving turned every control of the form disabled, the pressed one too,
+		// and a failure left the focus on <body> (#1055).
+		const save = page.getByRole('button', { name: 'Uložit' });
+		await save.press('Enter');
+		await expect.poll(() => puts.length).toBe(1);
+		const failure = page.getByRole('alert').filter({ hasText: 'Kontakt nenalezen.' });
+		await expect(failure).toBeVisible();
+		await expect(save).toBeFocused();
+		await expect(save).not.toHaveAttribute('aria-disabled');
+
+		// Enter in a field submits through Save as well; the field keeps the focus.
+		const surname = page.locator('#contact-surname');
+		await surname.press('Enter');
+		await expect.poll(() => puts.length).toBe(2);
+		await expect(failure).toBeVisible();
+		await expect(surname).toBeFocused();
+		await expect(surname).not.toHaveAttribute('readonly');
+	});
+
 	test('kontakt s poznámkou nad limit ukáže chybu u poznámky a neodešle PUT', async ({ page }) => {
 		const putRequests: string[] = [];
 		page.on('request', (request) => {

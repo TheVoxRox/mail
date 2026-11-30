@@ -80,7 +80,7 @@
 		type="button"
 		variant="outline"
 		onclick={onDownloadDiagnostic}
-		disabled={diagnosticDisabled}
+		aria-disabled={diagnosticDisabled}
 	>
 		{diagnosticBusy ? $_('app.downloadingDiagnostic') : $_('app.downloadDiagnostic')}
 	</Button>

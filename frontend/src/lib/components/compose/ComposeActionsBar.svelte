@@ -37,7 +37,12 @@
 	<div class="flex flex-wrap items-center gap-2">
 		<AutosaveStatus {autosaving} {autoSavedAt} {autosaveError} />
 		{#if canInsertSignature}
-			<Button variant="ghost" size="sm" onclick={onInsertSignature} disabled={!prefillDone || busy}>
+			<Button
+				variant="ghost"
+				size="sm"
+				onclick={onInsertSignature}
+				aria-disabled={!prefillDone || busy}
+			>
 				{$_('compose.insertSignature')}
 			</Button>
 		{/if}
@@ -45,7 +50,7 @@
 			variant="ghost"
 			size="sm"
 			onclick={onDiscard}
-			disabled={!prefillDone || busy}
+			aria-disabled={!prefillDone || busy}
 			aria-keyshortcuts="Control+Shift+D"
 		>
 			{$_('compose.discard')}
@@ -54,12 +59,12 @@
 			variant="outline"
 			size="sm"
 			onclick={onSaveDraft}
-			disabled={busy || !prefillDone}
+			aria-disabled={busy || !prefillDone}
 			aria-keyshortcuts="Control+S"
 		>
 			{busyAction === 'save' ? $_('compose.savingDraft') : $_('compose.saveDraft')}
 		</Button>
-		<Button type="submit" disabled={busy || !prefillDone} aria-keyshortcuts="Control+Enter">
+		<Button type="submit" aria-disabled={busy || !prefillDone} aria-keyshortcuts="Control+Enter">
 			{busyAction === 'send' ? $_('compose.sending') : $_('compose.send')}
 		</Button>
 	</div>

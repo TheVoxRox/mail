@@ -259,6 +259,7 @@
 
 	async function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();
+		if (busy) return;
 		error = null;
 		stripTextFields();
 		if (!validate()) {
@@ -357,7 +358,7 @@
 					bind:ref={nameInputEl}
 					placeholder={$_('contacts.firstName')}
 					maxlength={255}
-					disabled={busy}
+					readonly={busy}
 				/>
 			</Field>
 			<Field for="contact-surname" label={$_('contacts.lastName')} class="min-w-0">
@@ -367,7 +368,7 @@
 					bind:value={surname}
 					placeholder={$_('contacts.lastName')}
 					maxlength={255}
-					disabled={busy}
+					readonly={busy}
 				/>
 			</Field>
 		</div>
@@ -394,7 +395,7 @@
 								placeholder={$_('contacts.emailPlaceholder')}
 								maxlength={255}
 								required={index === 0}
-								disabled={busy}
+								readonly={busy}
 								{...control}
 							/>
 						{/snippet}
@@ -410,7 +411,6 @@
 							onchange={(event) =>
 								announceEmailType(index, event.currentTarget.value as EmailLabel | '')}
 							size="sm"
-							disabled={busy}
 						>
 							<option value="">{$_('contacts.emailTypeOptions.none')}</option>
 							<option value="HOME">{$_('contacts.emailTypeOptions.HOME')}</option>
@@ -444,7 +444,6 @@
 									class={nativeChoiceControlClass}
 									checked={row.primary}
 									onchange={() => setPrimary(index)}
-									disabled={busy}
 								/>
 								{$_('contacts.emailPrimary')}
 							</span>
@@ -456,7 +455,7 @@
 							onclick={addEmailRow}
 							variant="outline"
 							size="xs"
-							disabled={busy || emails.length >= MAX_EMAILS}
+							aria-disabled={busy || emails.length >= MAX_EMAILS}
 						>
 							{$_('contacts.addEmail')}
 						</Button>
@@ -467,7 +466,7 @@
 							onclick={() => removeEmailRow(index)}
 							variant="outline"
 							size="xs"
-							disabled={busy}
+							aria-disabled={busy}
 							aria-label={$_('contacts.removeEmail')}
 						>
 							{$_('contacts.removeEmail')}
@@ -505,7 +504,6 @@
 									class={nativeChoiceControlClass}
 									checked={labelIds.includes(label.id)}
 									onchange={(event) => toggleLabel(label.id, event.currentTarget.checked)}
-									disabled={busy}
 								/>
 								<span>{label.name}</span>
 							</span>
@@ -535,7 +533,7 @@
 					placeholder={$_('contacts.notePlaceholder')}
 					rows={8}
 					maxlength={MAX_NOTE_LENGTH}
-					disabled={busy}
+					readonly={busy}
 					class="min-h-32 flex-1 resize-none"
 					{...control}
 				/>
@@ -550,11 +548,11 @@
 
 		<div class="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
 			{#if onCancel}
-				<Button type="button" onclick={onCancel} variant="ghost" size="sm" disabled={busy}>
+				<Button type="button" onclick={onCancel} variant="ghost" size="sm" aria-disabled={busy}>
 					{$_('contacts.cancel')}
 				</Button>
 			{/if}
-			<Button type="submit" disabled={busy} size="sm">
+			<Button type="submit" aria-disabled={busy} size="sm">
 				{busy ? $_('contacts.saving') : $_('contacts.save')}
 			</Button>
 		</div>

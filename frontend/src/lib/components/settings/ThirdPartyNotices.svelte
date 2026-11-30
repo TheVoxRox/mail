@@ -63,9 +63,14 @@
 	<p class="text-sm text-muted-foreground">{$_('settings.about.licenses.intro')}</p>
 
 	<Collapsible.Root bind:open={() => open, (next) => void setOpen(next)} class="space-y-3">
-		<Collapsible.Trigger disabled={loading}>
+		<!--
+			aria-disabled while the file loads, not disabled: the trigger starts the
+			load itself, and a focused button that turns disabled drops the focus
+			to <body> (#1055). Button refuses the press meanwhile.
+		-->
+		<Collapsible.Trigger>
 			{#snippet child({ props })}
-				<Button {...props} variant="outline" size="xs">
+				<Button {...props} variant="outline" size="xs" aria-disabled={loading}>
 					{#if loading}
 						{$_('settings.about.licenses.loading')}
 					{:else if open}

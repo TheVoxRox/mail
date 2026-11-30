@@ -232,7 +232,7 @@
 	{/if}
 
 	<div class="mt-5 flex flex-wrap justify-end gap-2">
-		<Button variant="outline" onclick={close} disabled={busy}>
+		<Button variant="outline" onclick={close} aria-disabled={busy}>
 			{$_('common.cancel')}
 		</Button>
 		<Button

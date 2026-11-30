@@ -227,7 +227,7 @@
 			<Button
 				type="button"
 				onclick={handleCheckForUpdates}
-				disabled={updateCheckBusy}
+				aria-disabled={updateCheckBusy}
 				variant="outline"
 				size="xs"
 			>
@@ -295,7 +295,7 @@
 		<Button
 			type="button"
 			onclick={handleReloadSession}
-			disabled={reloadBusy}
+			aria-disabled={reloadBusy}
 			variant="outline"
 			size="xs"
 		>
@@ -307,7 +307,7 @@
 			<Button
 				type="button"
 				onclick={handleDownloadDiagnosticDump}
-				disabled={diagnosticBusy || $sessionState.status !== 'ready'}
+				aria-disabled={diagnosticBusy || $sessionState.status !== 'ready'}
 				variant="outline"
 				size="xs"
 			>

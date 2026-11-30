@@ -115,6 +115,20 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Frontend
 
+- A button that starts a save, a delete, a check or a download keeps the
+  focus while the work runs, and keeps it when the work fails. It used to turn
+  disabled as it was pressed, and a disabled control loses the focus to the
+  page in the app's engine: a screen reader said nothing about where the user
+  was, and in a dialog the next Tab landed outside it or nowhere. The fix
+  covers the contact form, the label dialogs, the contact list's bulk actions,
+  the account form and list, the update prompt, About, Contact us, the
+  composer's buttons, the message's Move and image permission, and the address
+  book's import and export. A saving form's text fields turn read-only rather
+  than disabled, so Enter pressed in one keeps the focus there too, and a
+  label's delete confirmation stays open until the label is gone, so a failed
+  delete leaves the focus on it. In the composer a shortcut pressed in a field
+  still moves the focus during a send, and a failure puts it back, as before
+  (#1055).
 - Interface libraries move up a patch or a minor: bits-ui 2.22.0,
   tailwind-merge 3.7.1 and `@tauri-apps/api` 2.12.5. bits-ui's fixes are to
   focus in WebKit, submenus in right-to-left layouts and components the app

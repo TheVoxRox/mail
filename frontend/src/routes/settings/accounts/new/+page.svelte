@@ -301,7 +301,7 @@
 				</Field>
 
 				<div class="flex flex-wrap items-center gap-2">
-					<Button type="submit" size="sm" disabled={step.kind === 'detecting'}>
+					<Button type="submit" size="sm" aria-disabled={step.kind === 'detecting'}>
 						{step.kind === 'detecting'
 							? $_('accounts.wizard.detecting')
 							: $_('accounts.wizard.continue')}
@@ -335,7 +335,7 @@
 				variant="outline"
 				size="sm"
 				onclick={handleOAuthLogin}
-				disabled={oauthStarting}
+				aria-disabled={oauthStarting}
 				bind:ref={googleButtonEl}
 			>
 				{$_(`accounts.wizard.${step.preset.key}.loginButton`)}

@@ -5,7 +5,7 @@
 	import type { Snippet } from 'svelte';
 
 	export const sidebarNavItemVariants = tv({
-		base: `flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors ${focusRing}`,
+		base: `flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors aria-disabled:cursor-not-allowed ${focusRing}`,
 		variants: {
 			active: {
 				/* Same 3px bar as the current row of a message list — one marker for "this is where you are". */
@@ -40,6 +40,12 @@
 		class?: string;
 		href?: string;
 		type?: 'button' | 'submit' | 'reset';
+		/**
+		 * Unavailable, rendered as `aria-disabled` and a refused press, never as
+		 * the native attribute: both callers disable the item while the work it
+		 * started runs, and a focused element that turns `disabled` drops its
+		 * focus to <body> (#1055; the same rule as Button).
+		 */
 		disabled?: boolean;
 		ariaLabel?: string;
 		ariaBusy?: 'true' | 'false';
@@ -61,6 +67,14 @@
 		ariaBusy,
 		onclick
 	}: SidebarNavItemProps = $props();
+
+	function handleClick(event: MouseEvent): void {
+		if (disabled) {
+			event.preventDefault();
+			return;
+		}
+		onclick?.(event);
+	}
 </script>
 
 {#if href}
@@ -85,8 +99,8 @@
 		aria-current={active ? 'page' : undefined}
 		aria-label={ariaLabel}
 		aria-busy={ariaBusy}
-		{disabled}
-		{onclick}
+		aria-disabled={disabled ? 'true' : undefined}
+		onclick={handleClick}
 	>
 		{@render icon?.()}
 		<span class="flex-1 truncate">

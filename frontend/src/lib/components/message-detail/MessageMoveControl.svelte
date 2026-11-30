@@ -24,13 +24,25 @@
 	let moveError = $state<string | null>(null);
 	let menuOpen = $state(false);
 
+	/*
+	 * A move in flight makes the trigger aria-disabled, not disabled (#1055):
+	 * the menu hands the focus back to the trigger as it closes on the chosen
+	 * folder, and a trigger that then turned disabled dropped it to <body>,
+	 * where a failed move left it. The menu refuses to open meanwhile, which
+	 * aria-disabled alone would not do. No target and no message are lasting
+	 * states and stay disabled, as on the bulk bar.
+	 */
+	function setMenuOpen(open: boolean): void {
+		menuOpen = open && !moving;
+	}
+
 	const currentFolderName = $derived(
 		$messagesState.status === 'idle' ? '' : $messagesState.context.folderName
 	);
 	const moveTargets = $derived(moveTargetsFor($folders, currentFolderName));
 
 	async function handleMoveTo(folderRef: string) {
-		if (!stableId) return;
+		if (!stableId || moving) return;
 		moving = true;
 		moveError = null;
 		try {
@@ -49,13 +61,15 @@
 	own. Toolbar.Button needs that root around it.
 -->
 <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-	<DropdownMenu.Root bind:open={menuOpen}>
-		<DropdownMenu.Trigger disabled={!stableId || moving || moveTargets.length === 0}>
+	<DropdownMenu.Root bind:open={() => menuOpen, setMenuOpen}>
+		<DropdownMenu.Trigger disabled={!stableId || moveTargets.length === 0}>
 			{#snippet child({ props })}
 				<Toolbar.Button
 					{...props}
 					class={cn(buttonVariants({ variant: 'outline', size }), 'data-[state=open]:bg-muted')}
 					title={$_('toolbar.move')}
+					aria-disabled={moving && stableId && moveTargets.length > 0 ? 'true' : undefined}
+					aria-busy={moving ? 'true' : undefined}
 				>
 					<Icon name="folder" />
 					{#if compact}

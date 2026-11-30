@@ -102,7 +102,7 @@
 				submitLabel={$_('accounts.saveSubmitLabel')}
 			/>
 			<div class="mt-4 space-y-3 border-t border-border pt-4">
-				<Button variant="destructive" size="sm" onclick={handleDelete} disabled={deleting}>
+				<Button variant="destructive" size="sm" onclick={handleDelete} aria-disabled={deleting}>
 					{deleting ? $_('accounts.deleting') : $_('accounts.deleteAccount')}
 				</Button>
 				{#if deleteError}

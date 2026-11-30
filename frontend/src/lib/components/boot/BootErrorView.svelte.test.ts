@@ -59,7 +59,10 @@ describe('BootErrorView for a backend that never started', () => {
 		const root = mountForStoppedBackend();
 
 		expect(button(root, 'Save logs').disabled).toBe(false);
-		expect(button(root, 'Download diagnostics').disabled).toBe(true);
+		// aria-disabled, never disabled: a focused button that turns disabled drops
+		// its focus to the page (#1055).
+		expect(button(root, 'Download diagnostics').getAttribute('aria-disabled')).toBe('true');
+		expect(button(root, 'Download diagnostics').disabled).toBe(false);
 		expect(root.textContent).toContain(
 			'Diagnostics can be downloaded once the app connects to the mail service.'
 		);

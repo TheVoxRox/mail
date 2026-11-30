@@ -110,9 +110,31 @@
 		href = undefined,
 		type = 'button',
 		disabled,
+		'aria-disabled': ariaDisabled,
+		onclick,
 		children,
 		...restProps
 	}: ButtonProps = $props();
+
+	/*
+	 * A busy button is `aria-disabled`, never `disabled` (#1055). Chromium
+	 * moves the focus of an element that turns `disabled` to <body> without an
+	 * event, so a button that disables itself while its request runs left the
+	 * user who pressed it nowhere, and a failed request left them there.
+	 * `aria-disabled` keeps the control focused and still says it is
+	 * unavailable; this refuses the press, so no call site has to. Cancelling
+	 * the click also cancels the form submission a submit button would make,
+	 * including the one Enter in a field of its form makes through it.
+	 */
+	const unavailable = $derived(ariaDisabled === true || ariaDisabled === 'true');
+
+	function handleClick(event: MouseEvent & { currentTarget: EventTarget & HTMLButtonElement }) {
+		if (unavailable) {
+			event.preventDefault();
+			return;
+		}
+		(onclick as ((event: MouseEvent) => void) | null | undefined)?.call(event.currentTarget, event);
+	}
 </script>
 
 {#if href}
@@ -121,9 +143,10 @@
 		data-slot="button"
 		class={cn(buttonVariants({ variant, size }), className)}
 		href={disabled ? undefined : href}
-		aria-disabled={disabled}
+		aria-disabled={disabled ?? ariaDisabled}
 		role={disabled ? 'link' : undefined}
 		tabindex={disabled ? -1 : undefined}
+		{onclick}
 		{...restProps}
 	>
 		{@render children?.()}
@@ -135,6 +158,8 @@
 		class={cn(buttonVariants({ variant, size }), className)}
 		{type}
 		{disabled}
+		aria-disabled={unavailable ? 'true' : undefined}
+		onclick={handleClick}
 		{...restProps}
 	>
 		{@render children?.()}

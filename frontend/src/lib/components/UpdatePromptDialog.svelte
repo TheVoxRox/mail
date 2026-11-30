@@ -131,13 +131,13 @@
 		(skipping) is the least prominent rather than the easiest to hit.
 	-->
 	<div class="mt-5 flex flex-wrap justify-end gap-2">
-		<Button variant="ghost" onclick={skipPromptedUpdateVersion} disabled={installing}>
+		<Button variant="ghost" onclick={skipPromptedUpdateVersion} aria-disabled={installing}>
 			{$_('update.prompt.skipVersion')}
 		</Button>
-		<Button variant="outline" onclick={postponePromptedUpdate} disabled={installing}>
+		<Button variant="outline" onclick={postponePromptedUpdate} aria-disabled={installing}>
 			{$_('update.prompt.later')}
 		</Button>
-		<Button onclick={() => void installPromptedUpdate()} disabled={installing}>
+		<Button onclick={() => void installPromptedUpdate()} aria-disabled={installing}>
 			{installing ? $_('update.prompt.installing') : $_('update.prompt.installNow')}
 		</Button>
 	</div>
