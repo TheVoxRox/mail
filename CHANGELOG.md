@@ -222,6 +222,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Tauri / Release
 
+- The installer is built with Tauri CLI 2.12.6. When it finds the app running
+  and lacks the permission to end it, for example because the app runs
+  elevated, it now asks the user to close the app instead of offering to kill
+  it and failing. The sentence is a new string in Tauri's language files; the
+  Czech file here is the app's own, so it takes the translation with the bump,
+  or that dialog would have had no Czech text (#1047).
 - The window opens titled **VoxRox Mail**, the product name, until the app
   sets its translated loading title a moment later. The shell used to open
   it as "VoxRox Mail – načítání…" whatever the interface language, so a
@@ -230,11 +236,17 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The CodeQL action moves up a patch to 4.39.4, still pinned to a commit, and
+  takes the CodeQL bundle 2.27.5. Neither workflow it touches lies under an
+  audit's code paths, so no ledger entry follows (#1046).
 - The packaged sidecar smoke checks the Czech locale data through a page of
   contacts larger than the API allows. Its probe used the 404 for a missing
   account, whose message stopped quoting the id with #1028, so the smoke failed
   every package by blaming `jdk.localedata`; a message without the number now
   fails as a probe to repoint, not as missing locale data (#1032).
+- Spotless moves up to 3.12.0. Its new defaults, palantir-java-format 2.103.0
+  among them, do not apply here, since the formatter is the pinned Eclipse
+  4.37, and the build plugin moves nothing in the jar (#1045).
 - The API surface audit is re-verified against `7446e171` (1.34) by an
   independent pass over the seven changes acknowledged since `a82a5954`,
   clearing its ledger one short of the cap. Two sentences of §3 that #1028 made
@@ -349,6 +361,15 @@ Entries before 2026-09-17 predate that split and are left as written.
   revoked grant is still flagged by the token refresh. A reply that lasts is
   recorded as a Low availability cost, not chased. The threat model and the
   verdict index follow (#1052).
+- Development tools move up a patch or a minor: Svelte 5.59.1, SvelteKit
+  3.4.0, Vitest 5.1.1, knip 6.47.0, MSW 3.0.7 and typescript-eslint 8.73.0,
+  none with a fix the app is known to need. prettier-plugin-svelte 4.2.0 puts
+  an element's content on lines of its own, since Svelte 5 drops the whitespace
+  at an element's edges, and the eleven components it reformats compile to the
+  same code as before. One of them, `AboutSettings.svelte`, lies under the
+  updater audit's code paths, and its ledger acknowledges the change as the
+  first of the eight it allows. The license list and the notice follow the
+  tree (#1047).
 
 ## [0.2.1] - 2026-11-24
 

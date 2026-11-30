@@ -267,9 +267,9 @@
 -->
 <PageShell title={$_('accounts.headingNew')} contentClass="max-w-4xl space-y-4">
 	{#snippet actions()}
-		<Button variant="link" size="sm" href={resolve('settings/accounts')}
-			>{$_('accounts.backToList')}</Button
-		>
+		<Button variant="link" size="sm" href={resolve('settings/accounts')}>
+			{$_('accounts.backToList')}
+		</Button>
 	{/snippet}
 
 	{#if step.kind === 'email' || step.kind === 'detecting'}

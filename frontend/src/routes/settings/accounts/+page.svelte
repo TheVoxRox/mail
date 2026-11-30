@@ -103,9 +103,9 @@
 -->
 <PageShell title={$_('accounts.heading')} contentClass="max-w-4xl space-y-4">
 	{#snippet actions()}
-		<Button size="sm" onclick={() => goto(resolve('settings/accounts/new'))}
-			><Icon name="plus" />{$_('accounts.addAccount')}</Button
-		>
+		<Button size="sm" onclick={() => goto(resolve('settings/accounts/new'))}>
+			<Icon name="plus" />{$_('accounts.addAccount')}
+		</Button>
 	{/snippet}
 
 	{#if errorMessage}
