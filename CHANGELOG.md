@@ -25,6 +25,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   open blocker and the three known issues of 0.2.1 that remain, §3b left for
   after publishing, and the release notes in
   `docs/release-notes/v0.2.2-beta.1.md` (#1064).
+- The `v0.2.2-beta.1` updater item: §3b of the 2026-11-30 sheet, taken after
+  publishing by updating an installation of `v0.2.1-beta.3` on the beta
+  channel, with its data kept (#1065).
 
 ## [0.2.2-beta.1] - 2026-11-30
 
