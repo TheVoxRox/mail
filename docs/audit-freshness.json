@@ -74,5 +74,16 @@
         "note": "#997: HandshakeService alone moved under core/init. The app_started audit event's dbSchemaChecksum, the newest applied migration's checksum, becomes dbSchemaChecksums, the version and recorded checksum of every applied migration (V1:<n>,V2:<none>), still non-secret integers from flyway_schema_history, the property 1.1 recorded for the field. Every changed line was read. No key material, KDF, salt, AAD, DPAPI call, crypto.bin handling or storage guard is touched; the API key generation and session.json are unchanged. Verdict unchanged."
       }
     ]
+  },
+  "docs/UPDATER_AUDIT.md": {
+    "reviewedTrees": {
+      "frontend/src/lib/components/settings/AboutSettings.svelte": "682816ddf8af3764f7ea27596395a5ad826eed8b"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-11-30",
+        "note": "#1047: AboutSettings.svelte alone moved, by prettier-plugin-svelte 4.2.0. The 'backend unavailable' span's message moves from hugging > and </ onto a line of its own; the diff is that one element's layout. Svelte 5 drops whitespace at an element's edges, and the component compiles to the same client and server code before and after (svelte/compiler, output compared). No update check, channel, install or failure path is touched. Verdict unchanged."
+      }
+    ]
   }
 }

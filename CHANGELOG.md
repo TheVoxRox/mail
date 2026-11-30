@@ -360,7 +360,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   none with a fix the app is known to need. prettier-plugin-svelte 4.2.0 puts
   an element's content on lines of its own, since Svelte 5 drops the whitespace
   at an element's edges, and the eleven components it reformats compile to the
-  same code as before. The license list and the notice follow the tree (#1047).
+  same code as before. One of them, `AboutSettings.svelte`, lies under the
+  updater audit's code paths, and its ledger acknowledges the change as the
+  first of the eight it allows. The license list and the notice follow the
+  tree (#1047).
 
 ## [0.2.1] - 2026-11-24
 
