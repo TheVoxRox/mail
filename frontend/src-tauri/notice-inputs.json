@@ -2,7 +2,7 @@
 	"$comment": "Written by frontend/scripts/generate-bundled-notice.mjs beside NOTICE.txt; npm run check:notice compares it with the committed inventories. Do not edit it by hand: when the check fails, render the notice again (backend/RELEASE_CHECKLIST.md, 8a).",
 	"inventories": {
 		"frontend/THIRD_PARTY_LICENSES.md": "ab470f183bca5d8b3d46e838f5c80891c0121d3ab483518db0119e45137970f9",
-		"backend/THIRD_PARTY_LICENSES.md": "992f21da8cc2b4f9cfc6f56d6fc1e43f80843a70cdb0ab828fed24f466dbffea",
+		"backend/THIRD_PARTY_LICENSES.md": "8266d7198046a970fcf026f4321a01472e41a1ea73c7d7f3b1acb89154683323",
 		"frontend/src-tauri/THIRD_PARTY_LICENSES.md": "6708270fd5f0f9ab64c455f091bccdc0b3385b30c26b20262f6c28dc80bb5524"
 	}
 }

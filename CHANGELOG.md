@@ -21,6 +21,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Backend
 
+- The sidecar no longer ships Apache Commons Lang. Only springdoc pulled it
+  in, and springdoc stays out of the shipped jar, so it rode along unused: no
+  class of the backend or of any library it ships refers to it. It joins the
+  rest of springdoc's dependencies on the fat jar's exclude list, and the
+  packaged sidecar passes its smoke without it. The license list and the notice
+  lose it (#1057).
 - The Markdown renderer moves up to commonmark 0.33.0, which turns a numeric
   character reference to an unpaired surrogate, a code point that is not a
   character on its own, into U+FFFD. The renderer's configuration does not
