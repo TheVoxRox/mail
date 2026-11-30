@@ -161,14 +161,22 @@
 		);
 	}
 
+	/*
+	 * The prompt stays until the label is gone. Closing it first took the
+	 * focused confirm button with it, so the focus fell to <body> on every
+	 * delete and a failed one left it there (#1055). Now the focus moves to the
+	 * name field before the prompt goes, and on a failure the prompt stays
+	 * open with the focus where it was, for another try or Cancel.
+	 */
 	async function confirmDelete(labelId: number): Promise<void> {
-		pendingDeleteId = null;
+		if (deletingId != null) return;
 		deletingId = labelId;
 		try {
 			await deleteContactLabel(labelId);
+			newNameInput?.focus();
+			pendingDeleteId = null;
 			await notifyChanged();
 			pushToast($_('contacts.labelDeleted'), { tone: 'success' });
-			newNameInput?.focus();
 		} catch (err) {
 			pushToast(toErrorMessage(err), { tone: 'error' });
 		} finally {
@@ -197,12 +205,12 @@
 				bind:ref={newNameInput}
 				placeholder={$_('contacts.labelNamePlaceholder')}
 				maxlength={60}
-				disabled={creating}
+				readonly={creating}
 				aria-invalid={createError ? 'true' : undefined}
 				aria-describedby={createError ? 'contact-label-new-error' : undefined}
 			/>
 		</div>
-		<Button type="submit" disabled={creating}>
+		<Button type="submit" aria-disabled={creating}>
 			{$_('contacts.addLabel')}
 		</Button>
 	</form>
@@ -242,14 +250,14 @@
 									bind:value={renameValue}
 									maxlength={60}
 									size="sm"
-									disabled={renameBusy}
+									readonly={renameBusy}
 									aria-invalid={renameError ? 'true' : undefined}
 									aria-describedby={renameError
 										? `contact-label-rename-${label.id}-error`
 										: undefined}
 								/>
 							</div>
-							<Button type="submit" size="xs" disabled={renameBusy}>
+							<Button type="submit" size="xs" aria-disabled={renameBusy}>
 								{$_('contacts.save')}
 							</Button>
 							<Button
@@ -257,7 +265,7 @@
 								variant="ghost"
 								size="xs"
 								onclick={cancelRename}
-								disabled={renameBusy}
+								aria-disabled={renameBusy}
 							>
 								{$_('common.cancel')}
 							</Button>
@@ -289,7 +297,7 @@
 								variant="outline"
 								size="xs"
 								onclick={() => startRename(label.id, label.name)}
-								disabled={deletingId != null}
+								aria-disabled={deletingId != null}
 								aria-label={$_('contacts.renameLabelAction', { values: { label: label.name } })}
 							>
 								{$_('contacts.edit')}
@@ -300,7 +308,7 @@
 								variant="destructive"
 								size="xs"
 								onclick={() => askDelete(label.id)}
-								disabled={deletingId != null}
+								aria-disabled={deletingId != null}
 								aria-label={$_('contacts.deleteLabelAction', { values: { label: label.name } })}
 							>
 								{$_('contacts.delete')}
@@ -327,7 +335,7 @@
 										variant="destructive"
 										size="xs"
 										onclick={() => confirmDelete(label.id)}
-										disabled={deletingId != null}
+										aria-disabled={deletingId != null}
 									>
 										{$_('common.delete')}
 									</Button>
@@ -336,7 +344,7 @@
 										variant="ghost"
 										size="xs"
 										onclick={cancelDelete}
-										disabled={deletingId != null}
+										aria-disabled={deletingId != null}
 									>
 										{$_('common.cancel')}
 									</Button>
@@ -350,7 +358,7 @@
 	{/if}
 
 	<div class="mt-5 flex justify-end">
-		<Button variant="outline" onclick={close} disabled={creating || renameBusy}>
+		<Button variant="outline" onclick={close} aria-disabled={creating || renameBusy}>
 			{$_('common.close')}
 		</Button>
 	</div>

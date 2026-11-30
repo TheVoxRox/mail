@@ -197,10 +197,10 @@
 	{/if}
 
 	<div class="mt-5 flex flex-wrap justify-end gap-2">
-		<Button variant="outline" onclick={close} disabled={busy}>
+		<Button variant="outline" onclick={close} aria-disabled={busy}>
 			{$_('common.cancel')}
 		</Button>
-		<Button onclick={submit} disabled={!hasChanges || busy}>
+		<Button onclick={submit} aria-disabled={!hasChanges || busy}>
 			{busy ? $_('contacts.assignBusy') : $_('contacts.assignApply')}
 		</Button>
 	</div>

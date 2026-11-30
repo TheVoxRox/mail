@@ -327,10 +327,14 @@
 	}
 
 	/*
-	 * Saving and sending disable the whole form, and a disabled control drops its
-	 * focus onto <body>. Success navigates away, so only a failure has to put it
-	 * back: to where the user acted, which is what they are about to retry from.
-	 * Left alone when something has already taken focus on purpose.
+	 * Saving and sending disable the fields, and a disabled control drops its
+	 * focus onto <body>. The action buttons do not: they are aria-disabled, so
+	 * the one pressed keeps its focus (#1055). A field has no such way out — the
+	 * token fields act on keys of their own and the attachment input opens a
+	 * dialog — so a shortcut pressed in one still loses the focus. Success
+	 * navigates away, so only a failure has to put it back: to where the user
+	 * acted, which is what they are about to retry from. Left alone when
+	 * something has already taken focus on purpose, the pressed button among it.
 	 */
 	async function returnFocusAfterFailure(previous: Element | null): Promise<void> {
 		await tick();

@@ -171,7 +171,7 @@
 										variant="default"
 										size="xs"
 										onclick={() => handleReauth(account)}
-										disabled={reauthingId === account.id}
+										aria-disabled={reauthingId === account.id}
 									>
 										{reauthingId === account.id
 											? $_('accounts.reauthStarting')
@@ -194,7 +194,7 @@
 									variant="destructive"
 									size="xs"
 									onclick={() => handleDelete(account.id, account.accountName)}
-									disabled={deletingId === account.id}
+									aria-disabled={deletingId === account.id}
 								>
 									{deletingId === account.id ? $_('accounts.deleting') : $_('accounts.delete')}
 								</Button>

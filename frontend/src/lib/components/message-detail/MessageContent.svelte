@@ -413,7 +413,7 @@
 						{$_('detail.remoteImages.load')}
 					</Button>
 					{#if canTrustSender}
-						<Button variant="ghost" size="sm" disabled={allowInFlight} onclick={trustSender}>
+						<Button variant="ghost" size="sm" aria-disabled={allowInFlight} onclick={trustSender}>
 							{$_('detail.remoteImages.alwaysAllow', { values: { email: senderEmail } })}
 						</Button>
 					{/if}

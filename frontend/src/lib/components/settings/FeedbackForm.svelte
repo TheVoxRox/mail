@@ -310,7 +310,7 @@
 			<Button
 				type="button"
 				onclick={handleSaveDiagnostics}
-				disabled={saveBusy || !sessionReady}
+				aria-disabled={saveBusy || !sessionReady}
 				variant="outline"
 				size="xs"
 			>

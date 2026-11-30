@@ -561,6 +561,45 @@ underline (3:1 against the surrounding text and a non-colour change on hover
 and focus), or a standalone link is wanted without the underline, which then
 takes a variant of its own so that `link` stays safe inside text.
 
+### A busy control is aria-disabled, never disabled
+
+**Decided 2026-11-30** (#1055). A control that is unavailable while the work
+it started runs carries `aria-disabled="true"`, not the `disabled` attribute.
+Chromium, the WebView's engine, moves the focus of an element that turns
+`disabled` to `<body>` without an event, so the user who pressed the button
+was nowhere for the whole request, and a failed request left them there,
+outside the form or the dialog (WCAG 2.4.3). `aria-disabled` keeps the control
+focused and still tells a screen reader it is unavailable.
+
+The rule lives in one place:
+[button.svelte](../frontend/src/lib/components/ui/button/button.svelte)
+refuses a press while `aria-disabled` is true, and cancelling the click also
+cancels the form submission a submit button makes, the one Enter in a field
+makes through it included. `SidebarNavItem` does the same with its `disabled`
+prop. A call site writes `aria-disabled={busy}` and needs no guard of its own.
+A condition that mixes busy with a lasting reason (`busy || !hasChanges`) goes
+into `aria-disabled` whole, since ARIA in HTML says not to put `aria-disabled`
+beside `disabled`. A control unavailable for a lasting reason alone may stay
+`disabled`: WCAG lets an unavailable control leave the Tab order, and the bulk
+bar's Move with no target does.
+
+A field of a form that is saving is `readonly`, not `disabled`, so Enter
+pressed in it keeps the focus. A checkbox, a radio or a select has no
+`readonly`, and stays enabled: Enter on a checkbox or a radio submits its form
+in Chromium as well (measured 2026-11-30; a select does not), and the request
+already carries the value of all three. A field outside a form cannot start the
+work, so it holds no focus to lose when the work starts and may turn
+disabled meanwhile, as the checkboxes of the label assignment dialog do.
+
+The composer is the exception. Its fields still turn disabled while it saves
+or sends: the token fields act on keys of their own and the attachment input
+opens a dialog, neither of which `readonly` stops, and `returnFocusAfterFailure`
+in [ComposeForm.svelte](../frontend/src/lib/components/ComposeForm.svelte)
+puts the focus back when the send fails. Its buttons follow the rule.
+
+**Revisit when:** the engine keeps the focus on a control that turns disabled,
+or the composer's fields get a busy state of their own that keeps the focus.
+
 ### The pane toggle stands at the foot of the rail, outside its landmark
 
 **Decided 2026-11-07** (#861), after testers took the toggle at the head of the

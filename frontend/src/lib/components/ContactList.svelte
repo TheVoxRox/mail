@@ -488,7 +488,13 @@
 				{$_('contacts.selectedCount', { values: { count: selectedVisibleIds.length } })}
 			</span>
 
-			<Button type="button" onclick={clearSelection} variant="ghost" size="xs" disabled={bulkBusy}>
+			<Button
+				type="button"
+				onclick={clearSelection}
+				variant="ghost"
+				size="xs"
+				aria-disabled={bulkBusy}
+			>
 				{$_('contacts.clearSelection')}
 			</Button>
 
@@ -497,7 +503,7 @@
 				onclick={openLabelDialog}
 				variant="outline"
 				size="xs"
-				disabled={bulkBusy}
+				aria-disabled={bulkBusy}
 			>
 				{$_('contacts.assignLabelsAction')}
 			</Button>
@@ -506,7 +512,7 @@
 				onclick={openMergeDialog}
 				variant="outline"
 				size="xs"
-				disabled={bulkBusy || selectedVisibleIds.length < 2}
+				aria-disabled={bulkBusy || selectedVisibleIds.length < 2}
 			>
 				{$_('contacts.mergeAction')}
 			</Button>
@@ -515,7 +521,7 @@
 				onclick={handleBulkDelete}
 				variant="destructive"
 				size="xs"
-				disabled={bulkBusy}
+				aria-disabled={bulkBusy}
 			>
 				{bulkBusy ? $_('contacts.bulkDeleting') : $_('contacts.bulkDelete')}
 			</Button>

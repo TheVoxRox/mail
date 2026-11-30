@@ -47,7 +47,7 @@
 		<Button variant="outline" onclick={onStay}>
 			{$_('compose.unsavedDialog.stay')}
 		</Button>
-		<Button variant="outline" onclick={onSave} disabled={busy}>
+		<Button variant="outline" onclick={onSave} aria-disabled={busy}>
 			{$_('compose.unsavedDialog.save')}
 		</Button>
 		<Button variant="destructive" onclick={onDiscard}>

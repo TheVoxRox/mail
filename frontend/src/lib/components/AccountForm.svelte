@@ -571,6 +571,7 @@
 
 	async function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();
+		if (busy || testingConnection) return;
 		errorMessage = '';
 		connectionTestMessage = '';
 		clearFieldErrors();
@@ -685,6 +686,7 @@
 	}
 
 	async function handleTestConnection() {
+		if (busy || testingConnection) return;
 		errorMessage = '';
 		connectionTestMessage = '';
 		clearFieldErrors();
@@ -1133,7 +1135,7 @@
 							bind:value={signature}
 							rows={4}
 							maxlength={10000}
-							disabled={busy}
+							readonly={busy}
 							placeholder={$_('accounts.form.signaturePlaceholder')}
 							{...control}
 						/>
@@ -1146,7 +1148,6 @@
 							id="acc-signatureAutoInsert"
 							type="checkbox"
 							bind:checked={signatureAutoInsert}
-							disabled={busy}
 							class={nativeChoiceControlClass}
 						/>
 						<span class="text-foreground">{$_('accounts.form.signatureAutoInsert')}</span>
@@ -1175,7 +1176,7 @@
 	-->
 	{#if !signInOnly}
 		<div class="flex flex-wrap items-center gap-2">
-			<Button type="submit" size="sm" disabled={busy || testingConnection}>
+			<Button type="submit" size="sm" aria-disabled={busy || testingConnection}>
 				{#if verifyingCredentials}
 					{$_('accounts.form.verifyingCredentials')}
 				{:else}
@@ -1187,7 +1188,7 @@
 				type="button"
 				variant="outline"
 				size="sm"
-				disabled={busy || testingConnection}
+				aria-disabled={busy || testingConnection}
 				onclick={handleTestConnection}
 			>
 				{testingConnection
