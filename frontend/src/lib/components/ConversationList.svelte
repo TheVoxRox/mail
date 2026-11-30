@@ -1246,16 +1246,16 @@
 			>
 				<div role="row" aria-rowindex={1} class="sr-only">
 					<span role="columnheader" aria-colindex={1}>{$_('messages.columnHeaderSelect')}</span>
-					<span role="columnheader" aria-colindex={2}
-						>{$_('messages.grouping.columnHeaderExpand')}</span
-					>
+					<span role="columnheader" aria-colindex={2}>
+						{$_('messages.grouping.columnHeaderExpand')}
+					</span>
 					<span role="columnheader" aria-colindex={3}>{$_('messages.columnHeaderStatus')}</span>
 					<span role="columnheader" aria-colindex={4}>{$_('messages.columnHeaderSubject')}</span>
-					<span role="columnheader" aria-colindex={5}
-						>{viewShowsRecipients
+					<span role="columnheader" aria-colindex={5}>
+						{viewShowsRecipients
 							? $_('messages.columnHeaderRecipient')
-							: $_('messages.columnHeaderSender')}</span
-					>
+							: $_('messages.columnHeaderSender')}
+					</span>
 					<span role="columnheader" aria-colindex={6}>{$_('messages.columnHeaderDate')}</span>
 					<span role="columnheader" aria-colindex={7}>{$_('messages.columnHeaderActions')}</span>
 				</div>
@@ -1608,11 +1608,11 @@
 										<span class={badgeVariants({ tone: 'muted' })} aria-hidden="true">
 											{memberFolderName}
 										</span>
-										<span class="sr-only"
-											>{$_('messages.grouping.memberFolder', {
+										<span class="sr-only">
+											{$_('messages.grouping.memberFolder', {
 												values: { folder: memberFolderName }
-											})}.</span
-										>
+											})}.
+										</span>
 									{/if}
 								</a>
 							{/if}

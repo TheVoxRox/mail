@@ -175,9 +175,9 @@
 				{:else if $sessionState.status === 'loading'}
 					<span class="text-muted-foreground">{$_('settings.about.versions.backendLoading')}</span>
 				{:else}
-					<span class="text-muted-foreground"
-						>{$_('settings.about.versions.backendUnavailable')}</span
-					>
+					<span class="text-muted-foreground">
+						{$_('settings.about.versions.backendUnavailable')}
+					</span>
 				{/if}
 			</dd>
 		</dl>

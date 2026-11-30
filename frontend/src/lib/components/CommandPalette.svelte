@@ -409,8 +409,9 @@
 											a 1280px screen, four titles lost their ends to an
 											ellipsis (WCAG 1.4.10).
 										-->
-										<span class="min-w-0 flex-1 text-sm font-medium break-words">{entry.title}</span
-										>
+										<span class="min-w-0 flex-1 text-sm font-medium break-words">
+											{entry.title}
+										</span>
 										{#if entry.command.shortcut}
 											<span
 												class="shrink-0 rounded-md border border-border px-2 py-1 text-caption text-muted-foreground"

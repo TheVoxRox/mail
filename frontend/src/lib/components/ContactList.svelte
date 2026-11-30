@@ -484,13 +484,13 @@
 		</label>
 
 		{#if selectedVisibleIds.length > 0}
-			<span class="text-muted-foreground" role="status"
-				>{$_('contacts.selectedCount', { values: { count: selectedVisibleIds.length } })}</span
-			>
+			<span class="text-muted-foreground" role="status">
+				{$_('contacts.selectedCount', { values: { count: selectedVisibleIds.length } })}
+			</span>
 
-			<Button type="button" onclick={clearSelection} variant="ghost" size="xs" disabled={bulkBusy}
-				>{$_('contacts.clearSelection')}</Button
-			>
+			<Button type="button" onclick={clearSelection} variant="ghost" size="xs" disabled={bulkBusy}>
+				{$_('contacts.clearSelection')}
+			</Button>
 
 			<Button
 				type="button"
