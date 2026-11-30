@@ -74,9 +74,11 @@ describe('validateAccountForm', () => {
 		serverMode: 'provider',
 		providerId: 1,
 		email: 'jan@example.com',
+		displayName: 'Jan Novak',
 		accountName: 'Example',
 		username: 'jan@example.com',
-		password: 'secret'
+		password: 'secret',
+		signature: 'Jan'
 	};
 	const formFields = (input: AccountFormInput) => validateAccountForm(input).map((e) => e.field);
 
@@ -100,6 +102,42 @@ describe('validateAccountForm', () => {
 			{ field: 'username', messageKey: 'accounts.form.errorUsernameRequired' },
 			{ field: 'password', messageKey: 'accounts.form.errorPasswordRequired' }
 		]);
+	});
+
+	/*
+	 * The backend's @Size limits, said by the field rather than stopped by a
+	 * maxlength that cut a pasted value short without a word. At the limit is
+	 * fine, one over is not.
+	 */
+	it('says which field is too long, at the backend limit plus one', () => {
+		expect(
+			validateAccountForm({
+				...filled,
+				displayName: 'd'.repeat(101),
+				accountName: 'a'.repeat(101),
+				username: 'u'.repeat(256),
+				signature: 's'.repeat(10001)
+			})
+		).toEqual([
+			{ field: 'displayName', messageKey: 'accounts.form.errorDisplayNameTooLong' },
+			{ field: 'accountName', messageKey: 'accounts.form.errorAccountNameTooLong' },
+			{ field: 'username', messageKey: 'accounts.form.errorUsernameTooLong' },
+			{ field: 'signature', messageKey: 'accounts.form.errorSignatureTooLong' }
+		]);
+		expect(
+			validateAccountForm({
+				...filled,
+				displayName: 'd'.repeat(100),
+				accountName: 'a'.repeat(100),
+				username: 'u'.repeat(255),
+				signature: 's'.repeat(10000)
+			})
+		).toEqual([]);
+	});
+
+	it('leaves the lengths a connection test does not send to the save', () => {
+		const long = { ...filled, purpose: 'test' as const, displayName: 'd'.repeat(101) };
+		expect(validateAccountForm({ ...long, signature: 's'.repeat(10001) })).toEqual([]);
 	});
 
 	it('says how an address should look when it is not one', () => {
@@ -146,6 +184,7 @@ describe('FIELD_INPUT_IDS', () => {
 	it('maps each field key to a stable input id', () => {
 		expect(FIELD_INPUT_IDS).toEqual({
 			email: 'acc-email',
+			displayName: 'acc-displayName',
 			accountName: 'acc-accountName',
 			provider: 'acc-provider',
 			imapHost: 'acc-imap-host',
@@ -153,7 +192,8 @@ describe('FIELD_INPUT_IDS', () => {
 			smtpHost: 'acc-smtp-host',
 			smtpPort: 'acc-smtp-port',
 			username: 'acc-username',
-			password: 'acc-password'
+			password: 'acc-password',
+			signature: 'acc-signature'
 		});
 	});
 });

@@ -561,6 +561,36 @@ underline (3:1 against the surrounding text and a non-colour change on hover
 and focus), or a standalone link is wanted without the underline, which then
 takes a variant of its own so that `link` stays safe inside text.
 
+### A length limit is checked and said, never enforced with `maxlength`
+
+**Decided 2026-11-30** (raised under #1054 and fixed on the maintainer's
+go-ahead, after the pattern the Contact us summary already followed). No text
+field carries
+`maxlength`. A field whose value the backend caps (`@Size`) is checked when the
+form is sent, like a required field: the message names the field and the
+limit, sits at the field and takes the focus, and nothing is sent. `maxlength`
+stopped typing at the limit without a word, cut a pasted value short just as
+quietly, and could not catch a value already longer, such as a contact note a
+merge had stored. The search box cut a pasted query and then searched for
+the cut text.
+
+The limit is stated in advance, as the field's hint ("Nejvýš 60 znaků."),
+only where an ordinary value can reach it: a label name (60), a contact note
+(1000) and the Contact us summary (120). A generous one (255 for a name, a
+username or a host, 100 for an account or display name, 10 000 for a
+signature) is not, since it would be read with the field every time for a
+case that does not come up; its message says it if a value ever gets there.
+An address is capped by its own validation (254 characters), whose message is
+the invalid-address one. A search query over `searchQueryMaxLength` is not
+searched for, and the results page says why.
+
+The composer's subject is the one capped field without a check of its own:
+the backend refuses a subject over 500 characters, and nothing in the
+composer says so in advance.
+
+**Revisit when:** a field gets a limit that people reach often enough to
+want a live count, or the composer's subject limit is met in use.
+
 ### A required field carries an asterisk, explained once per form
 
 **Decided 2026-11-30** (maintainer, #1054). A field that must be filled has an

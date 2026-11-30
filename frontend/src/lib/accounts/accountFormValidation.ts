@@ -14,7 +14,14 @@ export type CustomFieldKey = 'imapHost' | 'imapPort' | 'smtpHost' | 'smtpPort';
 
 /** Every field the form can mark invalid, custom server fields included. */
 export type AccountFieldKey =
-	'email' | 'accountName' | 'provider' | CustomFieldKey | 'username' | 'password';
+	| 'email'
+	| 'displayName'
+	| 'accountName'
+	| 'provider'
+	| CustomFieldKey
+	| 'username'
+	| 'password'
+	| 'signature';
 
 export interface CustomServerInput {
 	imapHost: string;
@@ -44,12 +51,23 @@ export interface AccountFormInput extends CustomServerInput {
 	serverMode: 'provider' | 'custom';
 	providerId: number | null;
 	email: string;
+	displayName: string;
 	accountName: string;
 	username: string;
 	password: string;
+	signature: string;
 }
 
+/*
+ * The backend's `@Size` limits, checked here like everything else rather than
+ * enforced with maxlength: that stopped typing and cut a pasted value short
+ * without a word. A limit this generous is not stated in advance; only the
+ * message says it, if a value ever gets there.
+ */
 const MAX_HOST_LENGTH = 255;
+const MAX_NAME_LENGTH = 100;
+const MAX_USERNAME_LENGTH = 255;
+const MAX_SIGNATURE_LENGTH = 10000;
 const MIN_PORT = 1;
 const MAX_PORT = 65535;
 
@@ -87,8 +105,15 @@ export function validateAccountForm(input: AccountFormInput): AccountFieldError[
 	if (!input.compact) {
 		if (!input.email.trim()) add('email', 'accounts.form.errorEmailRequired');
 		else if (!isValidEmailAddress(input.email)) add('email', 'accounts.form.errorEmailInvalid');
-		if (input.purpose === 'save' && !input.accountName.trim()) {
-			add('accountName', 'accounts.form.errorAccountNameRequired');
+		if (input.purpose === 'save') {
+			if (input.displayName.length > MAX_NAME_LENGTH) {
+				add('displayName', 'accounts.form.errorDisplayNameTooLong');
+			}
+			if (!input.accountName.trim()) {
+				add('accountName', 'accounts.form.errorAccountNameRequired');
+			} else if (input.accountName.length > MAX_NAME_LENGTH) {
+				add('accountName', 'accounts.form.errorAccountNameTooLong');
+			}
 		}
 	}
 	if (input.serverMode === 'provider') {
@@ -98,6 +123,8 @@ export function validateAccountForm(input: AccountFormInput): AccountFieldError[
 	}
 	if (!input.compact && !input.username.trim()) {
 		add('username', 'accounts.form.errorUsernameRequired');
+	} else if (!input.compact && input.username.length > MAX_USERNAME_LENGTH) {
+		add('username', 'accounts.form.errorUsernameTooLong');
 	}
 	if (input.passwordField !== 'stored' && !input.password) {
 		add(
@@ -107,12 +134,16 @@ export function validateAccountForm(input: AccountFormInput): AccountFieldError[
 				: 'accounts.form.errorPasswordRequired'
 		);
 	}
+	if (input.purpose === 'save' && input.signature.length > MAX_SIGNATURE_LENGTH) {
+		add('signature', 'accounts.form.errorSignatureTooLong');
+	}
 	return errors;
 }
 
 /** The id of the control each field key marks, for focus and for its error. */
 export const FIELD_INPUT_IDS: Record<AccountFieldKey, string> = {
 	email: 'acc-email',
+	displayName: 'acc-displayName',
 	accountName: 'acc-accountName',
 	provider: 'acc-provider',
 	imapHost: 'acc-imap-host',
@@ -120,5 +151,6 @@ export const FIELD_INPUT_IDS: Record<AccountFieldKey, string> = {
 	smtpHost: 'acc-smtp-host',
 	smtpPort: 'acc-smtp-port',
 	username: 'acc-username',
-	password: 'acc-password'
+	password: 'acc-password',
+	signature: 'acc-signature'
 };

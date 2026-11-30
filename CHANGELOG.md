@@ -115,6 +115,15 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Frontend
 
+- A text field no longer stops taking characters at its limit without a word,
+  nor cuts a pasted text short. The limit is checked when the form is sent and
+  said at the field, with its length, and nothing is sent: a label name over 60
+  characters, a contact's name or surname over 255, an account's display name
+  or name over 100, a username over 255, a signature over 10 000. A label name
+  and a contact note say their limit in advance (60 and 1000 characters),
+  where nothing used to say there was one. A search query longer than the
+  backend searches for is no longer cut and searched for in part; the results
+  page says how long it is and how long it may be.
 - Forms show which fields must be filled. A required field has an asterisk
   after its label, and a note at the head of the form says what it means; a
   screen reader says "povinné" on the field itself. Contact us and the contact

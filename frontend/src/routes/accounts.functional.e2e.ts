@@ -946,6 +946,40 @@ test.describe('Accounts', () => {
 		expect(probeRequests).toHaveLength(0);
 	});
 
+	/*
+	 * The backend's limits are checked in the form and said at the field, the
+	 * first one focused. The signature used to stop typing at its maxlength
+	 * and the rest went to the server, whose answer named no field.
+	 */
+	test('příliš dlouhé zobrazované jméno a podpis odmítne u polí, bez odeslání', async ({
+		page
+	}) => {
+		const putRequests: string[] = [];
+		page.on('request', (request) => {
+			if (request.method() === 'PUT' && /\/api\/v1\/accounts\/2$/.test(request.url())) {
+				putRequests.push(request.url());
+			}
+		});
+
+		await openApp(page, '/settings/accounts/2');
+		const form = page.getByRole('form', { name: 'Účet' });
+		const displayName = form.getByLabel('Zobrazované jméno', { exact: true });
+		const signature = form.getByLabel('Text podpisu', { exact: true });
+		await expect(signature).not.toHaveAttribute('maxlength');
+
+		await displayName.fill('d'.repeat(101));
+		await signature.fill('s'.repeat(10001));
+		await expect(signature).toHaveValue('s'.repeat(10001));
+		await form.getByRole('button', { name: 'Uložit změny' }).click();
+
+		await expect(displayName).toBeFocused();
+		await expect(displayName).toHaveAccessibleDescription(
+			/Zobrazované jméno může mít nejvýš 100 znaků\.$/
+		);
+		await expect(signature).toHaveAccessibleDescription(/Podpis může mít nejvýš 10 000 znaků\.$/);
+		expect(putRequests).toHaveLength(0);
+	});
+
 	test('otevřené pole pro nové heslo nejde uložit prázdné', async ({ page }) => {
 		const putRequests: string[] = [];
 		page.on('request', (request) => {

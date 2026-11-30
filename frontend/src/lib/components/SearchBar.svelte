@@ -3,7 +3,6 @@
 	import { resolve } from '$app/paths';
 	import { get } from 'svelte/store';
 	import { activeAccount } from '#lib/stores/accounts.js';
-	import { clientConfig } from '#lib/stores/clientConfig.js';
 	import { page } from '$app/state';
 	import { _ } from '#lib/i18n/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -44,7 +43,6 @@
 		id="search-input"
 		type="search"
 		bind:value={query}
-		maxlength={$clientConfig.searchQueryMaxLength}
 		placeholder={$_('search.placeholder')}
 		size="sm"
 	/>

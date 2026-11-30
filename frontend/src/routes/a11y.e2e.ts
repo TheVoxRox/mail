@@ -1252,16 +1252,17 @@ test.describe('Přístupnost', () => {
 		const dialog = page.getByRole('dialog', { name: 'Štítky kontaktů' });
 		const name = dialog.getByLabel('Název nového štítku');
 
+		// The length hint comes first, as Field orders a hint before an error.
 		await dialog.getByRole('button', { name: 'Přidat štítek' }).click();
 		await expect(name).toHaveAttribute('aria-invalid', 'true');
-		await expect(name).toHaveAccessibleDescription('Vyplňte název štítku.');
+		await expect(name).toHaveAccessibleDescription('Nejvýš 60 znaků. Vyplňte název štítku.');
 		await expect(name).toBeFocused();
 
 		await dialog.getByRole('button', { name: 'Upravit štítek Klienti' }).click();
 		const rename = dialog.getByLabel('Nový název štítku Klienti');
 		await rename.fill('');
 		await rename.press('Enter');
-		await expect(rename).toHaveAccessibleDescription('Vyplňte název štítku.');
+		await expect(rename).toHaveAccessibleDescription('Nejvýš 60 znaků. Vyplňte název štítku.');
 		await expect(rename).toBeFocused();
 	});
 

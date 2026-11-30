@@ -505,9 +505,11 @@
 			serverMode,
 			providerId,
 			email,
+			displayName,
 			accountName,
 			username,
 			password: sentPassword,
+			signature,
 			imapHost,
 			imapPort,
 			smtpHost,
@@ -808,6 +810,9 @@
 			for="acc-displayName"
 			label={$_('accounts.form.displayName')}
 			hint={$_('accounts.form.displayNameHint')}
+			error={fieldErrors.displayName}
+			errorId={errorIdOf('displayName')}
+			announce={announcedField === 'displayName'}
 		>
 			{#snippet children(control)}
 				<Input
@@ -1140,13 +1145,15 @@
 					for="acc-signature"
 					label={$_('accounts.form.signatureText')}
 					hint={$_('accounts.form.signatureHint')}
+					error={fieldErrors.signature}
+					errorId={errorIdOf('signature')}
+					announce={announcedField === 'signature'}
 				>
 					{#snippet children(control)}
 						<Textarea
 							id="acc-signature"
 							bind:value={signature}
 							rows={4}
-							maxlength={10000}
 							readonly={busy}
 							placeholder={$_('accounts.form.signaturePlaceholder')}
 							{...control}

@@ -79,7 +79,6 @@
 						id={hostId}
 						type="text"
 						bind:value={host}
-						maxlength={255}
 						{placeholder}
 						autocomplete="off"
 						{...control}

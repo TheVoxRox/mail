@@ -828,6 +828,75 @@ test.describe('Contacts', () => {
 		await expect(confirm).not.toHaveAttribute('aria-disabled');
 	});
 
+	/*
+	 * A limit is said, never enforced with maxlength, which stopped typing at
+	 * the limit and cut a pasted name short without a word. The hint states
+	 * the 60 characters before anything is typed; one more is refused on submit
+	 * with the length, and nothing is sent.
+	 */
+	test('správa štítků řekne limit názvu a delší název odmítne se zprávou', async ({ page }) => {
+		const creates: string[] = [];
+		page.on('request', (request) => {
+			if (request.method() === 'POST' && /\/contact-labels$/.test(request.url())) {
+				creates.push(request.url());
+			}
+		});
+		await openApp(page, '/contacts');
+		await page
+			.getByRole('region', { name: 'Podokno kontaktů' })
+			.getByRole('button', { name: 'Spravovat štítky' })
+			.click();
+		const dialog = page.getByRole('dialog', { name: 'Štítky kontaktů' });
+		const field = dialog.getByLabel('Název nového štítku');
+		await expect(field).not.toHaveAttribute('maxlength');
+		await expect(field).toHaveAccessibleDescription('Nejvýš 60 znaků.');
+
+		const name = 'š'.repeat(61);
+		await field.fill(name);
+		await expect(field).toHaveValue(name);
+		await field.press('Enter');
+		await expect(dialog.getByRole('alert')).toHaveText(
+			'Název štítku má 61 znaků, může mít nejvýš 60.'
+		);
+		await expect(field).toBeFocused();
+		await expect(field).toHaveAccessibleDescription(
+			'Nejvýš 60 znaků. Název štítku má 61 znaků, může mít nejvýš 60.'
+		);
+		expect(creates).toHaveLength(0);
+
+		// Exactly 60 is a name the backend takes.
+		await field.fill('š'.repeat(60));
+		await field.press('Enter');
+		await expect.poll(() => creates.length).toBe(1);
+	});
+
+	test('formulář kontaktu řekne limit poznámky a dlouhé jméno odmítne u pole', async ({ page }) => {
+		const puts: string[] = [];
+		page.on('request', (request) => {
+			if (request.method() === 'PUT' && /\/api\/v1\/contacts\/1$/.test(request.url())) {
+				puts.push(request.url());
+			}
+		});
+		await openApp(page, '/contacts');
+		await page.getByRole('link', { name: 'Upravit kontakt Jana Novak' }).click();
+		await page.waitForURL('**/contacts?edit=1');
+
+		const note = page.locator('#contact-note');
+		await expect(note).not.toHaveAttribute('maxlength');
+		await expect(note).toHaveAccessibleDescription(/^Nejvýš 1\s?000 znaků\.$/);
+
+		const name = page.locator('#contact-name');
+		await expect(name).not.toHaveAttribute('maxlength');
+		await name.fill('J'.repeat(256));
+		await page.getByRole('button', { name: 'Uložit' }).click();
+		await expect(page.locator('#contact-name-error')).toHaveText(
+			'Jméno má 256 znaků, může mít nejvýš 255.'
+		);
+		await expect(name).toBeFocused();
+		await expect(name).toHaveAttribute('aria-invalid', 'true');
+		expect(puts).toHaveLength(0);
+	});
+
 	test('formulář kontaktu po chybě serveru nechá fokus na Uložit i v poli', async ({ page }) => {
 		const puts: string[] = [];
 		page.on('request', (request) => {

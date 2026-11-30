@@ -14,9 +14,17 @@
 	import SearchResultsGrid from '#lib/components/SearchResultsGrid.svelte';
 	import { _ } from '#lib/i18n/index.js';
 	import { toErrorMessage } from '#lib/api/errors.js';
+	import { clientConfig } from '#lib/stores/clientConfig.js';
 	import type { MailSummaryResponse } from '#lib/types.js';
 
 	let { data } = $props();
+
+	/*
+	 * Longer than the backend searches for. Said here and never sent, where the
+	 * search box used to stop typing at the limit and cut a pasted query short
+	 * without a word, and the search then ran for the cut text.
+	 */
+	const queryTooLong = $derived(data.query.length > $clientConfig.searchQueryMaxLength);
 
 	/*
 	 * Focus stays in the search box (new query) or on the pagination button
@@ -119,7 +127,7 @@
 		// of the previous result set, which must not grab focus if the same
 		// message happens to match again.
 		restoreFocusStableId = null;
-		if (data.query) {
+		if (data.query && !queryTooLong) {
 			void runSearch(data.accountId, data.query, data.page);
 		}
 	});
@@ -261,6 +269,15 @@
 				role="status"
 			>
 				{$_('search.promptEnterQuery')}
+			</div>
+		{:else if queryTooLong}
+			<div
+				class="flex flex-1 items-center justify-center p-8 text-sm text-destructive-foreground"
+				role="alert"
+			>
+				{$_('search.queryTooLong', {
+					values: { length: data.query.length, max: $clientConfig.searchQueryMaxLength }
+				})}
 			</div>
 		{:else if $searchState.status === 'loading' || $searchState.status === 'idle'}
 			<div
