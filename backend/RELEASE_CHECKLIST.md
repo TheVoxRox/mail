@@ -428,6 +428,43 @@ every section.
 The skeleton of a new sheet is in [RELEASE_PROCESS.md](../docs/RELEASE_PROCESS.md)
 "Templates", next to the commands that fill its object id table.
 
+### Candidate 2026-11-30 — tag `v0.2.2-beta.1` (see the object ids below)
+
+```text
+Platform:  Windows 11 Pro x64, the laptop (§0–§2)
+Tester:    machine half automated; §3–§9 are the maintainer's
+```
+
+| path                         | object id      |
+| ---------------------------- | -------------- |
+| `backend/src`                | `74080001c251` |
+| `backend/pom.xml`            | `4d76bcbac03f` |
+| `backend/scripts`            | `01e462f97b09` |
+| `frontend/src`               | `b1fded793cd8` |
+| `frontend/src-tauri`         | `c4d0d7b4ec7a` |
+| `frontend/package.json`      | `8b76dec77095` |
+| `frontend/package-lock.json` | `e5e57bf47b67` |
+
+- [x] **§0 Version** — `npm run bump:version 0.2.2-beta.1` and `npm run check:versions` OK on all seven files.
+- [x] **§1 Backend build** — `clean verify` on the tree this cut tags, the version already bumped: 0 failures and 0 errors on surefire and failsafe; the one skip is `MailSyncQresyncDovecotIT` without Docker, which CI runs. SpotBugs reports no bug instance. `mail-backend-0.2.2-beta.1.jar` produced. Sidecar packaged by `npm run sidecar:rebuild:windows` with the OAuth values from `backend/.env`: the application jar and 106 libraries in `lib\`, one fewer than 0.2.1's since Commons Lang left the jar (#1057), "All 3 OAuth client values baked into the launcher; no placeholder", all 10 JVM options present in the launcher, "A copy of the image outside target\ started to ready and exited", and the packaged sidecar smoke passed. `regen:licenses:all` after `npm ci`, before this section, changed nothing. The run without a system JDK is taken on the installed candidate.
+- [x] **§2 Frontend automation** — on the same tree: `generate:api` (no drift in `schema.d.ts`), `check:i18n`, `build`, `test:unit`, and `test:e2e`, the functional project and then the a11y suite, all passed with no flake and no re-run. Playwright 1.65.1 ran on Chromium revision 1255, the one CI installs.
+- [ ] **§3 Fresh install**
+- [ ] **§3a Installer behaviour**
+- [ ] **§3b Updater**
+- [ ] **§4 Account flows**
+- [ ] **§5 Mail workflows**
+- [ ] **§6 Sidecar lifecycle**
+- [ ] **§7 Diagnostics**
+- [ ] **§8 Long run**
+- [ ] **§9**
+
+Findings:
+
+- **`regen:licenses:all` after `npm ci` changed nothing**, not even the `Generated:` line of `NOTICE.txt`: the inventories and the notice match the tree.
+- **This cut takes everything merged since `v0.2.1` (`2ee6265`):** #1009 to #1061. What ships: no computer name in a sent message's `Message-ID`, in EHLO or in a sender-less draft's envelope (audit B1-29 and B1-30, #1034, #1036); Outlook's "authenticated but not connected" taken as a connection failure, not a rejected sign-in (#1051), and the sign-in error kept on the account (#1050); an address of thousands of domain labels that no longer stops a folder's sync (audit A8, #1033); a failed Google or Microsoft sign-in ending on the failure page (#1029) and the mail service's messages in the user's words (#1028); Spring Boot 4.2.0 (#1011) with springdoc 3.2.1 and commonmark 0.33.0 (#1043), and Commons Lang out of the sidecar (#1057); the Contact us page (#1014, #1015); English on a first start without a translation, an interface language as its files, the reply and forward quote header in the interface language and the window's first title in every language (#1016, #1018, #1019, #1021); the start screen and the update dialogs in the user's words (#1022 to #1027); the vCard import that no longer loses a batch over one address (#1013); the merge dialog's unavailable button and main-contact choice (#1010, #1053), the focus kept on a control while its work runs (#1058), required fields marked (#1059) and length limits said rather than enforced in silence (#1060, #1061); Tauri 2.12.7 (#1044), the installer from Tauri CLI 2.12.6 (#1047) and bits-ui 2.22.0 (#1042). The rest is audits, gates, CI and development tooling.
+- **The version is a patch, 0.2.2, by the maintainer's choice of 2026-11-30.** The Contact us page (#1014), English on an untranslated system (#1018) and the multilingual command palette (#1019) are features, which would number a minor under "The release after v0.1.0 is 0.2.0: the number follows the content" in `docs/DECISIONS.md`; the release model forbids only a stable patch beside a running beta of a newer version, and none runs.
+- **Spring Boot 4.2.0 is the change with the least run behind it on a real account.** The first step of a Google or Microsoft sign-in now redirects the system browser to a path rather than to the full loopback address (#1011). #1011 proved the shipped sidecar over a 4.1.2 database and the redirect on the AOT sidecar, but no sign-in through an installed app has been taken on it; the beta is where it meets one.
+
 ### Candidate 2026-11-24 — tag `v0.2.1` (see the object ids below)
 
 ```text
