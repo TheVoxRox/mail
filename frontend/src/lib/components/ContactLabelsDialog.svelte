@@ -11,6 +11,7 @@
 	import { pushToast } from '#lib/stores/toasts.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { DialogDescription, DialogShell, DialogTitle } from '#lib/components/ui/dialog/index.js';
+	import { RequiredFieldsNote, RequiredMark } from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { StateMessage } from '#lib/components/ui/state-message/index.js';
 	import { tick } from 'svelte';
@@ -193,11 +194,15 @@
 		{$_('contacts.labelsDialogIntro')}
 	</DialogDescription>
 
-	<form onsubmit={handleCreate} class="mt-4 flex flex-wrap items-end gap-2">
+	<RequiredFieldsNote class="mt-2" />
+	<form novalidate onsubmit={handleCreate} class="mt-4 flex flex-wrap items-end gap-2">
 		<div class="min-w-0 flex-1">
-			<label for="contact-label-new" class="mb-1 block text-sm font-medium text-foreground">
-				{$_('contacts.labelNameField')}
-			</label>
+			<div class="mb-1 flex items-baseline">
+				<label for="contact-label-new" class="block text-sm font-medium text-foreground">
+					{$_('contacts.labelNameField')}
+				</label>
+				<RequiredMark class="text-sm font-medium text-foreground" />
+			</div>
 			<Input
 				id="contact-label-new"
 				type="text"
@@ -205,6 +210,7 @@
 				bind:ref={newNameInput}
 				placeholder={$_('contacts.labelNamePlaceholder')}
 				maxlength={60}
+				required
 				readonly={creating}
 				aria-invalid={createError ? 'true' : undefined}
 				aria-describedby={createError ? 'contact-label-new-error' : undefined}
@@ -234,22 +240,27 @@
 				<li class="rounded-md border border-border bg-background px-3 py-2">
 					{#if renamingId === label.id}
 						<form
+							novalidate
 							onsubmit={(event) => submitRename(event, label.id)}
 							class="flex flex-wrap items-end gap-2"
 						>
 							<div class="min-w-0 flex-1">
-								<label
-									for={`contact-label-rename-${label.id}`}
-									class="mb-1 block text-xs text-muted-foreground"
-								>
-									{$_('contacts.renameLabelField', { values: { label: label.name } })}
-								</label>
+								<div class="mb-1 flex items-baseline">
+									<label
+										for={`contact-label-rename-${label.id}`}
+										class="block text-xs text-muted-foreground"
+									>
+										{$_('contacts.renameLabelField', { values: { label: label.name } })}
+									</label>
+									<RequiredMark class="text-xs text-muted-foreground" />
+								</div>
 								<Input
 									id={`contact-label-rename-${label.id}`}
 									type="text"
 									bind:value={renameValue}
 									maxlength={60}
 									size="sm"
+									required
 									readonly={renameBusy}
 									aria-invalid={renameError ? 'true' : undefined}
 									aria-describedby={renameError

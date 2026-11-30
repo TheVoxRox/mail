@@ -22,7 +22,7 @@
 		type ProviderPreset
 	} from '#lib/accounts/providerPresets.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Field } from '#lib/components/ui/field/index.js';
+	import { Field, RequiredFieldsNote } from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { PageShell } from '#lib/components/ui/page-shell/index.js';
 	import ProviderLogo from '#lib/components/ProviderLogo.svelte';
@@ -279,8 +279,10 @@
 		-->
 		<Surface as="section" class="max-w-2xl">
 			<form novalidate onsubmit={handleEmailSubmit} class="space-y-3">
+				<RequiredFieldsNote />
 				<Field
 					for="wizard-email"
+					required
 					label={$_('accounts.form.email')}
 					hint={$_('accounts.wizard.emailHint')}
 					error={emailError}
@@ -293,7 +295,6 @@
 							bind:value={email}
 							bind:ref={emailInputEl}
 							placeholder={$_('accounts.wizard.emailPlaceholder')}
-							required
 							autocomplete="email"
 							{...control}
 						/>

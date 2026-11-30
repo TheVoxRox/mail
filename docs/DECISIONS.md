@@ -561,6 +561,45 @@ underline (3:1 against the surrounding text and a non-colour change on hover
 and focus), or a standalone link is wanted without the underline, which then
 takes a variant of its own so that `link` stays safe inside text.
 
+### A required field carries an asterisk, explained once per form
+
+**Decided 2026-11-30** (maintainer, #1054). A field that must be filled has an
+asterisk after its label and `required` on its control, and a form with such a
+field opens with the note "Pole označená \* jsou povinná." WCAG 3.3.2 asks
+which fields must be filled to be part of the labels or instructions
+(techniques H90 and ARIA2). Before this, the account forms marked their
+required fields with `required` alone, which a screen reader says and the eye
+does not see, and Contact us and the label dialog did not mark them at all.
+
+[Field](../frontend/src/lib/components/ui/field/field.svelte) carries it: its
+`required` prop draws the asterisk and hands `required` to the control through
+the snippet, with `aria-describedby` and `aria-invalid`, so the mark and what is
+heard cannot disagree. A label outside `Field` (a fieldset's legend, the label
+dialog's fields) uses `RequiredMark` and sets `required` itself. The asterisk
+stands beside the `<label>`, not inside it, so the label's text stays the
+field's name: hidden from the accessibility tree, it was still part of the
+text a lookup by label reads, and Playwright's `getByLabel` stopped finding
+"Heslo". A legend is drawn into its fieldset's border, where a sibling
+cannot follow it on the line, so there the asterisk stands inside; the
+group's accessible name skips it all the same. The asterisk
+and the note are `aria-hidden`: the control's `required` already says
+"povinné", a read asterisk would say it a second time, and a note about
+asterisks a screen reader does not hear explains nothing. Every such form is
+`novalidate`, so the browser's own bubble never shows and the form's message
+says what is missing.
+
+Two other ways were weighed. The word "(povinné)" after the label needs no
+note, but repeats at most fields of the account form. "(volitelné)" on the
+optional fields instead suits a form where most fields are required, and the
+contact form is the opposite, where it would stand at nearly every field and
+be read aloud there.
+
+The composer is not marked: a draft saves without a recipient, and a mail
+client marks no field of its message window.
+
+**Revisit when:** a form appears where nearly every field is required and the
+asterisks crowd it, or testers miss the note.
+
 ### A busy control is aria-disabled, never disabled
 
 **Decided 2026-11-30** (#1055). A control that is unavailable while the work

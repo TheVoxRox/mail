@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { cn } from '#lib/utils.js';
 	import { fieldControlProps, fieldHintId, type FieldControlProps } from './field.js';
+	import RequiredMark from './required-mark.svelte';
 
 	interface Props {
 		class?: string;
@@ -27,6 +28,12 @@
 		 */
 		announce?: boolean;
 		labelClass?: string;
+		/**
+		 * The field must be filled: an asterisk after the label, and `required`
+		 * handed to the control with the rest of `control`. The form puts a
+		 * `RequiredFieldsNote` ahead of its first field to explain the asterisk.
+		 */
+		required?: boolean;
 		/** Merged over the hint's muted text, e.g. a warning colour for a hint that must not be missed. */
 		hintClass?: string;
 		/**
@@ -46,15 +53,28 @@
 		errorId,
 		announce = true,
 		labelClass,
+		required = false,
 		hintClass,
 		children
 	}: Props = $props();
 
-	const control = $derived(fieldControlProps({ for: forId, hint, error, errorId }));
+	const control = $derived(fieldControlProps({ for: forId, hint, error, errorId, required }));
 </script>
 
 <div class={cn('space-y-1', className)}>
-	{#if label}
+	{#if label && required}
+		<!--
+			The mark beside the label, not in it, so the label's text stays the
+			field's name exactly: a tool that reads a label by its text, as
+			Playwright's getByLabel does, would otherwise find "Heslo*".
+		-->
+		<div class="flex items-baseline">
+			<label for={forId} class={cn('block text-sm font-medium text-foreground', labelClass)}>
+				{label}
+			</label>
+			<RequiredMark class={cn('text-sm font-medium text-foreground', labelClass)} />
+		</div>
+	{:else if label}
 		<label for={forId} class={cn('block text-sm font-medium text-foreground', labelClass)}>
 			{label}
 		</label>

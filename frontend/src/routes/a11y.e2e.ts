@@ -2449,3 +2449,117 @@ test.describe('Přístupnost – stránky po přihlášení OAuth', () => {
 		});
 	}
 });
+
+/*
+ * WCAG 3.3.2 (Level A), #1054: a field that must be filled says so, to the eye
+ * and to a screen reader. The asterisk after the label is aria-hidden and the
+ * control carries `required`, so a reader says "povinné" once, and a note at
+ * the head of the form explains the asterisk. Optional fields carry neither.
+ */
+test.describe('Povinná pole jsou označená, viditelně i pro čtečku (3.3.2)', () => {
+	const NOTE = 'Pole označená * jsou povinná.';
+	const cases: ReadonlyArray<{
+		name: string;
+		path: string;
+		flags?: MockFlags;
+		open?: (page: Page) => Promise<void>;
+		required: ReadonlyArray<{ id: string; name: string }>;
+		optional: ReadonlyArray<{ id: string; name: string }>;
+	}> = [
+		{
+			name: 'Kontaktujte nás',
+			path: '/settings/feedback',
+			required: [
+				{ id: 'feedback-summary', name: 'Shrnutí jednou větou' },
+				{ id: 'feedback-description', name: 'Popis' }
+			],
+			optional: []
+		},
+		{
+			name: 'Nový účet',
+			path: '/settings/accounts/new',
+			required: [{ id: 'wizard-email', name: 'E-mail' }],
+			optional: []
+		},
+		{
+			name: 'Účet s vlastním serverem',
+			path: '/settings/accounts/4',
+			flags: { customAccount: true },
+			required: [
+				{ id: 'acc-email', name: 'E-mail' },
+				{ id: 'acc-accountName', name: 'Název účtu' },
+				{ id: 'acc-username', name: 'Uživatelské jméno' },
+				{ id: 'acc-imap-host', name: 'Hostitel' },
+				{ id: 'acc-imap-port', name: 'Port' },
+				{ id: 'acc-smtp-host', name: 'Hostitel' },
+				{ id: 'acc-smtp-port', name: 'Port' }
+			],
+			optional: [{ id: 'acc-displayName', name: 'Zobrazované jméno' }]
+		},
+		{
+			name: 'Nový kontakt',
+			path: '/contacts?create=1',
+			required: [{ id: 'contact-email-0', name: 'Adresa 1' }],
+			optional: [
+				{ id: 'contact-name', name: 'Jméno' },
+				{ id: 'contact-note', name: 'Poznámka' }
+			]
+		},
+		{
+			name: 'Štítky kontaktů',
+			path: '/contacts',
+			open: async (page) => {
+				await page
+					.getByRole('region', { name: 'Podokno kontaktů' })
+					.getByRole('button', { name: 'Spravovat štítky' })
+					.click();
+				await expect(page.getByRole('dialog', { name: 'Štítky kontaktů' })).toBeVisible();
+			},
+			required: [{ id: 'contact-label-new', name: 'Název nového štítku' }],
+			optional: []
+		}
+	];
+
+	for (const { name, path, flags, open, required, optional } of cases) {
+		test(`${name}: hvězdička, vysvětlivka a required u povinných polí`, async ({ page }) => {
+			if (flags) await setMockFlags(page, flags);
+			await openApp(page, path);
+			await open?.(page);
+
+			// Seen, and kept from a screen reader, which hears "povinné" on each field.
+			await expect(page.getByText(NOTE, { exact: true })).toBeVisible();
+			await expect(page.getByRole('paragraph').filter({ hasText: NOTE })).toHaveCount(0);
+
+			// The asterisk stands right after the label, outside it, so the label's
+			// text is the field's name and nothing else, for a screen reader and
+			// for a lookup by label text alike.
+			const mark = (id: string) => page.locator(`label[for="${id}"] + span[aria-hidden="true"]`);
+			for (const field of required) {
+				const control = page.locator(`#${field.id}`);
+				await expect(control).toHaveAttribute('required', '');
+				await expect(control).toHaveAccessibleName(field.name);
+				await expect(page.locator(`label[for="${field.id}"]`)).toHaveText(field.name);
+				await expect(mark(field.id)).toHaveText('*');
+				await expect(mark(field.id)).toBeVisible();
+			}
+			for (const field of optional) {
+				await expect(page.locator(`#${field.id}`)).not.toHaveAttribute('required');
+				await expect(page.locator(`label[for="${field.id}"]`)).toHaveText(field.name);
+				await expect(mark(field.id)).toHaveCount(0);
+			}
+		});
+	}
+
+	test('Kontaktujte nás: skupina kategorií má hvězdičku a každá volba required', async ({
+		page
+	}) => {
+		await openApp(page, '/settings/feedback');
+		const group = page.getByRole('group', { name: 'Čeho se zpráva týká' });
+		await expect(group.locator('legend')).toHaveText('Čeho se zpráva týká*');
+		const radios = group.getByRole('radio');
+		await expect(radios).not.toHaveCount(0);
+		for (const radio of await radios.all()) {
+			await expect(radio).toHaveAttribute('required', '');
+		}
+	});
+});

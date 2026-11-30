@@ -68,6 +68,7 @@
 		<div class="grid gap-3 sm:grid-cols-[1fr_7.5rem]">
 			<Field
 				for={hostId}
+				required
 				label={$_('accounts.form.host')}
 				error={hostError}
 				errorId={hostErrorId}
@@ -78,7 +79,6 @@
 						id={hostId}
 						type="text"
 						bind:value={host}
-						required
 						maxlength={255}
 						{placeholder}
 						autocomplete="off"
@@ -88,21 +88,14 @@
 			</Field>
 			<Field
 				for={portId}
+				required
 				label={$_('accounts.form.port')}
 				error={portError}
 				errorId={portErrorId}
 				announce={announcePortError}
 			>
 				{#snippet children(control)}
-					<Input
-						id={portId}
-						type="number"
-						min={1}
-						max={65535}
-						bind:value={port}
-						required
-						{...control}
-					/>
+					<Input id={portId} type="number" min={1} max={65535} bind:value={port} {...control} />
 				{/snippet}
 			</Field>
 		</div>
