@@ -21,6 +21,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Backend
 
+- The Markdown renderer moves up to commonmark 0.33.0, which turns a numeric
+  character reference to an unpaired surrogate, a code point that is not a
+  character on its own, into U+FFFD. The renderer's configuration does not
+  change; the license list and the notice follow the jar (#1043).
 - The backend runs on Spring Boot 4.2.0, with Spring Framework 7.1.0, Spring
   Security 7.2.0, Hibernate ORM 7.4.15 and Flyway 12.11.0. An installation
   updated from 0.2.1 opens its database as it was: the shipped sidecar on 4.2.0
@@ -254,6 +258,16 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The CodeQL action moves up a patch to 4.39.4, still pinned to a commit, and
   takes the CodeQL bundle 2.27.5. Neither workflow it touches lies under an
   audit's code paths, so no ledger entry follows (#1046).
+- springdoc moves up to 3.2.1, which follows Spring Boot 4.2 onto swagger-core
+  3.0 and Jackson 3. swagger-core renamed its artifacts, so the fat jar's
+  exclude list, written twice in `backend/pom.xml`, now names the new ones and
+  the YAML parser under them; with the bump alone, swagger-core and that parser
+  would have shipped in the sidecar. Jackson 2 leaves the tree, and six
+  controller tests take the Jackson 3 mapper the rest of the suite uses. The
+  OpenAPI document does not move. swagger-ui 5.35.1, Error Prone 2.53.0,
+  NullAway 0.14.4 and Maven 3.10.2 for the wrapper CodeQL builds with come
+  along, and `mvnw.cmd` takes the line endings `.gitattributes` declares
+  (#1043).
 - The packaged sidecar smoke checks the Czech locale data through a page of
   contacts larger than the API allows. Its probe used the 404 for a missing
   account, whose message stopped quoting the id with #1028, so the smoke failed

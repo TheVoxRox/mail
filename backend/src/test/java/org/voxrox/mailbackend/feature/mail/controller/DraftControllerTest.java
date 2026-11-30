@@ -44,7 +44,7 @@ import org.voxrox.mailbackend.feature.mail.service.DraftPersistenceService;
 import org.voxrox.mailbackend.feature.mail.service.MailFacade;
 import org.voxrox.mailbackend.feature.mail.service.SmtpMessageService;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 @WebMvcTest(controllers = DraftController.class, excludeAutoConfiguration = {SecurityAutoConfiguration.class,
         OAuth2ClientAutoConfiguration.class, OAuth2ClientWebSecurityAutoConfiguration.class})
