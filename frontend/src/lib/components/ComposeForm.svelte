@@ -35,6 +35,8 @@
 	import {
 		buildMailRequest,
 		emptyComposeDraft,
+		MAX_SUBJECT_LENGTH,
+		subjectOverLimit,
 		type ComposeAttachment,
 		type ComposeDraft
 	} from '#lib/compose/request.js';
@@ -65,6 +67,12 @@
 	let ccErrorMessage = $state('');
 	let bccErrorMessage = $state('');
 	let subjectErrorMessage = $state('');
+	/*
+	 * Which check the subject's error is from, so it clears once that one
+	 * passes: a filled-in subject cleared any error before, which took a
+	 * too-long one away on the very next render, the subject being filled.
+	 */
+	let subjectErrorKind = $state<'missing' | 'tooLong' | null>(null);
 	// Signature the composer last inserted into `body`. `null` means the composer
 	// is not managing a signature for this compose kind (reply/forward/draft);
 	// a string (possibly empty) means it is, and tracks what to swap on account change.
@@ -108,6 +116,12 @@
 	const autosaving = $derived($composeSession.saving && busyAction !== 'save');
 	const autoSavedAt = $derived($composeSession.savedAt);
 	const autosaveError = $derived(errorMessage ? '' : ($composeSession.saveError ?? ''));
+	// The session does not autosave a subject the backend refuses; this says why.
+	const autosaveBlocked = $derived(
+		prefillDone && subjectOverLimit(subject) != null
+			? $_('compose.autosaveBlockedBySubject', { values: { max: MAX_SUBJECT_LENGTH } })
+			: ''
+	);
 
 	let bypassLeaveGuard = false;
 
@@ -244,11 +258,28 @@
 		return $_('compose.invalidAddress', { values: { address: value } });
 	}
 
+	function setSubjectError(kind: 'missing' | 'tooLong' | null, message = ''): void {
+		subjectErrorKind = kind;
+		subjectErrorMessage = message;
+	}
+
+	/** Marks a subject over the backend's limit at its field and focuses it; false when it is. */
+	function checkSubjectLength(): boolean {
+		const length = subjectOverLimit(subject);
+		if (length == null) return true;
+		setSubjectError(
+			'tooLong',
+			$_('compose.errorSubjectTooLong', { values: { length, max: MAX_SUBJECT_LENGTH } })
+		);
+		formElement?.querySelector<HTMLInputElement>('#compose-subject')?.focus();
+		return false;
+	}
+
 	function validateSendFields(): boolean {
 		recipientErrorMessage = '';
 		ccErrorMessage = '';
 		bccErrorMessage = '';
-		subjectErrorMessage = '';
+		setSubjectError(null);
 
 		if (parseAddressList(to).length === 0) {
 			recipientErrorMessage = $_('compose.errorNoRecipient');
@@ -280,12 +311,12 @@
 		// Product decision: the backend rejects a blank subject (@NotBlank), so
 		// the UI requires it instead of offering a doomed "send anyway".
 		if (!subject.trim()) {
-			subjectErrorMessage = $_('compose.errorNoSubject');
+			setSubjectError('missing', $_('compose.errorNoSubject'));
 			formElement?.querySelector<HTMLInputElement>('#compose-subject')?.focus();
 			return false;
 		}
 
-		return true;
+		return checkSubjectLength();
 	}
 
 	function openLeaveConfirmation(href: string, intent: 'leave' | 'discard' = 'leave') {
@@ -427,6 +458,8 @@
 			errorMessage = $_('compose.errorNoActiveAccount');
 			return false;
 		}
+		// The backend refuses the save; said at the field, as a send would say it.
+		if (!checkSubjectLength()) return false;
 		busy = true;
 		busyAction = 'save';
 		errorMessage = '';
@@ -530,7 +563,12 @@
 		}
 		if (invalidAddressList(draft.cc).length === 0 && ccErrorMessage) ccErrorMessage = '';
 		if (invalidAddressList(draft.bcc).length === 0 && bccErrorMessage) bccErrorMessage = '';
-		if (draft.subject.trim() && subjectErrorMessage) subjectErrorMessage = '';
+		if (
+			(subjectErrorKind === 'missing' && draft.subject.trim()) ||
+			(subjectErrorKind === 'tooLong' && subjectOverLimit(draft.subject) == null)
+		) {
+			setSubjectError(null);
+		}
 		if (prefillDone) composeSession.noteChange(accountId, draft);
 	});
 
@@ -575,6 +613,7 @@
 		{autosaving}
 		{autoSavedAt}
 		{autosaveError}
+		{autosaveBlocked}
 		{busy}
 		{prefillDone}
 		{busyAction}

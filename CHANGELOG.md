@@ -115,6 +115,13 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Frontend
 
+- A message subject over 500 characters is said at the subject field when you
+  send the message or save it as a draft, with its length, and nothing goes
+  out. The backend refuses such a subject, and the send failed with a message
+  that named no limit. Autosave no longer tries it either: every attempt
+  failed the same way, and the status said only that the draft could not be
+  saved. It now says that the draft is not being saved because of the
+  subject, and saving resumes once the subject is back under the limit.
 - A text field no longer stops taking characters at its limit without a word,
   nor cuts a pasted text short. The limit is checked when the form is sent and
   said at the field, with its length, and nothing is sent: a label name over 60

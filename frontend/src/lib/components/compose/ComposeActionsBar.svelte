@@ -9,6 +9,8 @@
 		autosaving: boolean;
 		autoSavedAt: Date | null;
 		autosaveError: string;
+		/** Why the draft is not being autosaved now, or '' while it is. */
+		autosaveBlocked: string;
 		busy: boolean;
 		prefillDone: boolean;
 		busyAction: BusyAction;
@@ -22,6 +24,7 @@
 		autosaving,
 		autoSavedAt,
 		autosaveError,
+		autosaveBlocked,
 		busy,
 		prefillDone,
 		busyAction,
@@ -35,7 +38,7 @@
 <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border p-4">
 	<h1 class="text-lg font-semibold">{$_('compose.heading')}</h1>
 	<div class="flex flex-wrap items-center gap-2">
-		<AutosaveStatus {autosaving} {autoSavedAt} {autosaveError} />
+		<AutosaveStatus {autosaving} {autoSavedAt} {autosaveError} {autosaveBlocked} />
 		{#if canInsertSignature}
 			<Button
 				variant="ghost"

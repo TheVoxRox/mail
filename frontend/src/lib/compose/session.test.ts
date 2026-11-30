@@ -247,6 +247,25 @@ describe('composeSession', () => {
 		expect(saveDraftMock).not.toHaveBeenCalled();
 	});
 
+	/*
+	 * Over the backend's subject limit every autosave failed. It is not sent
+	 * now, and the edit that brings the subject back under the limit saves.
+	 */
+	it('does not autosave a subject over the limit, and saves once it is shortened', async () => {
+		saveDraftMock.mockResolvedValue({ stableId: 'd1' });
+		const session = beginNewCompose();
+
+		session.noteChange(1, makeDraft({ subject: 'a'.repeat(501) }));
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(saveDraftMock).not.toHaveBeenCalled();
+		await expect(session.flush()).resolves.toBe('blocked');
+		expect(saveDraftMock).not.toHaveBeenCalled();
+
+		session.noteChange(1, makeDraft({ subject: 'a'.repeat(500) }));
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(saveDraftMock).toHaveBeenCalledTimes(1);
+	});
+
 	it('prepareForSend cancels the pending autosave and returns the settled identity', async () => {
 		const inFlight = deferred<{ stableId: string }>();
 		saveDraftMock.mockReturnValueOnce(inFlight.promise);

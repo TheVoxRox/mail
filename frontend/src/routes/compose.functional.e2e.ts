@@ -286,6 +286,51 @@ test.describe('Compose', () => {
 		return { newest: stableId, posts };
 	}
 
+	/*
+	 * The backend refuses a subject over 500 characters, in a send and in a
+	 * draft save alike. The send failed with a message naming no limit, and
+	 * every autosave failed the same way. Now neither goes out: the status
+	 * says why autosave holds off, Send and Save draft say it at the subject,
+	 * and the edit that brings it back under the limit saves again.
+	 */
+	test('předmět přes limit neodešle ani neuloží a řekne to u pole', async ({ page }) => {
+		const draftSave = /\/api\/v1\/accounts\/\d+\/drafts(\?|$)/;
+		const posts: string[] = [];
+		page.on('request', (request) => {
+			if (request.method() !== 'POST') return;
+			if (draftSave.test(request.url()) || request.url().includes('/send')) {
+				posts.push(request.url());
+			}
+		});
+		await openApp(page, '/compose?draft=draft-42');
+		const subject = page.locator('#compose-subject');
+		await expect(subject).toHaveValue('Rozepsaný koncept');
+		await expect(subject).not.toHaveAttribute('maxlength');
+
+		await subject.fill('a'.repeat(501));
+		await expect(
+			page.getByText('Koncept se neukládá, předmět má víc než 500 znaků.')
+		).toBeVisible();
+		await page.waitForTimeout(4_000);
+		expect(posts).toHaveLength(0);
+
+		const tooLong = 'Předmět má 501 znaků, může mít nejvýš 500.';
+		await page.getByRole('button', { name: 'Odeslat' }).click();
+		await expect(page.getByRole('alert').filter({ hasText: tooLong })).toBeVisible();
+		await expect(subject).toBeFocused();
+		expect(posts).toHaveLength(0);
+
+		await page.getByRole('button', { name: 'Uložit koncept' }).click();
+		await expect(page.getByRole('alert').filter({ hasText: tooLong })).toBeVisible();
+		await expect(subject).toBeFocused();
+		expect(posts).toHaveLength(0);
+
+		// Back at the limit: the error goes and the draft saves again.
+		await subject.press('Backspace');
+		await expect(page.getByRole('alert').filter({ hasText: tooLong })).toHaveCount(0);
+		await expect.poll(() => posts.length, { timeout: 10_000 }).toBe(1);
+	});
+
 	test('znovu otevřená revize, kterou uložení nahradilo, ukáže naposledy uložený text a naváže na něj', async ({
 		page
 	}) => {

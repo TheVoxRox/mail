@@ -316,7 +316,9 @@
 		"forgetSuggestion": "Odebrat z návrhů",
 		"suggestionForgotten": "Odebráno z návrhů: {address}",
 		"suggestionForgetFailed": "Návrh {address} se nepodařilo odebrat.",
-		"suggestionIsContact": "Tento návrh je z Kontaktů, odebrat ho jde tam."
+		"suggestionIsContact": "Tento návrh je z Kontaktů, odebrat ho jde tam.",
+		"errorSubjectTooLong": "Předmět má {length} znaků, může mít nejvýš {max}.",
+		"autosaveBlockedBySubject": "Koncept se neukládá, předmět má víc než {max} znaků."
 	},
 	"accounts": {
 		"listPageTitle": "Pošta – Nastavení – Účty",

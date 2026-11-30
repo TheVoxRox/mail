@@ -9,6 +9,25 @@ import type { AttachmentRequest, DraftRequest, MailRequest } from '#lib/types.js
  */
 export const MAX_ATTACHMENTS = 50;
 
+/**
+ * The longest subject a send or a draft save accepts: `@Size(max = 500)` on
+ * the subject of both MailRequest and DraftRequest, held to the OpenAPI
+ * snapshot's `maxLength` by request.test.ts like MAX_ATTACHMENTS. Checked in
+ * the composer before anything goes out, never enforced with maxlength
+ * (docs/DECISIONS.md, "A length limit is checked and said").
+ */
+export const MAX_SUBJECT_LENGTH = 500;
+
+/**
+ * The subject's length as it goes on the wire (stripped, as buildMailRequest
+ * and buildDraftRequest send it) when that is over MAX_SUBJECT_LENGTH, or
+ * null when the backend would take it.
+ */
+export function subjectOverLimit(subject: string): number | null {
+	const length = strip(subject).length;
+	return length > MAX_SUBJECT_LENGTH ? length : null;
+}
+
 export interface ComposeAttachment extends AttachmentRequest {
 	localId: string;
 	size: number;
