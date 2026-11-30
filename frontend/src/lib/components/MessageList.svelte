@@ -457,11 +457,11 @@
 					<span role="columnheader" aria-colindex={1}>{$_('messages.columnHeaderSelect')}</span>
 					<span role="columnheader" aria-colindex={2}>{$_('messages.columnHeaderStatus')}</span>
 					<span role="columnheader" aria-colindex={3}>{$_('messages.columnHeaderSubject')}</span>
-					<span role="columnheader" aria-colindex={4}
-						>{showRecipients
+					<span role="columnheader" aria-colindex={4}>
+						{showRecipients
 							? $_('messages.columnHeaderRecipient')
-							: $_('messages.columnHeaderSender')}</span
-					>
+							: $_('messages.columnHeaderSender')}
+					</span>
 					<span role="columnheader" aria-colindex={5}>{$_('messages.columnHeaderDate')}</span>
 					<span role="columnheader" aria-colindex={6}>{$_('messages.columnHeaderActions')}</span>
 				</div>
