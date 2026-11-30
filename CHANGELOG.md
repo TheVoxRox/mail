@@ -276,6 +276,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 - Spotless moves up to 3.12.0. Its new defaults, palantir-java-format 2.103.0
   among them, do not apply here, since the formatter is the pinned Eclipse
   4.37, and the build plugin moves nothing in the jar (#1045).
+- knip moves up to 6.48.0, whose additions are plugins and entry discovery for
+  tools the repository does not use (tsup, ts-node-dev, Firebase, sst,
+  nodemon). It finds nothing on this tree, and the license list does not move
+  (#1056).
 - The API surface audit is re-verified against `7446e171` (1.34) by an
   independent pass over the seven changes acknowledged since `a82a5954`,
   clearing its ledger one short of the cap. Two sentences of §3 that #1028 made
