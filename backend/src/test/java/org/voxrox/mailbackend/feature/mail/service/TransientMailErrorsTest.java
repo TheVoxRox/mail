@@ -66,6 +66,19 @@ class TransientMailErrorsTest {
     }
 
     @Test
+    @DisplayName("Outlook's \"authenticated but not connected\" is transient although it takes the auth failure's type")
+    void sessionNotConnectedIsTransient() {
+        AuthenticationFailedException notConnected = new AuthenticationFailedException(
+                "User is authenticated but not connected.");
+
+        assertThat(TransientMailErrors.isTransient(notConnected)).isTrue();
+        assertThat(TransientMailErrors.isTransient(new MessagingException("folder open failed", notConnected)))
+                .isTrue();
+        // Not a connection the server closed: the narrower question stays no.
+        assertThat(TransientMailErrors.isClosedConnection(notConnected)).isFalse();
+    }
+
+    @Test
     @DisplayName("A cyclic cause chain terminates and still classifies correctly")
     void cyclicCauseChainTerminates() {
         // Cycle of non-transient links -> classified false, and the walk ends.

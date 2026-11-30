@@ -3,8 +3,8 @@
 	import { goto } from '$app/navigation';
 	import { accountsState } from '#lib/stores/accounts.js';
 	import { confirmAndDeleteAccount } from '#lib/accounts/deleteAccount.js';
+	import { reauthAccount } from '#lib/accounts/reauthAccount.js';
 	import { toErrorMessage } from '#lib/api/errors.js';
-	import { startOAuthLogin } from '#lib/api/googleAuth.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import { badgeVariants } from '#lib/components/ui/badge/index.js';
 	import { ListRow } from '#lib/components/ui/list-row/index.js';
@@ -71,7 +71,7 @@
 		reauthingId = account.id;
 		errorMessage = '';
 		try {
-			await startOAuthLogin(account.oauth2Provider);
+			await reauthAccount(account);
 		} catch (err) {
 			errorMessage = toErrorMessage(err);
 		} finally {

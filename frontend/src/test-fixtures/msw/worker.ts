@@ -34,6 +34,8 @@ import {
 } from './sse-bridge.js';
 import {
 	clearAccounts,
+	completeReauth,
+	requireOAuthAccountReauth,
 	resetFixtures,
 	seedCustomAccount,
 	seedInboxThreadMember,
@@ -77,8 +79,13 @@ function applyFixtureFlags(): void {
 	if (window.localStorage.getItem('mail.e2e.inboxThreadMember') === '1') {
 		seedInboxThreadMember();
 	}
-	if (window.localStorage.getItem('mail.e2e.oauthAccount') === '1') {
+	const oauthAccountRequiresReauth =
+		window.localStorage.getItem('mail.e2e.oauthAccountRequiresReauth') === '1';
+	if (window.localStorage.getItem('mail.e2e.oauthAccount') === '1' || oauthAccountRequiresReauth) {
 		seedOAuthAccount();
+	}
+	if (oauthAccountRequiresReauth) {
+		requireOAuthAccountReauth();
 	}
 	if (window.localStorage.getItem('mail.e2e.customAccount') === '1') {
 		seedCustomAccount();
@@ -167,6 +174,7 @@ export async function installE2EBypass(): Promise<void> {
 		setReadinessFailures,
 		setFolderAuthFailure,
 		setReauthRequired,
+		completeReauth,
 		setConnectionTestAuthFailure,
 		setVCardExportDelayMs,
 		failNextVCardExport: failNextVCardExportOnce,
