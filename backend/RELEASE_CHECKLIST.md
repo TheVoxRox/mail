@@ -450,7 +450,7 @@ Tester:    machine half automated; §3–§9 are the maintainer's
 - [x] **§2 Frontend automation** — on the same tree: `generate:api` (no drift in `schema.d.ts`), `check:i18n`, `build`, `test:unit`, and `test:e2e`, the functional project and then the a11y suite, all passed with no flake and no re-run. Playwright 1.65.1 ran on Chromium revision 1255, the one CI installs.
 - [ ] **§3 Fresh install**
 - [ ] **§3a Installer behaviour**
-- [ ] **§3b Updater**
+- [x] **§3b Updater** — taken 2026-11-30 by the maintainer on the desktop, after this prerelease was published (re-take: `lib.rs`, the window's first title, #1021): the installation of `v0.2.1-beta.3` on the beta channel took it through the updater. `mail-frontend.log` records "Sidecar stopped as asked" at 19:52:05 UTC, the hand-over to the installer, and the shell starting again at 19:52:14; `audit.log` records `app_started appVersion=0.2.1-beta.3` at 20:50:27 and `appVersion=0.2.2-beta.1 … previousAppVersion=0.2.1-beta.3` at 20:52:19 local time, on the same database (`dbSchemaVersion=2`, `dbSchemaChecksums=V1:186798017,V2:<none>`). The first sync after the start found no new message in any folder of the account it synced, so the mail stored before the update was still there. An installation of `v0.2.1-beta.3` trusts only `068F68E532BCF6DC` (#829), so the update accepting this build's signature shows it signed with that key.
 - [ ] **§4 Account flows**
 - [ ] **§5 Mail workflows**
 - [ ] **§6 Sidecar lifecycle**
