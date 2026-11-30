@@ -105,6 +105,14 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Frontend
 
+- Interface libraries move up a patch or a minor: bits-ui 2.22.0,
+  tailwind-merge 3.7.1 and `@tauri-apps/api` 2.12.5. bits-ui's fixes are to
+  focus in WebKit, submenus in right-to-left layouts and components the app
+  does not use, such as Popover and PinInput. tailwind-merge now keeps a
+  `leading-*` that comes before a font size, and every `leading-*` here comes
+  after one. The Tauri API's fixes are to `mockIPC` and `onScaleChanged`,
+  neither of which the app calls. Nothing is expected to change on screen; the
+  license list and the notice follow the tree (#1042).
 - In the dialog that merges contacts, an unavailable **Sloučit kontakty**
   stays reachable by Tab, so a screen reader landing on it says that it is
   unavailable and why: the merged contact would go over ten addresses or over
