@@ -41,7 +41,7 @@ import org.voxrox.mailbackend.feature.contact.dto.ContactLabelResponse;
 import org.voxrox.mailbackend.feature.contact.dto.ContactLabelUpdateRequest;
 import org.voxrox.mailbackend.feature.contact.service.ContactLabelService;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 @WebMvcTest(controllers = ContactLabelController.class, excludeAutoConfiguration = {SecurityAutoConfiguration.class,
         OAuth2ClientAutoConfiguration.class, OAuth2ClientWebSecurityAutoConfiguration.class})

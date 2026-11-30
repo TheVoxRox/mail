@@ -60,7 +60,7 @@ import org.voxrox.mailbackend.feature.contact.service.ContactBulkService;
 import org.voxrox.mailbackend.feature.contact.service.ContactService;
 import org.voxrox.mailbackend.feature.contact.service.CorrespondentService;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 @WebMvcTest(controllers = ContactController.class, excludeAutoConfiguration = {SecurityAutoConfiguration.class,
         OAuth2ClientAutoConfiguration.class, OAuth2ClientWebSecurityAutoConfiguration.class})
