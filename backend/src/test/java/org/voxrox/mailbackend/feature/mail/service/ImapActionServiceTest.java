@@ -970,7 +970,7 @@ class ImapActionServiceTest {
 
     /**
      * With UIDPLUS the delete names its message (RFC 4315 UID EXPUNGE), so the
-     * other messages a client marked {@code Deleted} in the folder stay (#1067).
+     * other messages a client marked {@code \Deleted} in the folder stay (#1067).
      * The capability is read off the folder's own connection.
      */
     @Test
@@ -992,8 +992,8 @@ class ImapActionServiceTest {
 
     /**
      * Without UIDPLUS a plain EXPUNGE is the only way to remove the message, and it
-     * takes the folder's other {@code Deleted} messages with it. Pinned so that the
-     * delete keeps working there rather than leaving its message marked.
+     * takes the folder's other {@code \Deleted} messages with it. Pinned so that
+     * the delete keeps working there rather than leaving its message marked.
      */
     @Test
     void hardDeleteFallsBackToAPlainExpungeWithoutUidplus() throws Exception {

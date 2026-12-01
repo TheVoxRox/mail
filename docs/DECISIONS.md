@@ -439,7 +439,7 @@ carries none of those codes, or with `LIMIT` for a limit that passes.
 **Decided 2026-12-01** (#1063). A move, a delete (a move to the trash) and a
 delete inside the trash remove the message's local row first and ask the server
 after it, as before. In the transaction that removes the row, the action is now
-also recorded in `pending_server_moves` (migration V4). The record names the
+also recorded in `pending_server_moves` (migration V3). The record names the
 message as the server does: by folder, UIDVALIDITY and UID, plus the target
 folder, which is empty for a delete inside the trash. The server write reads the
 record while it holds the account's lane and deletes it only on the server's own

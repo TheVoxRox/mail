@@ -52,8 +52,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   app, and keeps the message out of the app meanwhile. A message read and then
   moved during the outage arrives read, as the read waits with the move. A
   move the server refuses, because the target folder is gone or the mailbox is
-  full, brings the message back to its folder in the app. A new database
-  migration adds the table that records which actions wait (#1063).
+  full, brings the message back to its folder in the app. The database
+  migration of the flag change above also adds the table that records which
+  actions wait, so the release adds one migration for both (#1063).
 - Marking a message read or flagged, moving it or deleting it no longer
   permanently deletes the folder's other messages that another mail client
   marked as deleted. Thunderbird in "mark as deleted" mode and similar clients
