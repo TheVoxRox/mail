@@ -533,6 +533,51 @@ class MessageRepositoryIT {
     }
 
     @Test
+    @DisplayName("A mark protects its own message only: its neighbour in the folder takes the server's value")
+    void markProtectsItsOwnMessageOnly() {
+        AccountEntity account = newAccount("pending-neighbour@example.com");
+        MessageEntity marked = newMessage(account, 1L, "<pk1@example.com>", null, "T-pk1", "<pk1@example.com>");
+        MessageEntity neighbour = newMessage(account, 2L, "<pk2@example.com>", null, "T-pk2", "<pk2@example.com>");
+        messageRepository.updateSeenStatus(marked.getStableId(), true);
+        pendingFlagWrites.markSeen(marked.getStableId());
+        messageRepository.updateSeenStatus(neighbour.getStableId(), true);
+
+        // The server has both unread.
+        messageRepository.updateFlagsIfChanged(account.getId(), "INBOX", 1L, false, false, false);
+        messageRepository.updateFlagsIfChanged(account.getId(), "INBOX", 2L, false, false, false);
+
+        assertThat(reload(marked).isSeen()).as("the marked message").isTrue();
+        assertThat(reload(neighbour).isSeen()).as("the neighbour without a mark").isFalse();
+    }
+
+    @Test
+    @DisplayName("A message's waiting flags are found by its stable id, and its folder among the account's")
+    void waitingFlagsByStableIdAndFolders() {
+        AccountEntity account = newAccount("pending-lookup@example.com");
+        MessageEntity inbox = newMessage(account, 1L, "<pl1@example.com>", null, "T-pl1", "<pl1@example.com>");
+        MessageEntity archived = newMessage(account, 2L, "<pl2@example.com>", null, "T-pl2", "<pl2@example.com>");
+        archived.setFolderName("Archive");
+        archived = messageRepository.saveAndFlush(archived);
+        MessageEntity untouched = newMessage(account, 3L, "<pl3@example.com>", null, "T-pl3", "<pl3@example.com>");
+        messageRepository.updateFlaggedStatus(inbox.getStableId(), true);
+        pendingFlagWrites.markFlagged(inbox.getStableId());
+        pendingFlagWrites.markSeen(archived.getStableId());
+
+        assertThat(pendingFlagWrites.findPendingOfStableId(inbox.getStableId())).singleElement().satisfies(row -> {
+            assertThat(row.uid()).isEqualTo(1L);
+            assertThat(row.flagged()).isTrue();
+            assertThat(row.flaggedPending()).isTrue();
+            assertThat(row.seenPending()).isFalse();
+        });
+        assertThat(pendingFlagWrites.findPendingOfStableId(untouched.getStableId())).isEmpty();
+        assertThat(pendingFlagWrites.findFoldersWithPending(account.getId())).containsExactly("Archive", "INBOX");
+
+        // A row whose marks are all cleared no longer names its folder.
+        pendingFlagWrites.clearSeen(account.getId(), "Archive", List.of(2L), false);
+        assertThat(pendingFlagWrites.findFoldersWithPending(account.getId())).containsExactly("INBOX");
+    }
+
+    @Test
     @DisplayName("Once the mark is cleared the reconciliation takes the server's value, as before")
     void reconciliationTakesServerValueWithoutMark() {
         AccountEntity account = newAccount("pending-none@example.com");

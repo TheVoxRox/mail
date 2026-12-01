@@ -100,6 +100,11 @@ public interface FolderSyncStateRepository extends JpaRepository<FolderSyncState
     @Query("UPDATE FolderSyncStateEntity s SET s.lastKnownModseq = :modseq WHERE s.id = :id")
     void updateLastKnownModseq(@Param("id") Long id, @Param("modseq") @Nullable Long modseq);
 
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE FolderSyncStateEntity s SET s.lastKnownModseq = NULL "
+            + "WHERE s.account.id = :accountId AND s.folderName = :folderName")
+    void forgetModseqBaseline(@Param("accountId") Long accountId, @Param("folderName") String folderName);
+
     /**
      * Resets the folder after a server-side UIDValidity change: new UIDValidity +
      * zero {@code lastKnownUid}. Atomic, a single UPDATE.

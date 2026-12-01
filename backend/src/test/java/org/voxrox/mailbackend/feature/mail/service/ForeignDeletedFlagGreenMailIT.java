@@ -209,7 +209,7 @@ class ForeignDeletedFlagGreenMailIT {
     @Test
     @DisplayName("Moving a message keeps a message another client marked deleted")
     void movingKeepsAMessageMarkedDeletedElsewhere() throws Exception {
-        actions.moveOnServerAsync(account.getId(), INBOX, ARCHIVE, actedOnUid);
+        actions.moveOnServerAsync(account.getId(), INBOX, ARCHIVE, actedOnUid, null);
 
         assertThat(subjectsIn(ARCHIVE)).as("the move itself").containsExactly(ACTED_ON);
         assertMarkedMessageKept();

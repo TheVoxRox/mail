@@ -212,14 +212,39 @@ class FlagWriteOutageGreenMailIT {
         assertThat(onlyRow(account).isSeen()).as("local seen after the next pass").isTrue();
     }
 
+    @Test
+    @DisplayName("A message read and moved before its write ran arrives read in the target folder")
+    void readThenMovedArrivesRead() throws Exception {
+        AccountEntity account = accountWithOneMessage("moved", "Archive");
+
+        // What updateMessageFlag commits before it dispatches the write, which has not
+        // run yet when the user moves the message: the move deletes the row, and the
+        // mark with it.
+        String stableId = onlyRow(account).getStableId();
+        messageService.updateFlagByUser(stableId, MessageFlag.SEEN, true);
+        mailFacade.moveToFolder(stableId, "Archive");
+
+        assertThat(seenOnServer("moved", "Archive")).as("seen on the server in the target folder").isTrue();
+    }
+
     /**
      * An account of its own for the test, reaching GreenMail through the proxy,
-     * with one unread message the first pass has mirrored.
+     * with one unread message the first pass has mirrored, and the given folders
+     * created on the server before that pass lists them.
      */
-    private AccountEntity accountWithOneMessage(String name) {
+    private AccountEntity accountWithOneMessage(String name, String... folders) throws Exception {
         String email = name + "@greenmail.local";
         greenMail.setUser(email, name, PASSWORD).deliver(GreenMailUtil.createTextEmail(email, "sender@example.com",
                 "Message of " + name, "body", greenMail.getImaps().getServerSetup()));
+        for (String folder : folders) {
+            Store store = directStore(name);
+            try {
+                assertThat(store.getFolder(folder).create(Folder.HOLDS_MESSAGES)).as("folder %s created", folder)
+                        .isTrue();
+            } finally {
+                store.close();
+            }
+        }
         MailServerSettings server = new MailServerSettings("127.0.0.1", proxy.port(), true);
         accountService.createAccount(
                 new AccountCreateRequest("Flag IT " + name, null, email, null, server, server, name, PASSWORD));
@@ -255,22 +280,31 @@ class FlagWriteOutageGreenMailIT {
 
     /** What a second client sees: its own session, straight to GreenMail. */
     private static boolean seenOnServer(String login) throws Exception {
-        Properties props = new Properties();
-        props.put("mail.store.protocol", "imaps");
-        Store store = Session.getInstance(props).getStore("imaps");
-        store.connect("127.0.0.1", greenMail.getImaps().getPort(), login, PASSWORD);
+        return seenOnServer(login, INBOX);
+    }
+
+    private static boolean seenOnServer(String login, String folderName) throws Exception {
+        Store store = directStore(login);
         try {
-            Folder inbox = store.getFolder(INBOX);
-            inbox.open(Folder.READ_ONLY);
+            Folder folder = store.getFolder(folderName);
+            folder.open(Folder.READ_ONLY);
             try {
-                assertThat(inbox.getMessageCount()).as("messages on the server").isEqualTo(1);
-                return inbox.getMessage(1).isSet(Flags.Flag.SEEN);
+                assertThat(folder.getMessageCount()).as("messages on the server in %s", folderName).isEqualTo(1);
+                return folder.getMessage(1).isSet(Flags.Flag.SEEN);
             } finally {
-                inbox.close(false);
+                folder.close(false);
             }
         } finally {
             store.close();
         }
+    }
+
+    private static Store directStore(String login) throws Exception {
+        Properties props = new Properties();
+        props.put("mail.store.protocol", "imaps");
+        Store store = Session.getInstance(props).getStore("imaps");
+        store.connect("127.0.0.1", greenMail.getImaps().getPort(), login, PASSWORD);
+        return store;
     }
 
     private static void deleteRecursively(Path path) throws Exception {
