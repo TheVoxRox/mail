@@ -3,13 +3,14 @@ package org.voxrox.mailbackend.feature.mail.service;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Gatherers;
 
 import jakarta.mail.*;
+import jakarta.mail.search.HeaderTerm;
 
 import org.eclipse.angus.mail.iap.BadCommandException;
 import org.eclipse.angus.mail.iap.CommandFailedException;
@@ -20,9 +21,12 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.voxrox.mailbackend.core.config.MailClientProperties;
 import org.voxrox.mailbackend.core.metrics.MailMetrics;
+import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
+import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
 import org.voxrox.mailbackend.feature.mail.repository.PendingFlagRow;
 import org.voxrox.mailbackend.feature.mail.repository.PendingFlagWriteRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
 import org.voxrox.mailbackend.util.AuditLog;
 import org.voxrox.mailbackend.util.LogCategory;
@@ -37,118 +41,283 @@ public class ImapActionService {
     private final MailMetrics metrics;
     private final FolderListCache folderListCache;
     private final PendingFlagWriteRepository pendingFlagWrites;
+    private final PendingServerMoveRepository pendingMoves;
     private final MailClientProperties mailProps;
 
     public ImapActionService(ImapFolderExecutor folderExecutor, ImapConnectionManager connectionManager,
             MailMetrics metrics, FolderListCache folderListCache, PendingFlagWriteRepository pendingFlagWrites,
-            MailClientProperties mailProps) {
+            PendingServerMoveRepository pendingMoves, MailClientProperties mailProps) {
         this.folderExecutor = folderExecutor;
         this.connectionManager = connectionManager;
         this.metrics = metrics;
         this.folderListCache = folderListCache;
         this.pendingFlagWrites = pendingFlagWrites;
+        this.pendingMoves = pendingMoves;
         this.mailProps = mailProps;
     }
 
     /**
-     * Asynchronously moves a message between folders on the server.
+     * Carries out on the server a move the user made: the dispatch of
+     * {@link MailFacade#moveToFolder} and {@link MailFacade#moveToTrash}, which
+     * have already deleted the local row and recorded the move as waiting for the
+     * server (#1063). Where the message goes is the record's, read while this holds
+     * the account's lane. A move that finds no record waiting, because a replay
+     * already carried it out, does nothing.
      * <p>
-     * Three strategies in order of preference:
-     * <ol>
-     * <li><b>RFC 6851 IMAP MOVE</b> — atomic server-side move via
-     * {@link IMAPFolder#moveMessages(Message[], Folder)}. Requires the server
-     * CAPABILITY {@code MOVE}; failure surfaces as {@link MessagingException} with
-     * {@code "MOVE not supported"} → fallback below.</li>
-     * <li><b>UID EXPUNGE fallback</b> — when MOVE is not available, use classic
-     * COPY + STORE \Deleted + {@link IMAPFolder#expunge(Message[])}. The latter is
-     * RFC 4315 UID EXPUNGE: the server expunges only the specified message, leaving
-     * foreign {@code \Deleted} flags in other sessions untouched.</li>
-     * <li><b>Generic fallback</b> — JavaMail provider other than Angus: COPY +
-     * STORE \Deleted + {@code folder.expunge()} (removes all DELETED messages in
-     * the folder — acceptable for our single-tenant desktop scenario).</li>
-     * </ol>
+     * A failure leaves the record, and the folder's next sync moves the message
+     * again ({@link #replayPendingMoves}); no download brings it back here
+     * meanwhile. A move ends without happening only on the server's own answer; see
+     * {@link #carryOut}.
      */
     @Async("userMailExecutor")
-    public void moveOnServerAsync(Long accountId, String sourceFolder, String targetFolder, long uid) {
+    public void moveOnServerAsync(Long accountId, String sourceFolder, long uid) {
         try {
-            folderExecutor.executeReadWrite(accountId, Lane.BACKGROUND, sourceFolder, (src, uidFolderSrc) -> {
-                Folder dest = null;
-                try {
-                    log.info("{} Moving UID {} from {} to {}", LogCategory.IMAP, uid, sourceFolder, targetFolder);
-
-                    /*
-                     * src.getStore() rather than a lookup by account: the destination must be
-                     * opened on the very connection whose lock this action holds. An account has
-                     * one Store per lane now, so anything that resolves a Store by id could hand
-                     * back the other lane's.
-                     */
-                    dest = connectionManager.openFolder(src.getStore(), targetFolder, Folder.READ_WRITE);
-
-                    Message msg = uidFolderSrc.getMessageByUID(uid);
-                    if (msg == null) {
-                        log.warn("{} moveOnServerAsync: UID {} not found in folder {}, move skipped.", LogCategory.IMAP,
-                                uid, sourceFolder);
-                        metrics.recordMove(MailMetrics.OUTCOME_FAILURE);
-                        return null;
-                    }
-
-                    performMove(src, dest, msg, sourceFolder, targetFolder, uid);
-                    metrics.recordMove(MailMetrics.OUTCOME_SUCCESS);
-                    // The server-side counts of both folders just changed — drop the
-                    // cached folder list so the next sidebar refresh re-reads them.
-                    folderListCache.invalidate(accountId);
-                } catch (MessagingException e) {
-                    log.error("{} Error moving UID {}: {}", LogCategory.IMAP, uid, e.getMessage());
-                    AuditLog.failure("imap_move", "account=" + accountId,
-                            "uid=" + uid + " " + e.getClass().getSimpleName());
-                    metrics.recordMove(MailMetrics.OUTCOME_FAILURE);
-                } finally {
-                    if (dest != null && dest.isOpen()) {
-                        try {
-                            // close(false), not the AutoCloseable close() — that one is
-                            // close(true) and would expunge. See ImapFolderExecutor.
-                            dest.close(false);
-                        } catch (MessagingException e) {
-                            log.debug("{} Closing the move destination folder failed: {}", LogCategory.IMAP,
-                                    e.getMessage());
-                        }
-                    }
-                }
-                return null;
-            });
+            carryOutOne(accountId, sourceFolder, uid);
         } catch (Exception e) {
-            log.error("{} Async move of UID {} from {} to {} failed: {}", LogCategory.IMAP, uid, sourceFolder,
-                    targetFolder, e.getMessage(), e);
+            log.warn("{} Move of UID {} out of folder {} failed; the folder's next sync carries it out again: {}",
+                    LogCategory.IMAP, uid, sourceFolder, e.getMessage(), e);
             AuditLog.failure("imap_move", "account=" + accountId, "uid=" + uid + " " + e.getClass().getSimpleName());
             metrics.recordMove(MailMetrics.OUTCOME_FAILURE);
         }
     }
 
-    private void performMove(Folder src, Folder dest, Message msg, String sourceFolder, String targetFolder, long uid)
+    /**
+     * Moves and deletes out of the folder that the server has not carried out yet:
+     * ones whose own write failed, or never ran because the app stopped first. The
+     * sync cycle calls this before it opens the folder, so a message that waits is
+     * gone from the server before the cycle looks for messages missing here. Opens
+     * nothing when none waits, which is every cycle but the one after a failure.
+     * <p>
+     * Never throws. A failure keeps the records for the next cycle, and the
+     * download guard keeps their messages out of the mirror in the meantime
+     * ({@code MessageDownloader}).
+     */
+    public void replayPendingMoves(Long accountId, String folderName) {
+        try {
+            long waiting = pendingMoves.countWaiting(accountId, folderName);
+            if (waiting == 0) {
+                return;
+            }
+            log.info("{} {} message(s) moved or deleted out of folder {} wait for the server; carrying it out.",
+                    LogCategory.IMAP, waiting, folderName);
+            carryOut(accountId, folderName, () -> pendingMoves.findWaiting(accountId, folderName));
+        } catch (Exception e) {
+            log.warn("{} Carrying out the waiting moves of folder {} failed; the next sync tries again: {}",
+                    LogCategory.IMAP, folderName, e.getMessage(), e);
+            AuditLog.failure("imap_move_replay", "account=" + accountId,
+                    "folder=" + folderName + " " + e.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * {@link #replayPendingMoves} for every folder of the account with a move
+     * waiting. The account's pass syncs only the folders with a role, so a move out
+     * of one of the user's own folders would otherwise wait until the user opened
+     * that folder again (decided 2026-12-01). Never throws.
+     */
+    public void replayAllPendingMoves(Long accountId) {
+        List<String> folders;
+        try {
+            folders = pendingMoves.findFoldersWithWaiting(accountId);
+        } catch (RuntimeException e) {
+            log.warn("{} Could not read the waiting moves of account {}; the next pass tries again: {}",
+                    LogCategory.IMAP, accountId, e.getMessage());
+            return;
+        }
+        folders.forEach(folderName -> replayPendingMoves(accountId, folderName));
+    }
+
+    /**
+     * The dispatch of one user action: nothing to do when no record waits for it.
+     */
+    private void carryOutOne(Long accountId, String folderName, long uid) {
+        if (pendingMoves.findWaitingOfUid(accountId, folderName, uid).isEmpty()) {
+            return;
+        }
+        carryOut(accountId, folderName, () -> pendingMoves.findWaitingOfUid(accountId, folderName, uid));
+    }
+
+    /**
+     * Carries out the waiting moves {@code waiting} reads, on the folder opened
+     * read-write. {@code waiting} is read inside the lane, so a record another
+     * write already settled is not carried out twice.
+     * <p>
+     * A record ends only on the server's own answer. It is settled when the server
+     * has carried it out or no longer has the UID in the folder, which is what the
+     * user asked for whoever did it, and also what a retry finds after a MOVE whose
+     * answer was lost. It is dropped unsent when the folder's UIDVALIDITY moved, as
+     * the UID then names another message or none (RFC 3501 §2.3.1.1), or when the
+     * folder no longer exists. It is refused when the server answers NO or BAD, the
+     * target does not exist, or the folder opens read-only: the move cannot happen,
+     * and the folder's next sync downloads the message back. Every other failure
+     * propagates and keeps the records it has not reached.
+     */
+    private void carryOut(Long accountId, String folderName, Supplier<List<PendingServerMoveEntity>> waiting) {
+        AtomicBoolean opened = new AtomicBoolean();
+        boolean countsChanged;
+        try {
+            countsChanged = Boolean.TRUE.equals(
+                    folderExecutor.executeReadWrite(accountId, Lane.BACKGROUND, folderName, (folder, uidFolder) -> {
+                        opened.set(true);
+                        return carryOutInFolder(accountId, folder, uidFolder, waiting.get(), folderName);
+                    }));
+        } catch (RuntimeException e) {
+            if (opened.get()) {
+                throw e;
+            }
+            if (e instanceof ResourceNotFoundException) {
+                // The folder is gone from the server, and every message with it.
+                List<PendingServerMoveEntity> gone = waiting.get();
+                log.warn("{} Folder {} no longer exists on the server; dropping {} waiting move(s) out of it.",
+                        LogCategory.IMAP, folderName, gone.size());
+                gone.forEach(move -> pendingMoves.settle(move.getId()));
+                return;
+            }
+            if (Throwables.causalChain(e).stream().anyMatch(ReadOnlyFolderException.class::isInstance)) {
+                // Nothing can leave a folder the server opens for reading only.
+                List<PendingServerMoveEntity> refused = waiting.get();
+                log.warn("{} Folder {} is read-only on the server; {} waiting move(s) out of it cannot happen.",
+                        LogCategory.IMAP, folderName, refused.size());
+                refused.forEach(move -> refuse(accountId, move, "read_only"));
+                return;
+            }
+            throw e;
+        }
+        if (countsChanged) {
+            // The server-side counts of the folders just changed — drop the cached
+            // folder list so the next sidebar refresh re-reads them.
+            folderListCache.invalidate(accountId);
+        }
+    }
+
+    /** The commands, inside the lane, one message at a time. */
+    private boolean carryOutInFolder(Long accountId, Folder src, UIDFolder uidSrc, List<PendingServerMoveEntity> moves,
+            String folderName) throws MessagingException {
+        if (moves.isEmpty()) {
+            return false;
+        }
+        long uidValidity = uidSrc.getUIDValidity();
+        boolean countsChanged = false;
+        for (PendingServerMoveEntity move : moves) {
+            long uid = move.getUid();
+            if (move.getUidValidity() != uidValidity) {
+                log.warn("{} Folder {} has a new UIDVALIDITY; the waiting move of UID {} names another message now "
+                        + "and is not carried out.", LogCategory.IMAP, folderName, uid);
+                AuditLog.failure(auditAction(move), "account=" + accountId,
+                        "folder=" + folderName + " uid=" + uid + " uid_validity");
+                recordOutcome(move, MailMetrics.OUTCOME_FAILURE);
+                pendingMoves.settle(move.getId());
+                continue;
+            }
+            Message msg = uidSrc.getMessageByUID(uid);
+            if (msg == null) {
+                log.debug("{} UID {} is no longer in folder {}; its move is done.", LogCategory.IMAP, uid, folderName);
+                pendingMoves.settle(move.getId());
+                continue;
+            }
+            try {
+                String target = move.getTargetFolder();
+                if (target == null) {
+                    purge(src, msg, folderName, uid);
+                } else {
+                    moveTo(src, msg, move, target);
+                }
+            } catch (MessagingException e) {
+                if (!isRefusedByServer(e) && !isMissingOrReadOnlyFolder(e)) {
+                    throw e;
+                }
+                log.warn("{} The server refused the move of UID {} out of folder {}: {}", LogCategory.IMAP, uid,
+                        folderName, e.getMessage());
+                refuse(accountId, move, e.getClass().getSimpleName());
+                continue;
+            }
+            pendingMoves.settle(move.getId());
+            recordOutcome(move, MailMetrics.OUTCOME_SUCCESS);
+            countsChanged = true;
+        }
+        return countsChanged;
+    }
+
+    /**
+     * The server said no: kept as refused, so the folder's next sync downloads the
+     * message back and deletes the record (decided 2026-12-01). Deleting the record
+     * here would leave a message the server still has missing here for good when it
+     * was the newest of the folder, which the hole scan never reaches.
+     */
+    private void refuse(Long accountId, PendingServerMoveEntity move, String reason) {
+        AuditLog.failure(auditAction(move), "account=" + accountId,
+                "folder=" + move.getFolderName() + " uid=" + move.getUid() + " refused " + reason);
+        recordOutcome(move, MailMetrics.OUTCOME_FAILURE);
+        pendingMoves.markRefused(move.getId());
+    }
+
+    private void moveTo(Folder src, Message msg, PendingServerMoveEntity move, String targetFolder)
+            throws MessagingException {
+        Folder dest = null;
+        try {
+            log.info("{} Moving UID {} from {} to {}", LogCategory.IMAP, move.getUid(), move.getFolderName(),
+                    targetFolder);
+            /*
+             * src.getStore() rather than a lookup by account: the destination must be
+             * opened on the very connection whose lock this action holds. An account has
+             * one Store per lane now, so anything that resolves a Store by id could hand
+             * back the other lane's.
+             */
+            dest = connectionManager.openFolder(src.getStore(), targetFolder, Folder.READ_WRITE);
+            performMove(src, dest, msg, move, targetFolder);
+        } finally {
+            if (dest != null && dest.isOpen()) {
+                try {
+                    // close(false), not the AutoCloseable close() — that one is
+                    // close(true) and would expunge. See ImapFolderExecutor.
+                    dest.close(false);
+                } catch (MessagingException e) {
+                    log.debug("{} Closing the move destination folder failed: {}", LogCategory.IMAP, e.getMessage());
+                }
+            }
+        }
+    }
+
+    /**
+     * Moves one message, by the server's own command where it has one.
+     * <ol>
+     * <li><b>RFC 6851 IMAP MOVE</b> where the server advertises {@code MOVE}. Safe
+     * to send again: each message "SHOULD either be moved or unaffected" and
+     * "SHOULD NOT" be left in both mailboxes, even after a NO, so a retry after a
+     * lost answer finds the UID gone ({@link #carryOutInFolder}) or the MOVE not
+     * done.</li>
+     * <li><b>COPY + STORE \Deleted + UID EXPUNGE</b> otherwise. The one ambiguous
+     * point is a COPY whose answer was lost: COPY is all or nothing (RFC 3501
+     * §6.4.7), but the client cannot tell which. So the first COPY records the
+     * target's UIDNEXT beforehand, and a retry looks for the copy above it before
+     * copying again; see {@link #copyAlreadyLanded}.</li>
+     * </ol>
+     * The choice follows the capability, not the exception: Angus refuses a MOVE
+     * the server does not advertise client-side, as a {@link BadCommandException},
+     * which reads exactly like the server's own BAD.
+     */
+    private void performMove(Folder src, Folder dest, Message msg, PendingServerMoveEntity move, String targetFolder)
             throws MessagingException {
         Message[] msgs = new Message[]{msg};
+        String sourceFolder = move.getFolderName();
+        long uid = move.getUid();
 
-        // 1) Attempt atomic RFC 6851 MOVE
-        if (src instanceof IMAPFolder imapSrc) {
-            try {
-                imapSrc.moveMessages(msgs, dest);
-                log.info("{} Move of UID {} from {} to {} completed via IMAP MOVE.", LogCategory.IMAP, uid,
-                        sourceFolder, targetFolder);
-                return;
-            } catch (MessagingException e) {
-                // Substring heuristic: JavaMail exposes no structured IMAP code, so we detect
-                // "MOVE not supported" from the (nullable, provider-dependent) message. Any
-                // other error is a real failure and must propagate.
-                String m = e.getMessage();
-                if (m == null || !m.toUpperCase(Locale.ROOT).contains("MOVE")) {
-                    throw e; // different IMAP error — propagate
-                }
-                log.debug("{} Server does not support MOVE ({}), falling back to COPY+EXPUNGE.", LogCategory.IMAP, m);
-            }
+        // 1) Atomic RFC 6851 MOVE
+        if (src instanceof IMAPFolder imapSrc && supportsMove(imapSrc)) {
+            imapSrc.moveMessages(msgs, dest);
+            log.info("{} Move of UID {} from {} to {} completed via IMAP MOVE.", LogCategory.IMAP, uid, sourceFolder,
+                    targetFolder);
+            return;
         }
 
         // 2) Fallback: COPY + STORE \Deleted + (UID) EXPUNGE
-        src.copyMessages(msgs, dest);
+        if (copyAlreadyLanded(dest, msg, move)) {
+            log.info("{} The copy of UID {} from {} is already in {}; not copying it again.", LogCategory.IMAP, uid,
+                    sourceFolder, targetFolder);
+        } else {
+            recordCopyTarget(dest, move);
+            src.copyMessages(msgs, dest);
+        }
         msg.setFlag(Flags.Flag.DELETED, true);
         if (src instanceof IMAPFolder imapSrc) {
             // RFC 4315 UID EXPUNGE — expunges only this message, leaves foreign \Deleted
@@ -161,6 +330,105 @@ public class ImapActionService {
             log.info("{} Move of UID {} from {} to {} completed (COPY + EXPUNGE).", LogCategory.IMAP, uid, sourceFolder,
                     targetFolder);
         }
+    }
+
+    /**
+     * Read off the folder's own connection, which sends nothing: Angus keeps the
+     * capabilities a connection was given. Asking the {@link Store} instead could
+     * take a second connection from the pool while this folder holds the first.
+     */
+    private static boolean supportsMove(IMAPFolder folder) throws MessagingException {
+        return Boolean.TRUE.equals(folder.doCommand(protocol -> protocol.hasCapability("MOVE")));
+    }
+
+    /**
+     * Whether an earlier COPY of this message reached the target although its
+     * answer did not reach us. Any copy that COPY made has a UID at or above the
+     * UIDNEXT recorded before it, so a message that was in the target before cannot
+     * match. Within that range the copy is told by its Message-ID, read from the
+     * source message, which is still there.
+     * <p>
+     * A message without a Message-ID cannot be told, and is copied again: a
+     * possible duplicate in the target rather than a possible loss (decided
+     * 2026-12-01). Nor can a target whose UIDVALIDITY moved since, as the recorded
+     * UIDNEXT then means nothing.
+     */
+    private static boolean copyAlreadyLanded(Folder dest, Message msg, PendingServerMoveEntity move)
+            throws MessagingException {
+        Long uidNext = move.getCopyUidNext();
+        Long uidValidity = move.getCopyUidValidity();
+        if (uidNext == null || uidValidity == null || !(dest instanceof UIDFolder uidDest)
+                || uidDest.getUIDValidity() != uidValidity) {
+            return false;
+        }
+        String[] messageIds = msg.getHeader("Message-ID");
+        if (messageIds == null || messageIds.length == 0 || messageIds[0].isBlank()) {
+            return false;
+        }
+        // n:* names the folder's last message even when every UID is below n
+        // (RFC 3501 §6.4.8), so the range is checked again here.
+        List<Message> since = new ArrayList<>();
+        for (Message candidate : uidDest.getMessagesByUID(uidNext, UIDFolder.MAXUID)) {
+            if (candidate != null && uidDest.getUID(candidate) >= uidNext) {
+                since.add(candidate);
+            }
+        }
+        if (since.isEmpty()) {
+            return false;
+        }
+        return dest.search(new HeaderTerm("Message-ID", messageIds[0].trim()),
+                since.toArray(Message[]::new)).length > 0;
+    }
+
+    /**
+     * Records the target's UIDVALIDITY and UIDNEXT before the COPY goes out, once:
+     * a later attempt keeps the oldest UIDNEXT, which still bounds every copy made
+     * since. A server that reports no UIDNEXT leaves nothing to search by.
+     */
+    private void recordCopyTarget(Folder dest, PendingServerMoveEntity move) throws MessagingException {
+        if (!(dest instanceof UIDFolder uidDest)) {
+            return;
+        }
+        long uidValidity = uidDest.getUIDValidity();
+        Long recorded = move.getCopyUidValidity();
+        if (move.getCopyUidNext() != null && recorded != null && recorded == uidValidity) {
+            return;
+        }
+        long uidNext = uidDest.getUIDNext();
+        if (uidNext > 0) {
+            pendingMoves.recordCopyTarget(move.getId(), uidValidity, uidNext);
+        }
+    }
+
+    /**
+     * A delete inside the trash: \Deleted and EXPUNGE, as {@link #hardDelete} does.
+     */
+    private static void purge(Folder folder, Message msg, String folderName, long uid) throws MessagingException {
+        msg.setFlag(Flags.Flag.DELETED, true);
+        folder.expunge();
+        log.info("{} Hard delete of UID {} from folder {} completed.", LogCategory.IMAP, uid, folderName);
+    }
+
+    /**
+     * NO from the server to opening the target, or a target that does not exist:
+     * Angus reports a COPY or MOVE answered {@code [TRYCREATE]} as a
+     * {@link FolderNotFoundException}, without the server's answer in its chain.
+     */
+    private static boolean isMissingOrReadOnlyFolder(MessagingException e) {
+        return Throwables.causalChain(e).stream().anyMatch(
+                cause -> cause instanceof FolderNotFoundException || cause instanceof ReadOnlyFolderException);
+    }
+
+    private void recordOutcome(PendingServerMoveEntity move, String outcome) {
+        if (move.getTargetFolder() == null) {
+            metrics.recordPurge(outcome);
+        } else {
+            metrics.recordMove(outcome);
+        }
+    }
+
+    private static String auditAction(PendingServerMoveEntity move) {
+        return move.getTargetFolder() == null ? "imap_purge" : "imap_move";
     }
 
     /**
@@ -215,24 +483,18 @@ public class ImapActionService {
      * user-initiated variant of {@link #hardDelete} for a delete issued in the
      * trash folder. A trash→trash "move" would be a server-side no-op and the next
      * sync would resurrect the locally deleted row, so delete-in-trash purges
-     * instead. Mirrors {@link #moveOnServerAsync} in error handling: audit + metric
-     * on failure, folder-list cache invalidation on success.
+     * instead. {@link MailFacade#moveToTrash} has already deleted the local row and
+     * recorded the delete as waiting for the server (#1063), so this keeps it the
+     * way {@link #moveOnServerAsync} keeps a move: until the server has expunged
+     * the message, refused to, or no longer has it.
      */
     @Async("userMailExecutor")
     public void hardDeleteAsync(Long accountId, String folderName, long uid) {
         try {
-            if (hardDelete(accountId, folderName, uid)) {
-                metrics.recordPurge(MailMetrics.OUTCOME_SUCCESS);
-                // The server-side trash count just changed — drop the cached
-                // folder list so the next sidebar refresh re-reads it.
-                folderListCache.invalidate(accountId);
-            } else {
-                AuditLog.failure("imap_purge", "account=" + accountId, "folder=" + folderName + " uid=" + uid);
-                metrics.recordPurge(MailMetrics.OUTCOME_FAILURE);
-            }
+            carryOutOne(accountId, folderName, uid);
         } catch (Exception e) {
-            log.error("{} Async hard delete of UID {} from folder {} failed: {}", LogCategory.IMAP, uid, folderName,
-                    e.getMessage(), e);
+            log.warn("{} Hard delete of UID {} from folder {} failed; the folder's next sync carries it out again: {}",
+                    LogCategory.IMAP, uid, folderName, e.getMessage(), e);
             AuditLog.failure("imap_purge", "account=" + accountId,
                     "folder=" + folderName + " uid=" + uid + " " + e.getClass().getSimpleName());
             metrics.recordPurge(MailMetrics.OUTCOME_FAILURE);

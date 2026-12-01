@@ -1,5 +1,6 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -10,6 +11,7 @@ import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.feature.mail.repository.PendingFlagWriteRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 
 import module java.base;
 
@@ -18,10 +20,13 @@ public class MessageService {
 
     private final MessageRepository messageRepository;
     private final PendingFlagWriteRepository pendingFlagWriteRepository;
+    private final PendingServerMoveRepository pendingServerMoveRepository;
 
-    public MessageService(MessageRepository messageRepository, PendingFlagWriteRepository pendingFlagWriteRepository) {
+    public MessageService(MessageRepository messageRepository, PendingFlagWriteRepository pendingFlagWriteRepository,
+            PendingServerMoveRepository pendingServerMoveRepository) {
         this.messageRepository = messageRepository;
         this.pendingFlagWriteRepository = pendingFlagWriteRepository;
+        this.pendingServerMoveRepository = pendingServerMoveRepository;
     }
 
     /**
@@ -97,6 +102,25 @@ public class MessageService {
 
     @Transactional
     public void deleteByStableId(String stableId) {
+        messageRepository.deleteByStableId(stableId);
+    }
+
+    /**
+     * The user's move or delete of one message: the record that the server has yet
+     * to carry it out (#1063), and the removal of the local row, in one
+     * transaction, so neither is ever written without the other. The record names
+     * the message by folder, UIDVALIDITY and UID, copied from the row before it
+     * goes, because nothing else is left to name it once it has. A short
+     * transaction with no IMAP inside it; the server write is dispatched after it
+     * commits.
+     *
+     * @param targetFolder
+     *            where the message goes, or {@code null} for a delete inside the
+     *            trash, which expunges it
+     */
+    @Transactional
+    public void deleteByUser(String stableId, @Nullable String targetFolder) {
+        pendingServerMoveRepository.record(stableId, targetFolder);
         messageRepository.deleteByStableId(stableId);
     }
 

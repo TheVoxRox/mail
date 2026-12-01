@@ -32,6 +32,19 @@ Entries before 2026-09-17 predate that split and are left as written.
   it reads the server's flags, and a change that waits survives a restart of
   the app. A new database migration adds the small table that records which
   changes wait (#1063).
+- A message moved to another folder, deleted, or deleted for good in the trash
+  while the mail server cannot be reached is moved or deleted on the server
+  once it can be reached. Until now the server's half of such an action was
+  logged and dropped when it failed, and the message stayed where it was on
+  the server. The next sync then brought it back, undoing the action without a
+  word. For the newest message of the folder, the usual case of deleting what
+  just arrived, it never came back: it was gone in the app but still on the
+  server, in every other client and in the folder's unread count. The action
+  now waits until the server has carried it out, survives a restart of the
+  app, and keeps the message out of the app meanwhile. A move the server
+  refuses, because the target folder is gone or the mailbox is full, brings the
+  message back to its folder in the app. A new database migration adds the
+  table that records which actions wait (#1063).
 
 ### Repo
 

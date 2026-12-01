@@ -13,6 +13,7 @@ import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageStableId;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 import org.voxrox.mailbackend.util.LogCategory;
 
 import module java.base;
@@ -45,10 +46,13 @@ public class MessageDownloader {
     private final MessageMapper messageMapper;
     private final ThreadingService threadingService;
     private final CorrespondentService correspondentService;
+    private final PendingServerMoveRepository pendingMoves;
 
     public MessageDownloader(MessageRepository messageRepository, MessageFetcher messageFetcher,
             SyncStateService syncStateService, TransactionTemplate transactionTemplate, MailClientProperties mailProps,
-            MessageMapper messageMapper, ThreadingService threadingService, CorrespondentService correspondentService) {
+            MessageMapper messageMapper, ThreadingService threadingService, CorrespondentService correspondentService,
+            PendingServerMoveRepository pendingMoves) {
+        this.pendingMoves = pendingMoves;
         this.messageRepository = messageRepository;
         this.messageFetcher = messageFetcher;
         this.syncStateService = syncStateService;
@@ -356,7 +360,8 @@ public class MessageDownloader {
             List<MessageEntity> entities = downloaded.stream()
                     .map(message -> messageMapper.toEntity(message, ctx.account(), ctx.folderName(), uidValidity))
                     .toList();
-            List<MessageEntity> toInsert = disambiguateStableIds(dropAlreadyPersisted(entities, ctx), ctx);
+            List<MessageEntity> toInsert = disambiguateStableIds(
+                    dropWaitingMoves(dropAlreadyPersisted(entities, ctx), ctx, uidValidity), ctx);
             if (!toInsert.isEmpty()) {
                 List<MessageEntity> saved = messageRepository.saveAll(toInsert);
                 /*
@@ -435,6 +440,81 @@ public class MessageDownloader {
         log.debug("{} Folder {}: skipped {} message(s) a concurrent sync already persisted.", LogCategory.SYNC,
                 ctx.folderName(), entities.size() - kept.size());
         return kept;
+    }
+
+    /**
+     * Drops messages the user moved or deleted whose move the server has not
+     * carried out yet (#1063). The server still has them in this folder, and every
+     * download would bring them back: the hole scan for one inside the window, the
+     * backfill and the lazy page fetch for the oldest, and a cycle that enumerated
+     * the server before the user's action committed for any of them. Each would
+     * undo the user's action without a word. Here, in the batch transaction every
+     * download goes through, is the one place all of them meet.
+     * <p>
+     * Matched by UIDVALIDITY as well as UID, so a record from before the folder was
+     * renumbered never hides a new message that reuses the UID. A refused move does
+     * not count: its message is meant to come back ({@link #restoreRefusedMoves}).
+     * The record is written in the transaction that deleted the row, so a batch
+     * that no longer finds the row finds the record.
+     */
+    private List<MessageEntity> dropWaitingMoves(List<MessageEntity> entities, FolderSyncContext ctx,
+            long uidValidity) {
+        if (entities.isEmpty()) {
+            return entities;
+        }
+        List<Long> candidateUids = entities.stream().map(MessageEntity::getUid).toList();
+        Set<Long> waiting = Set
+                .copyOf(pendingMoves.findWaitingUids(ctx.getAccountId(), ctx.folderName(), uidValidity, candidateUids));
+        if (waiting.isEmpty()) {
+            return entities;
+        }
+        log.debug("{} Folder {}: skipped {} message(s) whose move waits for the server.", LogCategory.SYNC,
+                ctx.folderName(), waiting.size());
+        return entities.stream().filter(e -> !waiting.contains(e.getUid())).toList();
+    }
+
+    /**
+     * Downloads back the messages whose move or delete the server refused (#1063):
+     * the target is gone, the folder is read-only, the command was answered NO. The
+     * message is still in this folder on the server, so it comes back where it
+     * actually is (decided 2026-12-01). Without this, a refused move of the newest
+     * message stayed missing here for good, since the hole scan reaches only the
+     * inside of the window.
+     * <p>
+     * Shares the pass's room in the local window, as the holes do. With no room
+     * left, the records wait for the next pass. A refused message below the oldest
+     * row is not downloaded: that is the older tail, where the lazy page fetch
+     * reaches it, and a row below a gap would make the next hole scan download the
+     * whole gap. Every other refused record is deleted after the download, whether
+     * the message came back or the server no longer had it.
+     *
+     * @return the number of messages downloaded back
+     */
+    public int restoreRefusedMoves(FolderSyncContext ctx, int alreadyDownloaded) throws MessagingException {
+        Long uidValidity = ctx.syncState().getUidValidity();
+        if (uidValidity == null) {
+            return 0;
+        }
+        // Records from before the folder was renumbered name other messages now, or
+        // none: nothing can be carried out or brought back for them.
+        pendingMoves.deleteOfOtherUidValidity(ctx.getAccountId(), ctx.folderName(), uidValidity);
+        List<Long> refused = pendingMoves.findRefusedUids(ctx.getAccountId(), ctx.folderName(), uidValidity);
+        if (refused.isEmpty()) {
+            return 0;
+        }
+        if (mailProps.sync().localWindowLimit() - alreadyDownloaded <= 0) {
+            log.info("{} {} refused move(s) out of {} wait for the next pass: this one has filled the local window.",
+                    LogCategory.SYNC, refused.size(), ctx.folderName());
+            return 0;
+        }
+        Long oldestRow = messageRepository.findMinUid(ctx.getAccountId(), ctx.folderName());
+        List<Long> toRestore = oldestRow == null ? refused : refused.stream().filter(uid -> uid >= oldestRow).toList();
+        int restored = reconcileServerOnlyUids(ctx, toRestore, alreadyDownloaded);
+        refused.stream().gather(Gatherers.windowFixed(mailProps.sync().batchSize()))
+                .forEach(batch -> pendingMoves.deleteRefused(ctx.getAccountId(), ctx.folderName(), batch));
+        log.info("{} The server refused {} move(s) out of {}; {} message(s) are back here.", LogCategory.SYNC,
+                refused.size(), ctx.folderName(), restored);
+        return restored;
     }
 
     /**

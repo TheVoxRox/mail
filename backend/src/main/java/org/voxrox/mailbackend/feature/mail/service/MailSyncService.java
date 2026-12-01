@@ -162,6 +162,13 @@ public class MailSyncService {
                 return;
             }
             reconcileStoredRoles(account, folders);
+            /*
+             * Moves and deletes waiting for the server, out of any folder (#1063). The loop
+             * below syncs only the folders with a role, so a move out of one of the user's
+             * own folders would otherwise wait until the user opened it again. Each folder
+             * cycle replays its own folder as well; after this, that finds nothing.
+             */
+            imapActionService.replayAllPendingMoves(account.getId());
 
             List<FolderRole> rolesToSync = List.of(FolderRole.INBOX, FolderRole.SENT, FolderRole.DRAFTS,
                     FolderRole.JUNK, FolderRole.TRASH, FolderRole.NEWSLETTERS);
@@ -431,6 +438,14 @@ public class MailSyncService {
          */
         imapActionService.replayPendingFlags(account.getId(), folderName);
         /*
+         * Moves and deletes the user made that the server has not carried out yet go
+         * first as well (#1063), so a message the user took out of this folder is gone
+         * from it on the server before the cycle looks for messages missing here. A
+         * failure is the replay's to log: the records stay, and the download guard in
+         * MessageDownloader keeps those messages out of the mirror meanwhile.
+         */
+        imapActionService.replayPendingMoves(account.getId(), folderName);
+        /*
          * Carried across attempts, because an abandoned attempt does not undo its work:
          * batches are persisted in their own transactions and advance lastKnownUid as
          * they go, so the retry starts above them and can never account for them.
@@ -517,6 +532,9 @@ public class MailSyncService {
                  * count as downloaded so the completion event refreshes the client.
                  */
                 totalDownloaded += messageDownloader.reconcileServerOnlyUids(ctx, serverOnlyHoles, totalDownloaded);
+                // A move the server refused leaves the message here on the server; it
+                // comes back to the mirror where it is (#1063).
+                totalDownloaded += messageDownloader.restoreRefusedMoves(ctx, totalDownloaded);
             } else {
                 /*
                  * UID validity has changed — the IMAP server has reset the mailbox state. That

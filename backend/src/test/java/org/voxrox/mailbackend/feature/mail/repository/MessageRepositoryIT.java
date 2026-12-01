@@ -27,6 +27,7 @@ import org.voxrox.mailbackend.feature.account.entity.MailServerConfig;
 import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.entity.PendingFlagWriteEntity;
+import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
 
 /**
  * Integration tests for {@link MessageRepository} against a real SQLite +
@@ -70,6 +71,8 @@ class MessageRepositoryIT {
     private EntityManager entityManager;
     @Autowired
     private PendingFlagWriteRepository pendingFlagWrites;
+    @Autowired
+    private PendingServerMoveRepository pendingMoves;
 
     @Test
     @DisplayName("In-Reply-To match finds a genuine late-arriving-parent orphan (the root-only query missed it)")
@@ -582,6 +585,96 @@ class MessageRepositoryIT {
 
         assertThat(pendingFlagWrites.findPending(account.getId(), "INBOX")).extracting(PendingFlagRow::uid)
                 .containsExactly(3L);
+    }
+
+    @Test
+    @DisplayName("A recorded move names the message as the server does, and outlives the row it was taken from")
+    void aRecordedMoveOutlivesItsRow() {
+        AccountEntity account = newAccount("move-record@example.com");
+        MessageEntity message = newMessage(account, 7L, "<mv1@example.com>", null, "T-mv1", "<mv1@example.com>");
+
+        pendingMoves.record(message.getStableId(), "Trash");
+        messageRepository.deleteByStableId(message.getStableId());
+        entityManager.clear();
+
+        List<PendingServerMoveEntity> waiting = pendingMoves.findWaiting(account.getId(), "INBOX");
+        assertThat(waiting).singleElement().satisfies(move -> {
+            assertThat(move.getUid()).isEqualTo(7L);
+            assertThat(move.getUidValidity()).isEqualTo(1L);
+            assertThat(move.getTargetFolder()).isEqualTo("Trash");
+        });
+        assertThat(pendingMoves.findFoldersWithWaiting(account.getId())).containsExactly("INBOX");
+    }
+
+    @Test
+    @DisplayName("Recording the same message again replaces the move, and clears a refusal and the COPY marks")
+    void aSecondRecordReplacesTheFirst() {
+        AccountEntity account = newAccount("move-again@example.com");
+        MessageEntity message = newMessage(account, 7L, "<mv2@example.com>", null, "T-mv2", "<mv2@example.com>");
+        pendingMoves.record(message.getStableId(), "Trash");
+        Long id = pendingMoves.findWaiting(account.getId(), "INBOX").getFirst().getId();
+        pendingMoves.recordCopyTarget(id, 5L, 50L);
+        pendingMoves.markRefused(id);
+
+        // The message came back after the refusal, and the user moves it again.
+        pendingMoves.record(message.getStableId(), "Archive");
+        entityManager.clear();
+
+        assertThat(pendingMoves.findAll()).singleElement().satisfies(move -> {
+            assertThat(move.getTargetFolder()).isEqualTo("Archive");
+            assertThat(move.isRefused()).isFalse();
+            assertThat(move.getCopyUidNext()).isNull();
+        });
+    }
+
+    @Test
+    @DisplayName("The download guard sees a waiting move of the same UIDVALIDITY only; a refused one is to come back")
+    void theDownloadGuardSeesWaitingMovesOfTheSameUidValidity() {
+        AccountEntity account = newAccount("move-guard@example.com");
+        MessageEntity message = newMessage(account, 7L, "<mv3@example.com>", null, "T-mv3", "<mv3@example.com>");
+        pendingMoves.record(message.getStableId(), "Trash");
+        Long id = pendingMoves.findWaiting(account.getId(), "INBOX").getFirst().getId();
+
+        assertThat(pendingMoves.findWaitingUids(account.getId(), "INBOX", 1L, List.of(7L, 8L))).containsExactly(7L);
+        assertThat(pendingMoves.findWaitingUids(account.getId(), "INBOX", 2L, List.of(7L))).as("another UIDVALIDITY")
+                .isEmpty();
+
+        pendingMoves.markRefused(id);
+
+        assertThat(pendingMoves.findWaitingUids(account.getId(), "INBOX", 1L, List.of(7L))).as("after the refusal")
+                .isEmpty();
+        assertThat(pendingMoves.countWaiting(account.getId(), "INBOX")).isZero();
+        assertThat(pendingMoves.findRefusedUids(account.getId(), "INBOX", 1L)).containsExactly(7L);
+        assertThat(pendingMoves.deleteRefused(account.getId(), "INBOX", List.of(7L))).isOne();
+    }
+
+    @Test
+    @DisplayName("A folder's moves from before its UIDVALIDITY moved go; the current ones and other folders' stay")
+    void movesOfAnEarlierUidValidityGo() {
+        AccountEntity account = newAccount("move-validity@example.com");
+        MessageEntity older = newMessage(account, 7L, "<mv4@example.com>", null, "T-mv4", "<mv4@example.com>");
+        MessageEntity current = newMessage(account, 8L, "<mv5@example.com>", null, "T-mv5", "<mv5@example.com>");
+        current.setUidValidity(2L);
+        messageRepository.saveAndFlush(current);
+        pendingMoves.record(older.getStableId(), "Trash");
+        pendingMoves.record(current.getStableId(), "Trash");
+
+        assertThat(pendingMoves.deleteOfOtherUidValidity(account.getId(), "INBOX", 2L)).isOne();
+        assertThat(pendingMoves.findWaiting(account.getId(), "INBOX")).extracting(PendingServerMoveEntity::getUid)
+                .containsExactly(8L);
+    }
+
+    @Test
+    @DisplayName("An account's waiting moves go with the account")
+    void waitingMovesGoWithTheirAccount() {
+        AccountEntity account = newAccount("move-cascade@example.com");
+        MessageEntity message = newMessage(account, 7L, "<mv6@example.com>", null, "T-mv6", "<mv6@example.com>");
+        pendingMoves.record(message.getStableId(), null);
+
+        entityManager.createNativeQuery("DELETE FROM accounts WHERE id = :id").setParameter("id", account.getId())
+                .executeUpdate();
+
+        assertThat(pendingMoves.findAll()).isEmpty();
     }
 
     private MessageEntity reload(MessageEntity message) {

@@ -406,6 +406,79 @@ reachable for one and not the other.
 could then carry flag changes too; or a server is found to answer NO to a
 STORE for a reason that passes, which would make "refused" a failure to keep.
 
+### A move or delete the user makes is kept until the server carries it out
+
+**Decided 2026-12-01** (#1063). A move, a delete (a move to the trash) and a
+delete inside the trash remove the message's local row first and ask the server
+after it, as before. In the transaction that removes the row, the action is now
+also recorded in `pending_server_moves` (migration V4). The record names the
+message as the server does: by folder, UIDVALIDITY and UID, plus the target
+folder, which is empty for a delete inside the trash. The server write reads the
+record while it holds the account's lane and deletes it only on the server's own
+answer. A write that fails leaves it. Each folder's sync carries out its own
+records before it opens the folder, and the account's pass starts by carrying out
+every folder's. No download stores a message whose record waits.
+
+A record ends in four ways only:
+
+- **Carried out**, or the UID is no longer in the folder. That is what the user
+  asked for, whoever made it so, and it is also what a retry finds after a MOVE
+  whose answer was lost.
+- **Dropped unsent**, when the folder's UIDVALIDITY moved, since the UID then
+  names another message or none (RFC 3501 §2.3.1.1), or when the folder no
+  longer exists.
+- **Refused**: the server answers NO or BAD, the target does not exist, or the
+  folder opens read-only. The record is then kept as refused, and the folder's
+  next sync downloads the message back where it actually is and deletes the
+  record.
+- Every other failure **keeps** the record, however often it repeats.
+
+Three choices the maintainer made on 2026-12-01:
+
+- **A refused move brings the message back.** The alternative was to delete the
+  record. That would leave a refused move of the folder's newest message missing
+  here for good, because the hole scan reaches only the inside of the window. A
+  refused message below the oldest row is not downloaded, because a row below a
+  gap would make the next hole scan download the whole gap. It is the older tail,
+  which the lazy page fetch reaches.
+- **The account's pass carries out the records of every folder, the user's own
+  included.** The pass syncs only the folders with a role, so a move out of any
+  other folder would wait until the user opened it again.
+- **Without a Message-ID, a retried COPY copies again.** A server without MOVE
+  takes COPY + STORE `\Deleted` + EXPUNGE, and a COPY whose answer was lost may
+  or may not have landed. The first COPY records the target's UIDVALIDITY and
+  UIDNEXT beforehand. A retry searches the target for the source's Message-ID
+  above that UIDNEXT, and copies only when the search finds nothing. A message
+  without a Message-ID cannot be found that way, so it is copied again: a
+  possible duplicate in the target rather than a possible loss.
+
+Why: before, a failed server write was logged and dropped, and the message
+stayed in its folder on the server. The next sync downloaded it back when it sat
+inside the local window, which undid the move or delete without a word. When it
+was the folder's newest message, which is the common case of deleting what just
+arrived, the next sync never brought it back. It was then gone here, still on
+the server and in every other client, and counted in the folder's unread badge,
+which comes from the server.
+
+The flag mark of #1066 could not carry this, because it hangs off the row the
+action deletes, so the record names the server's message instead. It is
+durable for the same reason the flag mark is: a record kept in memory dies with
+the app. The guard sits in the batch transaction every download goes through,
+not in the hole scan. The backfill and the lazy page fetch would otherwise bring
+back the oldest message, and a cycle that read the server before the user's
+action committed could bring back any of them. The record does not carry flag
+changes: a row that still exists keeps its own mark, and a deleted one has no
+flags left to write, so the decision above stands. The MOVE strategy follows
+the server's `MOVE` capability, read off the folder's own connection, not the
+text of an exception. Angus refuses a MOVE the server does not advertise as a
+`BadCommandException`, which reads like the server's own BAD and would have
+been taken for a refusal.
+
+**Revisit when:** a server is found to leave a message in both folders after a
+MOVE whose answer was lost (RFC 6851 §3.3 says it SHOULD NOT), which would need
+the COPY guard on the MOVE path too; or a provider is found without MOVE that
+alters the Message-ID of a copy, which would defeat the guard.
+
 ### An incomplete Let's Encrypt chain is completed from bundled intermediates, not fetched
 
 **Decided 2026-11-18** (#928). The sidecar's JDK trusts ISRG Root X1 and X2

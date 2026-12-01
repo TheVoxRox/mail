@@ -1,0 +1,455 @@
+package org.voxrox.mailbackend.feature.mail.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Properties;
+
+import jakarta.mail.Folder;
+import jakarta.mail.Message;
+import jakarta.mail.Session;
+import jakarta.mail.Store;
+
+import org.eclipse.angus.mail.imap.IMAPFolder;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.core.task.support.TaskExecutorAdapter;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.bean.override.convention.TestBean;
+import org.springframework.test.util.AopTestUtils;
+import org.voxrox.mailbackend.core.init.StorageContextInitializer;
+import org.voxrox.mailbackend.feature.account.dto.AccountCreateRequest;
+import org.voxrox.mailbackend.feature.account.dto.MailServerSettings;
+import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
+import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
+import org.voxrox.mailbackend.feature.account.service.AccountService;
+import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
+import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
+import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
+
+import com.icegreen.greenmail.junit5.GreenMailExtension;
+import com.icegreen.greenmail.user.GreenMailUser;
+import com.icegreen.greenmail.util.GreenMailUtil;
+import com.icegreen.greenmail.util.ServerSetup;
+
+/**
+ * A move or delete the user makes while the server cannot take it (#1063). The
+ * local row is deleted first and the server write is dispatched after it
+ * ({@link MailFacade#moveToTrash}), so an outage meets only the server half.
+ * Before the fix the write was logged and dropped. The message stayed in its
+ * folder on the server, and the next pass either downloaded it back, undoing
+ * the user's action without a word, or, for the newest message of the folder,
+ * never did, leaving it gone here and still on the server.
+ * <p>
+ * Run against the code before the fix, the scenarios that need no new API
+ * failed that way: the outage deletes of the newest message, of one inside the
+ * window and of one in the trash, and the refused move.
+ * <p>
+ * GreenMail advertises MOVE and UIDPLUS and no CONDSTORE, so every pass takes
+ * the full flag compare and looks for holes in the window on every cycle, the
+ * path Exchange Online and seznam.cz take as well. The backend reaches it
+ * through {@link TcpFaultProxy}, so the outage is a real socket failure in the
+ * real service graph.
+ * <p>
+ * The user mail executor is replaced by one that runs a task on the caller's
+ * thread, so the server write has finished, one way or the other, when the
+ * facade returns. Each test has an account of its own.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        // The only sync runs are the explicit ones below.
+        "mail.client.sync.initial-delay=PT1H", "mail.client.imap.read-timeout=3s",
+        "mail.client.imap.connection-timeout=3s", "mail.client.retry.initial-delay=100ms",
+        "mail.client.retry.max-delay=300ms",
+        // A context of its own, so the data dir above is the one in use.
+        "mail.test-context=MoveOutageGreenMailIT"})
+@ContextConfiguration(initializers = StorageContextInitializer.class)
+class MoveOutageGreenMailIT {
+
+    private static final Path DATA_DIR = Path.of("target", "test-tmp", "MoveOutageGreenMailIT").toAbsolutePath()
+            .normalize();
+
+    private static final String PASSWORD = "move-outage-it-password";
+    private static final String INBOX = "INBOX";
+    private static final String TRASH = "Trash";
+
+    static {
+        try {
+            // Before the extension below opens GreenMail's TLS listener: the backend
+            // connects to it over TLS only (audit B1-4).
+            TestTls.install();
+            deleteRecursively(DATA_DIR);
+            Files.createDirectories(DATA_DIR.resolve("logs"));
+            System.setProperty("app.data-dir", DATA_DIR.toString());
+            System.setProperty("logging.file.name", DATA_DIR.resolve("logs").resolve("mail.log").toString());
+            System.setProperty("spring.security.oauth2.client.registration.google.client-id", "dummy-client-id");
+            System.setProperty("spring.security.oauth2.client.registration.google.client-secret",
+                    "dummy-client-secret");
+            System.setProperty("spring.security.oauth2.client.registration.microsoft.client-id", "dummy-client-id");
+        } catch (Exception e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    @RegisterExtension
+    static GreenMailExtension greenMail = new GreenMailExtension(
+            new ServerSetup(0, "127.0.0.1", ServerSetup.PROTOCOL_IMAPS)).withPerMethodLifecycle(false);
+
+    private static TcpFaultProxy proxy;
+
+    @AfterAll
+    static void tearDown() throws Exception {
+        if (proxy != null) {
+            proxy.close();
+        }
+        System.clearProperty("app.data-dir");
+        System.clearProperty("logging.file.name");
+        System.clearProperty("spring.security.oauth2.client.registration.google.client-id");
+        System.clearProperty("spring.security.oauth2.client.registration.google.client-secret");
+        System.clearProperty("spring.security.oauth2.client.registration.microsoft.client-id");
+    }
+
+    /**
+     * The application's executor, replaced; never read, Spring reads the
+     * annotation.
+     */
+    @SuppressWarnings("UnusedVariable")
+    @TestBean(name = "userMailExecutor")
+    private AsyncTaskExecutor userMailExecutor;
+
+    static AsyncTaskExecutor userMailExecutor() {
+        return new TaskExecutorAdapter(Runnable::run);
+    }
+
+    @Autowired
+    private AccountService accountService;
+    @Autowired
+    private AccountRepository accountRepository;
+    @Autowired
+    private MessageRepository messageRepository;
+    @Autowired
+    private MailSyncService mailSyncService;
+    @Autowired
+    private MailFacade mailFacade;
+    @Autowired
+    private MessageService messageService;
+    @Autowired
+    private PendingServerMoveRepository pendingMoves;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        if (proxy == null) {
+            proxy = new TcpFaultProxy("127.0.0.1", greenMail.getImaps().getPort());
+        }
+        proxy.restore();
+    }
+
+    @Test
+    @DisplayName("The newest message deleted during an outage is in the trash on the server after the next pass")
+    void deleteOfTheNewestDuringOutageReachesTheServer() throws Exception {
+        AccountEntity account = accountWithMessages("newest", "older", "newest");
+
+        // The provider stops opening sessions: the pooled one is gone, new ones fail.
+        proxy.dropConnections();
+        proxy.refuse();
+        mailFacade.moveToTrash(row(account, INBOX, "newest").getStableId());
+        assertThat(subjectsHere(account, INBOX)).as("local inbox right after the delete").containsExactly("older");
+        assertThat(waitingMoves(account)).as("moves waiting after the failed write").hasSize(1);
+
+        proxy.restore();
+        assertThat(pass(account)).as("error after the pass that followed the outage").isNull();
+
+        List<String> inboxOnServer = subjectsOnServer("newest", INBOX);
+        List<String> trashOnServer = subjectsOnServer("newest", TRASH);
+        List<String> inboxHere = subjectsHere(account, INBOX);
+        List<String> trashHere = subjectsHere(account, TRASH);
+        List<PendingServerMoveEntity> waiting = waitingMoves(account);
+        assertSoftly(softly -> {
+            softly.assertThat(inboxOnServer).as("inbox on the server after the next pass").containsExactly("older");
+            softly.assertThat(trashOnServer).as("trash on the server after the next pass").containsExactly("newest");
+            softly.assertThat(inboxHere).as("local inbox after the next pass").containsExactly("older");
+            softly.assertThat(trashHere).as("local trash after the next pass").containsExactly("newest");
+            softly.assertThat(waiting).as("moves waiting after the next pass").isEmpty();
+        });
+    }
+
+    @Test
+    @DisplayName("A message deleted during an outage from inside the window is not downloaded back by the next pass")
+    void deleteInsideTheWindowDuringOutageIsNotUndone() throws Exception {
+        AccountEntity account = accountWithMessages("inside", "first", "middle", "last");
+
+        proxy.dropConnections();
+        proxy.refuse();
+        mailFacade.moveToTrash(row(account, INBOX, "middle").getStableId());
+
+        proxy.restore();
+        assertThat(pass(account)).as("error after the pass that followed the outage").isNull();
+
+        List<String> inboxOnServer = subjectsOnServer("inside", INBOX);
+        List<String> trashOnServer = subjectsOnServer("inside", TRASH);
+        List<String> inboxHere = subjectsHere(account, INBOX);
+        assertSoftly(softly -> {
+            softly.assertThat(inboxHere).as("local inbox after the next pass").containsExactlyInAnyOrder("first",
+                    "last");
+            softly.assertThat(inboxOnServer).as("inbox on the server after the next pass")
+                    .containsExactlyInAnyOrder("first", "last");
+            softly.assertThat(trashOnServer).as("trash on the server after the next pass").containsExactly("middle");
+        });
+    }
+
+    @Test
+    @DisplayName("A message deleted in the trash during an outage is gone from the server after the next pass")
+    void purgeDuringOutageReachesTheServer() throws Exception {
+        AccountEntity account = accountWithMessages("purge", "doomed");
+        mailFacade.moveToTrash(row(account, INBOX, "doomed").getStableId());
+        assertThat(pass(account)).as("error after the pass that mirrored the trash").isNull();
+
+        proxy.dropConnections();
+        proxy.refuse();
+        mailFacade.moveToTrash(row(account, TRASH, "doomed").getStableId());
+
+        proxy.restore();
+        assertThat(pass(account)).as("error after the pass that followed the outage").isNull();
+
+        List<String> trashOnServer = subjectsOnServer("purge", TRASH);
+        List<String> trashHere = subjectsHere(account, TRASH);
+        List<PendingServerMoveEntity> waiting = waitingMoves(account);
+        assertSoftly(softly -> {
+            softly.assertThat(trashOnServer).as("trash on the server after the next pass").isEmpty();
+            softly.assertThat(trashHere).as("local trash after the next pass").isEmpty();
+            softly.assertThat(waiting).as("moves waiting after the next pass").isEmpty();
+        });
+    }
+
+    @Test
+    @DisplayName("A move the server refuses brings the message back to its folder here")
+    void refusedMoveComesBack() throws Exception {
+        AccountEntity account = accountWithMessages("refused", "older", "kept");
+
+        proxy.dropConnections();
+        proxy.refuse();
+        mailFacade.moveToTrash(row(account, INBOX, "kept").getStableId());
+        proxy.restore();
+        // Another client deletes the trash meanwhile: the move cannot happen.
+        deleteFolderOnServer("refused", TRASH);
+
+        assertThat(pass(account)).as("error after the pass that followed the outage").isNull();
+
+        List<String> inboxOnServer = subjectsOnServer("refused", INBOX);
+        List<String> inboxHere = subjectsHere(account, INBOX);
+        List<PendingServerMoveEntity> left = pendingMoves.findAll().stream()
+                .filter(move -> move.getAccountId().equals(account.getId())).toList();
+        assertSoftly(softly -> {
+            softly.assertThat(inboxOnServer).as("inbox on the server after the next pass")
+                    .containsExactlyInAnyOrder("older", "kept");
+            softly.assertThat(inboxHere).as("local inbox after the next pass").containsExactlyInAnyOrder("older",
+                    "kept");
+            softly.assertThat(left).as("records left after the next pass").isEmpty();
+        });
+    }
+
+    @Test
+    @DisplayName("A move whose write never ran, as when the app stops first, is carried out by the next pass")
+    void moveWhoseWriteNeverRanReachesTheServer() throws Exception {
+        AccountEntity account = accountWithMessages("stopped", "older", "moved");
+
+        // What moveToTrash commits before it dispatches the write that never runs.
+        messageService.deleteByUser(row(account, INBOX, "moved").getStableId(), TRASH);
+
+        assertThat(pass(account)).as("error after the next pass").isNull();
+
+        List<String> inboxOnServer = subjectsOnServer("stopped", INBOX);
+        List<String> trashOnServer = subjectsOnServer("stopped", TRASH);
+        List<PendingServerMoveEntity> waiting = waitingMoves(account);
+        assertSoftly(softly -> {
+            softly.assertThat(inboxOnServer).as("inbox on the server after the next pass").containsExactly("older");
+            softly.assertThat(trashOnServer).as("trash on the server after the next pass").containsExactly("moved");
+            softly.assertThat(waiting).as("moves waiting after the next pass").isEmpty();
+        });
+    }
+
+    @Test
+    @DisplayName("A move that landed although its answer was lost is not made twice")
+    void moveWhoseAnswerWasLostIsNotMadeTwice() throws Exception {
+        AccountEntity account = accountWithMessages("lost", "older", "moved");
+
+        // The record of the move, then the move itself on the server, with nothing
+        // here learning of it: the shape a MOVE whose answer was lost leaves.
+        messageService.deleteByUser(row(account, INBOX, "moved").getStableId(), TRASH);
+        moveOnServer("lost", "moved", TRASH);
+
+        assertThat(pass(account)).as("error after the next pass").isNull();
+
+        List<String> inboxOnServer = subjectsOnServer("lost", INBOX);
+        List<String> trashOnServer = subjectsOnServer("lost", TRASH);
+        List<String> inboxHere = subjectsHere(account, INBOX);
+        List<PendingServerMoveEntity> waiting = waitingMoves(account);
+        assertSoftly(softly -> {
+            softly.assertThat(inboxOnServer).as("inbox on the server after the next pass").containsExactly("older");
+            softly.assertThat(trashOnServer).as("trash on the server after the next pass").containsExactly("moved");
+            softly.assertThat(inboxHere).as("local inbox after the next pass").containsExactly("older");
+            softly.assertThat(waiting).as("moves waiting after the next pass").isEmpty();
+        });
+    }
+
+    @Test
+    @DisplayName("A move the server takes at once is made there and leaves nothing waiting")
+    void moveTheServerTakesLeavesNothingWaiting() throws Exception {
+        AccountEntity account = accountWithMessages("online", "older", "moved");
+
+        mailFacade.moveToTrash(row(account, INBOX, "moved").getStableId());
+
+        assertThat(subjectsOnServer("online", TRASH)).as("trash on the server right after the delete")
+                .containsExactly("moved");
+        assertThat(waitingMoves(account)).as("moves waiting after the write").isEmpty();
+        assertThat(pass(account)).as("error after the next pass").isNull();
+        assertThat(subjectsHere(account, INBOX)).as("local inbox after the next pass").containsExactly("older");
+    }
+
+    /**
+     * An account of its own for the test, reaching GreenMail through the proxy,
+     * with a trash folder and the given messages in the inbox, in that order (so
+     * the last is the newest), all mirrored by a first pass.
+     */
+    private AccountEntity accountWithMessages(String name, String... subjects) throws Exception {
+        String email = name + "@greenmail.local";
+        GreenMailUser user = greenMail.setUser(email, name, PASSWORD);
+        for (String subject : subjects) {
+            user.deliver(GreenMailUtil.createTextEmail(email, "sender@example.com", subject, "body of " + subject,
+                    greenMail.getImaps().getServerSetup()));
+        }
+        createFolderOnServer(name, TRASH);
+        MailServerSettings server = new MailServerSettings("127.0.0.1", proxy.port(), true);
+        accountService.createAccount(
+                new AccountCreateRequest("Move IT " + name, null, email, null, server, server, name, PASSWORD));
+        AccountEntity account = accountRepository.findByEmail(email).orElseThrow();
+
+        assertThat(pass(account)).as("error after the first pass").isNull();
+        assertThat(subjectsHere(account, INBOX)).as("local inbox after the first pass")
+                .containsExactlyInAnyOrder(subjects);
+        return account;
+    }
+
+    /**
+     * One whole-account pass, the one the scheduler runs, on the service itself
+     * rather than through its {@code @Async} proxy. Returns the account's error
+     * code afterwards.
+     */
+    private @Nullable String pass(AccountEntity account) {
+        MailSyncService direct = AopTestUtils.getUltimateTargetObject(mailSyncService);
+        direct.syncAllFolders(accountRepository.findById(account.getId()).orElseThrow(), SyncTrigger.SCHEDULED);
+        return accountRepository.findLastErrorCode(account.getId()).orElse(null);
+    }
+
+    private List<PendingServerMoveEntity> waitingMoves(AccountEntity account) {
+        return pendingMoves.findAll().stream()
+                .filter(move -> move.getAccountId().equals(account.getId()) && !move.isRefused()).toList();
+    }
+
+    private MessageEntity row(AccountEntity account, String folder, String subject) {
+        return rows(account, folder).stream().filter(row -> subject.equals(row.getSubject())).findFirst()
+                .orElseThrow(() -> new AssertionError("no local row '" + subject + "' in " + folder));
+    }
+
+    private List<String> subjectsHere(AccountEntity account, String folder) {
+        return rows(account, folder).stream().map(MessageEntity::getSubject).toList();
+    }
+
+    private List<MessageEntity> rows(AccountEntity account, String folder) {
+        return messageRepository.findByAccountIdAndFolderName(account.getId(), folder, PageRequest.of(0, 50))
+                .getContent();
+    }
+
+    /** What a second client sees: its own session, straight to GreenMail. */
+    private static List<String> subjectsOnServer(String login, String folderName) throws Exception {
+        Store store = secondClient(login);
+        try {
+            Folder folder = store.getFolder(folderName);
+            folder.open(Folder.READ_ONLY);
+            try {
+                List<String> subjects = new ArrayList<>();
+                for (Message message : folder.getMessages()) {
+                    subjects.add(message.getSubject());
+                }
+                return subjects;
+            } finally {
+                folder.close(false);
+            }
+        } finally {
+            store.close();
+        }
+    }
+
+    private static void createFolderOnServer(String login, String folderName) throws Exception {
+        Store store = secondClient(login);
+        try {
+            Folder folder = store.getFolder(folderName);
+            if (!folder.exists()) {
+                assertThat(folder.create(Folder.HOLDS_MESSAGES)).as("%s created on the server", folderName).isTrue();
+            }
+        } finally {
+            store.close();
+        }
+    }
+
+    private static void deleteFolderOnServer(String login, String folderName) throws Exception {
+        Store store = secondClient(login);
+        try {
+            assertThat(store.getFolder(folderName).delete(true)).as("%s deleted on the server", folderName).isTrue();
+        } finally {
+            store.close();
+        }
+    }
+
+    /** Another client moves the message, by IMAP MOVE, as this one would have. */
+    private static void moveOnServer(String login, String subject, String targetFolder) throws Exception {
+        Store store = secondClient(login);
+        try {
+            IMAPFolder inbox = (IMAPFolder) store.getFolder(INBOX);
+            inbox.open(Folder.READ_WRITE);
+            try {
+                for (Message message : inbox.getMessages()) {
+                    if (subject.equals(message.getSubject())) {
+                        inbox.moveMessages(new Message[]{message}, store.getFolder(targetFolder));
+                    }
+                }
+            } finally {
+                inbox.close(false);
+            }
+        } finally {
+            store.close();
+        }
+    }
+
+    private static Store secondClient(String login) throws Exception {
+        Properties props = new Properties();
+        props.put("mail.store.protocol", "imaps");
+        Store store = Session.getInstance(props).getStore("imaps");
+        store.connect("127.0.0.1", greenMail.getImaps().getPort(), login, PASSWORD);
+        return store;
+    }
+
+    private static void deleteRecursively(Path path) throws Exception {
+        if (Files.notExists(path)) {
+            return;
+        }
+        try (var stream = Files.walk(path)) {
+            for (Path item : stream.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(item);
+            }
+        }
+    }
+}
