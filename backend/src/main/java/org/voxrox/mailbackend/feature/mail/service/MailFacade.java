@@ -21,6 +21,7 @@ import org.voxrox.mailbackend.feature.mail.dto.*;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingFlagRow;
 import org.voxrox.mailbackend.util.AuditLog;
 import org.voxrox.mailbackend.util.LogCategory;
 import org.voxrox.mailbackend.util.LogMasker;
@@ -330,10 +331,13 @@ public class MailFacade {
          * action is only dispatched once the local write has definitely succeeded. The
          * previous order dispatched from inside a still-open transaction: a rollback
          * after the dispatch left the server-side move running anyway and the local row
-         * resurrected.
+         * resurrected. The delete hands back the flags the server has not stored yet,
+         * whose mark goes with the row, and the move stores them first (#1063).
          */
-        withDbWriteRetry(() -> messageService.deleteByStableId(stableId));
-        imapActionService.moveOnServerAsync(accountId, sourceFolder, targetFolder, entity.getUid());
+        Optional<PendingFlagRow> waitingFlags = dbWriteRetryTemplate
+                .execute(_ -> messageService.deleteTakingWaitingFlags(stableId));
+        imapActionService.moveOnServerAsync(accountId, sourceFolder, targetFolder, entity.getUid(),
+                waitingFlags.orElse(null));
 
         AuditLog.success(auditAction, LogMasker.maskEmail(entity.getAccount().getEmail()),
                 "stable_id=" + stableId + " from=" + sourceFolder + " to=" + targetFolder);

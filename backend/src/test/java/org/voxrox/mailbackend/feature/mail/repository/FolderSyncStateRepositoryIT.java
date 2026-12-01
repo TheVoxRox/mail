@@ -31,7 +31,8 @@ import org.voxrox.mailbackend.feature.mail.entity.FolderSyncStateEntity;
  * loaded the row and the moment it corrects the role, through a targeted UPDATE
  * that does not bump {@code @Version}; saving the loaded entity would write the
  * old value back with nothing to stop it, which is why the role has its own
- * UPDATE.
+ * UPDATE. The same holds for
+ * {@link FolderSyncStateRepository#forgetModseqBaseline}.
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -64,16 +65,30 @@ class FolderSyncStateRepositoryIT {
     private EntityManager em;
 
     @Test
+    @DisplayName("forgetModseqBaseline drops the baseline of the one folder named and keeps its other columns")
+    void forgetModseqBaselineTouchesOneFolder() {
+        AccountEntity account = newAccount();
+        Long inbox = repository.saveAndFlush(new FolderSyncStateEntity(account, "INBOX", FolderRole.INBOX)).getId();
+        Long archive = repository.saveAndFlush(new FolderSyncStateEntity(account, "Archive", FolderRole.ARCHIVE))
+                .getId();
+        repository.updateLastKnownModseq(inbox, 900L);
+        repository.updateLastKnownModseq(archive, 700L);
+        repository.updateLastKnownUid(archive, 42L);
+
+        repository.forgetModseqBaseline(account.getId(), "Archive");
+        em.clear();
+
+        FolderSyncStateEntity forgotten = repository.findById(archive).orElseThrow();
+        assertThat(forgotten.getModseqBaseline()).as("baseline of the folder named").isNull();
+        assertThat(forgotten.getLastKnownUid()).isEqualTo(42L);
+        assertThat(repository.findById(inbox).orElseThrow().getModseqBaseline()).as("baseline of another folder")
+                .isEqualTo(900L);
+    }
+
+    @Test
     @DisplayName("updateRole corrects the role and keeps a last_known_uid advanced after the row was loaded")
     void updateRoleTouchesTheRoleOnly() {
-        AccountEntity account = new AccountEntity();
-        account.setAccountName("Test Account");
-        account.setEmail("user@example.com");
-        account.setDisplayName("User");
-        account.setActive(true);
-        account.setImapConfig(new MailServerConfig("imap.example.com", 993, true));
-        account.setSmtpConfig(new MailServerConfig("smtp.example.com", 465, true));
-        account = accountRepository.saveAndFlush(account);
+        AccountEntity account = newAccount();
         FolderSyncStateEntity robinson = repository
                 .saveAndFlush(new FolderSyncStateEntity(account, "Robinson", FolderRole.TRASH));
         Long id = robinson.getId();
@@ -88,5 +103,16 @@ class FolderSyncStateRepositoryIT {
         assertThat(reloaded.getRole()).isEqualTo(FolderRole.USER);
         assertThat(reloaded.getLastKnownUid()).isEqualTo(42L);
         assertThat(repository.findFolderNamesByRole(account.getId(), FolderRole.TRASH)).isEmpty();
+    }
+
+    private AccountEntity newAccount() {
+        AccountEntity account = new AccountEntity();
+        account.setAccountName("Test Account");
+        account.setEmail("user@example.com");
+        account.setDisplayName("User");
+        account.setActive(true);
+        account.setImapConfig(new MailServerConfig("imap.example.com", 993, true));
+        account.setSmtpConfig(new MailServerConfig("smtp.example.com", 465, true));
+        return accountRepository.saveAndFlush(account);
     }
 }
