@@ -86,6 +86,27 @@ class ImapFolderExecutorTest {
                 () -> executor.executeReadOnly(7L, Lane.BACKGROUND, "INBOX", (_, _) -> null));
     }
 
+    /**
+     * A read-write folder is closed without an expunge. close(true) is IMAP CLOSE,
+     * which removes every message marked {@code \Deleted}, including the ones
+     * another client marked and left for its user (#1067);
+     * {@code ForeignDeletedFlagGreenMailIT} shows that against a server.
+     */
+    @Test
+    void aReadWriteFolderIsClosedWithoutExpunging() throws Exception {
+        runActionAgainstStore();
+        Folder uidCapableFolder = mock(Folder.class, withSettings().extraInterfaces(UIDFolder.class));
+        when(store.getFolder("INBOX")).thenReturn(uidCapableFolder);
+        when(uidCapableFolder.exists()).thenReturn(true);
+        when(uidCapableFolder.isOpen()).thenReturn(true);
+
+        new ImapFolderExecutor(connectionManager).executeReadWrite(7L, Lane.BACKGROUND, "INBOX", (_, _) -> null);
+
+        verify(uidCapableFolder).open(Folder.READ_WRITE);
+        verify(uidCapableFolder).close(false);
+        verify(uidCapableFolder, never()).close(true);
+    }
+
     @Test
     void transientImapExceptionRaisedByActionIsPassedThroughUnchanged() throws Exception {
         // The bounded transient-retry loop in MailSyncService.performFullSyncCycle

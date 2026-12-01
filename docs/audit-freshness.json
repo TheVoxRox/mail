@@ -104,7 +104,7 @@
   },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "2687381a278474ed731aa784f11a296f009d5fd4",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "aa27a23177bc28bd1ef3f4525f330e1abc142d57",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "afb7188f00814cc09ff658167bd27ab417401252",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/FolderSyncStateRepository.java": "93199d0a795b7db08f34dbfc49c77a5193baed51"
     },
@@ -116,6 +116,10 @@
       {
         "date": "2026-12-01",
         "note": "#1063, review of the change above before it shipped. A move now stores the flags its local delete took (MessageService.deleteTakingWaitingFlags): one STORE per waiting flag on the message it is about to move, inside the move's own READ_WRITE lane hold, skipped for another UIDVALIDITY, and a NO or BAD to it does not stop the move. A NO to a replayed STORE that carries UNAVAILABLE, SERVERBUG or INUSE keeps the mark like a dropped connection; the code is read from Angus's parsed tagged response, never from its text. A final refusal or a read-only folder sets the folder's last_known_modseq to NULL (FolderSyncStateRepository.forgetModseqBaseline, a targeted UPDATE by account and folder), so its next cycle takes the existing first-cycle sweep bounded to the local UIDs, never CHANGEDSINCE 0; a server that refuses every STORE costs one such sweep per refused user change. The marks are now settled before the lane is released. syncAllFolders replays, through the same replayPendingFlags, the marks of folders the server listed that the pass does not cycle; the server names no folder a replay would not otherwise reach. The replay's UID FETCH (UID) is now split into batch-size windows. A failed replay logs one WARN line and no trace. Every changed line was read. No fetch, parse, persistence or window bound moves; no TLS, sign-in or connect path changes. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-01",
+        "note": "#1067, recorded as 1.99 of the audit: a folder closes without an expunge, and a delete expunges only its message. ImapFolderExecutor's finally calls close(false) in both modes where it called close(mode == READ_WRITE); its private overload loses the mode parameter, which only the close read. ImapActionService.expungeOnly, used by hardDelete and the move's COPY fallback, sends UID EXPUNGE (IMAPFolder.expunge(Message[])) where the folder's own protocol, read through doCommand, advertises UIDPLUS, and folder.expunge() otherwise. Every changed line was read. What a server can make of it: close(false) on a read-write folder is UNSELECT, or EXAMINE and then CLOSE, both commands BoundedImapProtocol already starts and ends a selection on (writeCommand) and a route the append and the move's destination already took; doCommand runs on the folder's connection and sends nothing; a UID EXPUNGE is answered with at most the EXPUNGEs a plain one would bring, each charged by the selection budget of B1-13. No fetch, parse, persistence, TLS, sign-in or connect path moves. §4m's and §4h's claims are corrected in the doc itself, and the bound does not move. Verdict unchanged."
       }
     ]
   }

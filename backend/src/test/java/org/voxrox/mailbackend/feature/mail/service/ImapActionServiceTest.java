@@ -33,6 +33,8 @@ import jakarta.mail.UIDFolder;
 
 import org.eclipse.angus.mail.iap.CommandFailedException;
 import org.eclipse.angus.mail.iap.Response;
+import org.eclipse.angus.mail.imap.IMAPFolder;
+import org.eclipse.angus.mail.imap.protocol.IMAPProtocol;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -541,6 +543,93 @@ class ImapActionServiceTest {
         verify(folder).expunge();
         assertThat(appender.list).anyMatch(
                 e -> e.getLevel() == Level.INFO && e.getFormattedMessage().contains("Hard delete of UID " + DRAFT_UID));
+    }
+
+    /**
+     * With UIDPLUS the delete names its message (RFC 4315 UID EXPUNGE), so the
+     * other messages a client marked {@code \Deleted} in the folder stay (#1067).
+     * The capability is read off the folder's own connection.
+     */
+    @Test
+    void hardDeleteExpungesOnlyItsMessageWhereTheServerHasUidplus() throws Exception {
+        ImapActionService service = service(new FolderListCache());
+        IMAPFolder folder = imapFolderAdvertisingUidplus(true);
+        Message msg = mock(Message.class);
+        when(folder.getMessageByUID(DRAFT_UID)).thenReturn(msg);
+        stubExecutorRunsAction(folder, folder);
+
+        boolean result = service.hardDelete(ACCOUNT_ID, DRAFTS, DRAFT_UID);
+
+        assertThat(result).isTrue();
+        verify(msg).setFlag(Flags.Flag.DELETED, true);
+        verify(folder).expunge(new Message[]{msg});
+        verify(folder, never()).expunge();
+    }
+
+    /**
+     * Without UIDPLUS a plain EXPUNGE is the only way to remove the message, and it
+     * takes the folder's other {@code \Deleted} messages with it. Pinned so that
+     * the delete keeps working there rather than leaving its message marked.
+     */
+    @Test
+    void hardDeleteFallsBackToAPlainExpungeWithoutUidplus() throws Exception {
+        ImapActionService service = service(new FolderListCache());
+        IMAPFolder folder = imapFolderAdvertisingUidplus(false);
+        Message msg = mock(Message.class);
+        when(folder.getMessageByUID(DRAFT_UID)).thenReturn(msg);
+        stubExecutorRunsAction(folder, folder);
+
+        boolean result = service.hardDelete(ACCOUNT_ID, DRAFTS, DRAFT_UID);
+
+        assertThat(result).isTrue();
+        verify(folder).expunge();
+        verify(folder, never()).expunge(any(Message[].class));
+    }
+
+    /**
+     * A server with neither MOVE nor UIDPLUS: the COPY fallback used to send UID
+     * EXPUNGE regardless, which Angus refuses without UIDPLUS, so the move was
+     * logged as failed and only the executor's expunging close completed it. That
+     * close expunges nothing now, so the fallback has to finish the move itself.
+     */
+    @Test
+    void moveWithoutMoveOrUidplusCompletesWithAPlainExpunge() throws Exception {
+        ImapActionService service = service(new FolderListCache());
+        IMAPFolder source = imapFolderAdvertisingUidplus(false);
+        Folder destination = mock(Folder.class);
+        Message msg = mock(Message.class);
+        when(source.getMessageByUID(42L)).thenReturn(msg);
+        when(connectionManager.openFolder(any(), eq("Archive"), eq(Folder.READ_WRITE))).thenReturn(destination);
+        doThrow(new MessagingException("MOVE not supported")).when(source).moveMessages(any(), eq(destination));
+        when(folderExecutor.executeReadWrite(eq(7L), eq(Lane.BACKGROUND), eq("INBOX"), any()))
+                .thenAnswer(invocation -> {
+                    ImapFolderAction<?> action = invocation.getArgument(3);
+                    return action.apply(source, source);
+                });
+
+        service.moveOnServerAsync(7L, "INBOX", "Archive", 42L, null);
+
+        verify(source).copyMessages(new Message[]{msg}, destination);
+        verify(msg).setFlag(Flags.Flag.DELETED, true);
+        verify(source).expunge();
+        verify(metrics).recordMove(MailMetrics.OUTCOME_SUCCESS);
+    }
+
+    /**
+     * An Angus folder whose connection does or does not advertise UIDPLUS. The
+     * protocol command the service hands {@link IMAPFolder#doCommand} is run
+     * against a protocol mock, so the test sees what the service asks for rather
+     * than a canned answer.
+     */
+    private static IMAPFolder imapFolderAdvertisingUidplus(boolean uidplus) throws Exception {
+        IMAPFolder folder = mock(IMAPFolder.class);
+        IMAPProtocol protocol = mock(IMAPProtocol.class);
+        when(protocol.hasCapability("UIDPLUS")).thenReturn(uidplus);
+        when(folder.doCommand(any())).thenAnswer(invocation -> {
+            IMAPFolder.ProtocolCommand command = invocation.getArgument(0);
+            return command.doCommand(protocol);
+        });
+        return folder;
     }
 
     @Test
