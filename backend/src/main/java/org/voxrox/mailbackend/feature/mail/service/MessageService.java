@@ -110,9 +110,12 @@ public class MessageService {
      * to carry it out (#1063), and the removal of the local row, in one
      * transaction, so neither is ever written without the other. The record names
      * the message by folder, UIDVALIDITY and UID, copied from the row before it
-     * goes, because nothing else is left to name it once it has. A short
-     * transaction with no IMAP inside it; the server write is dispatched after it
-     * commits.
+     * goes, because nothing else is left to name it once it has. It also takes the
+     * row's flags that the server has not stored yet, whose mark goes with the row
+     * (ON DELETE CASCADE): the move stores them before it moves the message, on
+     * every attempt, so a message read and moved at once arrives read even when the
+     * move has to wait for the server. A short transaction with no IMAP inside it;
+     * the server write is dispatched after it commits.
      *
      * @param targetFolder
      *            where the message goes, or {@code null} for a delete inside the

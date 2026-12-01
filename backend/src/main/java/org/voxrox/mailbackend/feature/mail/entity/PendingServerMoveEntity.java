@@ -6,12 +6,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import org.jspecify.annotations.Nullable;
+import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
 
 /**
  * A move or delete of one message that the server has not carried out yet
  * (#1063). The user's action deletes the message row first, so this names the
  * message the way the server does: the folder it was in, the UIDVALIDITY its
- * UID was given under, and the UID.
+ * UID was given under, and the UID. It also holds the flags of the message that
+ * were still waiting for the server, which the row's deletion took with it.
  *
  * <p>
  * Written only by {@code PendingServerMoveRepository.record}, in the
@@ -49,6 +51,15 @@ public class PendingServerMoveEntity {
 
     @Column(name = "copy_uid_next")
     private @Nullable Long copyUidNext;
+
+    @Column(name = "waiting_seen")
+    private @Nullable Boolean waitingSeen;
+
+    @Column(name = "waiting_flagged")
+    private @Nullable Boolean waitingFlagged;
+
+    @Column(name = "waiting_answered")
+    private @Nullable Boolean waitingAnswered;
 
     // @callerless Hibernate instantiates it; rows are inserted natively.
     protected PendingServerMoveEntity() {
@@ -102,10 +113,33 @@ public class PendingServerMoveEntity {
         return copyUidNext;
     }
 
+    /**
+     * The value the user gave {@code flag} that the server had not stored yet when
+     * the user moved the message, or {@code null} when none waited. The flag's mark
+     * went with the message row, so this is the only place left that holds it, and
+     * the move stores it before it moves the message.
+     */
+    public @Nullable Boolean waitingFlag(MessageFlag flag) {
+        return switch (flag) {
+            case SEEN -> waitingSeen;
+            case FLAGGED -> waitingFlagged;
+            case ANSWERED -> waitingAnswered;
+        };
+    }
+
     /** For tests: the target's state the first COPY recorded. */
     public PendingServerMoveEntity withCopyTarget(long uidValidity, long uidNext) {
         this.copyUidValidity = uidValidity;
         this.copyUidNext = uidNext;
+        return this;
+    }
+
+    /** For tests: the flag values the user's move took from the message row. */
+    public PendingServerMoveEntity withWaitingFlags(@Nullable Boolean seen, @Nullable Boolean flagged,
+            @Nullable Boolean answered) {
+        this.waitingSeen = seen;
+        this.waitingFlagged = flagged;
+        this.waitingAnswered = answered;
         return this;
     }
 }

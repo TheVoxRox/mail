@@ -22,19 +22,28 @@ public interface PendingServerMoveRepository extends JpaRepository<PendingServer
     /*
      * The user's move or delete of one message, recorded from its row before the
      * row goes: called in the transaction that deletes it
-     * (MessageService.deleteByUser), so neither happens without the other. An
-     * upsert because a message that came back after a refusal can be moved again;
-     * the new action replaces the old one entirely. SQLite's own syntax, hence
-     * native; the WHERE is what lets SQLite tell the upsert clause from a join in
-     * INSERT ... SELECT.
+     * (MessageService.deleteByUser), so neither happens without the other. The
+     * flags of the row that wait for the server come along, the value where its
+     * mark in pending_flag_writes is set and NULL elsewhere: the mark goes with the
+     * row (ON DELETE CASCADE), and the move stores them before it moves the
+     * message. Read in the same statement, so a click between the record and the
+     * delete cannot fall through. An upsert because a message that came back after
+     * a refusal can be moved again; the new action replaces the old one entirely.
+     * SQLite's own syntax, hence native; the WHERE is what lets SQLite tell the
+     * upsert clause from the join's ON in INSERT ... SELECT.
      */
     @Modifying
     @Transactional
-    @Query(value = "INSERT INTO pending_server_moves (account_id, folder_name, uid_validity, uid, target_folder) "
-            + "SELECT account_id, folder_name, uid_validity, uid, :target FROM messages WHERE stable_id = :stableId "
+    @Query(value = "INSERT INTO pending_server_moves (account_id, folder_name, uid_validity, uid, target_folder, "
+            + "waiting_seen, waiting_flagged, waiting_answered) "
+            + "SELECT m.account_id, m.folder_name, m.uid_validity, m.uid, :target, "
+            + "CASE WHEN p.seen_pending THEN m.seen END, CASE WHEN p.flagged_pending THEN m.flagged END, "
+            + "CASE WHEN p.answered_pending THEN m.answered END "
+            + "FROM messages m LEFT JOIN pending_flag_writes p ON p.message_id = m.id WHERE m.stable_id = :stableId "
             + "ON CONFLICT (account_id, folder_name, uid_validity, uid) DO UPDATE SET "
             + "target_folder = excluded.target_folder, refused = 0, copy_uid_validity = NULL, "
-            + "copy_uid_next = NULL", nativeQuery = true)
+            + "copy_uid_next = NULL, waiting_seen = excluded.waiting_seen, "
+            + "waiting_flagged = excluded.waiting_flagged, waiting_answered = excluded.waiting_answered", nativeQuery = true)
     void record(@Param("stableId") String stableId, @Param("target") @Nullable String targetFolder);
 
     /** Every waiting move out of the folder, oldest first. */

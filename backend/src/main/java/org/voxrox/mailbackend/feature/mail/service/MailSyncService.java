@@ -214,6 +214,7 @@ public class MailSyncService {
                     lockManager.unlockFolder(account.getId(), f.folderRef());
                 }
             }
+            replayPendingFlagsElsewhere(account, folders, toSync);
             allFoldersSynced = allSucceeded;
             if (everyFolderSynced) {
                 crashGuard.passCompleted(account);
@@ -244,6 +245,40 @@ public class MailSyncService {
             // anyone is waiting for this pass, and it is only readable on release.
             if (lockManager.unlock(account.getId())) {
                 publishCycleCompletion(account.getId(), newMessagesCount, allFoldersSynced);
+            }
+        }
+    }
+
+    /**
+     * Writes the flags the server has not stored yet in the folders this pass does
+     * not cycle (#1063). The pass cycles only the role folders, so any other folder
+     * (an archive, a folder of the user's, a Gmail label) is synced, and its marks
+     * replayed by {@link #runFolderCycle}, only when it is opened; until then a
+     * message read there during an outage stayed unread on the server.
+     * <p>
+     * A folder the listing no longer has is skipped, since there is nothing to
+     * write to. The folder's cycle lock is not taken: {@link #syncAndBackfill}
+     * skips a folder whose lock is held and leaves the refresh to the holder, which
+     * a replay is not. A replay running beside that folder's own cycle is harmless,
+     * since both wait for the same lane and the second finds nothing left to write.
+     * It cannot fail the pass: the replay never throws, and a failed lookup of the
+     * folders waits for the next pass.
+     */
+    private void replayPendingFlagsElsewhere(AccountEntity account, List<FolderResponse> folders,
+            List<FolderResponse> cycled) {
+        List<String> waiting;
+        try {
+            waiting = imapActionService.foldersWithPendingFlags(account.getId());
+        } catch (RuntimeException e) {
+            log.warn("{} Could not read which folders hold flags the server has not stored yet: {}", LogCategory.SYNC,
+                    e.getMessage());
+            return;
+        }
+        Set<String> cycledRefs = cycled.stream().map(FolderResponse::folderRef).collect(Collectors.toSet());
+        Set<String> listed = folders.stream().map(FolderResponse::folderRef).collect(Collectors.toSet());
+        for (String folderName : waiting) {
+            if (!cycledRefs.contains(folderName) && listed.contains(folderName)) {
+                imapActionService.replayPendingFlags(account.getId(), folderName);
             }
         }
     }

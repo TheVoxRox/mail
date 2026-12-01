@@ -208,6 +208,44 @@ class MailSyncServiceTest {
         }
 
         @Test
+        @DisplayName("Writes the waiting flags of a folder it does not cycle, of none the server lacks (#1063)")
+        void replaysWaitingFlagsOfFoldersItDoesNotCycle() {
+            when(lockManager.tryLock(eq(ACCOUNT_ID), anyBoolean())).thenReturn(true);
+            when(imapFolderService.getFolders(ACCOUNT_ID))
+                    .thenReturn(List.of(new FolderResponse("INBOX", "INBOX", FolderRole.INBOX),
+                            new FolderResponse("Archive", "Archive", FolderRole.ARCHIVE)));
+            when(imapActionService.foldersWithPendingFlags(ACCOUNT_ID)).thenReturn(List.of("Archive", "Gone", "INBOX"));
+
+            service.syncAllFolders(account, SyncTrigger.SCHEDULED);
+
+            verify(imapActionService).replayPendingFlags(ACCOUNT_ID, "Archive");
+            verify(imapActionService, never()).replayPendingFlags(ACCOUNT_ID, "Gone");
+            // INBOX replays in its own cycle, and only there.
+            verify(imapActionService, times(1)).replayPendingFlags(ACCOUNT_ID, "INBOX");
+            /*
+             * The replay takes no cycle lock: syncAndBackfill skips a folder whose lock is
+             * held, and a user opening the folder meanwhile would get no sync at all.
+             */
+            verify(lockManager, never()).tryLockFolder(ACCOUNT_ID, "Archive");
+        }
+
+        @Test
+        @DisplayName("A failed lookup of the folders with waiting flags does not fail the pass")
+        void failedWaitingFlagLookupDoesNotFailThePass() {
+            when(lockManager.tryLock(eq(ACCOUNT_ID), anyBoolean())).thenReturn(true);
+            when(imapFolderService.getFolders(ACCOUNT_ID))
+                    .thenReturn(List.of(new FolderResponse("INBOX", "INBOX", FolderRole.INBOX)));
+            when(imapActionService.foldersWithPendingFlags(ACCOUNT_ID))
+                    .thenThrow(new DataAccessResourceFailureException("database is locked"));
+
+            service.syncAllFolders(account, SyncTrigger.SCHEDULED);
+
+            verify(accountRepository, never()).updateLastErrorUnlessReauth(eq(ACCOUNT_ID), any(AccountLastError.class),
+                    any(LocalDateTime.class));
+            verify(lockManager).unlock(ACCOUNT_ID);
+        }
+
+        @Test
         @DisplayName("Stores the roles the listing detected for every folder, not only the synced ones")
         void reconcilesStoredRolesFromTheListing() {
             when(lockManager.tryLock(eq(ACCOUNT_ID), anyBoolean())).thenReturn(true);

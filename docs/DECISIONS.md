@@ -363,14 +363,23 @@ follows stores the row's value at the time it runs, not the value of the
 click, and clears the mark only while the row still holds what it stored. A
 write that fails leaves the mark. The folder's next sync writes every marked
 flag before it reads the server's, and its reconciliation does not overwrite a
-marked flag.
+marked flag. A scheduled pass cycles only the role folders, so it also writes
+the marks of the account's other folders that the server still lists; a change
+in an archive does not wait for that folder to be opened. A write settles its
+marks before it releases the account's lane, so a sync waiting for the lane
+never reconciles against a mark the server has just settled.
 
 A mark ends without the server storing the value in three cases only. The
-server answers the STORE with NO or BAD, or opens the folder read-only. The
-message is no longer in the folder on the server. Or the folder's UIDVALIDITY
-moved, so the UID names another message. In each the server's answer is final,
-and its flags win from the next reconciliation on. Every other failure keeps
-the mark, however often it repeats.
+server refuses the STORE for good, or opens the folder read-only. A BAD is a
+refusal for good, and so is a NO, unless it carries one of the RFC 5530 codes
+that say the refusal passes (`UNAVAILABLE`, `SERVERBUG`, `INUSE`), which keep
+the mark. The message is no longer in the folder on the server. Or the folder's
+UIDVALIDITY moved, so the UID names another message. In each the server's
+answer is final. After a refusal or a read-only folder the row still holds the
+user's value and the message did not change on the server, so CHANGEDSINCE and
+QRESYNC would never report it: the folder's MODSEQ baseline is dropped, and its
+next cycle compares every flag and brings the server's. Every other failure
+keeps the mark, however often it repeats.
 
 Why: before, a write that failed was logged and dropped, and what followed
 depended on the server. A server without CONDSTORE (Exchange Online, seznam.cz)
@@ -391,20 +400,39 @@ where every read walks the body's overflow pages (`MessagesColumnOrderTest`),
 and moving it in front means rebuilding the largest table of every
 installation.
 
-The same drop exists for a move, a delete and a delete in trash
-(`ImapActionService.moveOnServerAsync`, `hardDeleteAsync`). It is not covered
-by this, because their local row is already gone when the server write runs, so
-nothing is left to carry a mark. Nor is the local window's eviction: a marked
-row past the limit is deleted like any other. Keeping it would leave a row
+A move deletes the local row, and the mark with it, before any server write
+runs, so the waiting write then finds nothing. The move's record (the next
+decision) therefore takes the flags that wait, in the statement that records it
+(`PendingServerMoveRepository.record`), and every attempt at the move stores
+them on the message before it moves it (`ImapActionService.moveOnServerAsync`).
+A refusal of those flags for good does not stop the move; a NO that passes
+keeps the record, and the move waits for it. A delete in trash needs no flags.
+The local window's eviction is not covered: a marked row past the limit is
+deleted like any other. Keeping it would leave a row
 below the window, and the cycle's hole scan would then download everything
 between it and the window, against the bound the window exists for (IMAP/SMTP
 audit, B1-14). The loss needs the replay at the start of a cycle to fail while
 the same cycle downloads enough new mail to push the row out, so the server is
 reachable for one and not the other.
 
-**Revisit when:** moves and deletes get a durable record of their own, which
-could then carry flag changes too; or a server is found to answer NO to a
-STORE for a reason that passes, which would make "refused" a failure to keep.
+**Amended 2026-12-01**, after a review of the change before it shipped: the
+transient NO codes, the dropped MODSEQ baseline after a refusal, the marks
+settled inside the lane, the replay of the folders a pass does not cycle, and
+the move that carries the flags that wait. Before it, a NO with
+`[UNAVAILABLE]` dropped the change, a refusal on Gmail left the row and the
+server apart for good, and a message read and moved at once arrived in the
+target folder unread.
+
+**Amended 2026-12-01 again**, when moves and deletes got a durable record of
+their own (the next decision), which this decision named as its reason to
+revisit. The flags a move takes from the row travel on that record instead of
+in memory (`MessageService.deleteTakingWaitingFlags` is gone). Held in memory,
+they were lost whenever the move's first attempt failed, and an outage is when
+both a flag write and a move have to wait: a message read and moved during one
+arrived unread once it ended.
+
+**Revisit when:** a server is found to answer a STORE with a NO that passes but
+carries none of those codes, or with `LIMIT` for a limit that passes.
 
 ### A move or delete the user makes is kept until the server carries it out
 
@@ -427,10 +455,12 @@ A record ends in four ways only:
 - **Dropped unsent**, when the folder's UIDVALIDITY moved, since the UID then
   names another message or none (RFC 3501 §2.3.1.1), or when the folder no
   longer exists.
-- **Refused**: the server answers NO or BAD, the target does not exist, or the
-  folder opens read-only. The record is then kept as refused, and the folder's
-  next sync downloads the message back where it actually is and deletes the
-  record.
+- **Refused**: the server answers a NO or BAD it will give again, the target
+  does not exist, or the folder opens read-only. The record is then kept as
+  refused, and the folder's next sync downloads the message back where it
+  actually is and deletes the record. A NO with one of the codes that say the
+  refusal passes (`UNAVAILABLE`, `SERVERBUG`, `INUSE`) keeps the record, as it
+  keeps a flag's mark.
 - Every other failure **keeps** the record, however often it repeats.
 
 Three choices the maintainer made on 2026-12-01:
@@ -445,7 +475,8 @@ Three choices the maintainer made on 2026-12-01:
   included.** The pass syncs only the folders with a role, so a move out of any
   other folder would wait until the user opened it again.
 - **Without a Message-ID, a retried COPY copies again.** A server without MOVE
-  takes COPY + STORE `\Deleted` + EXPUNGE, and a COPY whose answer was lost may
+  takes COPY + STORE `\Deleted` + an expunge of that message (`UID EXPUNGE`
+  where the server has UIDPLUS, #1067), and a COPY whose answer was lost may
   or may not have landed. The first COPY records the target's UIDVALIDITY and
   UIDNEXT beforehand. A retry searches the target for the source's Message-ID
   above that UIDNEXT, and copies only when the search finds nothing. A message
@@ -466,9 +497,12 @@ durable for the same reason the flag mark is: a record kept in memory dies with
 the app. The guard sits in the batch transaction every download goes through,
 not in the hole scan. The backfill and the lazy page fetch would otherwise bring
 back the oldest message, and a cycle that read the server before the user's
-action committed could bring back any of them. The record does not carry flag
-changes: a row that still exists keeps its own mark, and a deleted one has no
-flags left to write, so the decision above stands. The MOVE strategy follows
+action committed could bring back any of them. The record also carries the
+row's flags that wait for the server, the value where its mark is set and
+nothing elsewhere, because the mark goes with the row. Chosen on 2026-12-01,
+when this change met the review of the decision above, which had handed those
+flags to the move in memory: the record holds everything its replay needs, so a
+move that has to wait loses nothing it was given. The MOVE strategy follows
 the server's `MOVE` capability, read off the folder's own connection, not the
 text of an exception. Angus refuses a MOVE the server does not advertise as a
 `BadCommandException`, which reads like the server's own BAD and would have

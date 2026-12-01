@@ -339,7 +339,9 @@ public class MailFacade {
          * no download brings it back here meanwhile. Before, a failed write was logged
          * and dropped: the sync then downloaded the message back, undoing the move, or,
          * for the newest message of the folder, never did, leaving it gone here and
-         * still on the server.
+         * still on the server. The record also takes the flags the server has not
+         * stored yet, whose mark goes with the row, and every attempt at the move
+         * stores them first.
          */
         withDbWriteRetry(() -> messageService.deleteByUser(stableId, targetFolder));
         imapActionService.moveOnServerAsync(accountId, sourceFolder, entity.getUid());

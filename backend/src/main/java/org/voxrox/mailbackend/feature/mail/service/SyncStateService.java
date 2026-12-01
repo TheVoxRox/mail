@@ -118,6 +118,23 @@ public class SyncStateService {
         syncStateRepository.updateLastKnownModseq(syncStateId, modseq);
     }
 
+    /**
+     * Drops the folder's MODSEQ baseline, so that its next cycle compares the flag
+     * of every local message with the server's instead of asking only for what
+     * changed since (the first-cycle sweep of
+     * {@code FlagSyncService.syncMessageFlagsCondstore}).
+     * <p>
+     * For a flag change the server refused or a folder it opens read-only (#1063):
+     * the row holds the value the user chose and the server keeps its own. The
+     * message did not change on the server, so CHANGEDSINCE and QRESYNC never
+     * report it, and without a full compare the row would differ from the server
+     * for good. A folder with no state yet has nothing to drop.
+     */
+    @Transactional
+    public void forgetModseqBaseline(Long accountId, String folderName) {
+        syncStateRepository.forgetModseqBaseline(accountId, folderName);
+    }
+
     @Transactional
     public void touchLastSyncAt(Long syncStateId, LocalDateTime when) {
         syncStateRepository.updateLastSyncAt(syncStateId, when);

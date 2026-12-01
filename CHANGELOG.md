@@ -32,6 +32,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   it reads the server's flags, and a change that waits survives a restart of
   the app. A new database migration adds the small table that records which
   changes wait (#1063).
+- A flag change that waits for the server also reaches it from a folder the
+  regular sync does not visit, such as an archive, without that folder being
+  opened first. A message read and at once moved or deleted arrives read in
+  the target folder, as it did before the change above, which had lost the
+  read with the message's row. A temporary refusal by the server (a NO with
+  `UNAVAILABLE`, `SERVERBUG` or `INUSE`) no longer drops the change, and after
+  a lasting one the app shows the server's state again on Gmail too, where it
+  used to keep the refused value for good (#1063).
 - A message moved to another folder, deleted, or deleted for good in the trash
   while the mail server cannot be reached is moved or deleted on the server
   once it can be reached. Until now the server's half of such an action was
@@ -41,10 +49,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   just arrived, it never came back: it was gone in the app but still on the
   server, in every other client and in the folder's unread count. The action
   now waits until the server has carried it out, survives a restart of the
-  app, and keeps the message out of the app meanwhile. A move the server
-  refuses, because the target folder is gone or the mailbox is full, brings the
-  message back to its folder in the app. A new database migration adds the
-  table that records which actions wait (#1063).
+  app, and keeps the message out of the app meanwhile. A message read and then
+  moved during the outage arrives read, as the read waits with the move. A
+  move the server refuses, because the target folder is gone or the mailbox is
+  full, brings the message back to its folder in the app. A new database
+  migration adds the table that records which actions wait (#1063).
 
 ### Repo
 
@@ -55,6 +64,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The `v0.2.2-beta.1` updater item: §3b of the 2026-11-30 sheet, taken after
   publishing by updating an installation of `v0.2.1-beta.3` on the beta
   channel, with its data kept (#1065).
+- `cross-spawn` moves up to 7.1.2 in the lockfile, for GHSA-ghv9-86vm-4v8m
+  (critical, command injection on Windows when spawning batch files), which
+  `npm run audit:ci` failed on from 2026-12-01. Only `eslint` pulls it in, a
+  development tool, so nothing the app ships moves (#1069).
 
 ## [0.2.2-beta.1] - 2026-11-30
 

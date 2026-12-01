@@ -25,6 +25,7 @@ import org.springframework.test.context.jdbc.Sql.ExecutionPhase;
 import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.account.entity.MailServerConfig;
 import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
+import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.entity.PendingFlagWriteEntity;
 import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
@@ -536,6 +537,44 @@ class MessageRepositoryIT {
     }
 
     @Test
+    @DisplayName("A mark protects its own message only: its neighbour in the folder takes the server's value")
+    void markProtectsItsOwnMessageOnly() {
+        AccountEntity account = newAccount("pending-neighbour@example.com");
+        MessageEntity marked = newMessage(account, 1L, "<pk1@example.com>", null, "T-pk1", "<pk1@example.com>");
+        MessageEntity neighbour = newMessage(account, 2L, "<pk2@example.com>", null, "T-pk2", "<pk2@example.com>");
+        messageRepository.updateSeenStatus(marked.getStableId(), true);
+        pendingFlagWrites.markSeen(marked.getStableId());
+        messageRepository.updateSeenStatus(neighbour.getStableId(), true);
+
+        // The server has both unread.
+        messageRepository.updateFlagsIfChanged(account.getId(), "INBOX", 1L, false, false, false);
+        messageRepository.updateFlagsIfChanged(account.getId(), "INBOX", 2L, false, false, false);
+
+        assertThat(reload(marked).isSeen()).as("the marked message").isTrue();
+        assertThat(reload(neighbour).isSeen()).as("the neighbour without a mark").isFalse();
+    }
+
+    @Test
+    @DisplayName("A folder with a waiting flag is found among the account's, and only while one waits")
+    void foldersWithWaitingFlags() {
+        AccountEntity account = newAccount("pending-lookup@example.com");
+        MessageEntity inbox = newMessage(account, 1L, "<pl1@example.com>", null, "T-pl1", "<pl1@example.com>");
+        MessageEntity archived = newMessage(account, 2L, "<pl2@example.com>", null, "T-pl2", "<pl2@example.com>");
+        archived.setFolderName("Archive");
+        archived = messageRepository.saveAndFlush(archived);
+        newMessage(account, 3L, "<pl3@example.com>", null, "T-pl3", "<pl3@example.com>");
+        messageRepository.updateFlaggedStatus(inbox.getStableId(), true);
+        pendingFlagWrites.markFlagged(inbox.getStableId());
+        pendingFlagWrites.markSeen(archived.getStableId());
+
+        assertThat(pendingFlagWrites.findFoldersWithPending(account.getId())).containsExactly("Archive", "INBOX");
+
+        // A row whose marks are all cleared no longer names its folder.
+        pendingFlagWrites.clearSeen(account.getId(), "Archive", List.of(2L), false);
+        assertThat(pendingFlagWrites.findFoldersWithPending(account.getId())).containsExactly("INBOX");
+    }
+
+    @Test
     @DisplayName("Once the mark is cleared the reconciliation takes the server's value, as before")
     void reconciliationTakesServerValueWithoutMark() {
         AccountEntity account = newAccount("pending-none@example.com");
@@ -602,8 +641,34 @@ class MessageRepositoryIT {
             assertThat(move.getUid()).isEqualTo(7L);
             assertThat(move.getUidValidity()).isEqualTo(1L);
             assertThat(move.getTargetFolder()).isEqualTo("Trash");
+            for (MessageFlag flag : MessageFlag.values()) {
+                assertThat(move.waitingFlag(flag)).as("no flag waited: %s", flag).isNull();
+            }
         });
         assertThat(pendingMoves.findFoldersWithWaiting(account.getId())).containsExactly("INBOX");
+    }
+
+    @Test
+    @DisplayName("A recorded move takes the flags that wait for the server, whose mark goes with the row, and only those")
+    void aRecordedMoveTakesTheWaitingFlags() {
+        AccountEntity account = newAccount("move-flags@example.com");
+        MessageEntity message = newMessage(account, 7L, "<mvf@example.com>", null, "T-mvf", "<mvf@example.com>");
+        // Read here and not yet on the server; flagged on the server, which nobody here
+        // changed.
+        messageRepository.updateSeenStatus(message.getStableId(), true);
+        pendingFlagWrites.markSeen(message.getStableId());
+        messageRepository.updateFlaggedStatus(message.getStableId(), true);
+
+        pendingMoves.record(message.getStableId(), "Archive");
+        messageRepository.deleteByStableId(message.getStableId());
+        entityManager.clear();
+
+        assertThat(pendingFlagWrites.findPending(account.getId(), "INBOX")).as("the mark went with the row").isEmpty();
+        assertThat(pendingMoves.findWaiting(account.getId(), "INBOX")).singleElement().satisfies(move -> {
+            assertThat(move.waitingFlag(MessageFlag.SEEN)).isTrue();
+            assertThat(move.waitingFlag(MessageFlag.FLAGGED)).as("the server's own value").isNull();
+            assertThat(move.waitingFlag(MessageFlag.ANSWERED)).isNull();
+        });
     }
 
     @Test
