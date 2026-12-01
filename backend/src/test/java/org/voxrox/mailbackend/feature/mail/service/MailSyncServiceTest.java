@@ -1467,6 +1467,64 @@ class MailSyncServiceTest {
     }
 
     @Nested
+    @DisplayName("moves and deletes waiting for the server (#1063)")
+    class WaitingMoves {
+
+        @Test
+        @DisplayName("Carried out once before the folder is opened, so the cycle finds the message gone, retry or not")
+        void carriedOutOnceBeforeTheCycleOpensTheFolder() throws Exception {
+            stubExecuteInFolderRunCallback(mock(Folder.class));
+            stubTransactionTemplateExecuteRunCallback();
+            when(syncStateService.getOrCreateState(eq(ACCOUNT_ID), eq("INBOX"), eq(FolderRole.INBOX)))
+                    .thenReturn(new FolderSyncStateEntity());
+            when(flagSyncService.handleUidValidity(any())).thenReturn(true);
+            // The first attempt meets a blip, the retried one succeeds.
+            when(messageDownloader.syncNewMessages(any()))
+                    .thenThrow(new MessagingException("failed to create new store connection")).thenReturn(0);
+
+            assertThat(service.performFullSyncCycle(account, "INBOX", FolderRole.INBOX)).isTrue();
+
+            InOrder order = inOrder(imapActionService, imapFolderService);
+            order.verify(imapActionService).replayPendingMoves(ACCOUNT_ID, "INBOX");
+            order.verify(imapFolderService, times(2)).executeInFolderResynced(eq(ACCOUNT_ID), any(), eq("INBOX"), any(),
+                    any());
+            verify(imapActionService, times(1)).replayPendingMoves(ACCOUNT_ID, "INBOX");
+        }
+
+        @Test
+        @DisplayName("A refused move's message is downloaded back after the holes, in the same cycle")
+        void refusedMovesAreRestoredAfterTheHoles() throws Exception {
+            stubExecuteInFolderRunCallback(mock(Folder.class));
+            stubTransactionTemplateExecuteRunCallback();
+            when(syncStateService.getOrCreateState(eq(ACCOUNT_ID), eq("INBOX"), eq(FolderRole.INBOX)))
+                    .thenReturn(new FolderSyncStateEntity());
+            when(flagSyncService.handleUidValidity(any())).thenReturn(true);
+            when(messageDownloader.reconcileServerOnlyUids(any(), any(), anyInt())).thenReturn(2);
+
+            assertThat(service.performFullSyncCycle(account, "INBOX", FolderRole.INBOX)).isTrue();
+
+            InOrder order = inOrder(messageDownloader);
+            order.verify(messageDownloader).reconcileServerOnlyUids(any(), any(), eq(0));
+            // The holes took two of the pass's room in the window.
+            order.verify(messageDownloader).restoreRefusedMoves(any(), eq(2));
+        }
+
+        @Test
+        @DisplayName("The account's pass carries out every folder's waiting moves before it syncs any folder")
+        void thePassCarriesOutEveryFolderFirst() {
+            when(lockManager.tryLock(eq(ACCOUNT_ID), anyBoolean())).thenReturn(true);
+            when(imapFolderService.getFolders(ACCOUNT_ID))
+                    .thenReturn(List.of(new FolderResponse("INBOX", "INBOX", FolderRole.INBOX)));
+
+            service.syncAllFolders(account, SyncTrigger.SCHEDULED);
+
+            InOrder order = inOrder(imapActionService, imapFolderService);
+            order.verify(imapActionService).replayAllPendingMoves(ACCOUNT_ID);
+            order.verify(imapFolderService).executeInFolderResynced(eq(ACCOUNT_ID), any(), eq("INBOX"), any(), any());
+        }
+    }
+
+    @Nested
     @DisplayName("performFullSyncCycle — transient retry (bug D)")
     class TransientRetry {
 

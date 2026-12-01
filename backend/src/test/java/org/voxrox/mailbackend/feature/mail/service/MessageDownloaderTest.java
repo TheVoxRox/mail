@@ -3,6 +3,7 @@ package org.voxrox.mailbackend.feature.mail.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -41,6 +42,7 @@ import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageStableId;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 
 @ExtendWith(MockitoExtension.class)
 class MessageDownloaderTest {
@@ -65,6 +67,8 @@ class MessageDownloaderTest {
     @Mock
     private CorrespondentService correspondentService;
     @Mock
+    private PendingServerMoveRepository pendingMoves;
+    @Mock
     private Folder folder;
     @Mock
     private UIDFolder uidFolder;
@@ -76,7 +80,7 @@ class MessageDownloaderTest {
     @BeforeEach
     void setUp() {
         downloader = new MessageDownloader(messageRepository, messageFetcher, syncStateService, transactionTemplate,
-                mailProps, messageMapper, threadingService, correspondentService);
+                mailProps, messageMapper, threadingService, correspondentService, pendingMoves);
 
         account = new AccountEntity();
         account.setId(ACCOUNT_ID);
@@ -620,6 +624,92 @@ class MessageDownloaderTest {
             assertThat(reconciled).isZero();
             verify(uidFolder, never()).getMessagesByUID(any(long[].class));
             verify(messageRepository, never()).deleteOlderThan(any(), any(), anyLong());
+        }
+    }
+
+    /**
+     * Moves the user made that the server has not carried out yet (#1063). The
+     * server still has those messages in the folder, so every download would bring
+     * them back; and one it refused is to come back.
+     */
+    @Nested
+    @DisplayName("moves waiting for the server")
+    class WaitingMoves {
+
+        /** A local window of three messages, batches of 50. */
+        private final SyncProperties small = new SyncProperties(2, 200, Duration.ofMinutes(5), Duration.ofSeconds(10),
+                50, 30, 3, 4, 256, 200, Duration.ofMinutes(30), Duration.ofSeconds(30), Duration.ofHours(1));
+
+        @Test
+        @DisplayName("A message whose move waits is not stored again, under the UIDVALIDITY it was fetched with")
+        void aWaitingMoveIsNotStoredAgain() throws Exception {
+            syncState.setLastKnownUid(20L);
+            when(uidFolder.getMessagesByUID(new long[]{11L, 12L}))
+                    .thenReturn(new Message[]{mock(Message.class), mock(Message.class)});
+            FetchedMessage dto11 = fetchedMessage(11L);
+            FetchedMessage dto12 = fetchedMessage(12L);
+            when(messageFetcher.fetchBatch(any(), eq(uidFolder), eq(FOLDER))).thenReturn(List.of(dto11, dto12));
+            MessageEntity moved = entityWithUid(11L);
+            MessageEntity kept = entityWithUid(12L);
+            when(messageMapper.toEntity(dto11, account, FOLDER, 1L)).thenReturn(moved);
+            when(messageMapper.toEntity(dto12, account, FOLDER, 1L)).thenReturn(kept);
+            when(pendingMoves.findWaitingUids(ACCOUNT_ID, FOLDER, 1L, List.of(11L, 12L))).thenReturn(List.of(11L));
+            when(messageRepository.saveAll(List.of(kept))).thenReturn(List.of(kept));
+
+            downloader.reconcileServerOnlyUids(context(), List.of(11L, 12L), 0);
+
+            // Only the message whose move does not wait is stored.
+            verify(messageRepository).saveAll(List.of(kept));
+        }
+
+        @Test
+        @DisplayName("A refused move's message is downloaded back, and its record goes")
+        void aRefusedMoveComesBack() throws Exception {
+            when(pendingMoves.findRefusedUids(ACCOUNT_ID, FOLDER, 1L)).thenReturn(List.of(30L));
+            when(messageRepository.findMinUid(ACCOUNT_ID, FOLDER)).thenReturn(10L);
+            when(uidFolder.getMessagesByUID(new long[]{30L})).thenReturn(new Message[]{mock(Message.class)});
+            when(messageFetcher.fetchBatch(any(), eq(uidFolder), eq(FOLDER))).thenReturn(List.of());
+
+            downloader.restoreRefusedMoves(context(), 0);
+
+            verify(uidFolder).getMessagesByUID(new long[]{30L});
+            verify(pendingMoves).deleteOfOtherUidValidity(ACCOUNT_ID, FOLDER, 1L);
+            verify(pendingMoves).deleteRefused(ACCOUNT_ID, FOLDER, List.of(30L));
+        }
+
+        @Test
+        @DisplayName("A refused move below the oldest row is left to the lazy page fetch, not downloaded below a gap")
+        void aRefusedMoveBelowTheWindowIsNotDownloaded() throws Exception {
+            when(pendingMoves.findRefusedUids(ACCOUNT_ID, FOLDER, 1L)).thenReturn(List.of(5L));
+            when(messageRepository.findMinUid(ACCOUNT_ID, FOLDER)).thenReturn(10L);
+
+            downloader.restoreRefusedMoves(context(), 0);
+
+            verify(uidFolder, never()).getMessagesByUID(any(long[].class));
+            verify(pendingMoves).deleteRefused(ACCOUNT_ID, FOLDER, List.of(5L));
+        }
+
+        @Test
+        @DisplayName("A pass that has filled the window leaves the refused moves for the next one")
+        void aFullWindowLeavesTheRefusedMovesForTheNextPass() throws Exception {
+            when(mailProps.sync()).thenReturn(small);
+            when(pendingMoves.findRefusedUids(ACCOUNT_ID, FOLDER, 1L)).thenReturn(List.of(30L));
+
+            int restored = downloader.restoreRefusedMoves(context(), 3);
+
+            assertThat(restored).isZero();
+            verify(uidFolder, never()).getMessagesByUID(any(long[].class));
+            verify(pendingMoves, never()).deleteRefused(any(), any(), anyList());
+        }
+
+        @Test
+        @DisplayName("Nothing refused: no server round trip")
+        void nothingRefusedFetchesNothing() throws Exception {
+            int restored = downloader.restoreRefusedMoves(context(), 0);
+
+            assertThat(restored).isZero();
+            verify(uidFolder, never()).getMessagesByUID(any(long[].class));
+            verify(messageRepository, never()).findMinUid(any(), any());
         }
     }
 

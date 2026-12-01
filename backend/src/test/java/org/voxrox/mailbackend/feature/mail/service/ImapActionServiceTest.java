@@ -3,6 +3,7 @@ package org.voxrox.mailbackend.feature.mail.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -26,15 +27,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import jakarta.mail.Flags;
 import jakarta.mail.Folder;
 import jakarta.mail.FolderClosedException;
+import jakarta.mail.FolderNotFoundException;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
 import jakarta.mail.ReadOnlyFolderException;
 import jakarta.mail.UIDFolder;
+import jakarta.mail.search.HeaderTerm;
 
 import org.eclipse.angus.mail.iap.CommandFailedException;
 import org.eclipse.angus.mail.iap.Response;
 import org.eclipse.angus.mail.imap.IMAPFolder;
+import org.eclipse.angus.mail.imap.IMAPStore;
 import org.eclipse.angus.mail.imap.protocol.IMAPProtocol;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -50,8 +55,11 @@ import org.voxrox.mailbackend.core.metrics.MailMetrics;
 import org.voxrox.mailbackend.exception.ErrorCode;
 import org.voxrox.mailbackend.exception.MailConnectionException;
 import org.voxrox.mailbackend.exception.MailOperationException;
+import org.voxrox.mailbackend.exception.ResourceNotFoundException;
+import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
 import org.voxrox.mailbackend.feature.mail.repository.PendingFlagRow;
 import org.voxrox.mailbackend.feature.mail.repository.PendingFlagWriteRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
 
 import ch.qos.logback.classic.Level;
@@ -79,6 +87,9 @@ class ImapActionServiceTest {
     private PendingFlagWriteRepository pendingFlagWrites;
 
     @Mock
+    private PendingServerMoveRepository pendingMoves;
+
+    @Mock
     private SyncStateService syncStateService;
 
     private ImapActionService service(FolderListCache folderListCache) {
@@ -86,7 +97,7 @@ class ImapActionServiceTest {
                 256, 200, Duration.ofMinutes(30), Duration.ofSeconds(30), Duration.ofHours(1));
         // ImapActionService reads only mailProps.sync().batchSize().
         return new ImapActionService(folderExecutor, connectionManager, metrics, folderListCache, pendingFlagWrites,
-                syncStateService, new MailClientProperties(null, null, sync, null));
+                pendingMoves, syncStateService, new MailClientProperties(null, null, sync, null));
     }
 
     /**
@@ -96,80 +107,21 @@ class ImapActionServiceTest {
         return new MessagingException(line, new CommandFailedException(new Response(line)));
     }
 
-    @Test
-    void moveOnServerAsyncShouldRecordFailureWhenExecutorThrowsBeforeAction() {
-        ImapActionService service = service(new FolderListCache());
-        doThrow(new RuntimeException("connection down")).when(folderExecutor).executeReadWrite(eq(7L),
-                eq(Lane.BACKGROUND), eq("INBOX"), any());
-
-        service.moveOnServerAsync(7L, "INBOX", "Archive", 42L, null);
-
-        verify(metrics).recordMove(MailMetrics.OUTCOME_FAILURE);
-    }
-
     /**
-     * A move deletes the local row, and with it the mark of a flag the server has
-     * not stored yet (#1063), so the move carries those flags itself.
+     * Makes an Angus folder mock answer capability questions as a server
+     * advertising exactly {@code capabilities} would. The protocol command the
+     * service hands {@link IMAPFolder#doCommand} is run against a protocol mock, so
+     * the test sees what the service asks for rather than a canned answer.
      */
-    @Nested
-    @DisplayName("Moving a message whose flags wait for the server")
-    class MoveWithWaitingFlags {
-
-        private static final long UID = 42L;
-        private static final long UID_VALIDITY = 3L;
-
-        private final Folder source = mock(Folder.class);
-        private final UIDFolder uidSource = mock(UIDFolder.class);
-        private final Message message = mock(Message.class);
-        private ImapActionService service;
-
-        @BeforeEach
-        void setUp() throws Exception {
-            service = service(new FolderListCache());
-            when(uidSource.getMessageByUID(UID)).thenReturn(message);
-            when(folderExecutor.executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq("INBOX"), any()))
-                    .thenAnswer(invocation -> invocation.<ImapFolderAction<?>>getArgument(3).apply(source, uidSource));
-        }
-
-        @Test
-        @DisplayName("Stores the waiting flags before the move, so they travel with the message")
-        void storesWaitingFlagsBeforeTheMove() throws Exception {
-            when(uidSource.getUIDValidity()).thenReturn(UID_VALIDITY);
-            PendingFlagRow waiting = new PendingFlagRow(UID, UID_VALIDITY, true, true, false, false, false, false);
-
-            service.moveOnServerAsync(ACCOUNT_ID, "INBOX", "Archive", UID, waiting);
-
-            InOrder order = inOrder(message, source);
-            order.verify(message).setFlag(Flags.Flag.SEEN, true);
-            order.verify(source).copyMessages(new Message[]{message}, null);
-            verify(message, never()).setFlag(eq(Flags.Flag.FLAGGED), anyBoolean());
-            verify(metrics).recordMove(MailMetrics.OUTCOME_SUCCESS);
-        }
-
-        @Test
-        @DisplayName("A refused flag does not stop the move")
-        void refusedFlagStillMoves() throws Exception {
-            when(uidSource.getUIDValidity()).thenReturn(UID_VALIDITY);
-            doThrow(no("A7 NO [UNAVAILABLE] Temporary failure")).when(message).setFlag(Flags.Flag.SEEN, true);
-            PendingFlagRow waiting = new PendingFlagRow(UID, UID_VALIDITY, true, true, false, false, false, false);
-
-            service.moveOnServerAsync(ACCOUNT_ID, "INBOX", "Archive", UID, waiting);
-
-            verify(source).copyMessages(new Message[]{message}, null);
-            verify(metrics).recordMove(MailMetrics.OUTCOME_SUCCESS);
-        }
-
-        @Test
-        @DisplayName("Flags of a UID fetched under another UIDVALIDITY are not stored")
-        void otherUidValidityStoresNoFlag() throws Exception {
-            when(uidSource.getUIDValidity()).thenReturn(UID_VALIDITY + 1);
-            PendingFlagRow waiting = new PendingFlagRow(UID, UID_VALIDITY, true, true, false, false, false, false);
-
-            service.moveOnServerAsync(ACCOUNT_ID, "INBOX", "Archive", UID, waiting);
-
-            verify(message, never()).setFlag(eq(Flags.Flag.SEEN), anyBoolean());
-            verify(source).copyMessages(new Message[]{message}, null);
-        }
+    private static void advertises(IMAPFolder folder, String... capabilities) throws Exception {
+        IMAPProtocol protocol = mock(IMAPProtocol.class);
+        List<String> advertised = List.of(capabilities);
+        when(protocol.hasCapability(anyString()))
+                .thenAnswer(invocation -> advertised.contains(invocation.<String>getArgument(0)));
+        when(folder.doCommand(any())).thenAnswer(invocation -> {
+            IMAPFolder.ProtocolCommand command = invocation.getArgument(0);
+            return command.doCommand(protocol);
+        });
     }
 
     /**
@@ -482,14 +434,485 @@ class ImapActionServiceTest {
             return new PendingFlagRow(uid, uidValidity, seen, true, false, false, false, false);
         }
     }
+    /**
+     * The server half of a move or delete the user made (#1063). The local row is
+     * gone and a record waits; these pin which outcomes end that record, which keep
+     * it for the folder's next sync, and which turn it into a refusal that brings
+     * the message back.
+     */
+    @Nested
+    @DisplayName("Carrying out waiting moves on the server")
+    class PendingMoves {
 
-    @Test
-    void moveOnServerAsyncShouldUseReadWriteSourceFolder() {
-        ImapActionService service = service(new FolderListCache());
+        private static final String INBOX = "INBOX";
+        private static final String TRASH = "Trash";
+        private static final long UID = 42L;
+        private static final long UID_VALIDITY = 3L;
+        private static final long MOVE_ID = 9L;
 
-        service.moveOnServerAsync(7L, "INBOX", "Archive", 42L, null);
+        private final FolderListCache folderListCache = mock(FolderListCache.class);
+        private ImapActionService service;
+        private final IMAPFolder folder = mock(IMAPFolder.class);
+        private final IMAPFolder dest = mock(IMAPFolder.class);
+        private final IMAPStore store = mock(IMAPStore.class);
+        private final Message message = mock(Message.class);
 
-        verify(folderExecutor).executeReadWrite(eq(7L), eq(Lane.BACKGROUND), eq("INBOX"), any());
+        // Not in the field initializer: the outer test's @Mock fields are filled only
+        // before each test, after this nested instance is built.
+        @BeforeEach
+        void setUp() {
+            service = service(folderListCache);
+        }
+
+        @Test
+        @DisplayName("A move the server takes goes by IMAP MOVE and settles its record")
+        void moveTheServerTakesSettlesTheRecord() throws Exception {
+            waiting(move(TRASH));
+            sourceHoldsTheMessage();
+            targetOpens("MOVE");
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(folder).moveMessages(new Message[]{message}, dest);
+            verify(pendingMoves).settle(MOVE_ID);
+            verify(metrics).recordMove(MailMetrics.OUTCOME_SUCCESS);
+            verify(folderListCache).invalidate(ACCOUNT_ID);
+            verify(dest).close(false);
+        }
+
+        /*
+         * The move deleted the local row, and with it the mark of a flag the server had
+         * not stored yet, so the record carries the flag and the move stores it first.
+         */
+        @Test
+        @DisplayName("Stores the flags the record took from the row before the move, so they travel with it")
+        void storesTheRecordsWaitingFlagsBeforeTheMove() throws Exception {
+            waiting(move(TRASH).withWaitingFlags(true, null, false));
+            sourceHoldsTheMessage();
+            targetOpens("MOVE");
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            InOrder order = inOrder(message, folder, pendingMoves);
+            order.verify(message).setFlag(Flags.Flag.SEEN, true);
+            order.verify(message).setFlag(Flags.Flag.ANSWERED, false);
+            order.verify(folder).moveMessages(new Message[]{message}, dest);
+            order.verify(pendingMoves).settle(MOVE_ID);
+            verify(message, never()).setFlag(eq(Flags.Flag.FLAGGED), anyBoolean());
+        }
+
+        @Test
+        @DisplayName("A flag the server refuses for good does not stop the move")
+        void flagRefusedForGoodStillMoves() throws Exception {
+            waiting(move(TRASH).withWaitingFlags(true, null, null));
+            sourceHoldsTheMessage();
+            targetOpens("MOVE");
+            doThrow(no("A7 NO [CANNOT] Flag not allowed")).when(message).setFlag(Flags.Flag.SEEN, true);
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(folder).moveMessages(new Message[]{message}, dest);
+            verify(pendingMoves).settle(MOVE_ID);
+            verify(metrics).recordMove(MailMetrics.OUTCOME_SUCCESS);
+        }
+
+        @Test
+        @DisplayName("A NO to a flag that says the refusal passes keeps the record, and the move waits for it")
+        void flagRefusedForNowKeepsTheRecord() throws Exception {
+            waiting(move(TRASH).withWaitingFlags(true, null, null));
+            sourceHoldsTheMessage();
+            doThrow(no("A7 NO [UNAVAILABLE] Temporary failure")).when(message).setFlag(Flags.Flag.SEEN, true);
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(connectionManager, never()).openFolder(any(), anyString(), anyInt());
+            verify(folder, never()).moveMessages(any(Message[].class), any(Folder.class));
+            verifyRecordKept();
+            verify(metrics).recordMove(MailMetrics.OUTCOME_FAILURE);
+        }
+
+        @Test
+        @DisplayName("A delete in the trash stores no flag: the message is expunged")
+        void purgeStoresNoFlag() throws Exception {
+            when(pendingMoves.findWaitingOfUid(ACCOUNT_ID, TRASH, UID))
+                    .thenReturn(List.of(move(null).withWaitingFlags(true, true, null)));
+            when(folder.getUIDValidity()).thenReturn(UID_VALIDITY);
+            when(folder.getMessageByUID(UID)).thenReturn(message);
+            stubExecutorRuns(TRASH);
+
+            service.hardDeleteAsync(ACCOUNT_ID, TRASH, UID);
+
+            verify(message, never()).setFlag(eq(Flags.Flag.SEEN), anyBoolean());
+            verify(message, never()).setFlag(eq(Flags.Flag.FLAGGED), anyBoolean());
+            verify(message).setFlag(Flags.Flag.DELETED, true);
+            verify(pendingMoves).settle(MOVE_ID);
+        }
+
+        @Test
+        @DisplayName("Nothing waiting: the folder is not opened")
+        void nothingWaitingOpensNothing() {
+            when(pendingMoves.findWaitingOfUid(ACCOUNT_ID, INBOX, UID)).thenReturn(List.of());
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(folderExecutor, never()).executeReadWrite(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("A connection that cannot be opened keeps the record, and nothing escapes the async task")
+        void connectionFailureKeepsTheRecord() {
+            when(pendingMoves.findWaitingOfUid(ACCOUNT_ID, INBOX, UID)).thenReturn(List.of(move(TRASH)));
+            doThrow(new MailConnectionException("IMAP session not opened by the provider",
+                    new IOException("User is authenticated but not connected."))).when(folderExecutor)
+                    .executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(INBOX), any());
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verifyRecordKept();
+            verify(metrics).recordMove(MailMetrics.OUTCOME_FAILURE);
+        }
+
+        @Test
+        @DisplayName("A connection that drops under the MOVE keeps the record")
+        void droppedMoveKeepsTheRecord() throws Exception {
+            waiting(move(TRASH));
+            sourceHoldsTheMessage();
+            targetOpens("MOVE");
+            doThrow(new FolderClosedException(folder, "connection reset")).when(folder)
+                    .moveMessages(any(Message[].class), eq(dest));
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verifyRecordKept();
+            verify(metrics).recordMove(MailMetrics.OUTCOME_FAILURE);
+        }
+
+        @Test
+        @DisplayName("A MOVE the server answers NO is refused: the record stays to bring the message back")
+        void refusedMoveMarksTheRecordRefused() throws Exception {
+            waiting(move(TRASH));
+            sourceHoldsTheMessage();
+            targetOpens("MOVE");
+            doThrow(new MessagingException("MOVE failed", new CommandFailedException("NO [OVERQUOTA] MOVE failed")))
+                    .when(folder).moveMessages(any(Message[].class), eq(dest));
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(pendingMoves).markRefused(MOVE_ID);
+            verify(pendingMoves, never()).settle(anyLong());
+            verify(metrics).recordMove(MailMetrics.OUTCOME_FAILURE);
+        }
+
+        @Test
+        @DisplayName("A MOVE answered by a NO that says the refusal passes keeps the record, like a dropped connection")
+        void moveRefusedForNowKeepsTheRecord() throws Exception {
+            waiting(move(TRASH));
+            sourceHoldsTheMessage();
+            targetOpens("MOVE");
+            doThrow(no("A7 NO [UNAVAILABLE] Temporary failure")).when(folder).moveMessages(any(Message[].class),
+                    eq(dest));
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verifyRecordKept();
+            verify(metrics).recordMove(MailMetrics.OUTCOME_FAILURE);
+        }
+
+        @Test
+        @DisplayName("A target that no longer exists refuses the move")
+        void missingTargetRefusesTheMove() throws Exception {
+            waiting(move(TRASH));
+            sourceHoldsTheMessage();
+            when(folder.getStore()).thenReturn(store);
+            when(connectionManager.openFolder(store, TRASH, Folder.READ_WRITE))
+                    .thenThrow(new FolderNotFoundException(dest, "Trash does not exist"));
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(pendingMoves).markRefused(MOVE_ID);
+            verify(folder, never()).moveMessages(any(Message[].class), any(Folder.class));
+        }
+
+        @Test
+        @DisplayName("A UID no longer in the folder settles the move: what the user asked for holds")
+        void goneMessageSettlesTheMove() throws Exception {
+            waiting(move(TRASH));
+            when(folder.getUIDValidity()).thenReturn(UID_VALIDITY);
+            when(folder.getMessageByUID(UID)).thenReturn(null);
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(pendingMoves).settle(MOVE_ID);
+            verify(connectionManager, never()).openFolder(any(), anyString(), anyInt());
+        }
+
+        @Test
+        @DisplayName("A UID fetched under another UIDVALIDITY is never moved: it names another message now")
+        void uidOfAnotherUidValidityIsNotMoved() throws Exception {
+            waiting(move(TRASH));
+            when(folder.getUIDValidity()).thenReturn(UID_VALIDITY + 1);
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(folder, never()).getMessageByUID(anyLong());
+            verify(pendingMoves).settle(MOVE_ID);
+            verify(pendingMoves, never()).markRefused(anyLong());
+        }
+
+        @Test
+        @DisplayName("A folder gone from the server drops the moves out of it")
+        void goneFolderDropsItsMoves() {
+            when(pendingMoves.findWaitingOfUid(ACCOUNT_ID, INBOX, UID)).thenReturn(List.of(move(TRASH)));
+            doThrow(new ResourceNotFoundException("Folder 'INBOX' was not found on the server.",
+                    "error.folder.notFoundOnServer")).when(folderExecutor)
+                    .executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(INBOX), any());
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(pendingMoves).settle(MOVE_ID);
+            verify(pendingMoves, never()).markRefused(anyLong());
+        }
+
+        @Test
+        @DisplayName("A folder the server opens read-only refuses every move out of it")
+        void readOnlyFolderRefusesItsMoves() {
+            when(pendingMoves.findWaitingOfUid(ACCOUNT_ID, INBOX, UID)).thenReturn(List.of(move(TRASH)));
+            doThrow(new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR, "Failed",
+                    new ReadOnlyFolderException(folder, "Cannot open in desired mode"))).when(folderExecutor)
+                    .executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(INBOX), any());
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(pendingMoves).markRefused(MOVE_ID);
+            verify(pendingMoves, never()).settle(anyLong());
+        }
+
+        @Test
+        @DisplayName("Without MOVE: the target's UIDNEXT is recorded before the COPY, then \\Deleted and UID EXPUNGE")
+        void copyRecordsTheTargetBeforeCopying() throws Exception {
+            waiting(move(TRASH));
+            sourceHoldsTheMessage();
+            targetOpens("UIDPLUS");
+            when(dest.getUIDValidity()).thenReturn(5L);
+            when(dest.getUIDNext()).thenReturn(50L);
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            InOrder order = inOrder(pendingMoves, folder, message);
+            order.verify(pendingMoves).recordCopyTarget(MOVE_ID, 5L, 50L);
+            order.verify(folder).copyMessages(new Message[]{message}, dest);
+            order.verify(message).setFlag(Flags.Flag.DELETED, true);
+            order.verify(folder).expunge(new Message[]{message});
+            order.verify(pendingMoves).settle(MOVE_ID);
+            verify(folder, never()).moveMessages(any(Message[].class), any(Folder.class));
+        }
+
+        @Test
+        @DisplayName("A retried COPY whose copy already landed above the recorded UIDNEXT is not copied again")
+        void copyThatLandedIsNotCopiedAgain() throws Exception {
+            waiting(move(TRASH).withCopyTarget(5L, 50L));
+            sourceHoldsTheMessage();
+            targetOpens("UIDPLUS");
+            when(dest.getUIDValidity()).thenReturn(5L);
+            when(message.getHeader("Message-ID")).thenReturn(new String[]{"<a@example.com>"});
+            Message copy = mock(Message.class);
+            when(dest.getMessagesByUID(50L, UIDFolder.MAXUID)).thenReturn(new Message[]{copy});
+            when(dest.getUID(copy)).thenReturn(51L);
+            when(dest.search(any(HeaderTerm.class), eq(new Message[]{copy}))).thenReturn(new Message[]{copy});
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(folder, never()).copyMessages(any(Message[].class), any(Folder.class));
+            verify(pendingMoves, never()).recordCopyTarget(anyLong(), anyLong(), anyLong());
+            verify(message).setFlag(Flags.Flag.DELETED, true);
+            verify(folder).expunge(new Message[]{message});
+            verify(pendingMoves).settle(MOVE_ID);
+        }
+
+        @Test
+        @DisplayName("A message the target held before the first COPY does not count as the copy")
+        void aMessageBelowTheRecordedUidNextIsNotTheCopy() throws Exception {
+            waiting(move(TRASH).withCopyTarget(5L, 50L));
+            sourceHoldsTheMessage();
+            targetOpens("UIDPLUS");
+            when(dest.getUIDValidity()).thenReturn(5L);
+            when(message.getHeader("Message-ID")).thenReturn(new String[]{"<a@example.com>"});
+            // 50:* names the folder's last message even when its UID is below 50.
+            Message older = mock(Message.class);
+            when(dest.getMessagesByUID(50L, UIDFolder.MAXUID)).thenReturn(new Message[]{older});
+            when(dest.getUID(older)).thenReturn(48L);
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(dest, never()).search(any(), any(Message[].class));
+            verify(folder).copyMessages(new Message[]{message}, dest);
+        }
+
+        @Test
+        @DisplayName("Without a Message-ID a retried COPY copies again: a duplicate at worst, never a loss")
+        void aMessageWithoutMessageIdIsCopiedAgain() throws Exception {
+            waiting(move(TRASH).withCopyTarget(5L, 50L));
+            sourceHoldsTheMessage();
+            targetOpens("UIDPLUS");
+            when(dest.getUIDValidity()).thenReturn(5L);
+            when(message.getHeader("Message-ID")).thenReturn(null);
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(dest, never()).getMessagesByUID(anyLong(), anyLong());
+            verify(folder).copyMessages(new Message[]{message}, dest);
+            // The UIDNEXT of the first attempt still bounds every copy since.
+            verify(pendingMoves, never()).recordCopyTarget(anyLong(), anyLong(), anyLong());
+            verify(pendingMoves).settle(MOVE_ID);
+        }
+
+        /*
+         * Neither MOVE nor UIDPLUS: a plain EXPUNGE is the only way to finish the move,
+         * and it takes the folder's other \Deleted messages with it (#1067). Angus
+         * refuses UID EXPUNGE there, so sending it would fail the move on every
+         * attempt.
+         */
+        @Test
+        @DisplayName("Without MOVE or UIDPLUS the COPY is finished with a plain EXPUNGE")
+        void copyWithoutUidplusFinishesWithAPlainExpunge() throws Exception {
+            waiting(move(TRASH));
+            sourceHoldsTheMessage();
+            targetOpens();
+            when(dest.getUIDValidity()).thenReturn(5L);
+            when(dest.getUIDNext()).thenReturn(50L);
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(folder).copyMessages(new Message[]{message}, dest);
+            verify(message).setFlag(Flags.Flag.DELETED, true);
+            verify(folder).expunge();
+            verify(folder, never()).expunge(any(Message[].class));
+            verify(pendingMoves).settle(MOVE_ID);
+        }
+
+        @Test
+        @DisplayName("A delete in the trash sets \\Deleted, expunges only its message and settles its record")
+        void purgeExpungesAndSettlesTheRecord() throws Exception {
+            when(pendingMoves.findWaitingOfUid(ACCOUNT_ID, TRASH, UID)).thenReturn(List.of(move(null)));
+            when(folder.getUIDValidity()).thenReturn(UID_VALIDITY);
+            when(folder.getMessageByUID(UID)).thenReturn(message);
+            advertises(folder, "UIDPLUS");
+            stubExecutorRuns(TRASH);
+
+            service.hardDeleteAsync(ACCOUNT_ID, TRASH, UID);
+
+            InOrder order = inOrder(message, folder, pendingMoves);
+            order.verify(message).setFlag(Flags.Flag.DELETED, true);
+            order.verify(folder).expunge(new Message[]{message});
+            order.verify(pendingMoves).settle(MOVE_ID);
+            verify(folder, never()).expunge();
+            verify(metrics).recordPurge(MailMetrics.OUTCOME_SUCCESS);
+            verify(folderListCache).invalidate(ACCOUNT_ID);
+        }
+
+        @Test
+        @DisplayName("A delete in the trash without UIDPLUS falls back to a plain EXPUNGE")
+        void purgeWithoutUidplusExpungesTheFolder() throws Exception {
+            when(pendingMoves.findWaitingOfUid(ACCOUNT_ID, TRASH, UID)).thenReturn(List.of(move(null)));
+            when(folder.getUIDValidity()).thenReturn(UID_VALIDITY);
+            when(folder.getMessageByUID(UID)).thenReturn(message);
+            advertises(folder);
+            stubExecutorRuns(TRASH);
+
+            service.hardDeleteAsync(ACCOUNT_ID, TRASH, UID);
+
+            verify(folder).expunge();
+            verify(folder, never()).expunge(any(Message[].class));
+            verify(pendingMoves).settle(MOVE_ID);
+        }
+
+        @Test
+        @DisplayName("A delete in the trash whose connection fails keeps its record")
+        void purgeConnectionFailureKeepsTheRecord() {
+            when(pendingMoves.findWaitingOfUid(ACCOUNT_ID, TRASH, UID)).thenReturn(List.of(move(null)));
+            doThrow(new MailConnectionException("Critical IMAP error", new IOException("Connection refused")))
+                    .when(folderExecutor).executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(TRASH), any());
+
+            service.hardDeleteAsync(ACCOUNT_ID, TRASH, UID);
+
+            verifyRecordKept();
+            verify(metrics).recordPurge(MailMetrics.OUTCOME_FAILURE);
+            verify(folderListCache, never()).invalidate(ACCOUNT_ID);
+        }
+
+        @Test
+        @DisplayName("The sync's replay opens nothing when no move waits")
+        void replayWithNothingWaitingOpensNothing() {
+            when(pendingMoves.countWaiting(ACCOUNT_ID, INBOX)).thenReturn(0L);
+
+            service.replayPendingMoves(ACCOUNT_ID, INBOX);
+
+            verify(folderExecutor, never()).executeReadWrite(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("The sync's replay never throws: a failure keeps the records for the next cycle")
+        void replayFailureKeepsTheRecords() {
+            when(pendingMoves.countWaiting(ACCOUNT_ID, INBOX)).thenReturn(1L);
+            doThrow(new MailConnectionException("Critical IMAP error", new IOException("Connection refused")))
+                    .when(folderExecutor).executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(INBOX), any());
+
+            service.replayPendingMoves(ACCOUNT_ID, INBOX);
+
+            verifyRecordKept();
+        }
+
+        @Test
+        @DisplayName("The account's replay carries out every folder with a move waiting, the user's own included")
+        void accountReplayCoversEveryFolder() {
+            when(pendingMoves.findFoldersWithWaiting(ACCOUNT_ID)).thenReturn(List.of(INBOX, "Projects"));
+
+            service.replayAllPendingMoves(ACCOUNT_ID);
+
+            verify(pendingMoves).countWaiting(ACCOUNT_ID, INBOX);
+            verify(pendingMoves).countWaiting(ACCOUNT_ID, "Projects");
+        }
+
+        private PendingServerMoveEntity move(@Nullable String target) {
+            return new PendingServerMoveEntity(MOVE_ID, ACCOUNT_ID, target == null ? TRASH : INBOX, UID_VALIDITY, UID,
+                    target);
+        }
+
+        private void waiting(PendingServerMoveEntity move) {
+            when(pendingMoves.findWaitingOfUid(ACCOUNT_ID, INBOX, UID)).thenReturn(List.of(move));
+            // What ImapFolderExecutor makes of a MessagingException the action throws.
+            when(folderExecutor.executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(INBOX), any()))
+                    .thenAnswer(invocation -> {
+                        try {
+                            return invocation.<ImapFolderAction<?>>getArgument(3).apply(folder, folder);
+                        } catch (MessagingException e) {
+                            throw new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR, "Failed", e);
+                        }
+                    });
+        }
+
+        private void sourceHoldsTheMessage() throws MessagingException {
+            when(folder.getUIDValidity()).thenReturn(UID_VALIDITY);
+            when(folder.getMessageByUID(UID)).thenReturn(message);
+        }
+
+        /** The target opens, and the source's connection advertises these. */
+        private void targetOpens(String... capabilities) throws Exception {
+            when(folder.getStore()).thenReturn(store);
+            advertises(folder, capabilities);
+            when(connectionManager.openFolder(store, TRASH, Folder.READ_WRITE)).thenReturn(dest);
+            when(dest.isOpen()).thenReturn(true);
+        }
+
+        private void stubExecutorRuns(String folderName) {
+            when(folderExecutor.executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(folderName), any()))
+                    .thenAnswer(invocation -> invocation.<ImapFolderAction<?>>getArgument(3).apply(folder, folder));
+        }
+
+        private void verifyRecordKept() {
+            verify(pendingMoves, never()).settle(anyLong());
+            verify(pendingMoves, never()).markRefused(anyLong());
+        }
     }
 
     /**
@@ -553,7 +976,8 @@ class ImapActionServiceTest {
     @Test
     void hardDeleteExpungesOnlyItsMessageWhereTheServerHasUidplus() throws Exception {
         ImapActionService service = service(new FolderListCache());
-        IMAPFolder folder = imapFolderAdvertisingUidplus(true);
+        IMAPFolder folder = mock(IMAPFolder.class);
+        advertises(folder, "UIDPLUS");
         Message msg = mock(Message.class);
         when(folder.getMessageByUID(DRAFT_UID)).thenReturn(msg);
         stubExecutorRunsAction(folder, folder);
@@ -574,7 +998,8 @@ class ImapActionServiceTest {
     @Test
     void hardDeleteFallsBackToAPlainExpungeWithoutUidplus() throws Exception {
         ImapActionService service = service(new FolderListCache());
-        IMAPFolder folder = imapFolderAdvertisingUidplus(false);
+        IMAPFolder folder = mock(IMAPFolder.class);
+        advertises(folder);
         Message msg = mock(Message.class);
         when(folder.getMessageByUID(DRAFT_UID)).thenReturn(msg);
         stubExecutorRunsAction(folder, folder);
@@ -584,99 +1009,6 @@ class ImapActionServiceTest {
         assertThat(result).isTrue();
         verify(folder).expunge();
         verify(folder, never()).expunge(any(Message[].class));
-    }
-
-    /**
-     * A server with neither MOVE nor UIDPLUS: the COPY fallback used to send UID
-     * EXPUNGE regardless, which Angus refuses without UIDPLUS, so the move was
-     * logged as failed and only the executor's expunging close completed it. That
-     * close expunges nothing now, so the fallback has to finish the move itself.
-     */
-    @Test
-    void moveWithoutMoveOrUidplusCompletesWithAPlainExpunge() throws Exception {
-        ImapActionService service = service(new FolderListCache());
-        IMAPFolder source = imapFolderAdvertisingUidplus(false);
-        Folder destination = mock(Folder.class);
-        Message msg = mock(Message.class);
-        when(source.getMessageByUID(42L)).thenReturn(msg);
-        when(connectionManager.openFolder(any(), eq("Archive"), eq(Folder.READ_WRITE))).thenReturn(destination);
-        doThrow(new MessagingException("MOVE not supported")).when(source).moveMessages(any(), eq(destination));
-        when(folderExecutor.executeReadWrite(eq(7L), eq(Lane.BACKGROUND), eq("INBOX"), any()))
-                .thenAnswer(invocation -> {
-                    ImapFolderAction<?> action = invocation.getArgument(3);
-                    return action.apply(source, source);
-                });
-
-        service.moveOnServerAsync(7L, "INBOX", "Archive", 42L, null);
-
-        verify(source).copyMessages(new Message[]{msg}, destination);
-        verify(msg).setFlag(Flags.Flag.DELETED, true);
-        verify(source).expunge();
-        verify(metrics).recordMove(MailMetrics.OUTCOME_SUCCESS);
-    }
-
-    /**
-     * An Angus folder whose connection does or does not advertise UIDPLUS. The
-     * protocol command the service hands {@link IMAPFolder#doCommand} is run
-     * against a protocol mock, so the test sees what the service asks for rather
-     * than a canned answer.
-     */
-    private static IMAPFolder imapFolderAdvertisingUidplus(boolean uidplus) throws Exception {
-        IMAPFolder folder = mock(IMAPFolder.class);
-        IMAPProtocol protocol = mock(IMAPProtocol.class);
-        when(protocol.hasCapability("UIDPLUS")).thenReturn(uidplus);
-        when(folder.doCommand(any())).thenAnswer(invocation -> {
-            IMAPFolder.ProtocolCommand command = invocation.getArgument(0);
-            return command.doCommand(protocol);
-        });
-        return folder;
-    }
-
-    @Test
-    void hardDeleteAsyncRecordsSuccessAndInvalidatesFolderListOnPurge() throws Exception {
-        FolderListCache folderListCache = mock(FolderListCache.class);
-        ImapActionService service = service(folderListCache);
-        Folder folder = mock(Folder.class);
-        UIDFolder uidFolder = mock(UIDFolder.class);
-        Message msg = mock(Message.class);
-        when(uidFolder.getMessageByUID(DRAFT_UID)).thenReturn(msg);
-        stubExecutorRunsAction(folder, uidFolder);
-
-        service.hardDeleteAsync(ACCOUNT_ID, DRAFTS, DRAFT_UID);
-
-        verify(folder).expunge();
-        verify(metrics).recordPurge(MailMetrics.OUTCOME_SUCCESS);
-        verify(folderListCache).invalidate(ACCOUNT_ID);
-    }
-
-    @Test
-    void hardDeleteAsyncRecordsFailureWhenExpungeFails() throws Exception {
-        FolderListCache folderListCache = mock(FolderListCache.class);
-        ImapActionService service = service(folderListCache);
-        Folder folder = mock(Folder.class);
-        UIDFolder uidFolder = mock(UIDFolder.class);
-        Message msg = mock(Message.class);
-        when(uidFolder.getMessageByUID(DRAFT_UID)).thenReturn(msg);
-        doThrow(new jakarta.mail.MessagingException("EXPUNGE failed")).when(folder).expunge();
-        stubExecutorRunsAction(folder, uidFolder);
-
-        service.hardDeleteAsync(ACCOUNT_ID, DRAFTS, DRAFT_UID);
-
-        verify(metrics).recordPurge(MailMetrics.OUTCOME_FAILURE);
-        verify(folderListCache, never()).invalidate(ACCOUNT_ID);
-    }
-
-    @Test
-    void hardDeleteAsyncRecordsFailureWhenExecutorThrows() {
-        FolderListCache folderListCache = mock(FolderListCache.class);
-        ImapActionService service = service(folderListCache);
-        doThrow(new RuntimeException("connection down")).when(folderExecutor).executeReadWrite(eq(ACCOUNT_ID),
-                eq(Lane.BACKGROUND), eq(DRAFTS), any());
-
-        service.hardDeleteAsync(ACCOUNT_ID, DRAFTS, DRAFT_UID);
-
-        verify(metrics).recordPurge(MailMetrics.OUTCOME_FAILURE);
-        verify(folderListCache, never()).invalidate(ACCOUNT_ID);
     }
 
     /**

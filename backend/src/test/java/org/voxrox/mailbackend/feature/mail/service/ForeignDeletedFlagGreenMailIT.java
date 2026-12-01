@@ -191,8 +191,7 @@ class ForeignDeletedFlagGreenMailIT {
          * The click's path (#1063): a pass mirrors the folder, the click marks the row
          * as waiting for the server, and its dispatched write stores what waits.
          */
-        AopTestUtils.<MailSyncService>getUltimateTargetObject(mailSyncService)
-                .syncAllFolders(accountRepository.findById(account.getId()).orElseThrow(), SyncTrigger.SCHEDULED);
+        mirrorTheFolder();
         messageService.updateFlagByUser(actedOnRow().getStableId(), MessageFlag.SEEN, true);
         actions.writePendingFlagsAsync(account.getId(), INBOX, actedOnUid);
 
@@ -209,10 +208,32 @@ class ForeignDeletedFlagGreenMailIT {
     @Test
     @DisplayName("Moving a message keeps a message another client marked deleted")
     void movingKeepsAMessageMarkedDeletedElsewhere() throws Exception {
-        actions.moveOnServerAsync(account.getId(), INBOX, ARCHIVE, actedOnUid, null);
+        // The move's path (#1063): the row goes with a record, and the dispatch carries
+        // the record out.
+        mirrorTheFolder();
+        messageService.deleteByUser(actedOnRow().getStableId(), ARCHIVE);
+        actions.moveOnServerAsync(account.getId(), INBOX, actedOnUid);
 
         assertThat(subjectsIn(ARCHIVE)).as("the move itself").containsExactly(ACTED_ON);
         assertMarkedMessageKept();
+    }
+
+    @Test
+    @DisplayName("Deleting a message in the trash keeps a message another client marked deleted")
+    void deleteInTrashKeepsAMessageMarkedDeletedElsewhere() throws Exception {
+        // A delete inside the trash is a record without a target; the folder's name
+        // does not enter into it.
+        mirrorTheFolder();
+        messageService.deleteByUser(actedOnRow().getStableId(), null);
+        actions.hardDeleteAsync(account.getId(), INBOX, actedOnUid);
+
+        assertThat(subjectsIn(INBOX)).as("the delete itself").doesNotContain(ACTED_ON);
+        assertMarkedMessageKept();
+    }
+
+    private void mirrorTheFolder() {
+        AopTestUtils.<MailSyncService>getUltimateTargetObject(mailSyncService)
+                .syncAllFolders(accountRepository.findById(account.getId()).orElseThrow(), SyncTrigger.SCHEDULED);
     }
 
     @Test

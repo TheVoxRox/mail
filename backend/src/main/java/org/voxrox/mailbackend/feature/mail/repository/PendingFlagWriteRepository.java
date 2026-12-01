@@ -62,14 +62,6 @@ public interface PendingFlagWriteRepository extends JpaRepository<PendingFlagWri
     List<PendingFlagRow> findPendingOfUid(@Param("accId") Long accountId, @Param("folder") String folderName,
             @Param("uid") Long uid);
 
-    /*
-     * The same by the message's stable id, for a move or delete that is about to
-     * remove the row and its mark with it
-     * (MessageService.deleteTakingWaitingFlags).
-     */
-    @Query(PENDING_FLAG_ROW + "WHERE m.stableId = :stableId AND " + WAITING)
-    List<PendingFlagRow> findPendingOfStableId(@Param("stableId") String stableId);
-
     @Query("SELECT COUNT(p) FROM PendingFlagWriteEntity p JOIN MessageEntity m ON m.id = p.messageId "
             + "WHERE m.account.id = :accId AND m.folderName = :folder AND " + WAITING)
     long countPending(@Param("accId") Long accountId, @Param("folder") String folderName);

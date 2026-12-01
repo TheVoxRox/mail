@@ -40,6 +40,21 @@ Entries before 2026-09-17 predate that split and are left as written.
   `UNAVAILABLE`, `SERVERBUG` or `INUSE`) no longer drops the change, and after
   a lasting one the app shows the server's state again on Gmail too, where it
   used to keep the refused value for good (#1063).
+- A message moved to another folder, deleted, or deleted for good in the trash
+  while the mail server cannot be reached is moved or deleted on the server
+  once it can be reached. Until now the server's half of such an action was
+  logged and dropped when it failed, and the message stayed where it was on
+  the server. The next sync then brought it back, undoing the action without a
+  word. For the newest message of the folder, the usual case of deleting what
+  just arrived, it never came back: it was gone in the app but still on the
+  server, in every other client and in the folder's unread count. The action
+  now waits until the server has carried it out, survives a restart of the
+  app, and keeps the message out of the app meanwhile. A message read and then
+  moved during the outage arrives read, as the read waits with the move. A
+  move the server refuses, because the target folder is gone or the mailbox is
+  full, brings the message back to its folder in the app. The database
+  migration of the flag change above also adds the table that records which
+  actions wait, so the release adds one migration for both (#1063).
 - Marking a message read or flagged, moving it or deleting it no longer
   permanently deletes the folder's other messages that another mail client
   marked as deleted. Thunderbird in "mark as deleted" mode and similar clients

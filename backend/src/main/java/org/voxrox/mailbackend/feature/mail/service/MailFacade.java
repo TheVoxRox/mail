@@ -21,7 +21,6 @@ import org.voxrox.mailbackend.feature.mail.dto.*;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
-import org.voxrox.mailbackend.feature.mail.repository.PendingFlagRow;
 import org.voxrox.mailbackend.util.AuditLog;
 import org.voxrox.mailbackend.util.LogCategory;
 import org.voxrox.mailbackend.util.LogMasker;
@@ -260,14 +259,15 @@ public class MailFacade {
      * Permanent delete for a message already in the trash folder: sync local delete
      * + async server expunge + audit log. Same local-write-first ordering as
      * {@link #executeMove} — the provider action is dispatched only once the local
-     * delete has committed.
+     * delete has committed — and the same record kept until the server has expunged
+     * the message.
      */
     private void executePurge(MessageEntity entity) {
         Long accountId = entity.getAccount().getId();
         String folderName = entity.getFolderName();
         String stableId = entity.getStableId();
 
-        withDbWriteRetry(() -> messageService.deleteByStableId(stableId));
+        withDbWriteRetry(() -> messageService.deleteByUser(stableId, null));
         imapActionService.hardDeleteAsync(accountId, folderName, entity.getUid());
 
         AuditLog.success("mail_purge", LogMasker.maskEmail(entity.getAccount().getEmail()),
@@ -331,13 +331,20 @@ public class MailFacade {
          * action is only dispatched once the local write has definitely succeeded. The
          * previous order dispatched from inside a still-open transaction: a rollback
          * after the dispatch left the server-side move running anyway and the local row
-         * resurrected. The delete hands back the flags the server has not stored yet,
-         * whose mark goes with the row, and the move stores them first (#1063).
+         * resurrected.
+         *
+         * The same transaction records the move as not yet carried out by the server
+         * (#1063), and the server write deletes the record once the server has. A write
+         * that fails leaves it, so the folder's next sync moves the message again, and
+         * no download brings it back here meanwhile. Before, a failed write was logged
+         * and dropped: the sync then downloaded the message back, undoing the move, or,
+         * for the newest message of the folder, never did, leaving it gone here and
+         * still on the server. The record also takes the flags the server has not
+         * stored yet, whose mark goes with the row, and every attempt at the move
+         * stores them first.
          */
-        Optional<PendingFlagRow> waitingFlags = dbWriteRetryTemplate
-                .execute(_ -> messageService.deleteTakingWaitingFlags(stableId));
-        imapActionService.moveOnServerAsync(accountId, sourceFolder, targetFolder, entity.getUid(),
-                waitingFlags.orElse(null));
+        withDbWriteRetry(() -> messageService.deleteByUser(stableId, targetFolder));
+        imapActionService.moveOnServerAsync(accountId, sourceFolder, entity.getUid());
 
         AuditLog.success(auditAction, LogMasker.maskEmail(entity.getAccount().getEmail()),
                 "stable_id=" + stableId + " from=" + sourceFolder + " to=" + targetFolder);

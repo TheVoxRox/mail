@@ -1,5 +1,6 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -9,8 +10,8 @@ import org.voxrox.mailbackend.feature.mail.dto.MailSummaryResponse;
 import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
-import org.voxrox.mailbackend.feature.mail.repository.PendingFlagRow;
 import org.voxrox.mailbackend.feature.mail.repository.PendingFlagWriteRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 
 import module java.base;
 
@@ -19,10 +20,13 @@ public class MessageService {
 
     private final MessageRepository messageRepository;
     private final PendingFlagWriteRepository pendingFlagWriteRepository;
+    private final PendingServerMoveRepository pendingServerMoveRepository;
 
-    public MessageService(MessageRepository messageRepository, PendingFlagWriteRepository pendingFlagWriteRepository) {
+    public MessageService(MessageRepository messageRepository, PendingFlagWriteRepository pendingFlagWriteRepository,
+            PendingServerMoveRepository pendingServerMoveRepository) {
         this.messageRepository = messageRepository;
         this.pendingFlagWriteRepository = pendingFlagWriteRepository;
+        this.pendingServerMoveRepository = pendingServerMoveRepository;
     }
 
     /**
@@ -102,21 +106,25 @@ public class MessageService {
     }
 
     /**
-     * Deletes the row of a message the user moves, and hands back its flags that
-     * the server has not stored yet (#1063), so that the move can store them before
-     * it moves the message. The mark goes with the row (ON DELETE CASCADE), and the
-     * write that was waiting for it then finds nothing: without this a message read
-     * and moved at once arrived in the target folder unread.
-     * <p>
-     * Read in the transaction that deletes, so a click between the two is either in
-     * what comes back or fails the delete, which is then retried.
+     * The user's move or delete of one message: the record that the server has yet
+     * to carry it out (#1063), and the removal of the local row, in one
+     * transaction, so neither is ever written without the other. The record names
+     * the message by folder, UIDVALIDITY and UID, copied from the row before it
+     * goes, because nothing else is left to name it once it has. It also takes the
+     * row's flags that the server has not stored yet, whose mark goes with the row
+     * (ON DELETE CASCADE): the move stores them before it moves the message, on
+     * every attempt, so a message read and moved at once arrives read even when the
+     * move has to wait for the server. A short transaction with no IMAP inside it;
+     * the server write is dispatched after it commits.
+     *
+     * @param targetFolder
+     *            where the message goes, or {@code null} for a delete inside the
+     *            trash, which expunges it
      */
     @Transactional
-    public Optional<PendingFlagRow> deleteTakingWaitingFlags(String stableId) {
-        Optional<PendingFlagRow> waiting = pendingFlagWriteRepository.findPendingOfStableId(stableId).stream()
-                .findFirst();
+    public void deleteByUser(String stableId, @Nullable String targetFolder) {
+        pendingServerMoveRepository.record(stableId, targetFolder);
         messageRepository.deleteByStableId(stableId);
-        return waiting;
     }
 
     /**
