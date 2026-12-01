@@ -469,7 +469,7 @@ class ImapActionServiceTest {
         void moveTheServerTakesSettlesTheRecord() throws Exception {
             waiting(move(TRASH));
             sourceHoldsTheMessage();
-            targetOpens("MOVE");
+            targetNamed("MOVE");
 
             service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
 
@@ -477,7 +477,25 @@ class ImapActionServiceTest {
             verify(pendingMoves).settle(MOVE_ID);
             verify(metrics).recordMove(MailMetrics.OUTCOME_SUCCESS);
             verify(folderListCache).invalidate(ACCOUNT_ID);
-            verify(dest).close(false);
+        }
+
+        /*
+         * MOVE names the target without selecting it. Opening the target took a second
+         * connection, as the source holds the one Angus keeps pooled: a sign-in per
+         * message moved (ImapConnectionReuseGreenMailIT).
+         */
+        @Test
+        @DisplayName("IMAP MOVE leaves the target closed")
+        void moveLeavesTheTargetClosed() throws Exception {
+            waiting(move(TRASH));
+            sourceHoldsTheMessage();
+            targetNamed("MOVE");
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(connectionManager, never()).openFolder(any(), anyString(), anyInt());
+            verify(dest, never()).open(anyInt());
+            verify(folder).moveMessages(new Message[]{message}, dest);
         }
 
         /*
@@ -489,7 +507,7 @@ class ImapActionServiceTest {
         void storesTheRecordsWaitingFlagsBeforeTheMove() throws Exception {
             waiting(move(TRASH).withWaitingFlags(true, null, false));
             sourceHoldsTheMessage();
-            targetOpens("MOVE");
+            targetNamed("MOVE");
 
             service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
 
@@ -506,7 +524,7 @@ class ImapActionServiceTest {
         void flagRefusedForGoodStillMoves() throws Exception {
             waiting(move(TRASH).withWaitingFlags(true, null, null));
             sourceHoldsTheMessage();
-            targetOpens("MOVE");
+            targetNamed("MOVE");
             doThrow(no("A7 NO [CANNOT] Flag not allowed")).when(message).setFlag(Flags.Flag.SEEN, true);
 
             service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
@@ -577,7 +595,7 @@ class ImapActionServiceTest {
         void droppedMoveKeepsTheRecord() throws Exception {
             waiting(move(TRASH));
             sourceHoldsTheMessage();
-            targetOpens("MOVE");
+            targetNamed("MOVE");
             doThrow(new FolderClosedException(folder, "connection reset")).when(folder)
                     .moveMessages(any(Message[].class), eq(dest));
 
@@ -592,7 +610,7 @@ class ImapActionServiceTest {
         void refusedMoveMarksTheRecordRefused() throws Exception {
             waiting(move(TRASH));
             sourceHoldsTheMessage();
-            targetOpens("MOVE");
+            targetNamed("MOVE");
             doThrow(new MessagingException("MOVE failed", new CommandFailedException("NO [OVERQUOTA] MOVE failed")))
                     .when(folder).moveMessages(any(Message[].class), eq(dest));
 
@@ -608,7 +626,7 @@ class ImapActionServiceTest {
         void moveRefusedForNowKeepsTheRecord() throws Exception {
             waiting(move(TRASH));
             sourceHoldsTheMessage();
-            targetOpens("MOVE");
+            targetNamed("MOVE");
             doThrow(no("A7 NO [UNAVAILABLE] Temporary failure")).when(folder).moveMessages(any(Message[].class),
                     eq(dest));
 
@@ -618,11 +636,28 @@ class ImapActionServiceTest {
             verify(metrics).recordMove(MailMetrics.OUTCOME_FAILURE);
         }
 
+        // What Angus raises for a MOVE the server answers NO [TRYCREATE].
         @Test
-        @DisplayName("A target that no longer exists refuses the move")
+        @DisplayName("A target that no longer exists refuses the MOVE")
         void missingTargetRefusesTheMove() throws Exception {
             waiting(move(TRASH));
             sourceHoldsTheMessage();
+            targetNamed("MOVE");
+            doThrow(new FolderNotFoundException(dest, "Trash does not exist")).when(folder)
+                    .moveMessages(any(Message[].class), eq(dest));
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(pendingMoves).markRefused(MOVE_ID);
+            verify(pendingMoves, never()).settle(anyLong());
+        }
+
+        @Test
+        @DisplayName("Without MOVE, a target that no longer exists refuses the move before any COPY")
+        void missingTargetRefusesTheCopy() throws Exception {
+            waiting(move(TRASH));
+            sourceHoldsTheMessage();
+            advertises(folder, "UIDPLUS");
             when(folder.getStore()).thenReturn(store);
             when(connectionManager.openFolder(store, TRASH, Folder.READ_WRITE))
                     .thenThrow(new FolderNotFoundException(dest, "Trash does not exist"));
@@ -630,7 +665,7 @@ class ImapActionServiceTest {
             service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
 
             verify(pendingMoves).markRefused(MOVE_ID);
-            verify(folder, never()).moveMessages(any(Message[].class), any(Folder.class));
+            verify(folder, never()).copyMessages(any(Message[].class), any(Folder.class));
         }
 
         @Test
@@ -894,6 +929,16 @@ class ImapActionServiceTest {
         private void sourceHoldsTheMessage() throws MessagingException {
             when(folder.getUIDValidity()).thenReturn(UID_VALIDITY);
             when(folder.getMessageByUID(UID)).thenReturn(message);
+        }
+
+        /**
+         * The target is named on the source's store without being opened, and the
+         * source's connection advertises these.
+         */
+        private void targetNamed(String... capabilities) throws Exception {
+            when(folder.getStore()).thenReturn(store);
+            when(store.getFolder(TRASH)).thenReturn(dest);
+            advertises(folder, capabilities);
         }
 
         /** The target opens, and the source's connection advertises these. */

@@ -1,8 +1,10 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
+import jakarta.mail.Folder;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Store;
 
+import org.eclipse.angus.mail.imap.IMAPFolder;
 import org.eclipse.angus.mail.imap.IMAPStore;
 
 /**
@@ -33,6 +35,8 @@ public final class ImapCapabilities {
     private static final String CAP_QRESYNC = "QRESYNC";
     private static final String CAP_ENABLE = "ENABLE";
 
+    private static final ImapCapabilities NONE = new ImapCapabilities(false, false, false);
+
     private final boolean condstore;
     private final boolean qresync;
     private final boolean condstoreSelect;
@@ -43,13 +47,45 @@ public final class ImapCapabilities {
         this.condstoreSelect = condstoreSelect;
     }
 
+    /**
+     * What the server advertises, asked of the store. Only while none of the
+     * store's folders is open: then use {@link #probe(Folder)}.
+     */
     public static ImapCapabilities probe(Store store) throws MessagingException {
         if (!(store instanceof IMAPStore imapStore)) {
-            return new ImapCapabilities(false, false, false);
+            return NONE;
         }
         boolean condstoreCap = imapStore.hasCapability(CAP_CONDSTORE);
         boolean qresyncCap = imapStore.hasCapability(CAP_QRESYNC);
-        boolean condstoreSelect = condstoreCap && imapStore.hasCapability(CAP_ENABLE);
+        return of(condstoreCap, qresyncCap, condstoreCap && imapStore.hasCapability(CAP_ENABLE));
+    }
+
+    /**
+     * What the server advertises, read off the connection the folder holds.
+     * <p>
+     * The one to use once a folder is open. Angus runs a store command on a
+     * connection of the store's own and keeps one connection pooled per store by
+     * default, which an open folder holds. Asking the store then logged a new
+     * connection in for the question and kept it, and the folder's own was logged
+     * out when the folder closed: one sign-in per folder and sync pass, on every
+     * account, until Gmail answered slowly and with {@code NO System Error}
+     * ({@code ImapConnectionReuseGreenMailIT}). Angus keeps the capabilities a
+     * connection was given, so asking the folder sends nothing; a closed folder is
+     * answered on the store's connection.
+     */
+    public static ImapCapabilities probe(Folder folder) throws MessagingException {
+        if (!(folder instanceof IMAPFolder imapFolder)) {
+            return NONE;
+        }
+        Object caps = imapFolder.doCommand(protocol -> {
+            boolean condstoreCap = protocol.hasCapability(CAP_CONDSTORE);
+            boolean qresyncCap = protocol.hasCapability(CAP_QRESYNC);
+            return of(condstoreCap, qresyncCap, condstoreCap && protocol.hasCapability(CAP_ENABLE));
+        });
+        return caps instanceof ImapCapabilities read ? read : NONE;
+    }
+
+    private static ImapCapabilities of(boolean condstoreCap, boolean qresyncCap, boolean condstoreSelect) {
         return new ImapCapabilities(condstoreCap || qresyncCap, qresyncCap, condstoreSelect);
     }
 
