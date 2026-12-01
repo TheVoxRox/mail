@@ -32,6 +32,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   it reads the server's flags, and a change that waits survives a restart of
   the app. A new database migration adds the small table that records which
   changes wait (#1063).
+- A flag change that waits for the server also reaches it from a folder the
+  regular sync does not visit, such as an archive, without that folder being
+  opened first. A message read and at once moved or deleted arrives read in
+  the target folder, as it did before the change above, which had lost the
+  read with the message's row. A temporary refusal by the server (a NO with
+  `UNAVAILABLE`, `SERVERBUG` or `INUSE`) no longer drops the change, and after
+  a lasting one the app shows the server's state again on Gmail too, where it
+  used to keep the refused value for good (#1063).
 
 ### Repo
 

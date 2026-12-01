@@ -104,13 +104,18 @@
   },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "477510ee772e89bb4b3dafc3daa87905bff4263f",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "afb7188f00814cc09ff658167bd27ab417401252"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "2687381a278474ed731aa784f11a296f009d5fd4",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "afb7188f00814cc09ff658167bd27ab417401252",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/FolderSyncStateRepository.java": "93199d0a795b7db08f34dbfc49c77a5193baed51"
     },
     "acknowledgements": [
       {
         "date": "2026-11-30",
         "note": "#1063: a flag the user changes now waits until the server stores it. MessageService.updateFlagByUser writes the value and a mark in pending_flag_writes (a new table from V3; its entity and repository sit outside Code paths) in one transaction. ImapActionService.writePendingFlagsAsync stores the row's value while it holds the lane, clears the mark only for the value it stored, and keeps it on every failure but a NO or BAD to the STORE, a read-only folder, a message gone from the folder or a moved UIDVALIDITY, which the old write never checked. MailSyncService.runFolderCycle first calls replayPendingFlags, which opens the folder READ_WRITE only when a mark waits, and MessageRepository.updateFlagsIfChanged leaves a marked flag alone. Every changed line was read. What a server can make of it: the replay sends a UID FETCH (UID) for the marked UIDs and one STORE per flag, value and batch of batch-size, all through BoundedImapProtocol like every other command (B1-8, B1-14). The marked UIDs are rows the user changed, and the READ_WRITE open closes as every user action's does (ImapFolderExecutor). No fetch, parse, persistence or window bound moves; deleteOlderThan and the pruner are unchanged. No TLS, sign-in or connect path changes. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-01",
+        "note": "#1063, review of the change above before it shipped. A move now stores the flags its local delete took (MessageService.deleteTakingWaitingFlags): one STORE per waiting flag on the message it is about to move, inside the move's own READ_WRITE lane hold, skipped for another UIDVALIDITY, and a NO or BAD to it does not stop the move. A NO to a replayed STORE that carries UNAVAILABLE, SERVERBUG or INUSE keeps the mark like a dropped connection; the code is read from Angus's parsed tagged response, never from its text. A final refusal or a read-only folder sets the folder's last_known_modseq to NULL (FolderSyncStateRepository.forgetModseqBaseline, a targeted UPDATE by account and folder), so its next cycle takes the existing first-cycle sweep bounded to the local UIDs, never CHANGEDSINCE 0; a server that refuses every STORE costs one such sweep per refused user change. The marks are now settled before the lane is released. syncAllFolders replays, through the same replayPendingFlags, the marks of folders the server listed that the pass does not cycle; the server names no folder a replay would not otherwise reach. The replay's UID FETCH (UID) is now split into batch-size windows. A failed replay logs one WARN line and no trace. Every changed line was read. No fetch, parse, persistence or window bound moves; no TLS, sign-in or connect path changes. Verdict unchanged."
       }
     ]
   }

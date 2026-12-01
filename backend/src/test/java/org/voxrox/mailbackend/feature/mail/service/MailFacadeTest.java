@@ -39,6 +39,7 @@ import org.voxrox.mailbackend.feature.mail.dto.*;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingFlagRow;
 
 /**
  * Unit tests for {@link MailFacade}.
@@ -449,8 +450,21 @@ class MailFacadeTest {
 
             mailFacade.moveToTrash(STABLE_ID);
 
-            verify(imapActionService).moveOnServerAsync(ACCOUNT_ID, FOLDER_INBOX, FOLDER_TRASH, UID);
-            verify(messageService).deleteByStableId(STABLE_ID);
+            verify(imapActionService).moveOnServerAsync(ACCOUNT_ID, FOLDER_INBOX, FOLDER_TRASH, UID, null);
+            verify(messageService).deleteTakingWaitingFlags(STABLE_ID);
+        }
+
+        @Test
+        @DisplayName("Hands the move the flags the server has not stored yet, whose mark goes with the row (#1063)")
+        void handsTheMoveTheWaitingFlags() {
+            PendingFlagRow waiting = new PendingFlagRow(UID, 1L, true, true, false, false, false, false);
+            when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
+            when(imapFolderService.findFolderNameByRoleOrThrow(ACCOUNT_ID, FolderRole.TRASH)).thenReturn(FOLDER_TRASH);
+            when(messageService.deleteTakingWaitingFlags(STABLE_ID)).thenReturn(Optional.of(waiting));
+
+            mailFacade.moveToTrash(STABLE_ID);
+
+            verify(imapActionService).moveOnServerAsync(ACCOUNT_ID, FOLDER_INBOX, FOLDER_TRASH, UID, waiting);
         }
 
         @Test
@@ -466,7 +480,7 @@ class MailFacadeTest {
             verify(imapActionService).hardDeleteAsync(ACCOUNT_ID, FOLDER_TRASH, UID);
             // A trash-to-trash move is a server no-op that resurrects the row on
             // the next sync — it must never be dispatched.
-            verify(imapActionService, never()).moveOnServerAsync(anyLong(), anyString(), anyString(), anyLong());
+            verify(imapActionService, never()).moveOnServerAsync(anyLong(), anyString(), anyString(), anyLong(), any());
         }
 
         @Test
@@ -519,8 +533,8 @@ class MailFacadeTest {
 
             mailFacade.moveToFolder(STABLE_ID, TARGET);
 
-            verify(imapActionService).moveOnServerAsync(ACCOUNT_ID, FOLDER_INBOX, TARGET, UID);
-            verify(messageService).deleteByStableId(STABLE_ID);
+            verify(imapActionService).moveOnServerAsync(ACCOUNT_ID, FOLDER_INBOX, TARGET, UID, null);
+            verify(messageService).deleteTakingWaitingFlags(STABLE_ID);
         }
 
         @Test
@@ -569,8 +583,8 @@ class MailFacadeTest {
                     .isInstanceOf(ResourceNotFoundException.class)
                     .extracting(e -> ((ResourceNotFoundException) e).getMessageKey())
                     .isEqualTo("error.folder.notFoundOnServer");
-            verify(imapActionService, never()).moveOnServerAsync(anyLong(), anyString(), anyString(), anyLong());
-            verify(messageService, never()).deleteByStableId(anyString());
+            verify(imapActionService, never()).moveOnServerAsync(anyLong(), anyString(), anyString(), anyLong(), any());
+            verify(messageService, never()).deleteTakingWaitingFlags(anyString());
         }
     }
 
@@ -828,15 +842,15 @@ class MailFacadeTest {
             when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
             when(imapFolderService.findFolderNameByRoleOrThrow(ACCOUNT_ID, FolderRole.TRASH)).thenReturn(FOLDER_TRASH);
             // First attempt loses the SQLite write lock; the retry wins.
-            doThrow(new CannotAcquireLockException("SQLITE_BUSY")).doNothing().when(messageService)
-                    .deleteByStableId(STABLE_ID);
+            doThrow(new CannotAcquireLockException("SQLITE_BUSY")).doReturn(Optional.empty()).when(messageService)
+                    .deleteTakingWaitingFlags(STABLE_ID);
 
             mailFacade.moveToTrash(STABLE_ID);
 
-            verify(messageService, times(2)).deleteByStableId(STABLE_ID);
+            verify(messageService, times(2)).deleteTakingWaitingFlags(STABLE_ID);
             // The async provider move is dispatched only once the local write finally
             // lands.
-            verify(imapActionService).moveOnServerAsync(ACCOUNT_ID, FOLDER_INBOX, FOLDER_TRASH, UID);
+            verify(imapActionService).moveOnServerAsync(ACCOUNT_ID, FOLDER_INBOX, FOLDER_TRASH, UID, null);
         }
 
         @Test
@@ -844,14 +858,15 @@ class MailFacadeTest {
         void doesNotRetryNonTransientFailureOnDelete() {
             when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
             when(imapFolderService.findFolderNameByRoleOrThrow(ACCOUNT_ID, FolderRole.TRASH)).thenReturn(FOLDER_TRASH);
-            doThrow(new DataIntegrityViolationException("constraint")).when(messageService).deleteByStableId(STABLE_ID);
+            doThrow(new DataIntegrityViolationException("constraint")).when(messageService)
+                    .deleteTakingWaitingFlags(STABLE_ID);
 
             assertThatThrownBy(() -> mailFacade.moveToTrash(STABLE_ID))
                     .isInstanceOf(DataIntegrityViolationException.class);
 
-            verify(messageService, times(1)).deleteByStableId(STABLE_ID);
+            verify(messageService, times(1)).deleteTakingWaitingFlags(STABLE_ID);
             // The local write never succeeded, so the provider action must not fire.
-            verify(imapActionService, never()).moveOnServerAsync(anyLong(), anyString(), anyString(), anyLong());
+            verify(imapActionService, never()).moveOnServerAsync(anyLong(), anyString(), anyString(), anyLong(), any());
         }
 
         @Test

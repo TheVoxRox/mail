@@ -46,25 +46,42 @@ public interface PendingFlagWriteRepository extends JpaRepository<PendingFlagWri
             + "ON CONFLICT (message_id) DO UPDATE SET answered_pending = 1", nativeQuery = true)
     void markAnswered(@Param("stableId") String stableId);
 
+    String WAITING = "(p.seenPending = true OR p.flaggedPending = true OR p.answeredPending = true)";
+
     String PENDING_FLAG_ROW = "SELECT new org.voxrox.mailbackend.feature.mail.repository.PendingFlagRow("
             + "m.uid, m.uidValidity, m.seen, p.seenPending, m.flagged, p.flaggedPending, m.answered, "
-            + "p.answeredPending) FROM PendingFlagWriteEntity p JOIN MessageEntity m ON m.id = p.messageId "
-            + "WHERE m.account.id = :accId AND m.folderName = :folder "
-            + "AND (p.seenPending = true OR p.flaggedPending = true OR p.answeredPending = true)";
+            + "p.answeredPending) FROM PendingFlagWriteEntity p JOIN MessageEntity m ON m.id = p.messageId ";
 
     /** Every message of the folder with a flag the server has not stored. */
-    @Query(PENDING_FLAG_ROW + " ORDER BY m.uid ASC")
+    @Query(PENDING_FLAG_ROW + "WHERE m.account.id = :accId AND m.folderName = :folder AND " + WAITING
+            + " ORDER BY m.uid ASC")
     List<PendingFlagRow> findPending(@Param("accId") Long accountId, @Param("folder") String folderName);
 
     /** The same for one message: empty when none of its flags waits. */
-    @Query(PENDING_FLAG_ROW + " AND m.uid = :uid")
+    @Query(PENDING_FLAG_ROW + "WHERE m.account.id = :accId AND m.folderName = :folder AND m.uid = :uid AND " + WAITING)
     List<PendingFlagRow> findPendingOfUid(@Param("accId") Long accountId, @Param("folder") String folderName,
             @Param("uid") Long uid);
 
+    /*
+     * The same by the message's stable id, for a move or delete that is about to
+     * remove the row and its mark with it
+     * (MessageService.deleteTakingWaitingFlags).
+     */
+    @Query(PENDING_FLAG_ROW + "WHERE m.stableId = :stableId AND " + WAITING)
+    List<PendingFlagRow> findPendingOfStableId(@Param("stableId") String stableId);
+
     @Query("SELECT COUNT(p) FROM PendingFlagWriteEntity p JOIN MessageEntity m ON m.id = p.messageId "
-            + "WHERE m.account.id = :accId AND m.folderName = :folder "
-            + "AND (p.seenPending = true OR p.flaggedPending = true OR p.answeredPending = true)")
+            + "WHERE m.account.id = :accId AND m.folderName = :folder AND " + WAITING)
     long countPending(@Param("accId") Long accountId, @Param("folder") String folderName);
+
+    /*
+     * The account's folders with a flag the server has not stored, for the folders
+     * a scheduled pass does not cycle
+     * (MailSyncService.replayPendingFlagsElsewhere).
+     */
+    @Query("SELECT DISTINCT m.folderName FROM PendingFlagWriteEntity p JOIN MessageEntity m ON m.id = p.messageId "
+            + "WHERE m.account.id = :accId AND " + WAITING + " ORDER BY m.folderName ASC")
+    List<String> findFoldersWithPending(@Param("accId") Long accountId);
 
     /*
      * The server stored, or refused, the value it was sent. Cleared only while the

@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Gatherers;
@@ -13,7 +14,10 @@ import jakarta.mail.*;
 
 import org.eclipse.angus.mail.iap.BadCommandException;
 import org.eclipse.angus.mail.iap.CommandFailedException;
+import org.eclipse.angus.mail.iap.ProtocolException;
+import org.eclipse.angus.mail.iap.Response;
 import org.eclipse.angus.mail.imap.IMAPFolder;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
@@ -32,21 +36,31 @@ import org.voxrox.mailbackend.util.Throwables;
 public class ImapActionService {
     private static final Logger log = LoggerFactory.getLogger(ImapActionService.class);
 
+    /**
+     * RFC 5530 response codes with which a NO says the server could not do it now,
+     * not that it will not: a subsystem is down, the server hit a bug of its own,
+     * or someone else holds what the command needs. {@code LIMIT} is not among
+     * them: the same command meets the same limit next time.
+     */
+    private static final Set<String> TRANSIENT_NO_CODES = Set.of("UNAVAILABLE", "SERVERBUG", "INUSE");
+
     private final ImapFolderExecutor folderExecutor;
     private final ImapConnectionManager connectionManager;
     private final MailMetrics metrics;
     private final FolderListCache folderListCache;
     private final PendingFlagWriteRepository pendingFlagWrites;
+    private final SyncStateService syncStateService;
     private final MailClientProperties mailProps;
 
     public ImapActionService(ImapFolderExecutor folderExecutor, ImapConnectionManager connectionManager,
             MailMetrics metrics, FolderListCache folderListCache, PendingFlagWriteRepository pendingFlagWrites,
-            MailClientProperties mailProps) {
+            SyncStateService syncStateService, MailClientProperties mailProps) {
         this.folderExecutor = folderExecutor;
         this.connectionManager = connectionManager;
         this.metrics = metrics;
         this.folderListCache = folderListCache;
         this.pendingFlagWrites = pendingFlagWrites;
+        this.syncStateService = syncStateService;
         this.mailProps = mailProps;
     }
 
@@ -69,7 +83,8 @@ public class ImapActionService {
      * </ol>
      */
     @Async("userMailExecutor")
-    public void moveOnServerAsync(Long accountId, String sourceFolder, String targetFolder, long uid) {
+    public void moveOnServerAsync(Long accountId, String sourceFolder, String targetFolder, long uid,
+            @Nullable PendingFlagRow waitingFlags) {
         try {
             folderExecutor.executeReadWrite(accountId, Lane.BACKGROUND, sourceFolder, (src, uidFolderSrc) -> {
                 Folder dest = null;
@@ -92,6 +107,7 @@ public class ImapActionService {
                         return null;
                     }
 
+                    storeWaitingFlags(accountId, uidFolderSrc, msg, waitingFlags, sourceFolder);
                     performMove(src, dest, msg, sourceFolder, targetFolder, uid);
                     metrics.recordMove(MailMetrics.OUTCOME_SUCCESS);
                     // The server-side counts of both folders just changed — drop the
@@ -121,6 +137,42 @@ public class ImapActionService {
                     targetFolder, e.getMessage(), e);
             AuditLog.failure("imap_move", "account=" + accountId, "uid=" + uid + " " + e.getClass().getSimpleName());
             metrics.recordMove(MailMetrics.OUTCOME_FAILURE);
+        }
+    }
+
+    /**
+     * The flags the user changed on a message the server had not stored when the
+     * user moved it (#1063), stored before the move so that they travel with it.
+     * The move deleted the local row, and the mark with it, so the write that was
+     * waiting for the lane finds nothing; this is the only write they get.
+     * <p>
+     * A refusal of any kind does not stop the move: the flags are worth less than
+     * the move, and with the row gone there is nothing to keep a mark on. A UID of
+     * another UIDVALIDITY names another message now, so nothing is stored then. A
+     * connection that goes away fails the move as it always has.
+     */
+    private void storeWaitingFlags(Long accountId, UIDFolder uidFolder, Message msg,
+            @Nullable PendingFlagRow waitingFlags, String folderName) throws MessagingException {
+        if (waitingFlags == null || waitingFlags.uidValidity() != uidFolder.getUIDValidity()) {
+            return;
+        }
+        for (MessageFlag flag : MessageFlag.values()) {
+            if (!waitingFlags.isPending(flag)) {
+                continue;
+            }
+            try {
+                msg.setFlag(toJavaMailFlag(flag), waitingFlags.value(flag));
+                log.debug("{} Flag {}={} stored for UID {} in folder {} before its move.", LogCategory.IMAP, flag,
+                        waitingFlags.value(flag), waitingFlags.uid(), folderName);
+            } catch (MessagingException e) {
+                if (!isServerAnswer(e)) {
+                    throw e;
+                }
+                log.warn("{} The server refused flag {} for UID {} in folder {} before its move: {}", LogCategory.IMAP,
+                        flag, waitingFlags.uid(), folderName, e.getMessage());
+                AuditLog.failure("imap_flag_update", "account=" + accountId,
+                        "folder=" + folderName + " refused " + flag);
+            }
         }
     }
 
@@ -253,8 +305,10 @@ public class ImapActionService {
      * <p>
      * A failure leaves the mark, and the folder's next sync writes it again
      * ({@link #replayPendingFlags}). A change ends without being stored only on the
-     * server's own answer: it refuses the STORE, opens the folder read-only, no
-     * longer has the message, or has renumbered the folder (UIDVALIDITY).
+     * server's own answer: it refuses the STORE for good, opens the folder
+     * read-only, no longer has the message, or has renumbered the folder
+     * (UIDVALIDITY). A NO that says the refusal passes is not one
+     * ({@link #isFinalRefusal}).
      */
     @Async("userMailExecutor")
     public void writePendingFlagsAsync(Long accountId, String folderName, long uid) {
@@ -276,8 +330,10 @@ public class ImapActionService {
      * Writes every flag of the folder that the server has not stored yet: changes
      * whose own write failed, or never ran because the app stopped first. The sync
      * cycle calls this before it opens the folder, so the reconciliation after it
-     * reads flags the server now holds. Opens nothing when no flag waits, which is
-     * every cycle but the one after a failure.
+     * reads flags the server now holds, and a scheduled pass calls it for the
+     * folders it does not cycle
+     * ({@code MailSyncService.replayPendingFlagsElsewhere}). Opens nothing when no
+     * flag waits, which is every cycle but the one after a failure.
      * <p>
      * Never throws. A failure keeps the marks for the next cycle, and the
      * reconciliation leaves a marked flag alone in the meantime
@@ -293,25 +349,36 @@ public class ImapActionService {
                     LogCategory.IMAP, waiting, folderName);
             writePendingFlags(accountId, folderName, () -> pendingFlagWrites.findPending(accountId, folderName));
         } catch (Exception e) {
+            /*
+             * No stack trace: while the server cannot be reached this runs on every pass,
+             * for every folder with a mark, and the connection's own failure is logged
+             * where it happens (ImapConnectionManager, ImapFolderExecutor).
+             */
             log.warn("{} Writing the waiting flags of folder {} failed; the next sync writes them again: {}",
-                    LogCategory.IMAP, folderName, e.getMessage(), e);
+                    LogCategory.IMAP, folderName, e.getMessage());
             AuditLog.failure("imap_flag_replay", "account=" + accountId,
                     "folder=" + folderName + " " + e.getClass().getSimpleName());
         }
     }
 
+    /** The account's folders that hold a flag the server has not stored yet. */
+    public List<String> foldersWithPendingFlags(Long accountId) {
+        return pendingFlagWrites.findFoldersWithPending(accountId);
+    }
+
     /**
-     * Stores the waiting flags {@code waiting} reads, then clears the mark of every
-     * flag that is settled. {@code waiting} is read inside the lane, so the values
-     * stored are the newest; the marks are cleared after it, each only while the
-     * message still holds the value that was stored, and a row left with nothing
-     * waiting is deleted.
+     * Stores the waiting flags {@code waiting} reads and settles their marks, all
+     * while it holds the lane ({@link #settle}). {@code waiting} is read inside the
+     * lane, so the values stored are the newest.
      */
     private void writePendingFlags(Long accountId, String folderName, Supplier<List<PendingFlagRow>> waiting) {
         FlagWriteResult result;
         try {
-            result = folderExecutor.executeReadWrite(accountId, Lane.BACKGROUND, folderName,
-                    (folder, uidFolder) -> storeFlags(accountId, folder, uidFolder, waiting.get(), folderName));
+            result = folderExecutor.executeReadWrite(accountId, Lane.BACKGROUND, folderName, (folder, uidFolder) -> {
+                FlagWriteResult stored = storeFlags(accountId, folder, uidFolder, waiting.get(), folderName);
+                settle(accountId, folderName, stored);
+                return stored;
+            });
         } catch (RuntimeException e) {
             if (Throwables.causalChain(e).stream().noneMatch(ReadOnlyFolderException.class::isInstance)) {
                 throw e;
@@ -319,18 +386,40 @@ public class ImapActionService {
             /*
              * The server opens the folder for reading only, so no flag marked in it can
              * ever be stored. Retrying would open it again on every cycle and fail the same
-             * way; the server's flags are the only ones there are.
+             * way; the server's flags are the only ones there are, and the folder's next
+             * cycle compares them all (SyncStateService.forgetModseqBaseline).
              */
             List<Long> uids = waiting.get().stream().map(PendingFlagRow::uid).toList();
             log.warn("{} Folder {} is read-only on the server; dropping the flag changes of {} message(s).",
                     LogCategory.IMAP, folderName, uids.size());
             AuditLog.failure("imap_flag_update", "account=" + accountId, "folder=" + folderName + " read_only");
             inBatches(uids, batch -> pendingFlagWrites.deleteForUids(accountId, folderName, batch));
+            syncStateService.forgetModseqBaseline(accountId, folderName);
             return;
         }
-        if (result == null) {
-            return;
+        if (result != null && result.storedSeen()) {
+            // The server-side unread count changed — invalidate so the next
+            // sidebar refresh does not serve a stale badge for the TTL window.
+            folderListCache.invalidate(accountId);
         }
+    }
+
+    /**
+     * Clears the mark of every flag the STOREs settled, each only while the message
+     * still holds the value that was stored, deletes the marks of messages the
+     * server no longer has, and then a row left with nothing waiting.
+     * <p>
+     * Before the lane is released, not after. A sync that waits for the lane would
+     * otherwise reconcile while a mark the server has just settled is still set: it
+     * would leave the flag alone, skipping whatever another client wrote over it in
+     * the meantime, and advance its MODSEQ past that change, which a CONDSTORE or
+     * QRESYNC server then never reports again.
+     * <p>
+     * A refused flag keeps the user's value on the row while the server keeps its
+     * own, and the message did not change on the server, so the folder's MODSEQ
+     * baseline goes: its next cycle compares every flag and brings the server's.
+     */
+    private void settle(Long accountId, String folderName, FlagWriteResult result) {
         for (FlagGroup group : result.settled()) {
             switch (group.flag()) {
                 case SEEN -> pendingFlagWrites.clearSeen(accountId, folderName, group.uids(), group.value());
@@ -342,24 +431,22 @@ public class ImapActionService {
         if (!result.settled().isEmpty()) {
             pendingFlagWrites.deleteSettled();
         }
-        if (result.storedSeen()) {
-            // The server-side unread count changed — invalidate so the next
-            // sidebar refresh does not serve a stale badge for the TTL window.
-            folderListCache.invalidate(accountId);
+        if (result.refused()) {
+            syncStateService.forgetModseqBaseline(accountId, folderName);
         }
     }
 
     /**
      * The STOREs, inside the lane: one per flag, value and batch of messages, so a
      * folder full of waiting changes costs a handful of commands, not one per
-     * message.
+     * message. The UIDs are looked up in batches of the same size.
      * <p>
-     * A STORE the server answers NO or BAD is settled: the server has decided, and
-     * its flags win from the next reconciliation on. Every other failure propagates
-     * and keeps every mark for the next attempt: a connection that went away, or a
-     * message expunged under the STORE, which the next attempt then finds gone.
-     * Storing a flag again is harmless, so the groups stored before the failure are
-     * simply stored again then.
+     * A STORE the server refuses for good is settled: the server has decided, and
+     * its flags win ({@link #settle}). Every other failure propagates and keeps
+     * every mark for the next attempt: a connection that went away, a NO that says
+     * the refusal passes, or a message expunged under the STORE, which the next
+     * attempt then finds gone. Storing a flag again is harmless, so the groups
+     * stored before the failure are simply stored again then.
      */
     private FlagWriteResult storeFlags(Long accountId, Folder folder, UIDFolder uidFolder, List<PendingFlagRow> rows,
             String folderName) throws MessagingException {
@@ -372,25 +459,29 @@ public class ImapActionService {
          * touched. The sync's own UIDVALIDITY check drops those rows next.
          */
         long uidValidity = uidFolder.getUIDValidity();
+        int batchSize = mailProps.sync().batchSize();
         List<Long> gone = new ArrayList<>();
         rows.stream().filter(row -> row.uidValidity() != uidValidity).map(PendingFlagRow::uid).forEach(gone::add);
-        long[] uids = rows.stream().filter(row -> row.uidValidity() == uidValidity).mapToLong(PendingFlagRow::uid)
-                .toArray();
-        // Same length and order as the UIDs asked for, null where the server has none.
-        Message[] found = uids.length == 0 ? new Message[0] : uidFolder.getMessagesByUID(uids);
+        List<Long> current = rows.stream().filter(row -> row.uidValidity() == uidValidity).map(PendingFlagRow::uid)
+                .toList();
         Map<Long, Message> onServer = new HashMap<>();
-        for (int i = 0; i < uids.length; i++) {
-            Message message = i < found.length ? found[i] : null;
-            if (message == null) {
-                gone.add(uids[i]);
-            } else {
-                onServer.put(uids[i], message);
+        for (List<Long> batch : current.stream().gather(Gatherers.windowFixed(batchSize)).toList()) {
+            long[] uids = batch.stream().mapToLong(Long::longValue).toArray();
+            // Same length and order as the UIDs asked for, null where the server has none.
+            Message[] found = uidFolder.getMessagesByUID(uids);
+            for (int i = 0; i < uids.length; i++) {
+                Message message = i < found.length ? found[i] : null;
+                if (message == null) {
+                    gone.add(uids[i]);
+                } else {
+                    onServer.put(uids[i], message);
+                }
             }
         }
 
         List<FlagGroup> settled = new ArrayList<>();
         boolean storedSeen = false;
-        int batchSize = mailProps.sync().batchSize();
+        boolean refused = false;
         for (MessageFlag flag : MessageFlag.values()) {
             for (boolean value : new boolean[]{true, false}) {
                 List<Long> group = rows.stream().filter(
@@ -404,13 +495,14 @@ public class ImapActionService {
                         log.debug("{} Flag {}={} stored for {} message(s) in folder {}.", LogCategory.IMAP, flag, value,
                                 batch.size(), folderName);
                     } catch (MessagingException e) {
-                        if (!isRefusedByServer(e)) {
+                        if (!isFinalRefusal(e)) {
                             throw e;
                         }
                         log.warn("{} The server refused flag {}={} for {} message(s) in folder {}: {}",
                                 LogCategory.IMAP, flag, value, batch.size(), folderName, e.getMessage());
                         AuditLog.failure("imap_flag_update", "account=" + accountId,
                                 "folder=" + folderName + " refused " + flag);
+                        refused = true;
                     }
                     settled.add(new FlagGroup(flag, value, batch));
                 }
@@ -420,7 +512,7 @@ public class ImapActionService {
             log.debug("{} {} message(s) with waiting flags are no longer in folder {} on the server.", LogCategory.IMAP,
                     gone.size(), folderName);
         }
-        return new FlagWriteResult(settled, gone, storedSeen);
+        return new FlagWriteResult(settled, gone, storedSeen, refused);
     }
 
     /**
@@ -428,9 +520,48 @@ public class ImapActionService {
      * away arrives as a {@code FolderClosedException} or
      * {@code StoreClosedException} instead, without either in its chain.
      */
-    private static boolean isRefusedByServer(MessagingException e) {
+    private static boolean isServerAnswer(MessagingException e) {
         return Throwables.causalChain(e).stream()
                 .anyMatch(cause -> cause instanceof CommandFailedException || cause instanceof BadCommandException);
+    }
+
+    /**
+     * A NO or BAD the server will give again: everything {@link #isServerAnswer}
+     * accepts except a NO carrying one of {@link #TRANSIENT_NO_CODES}, which keeps
+     * the mark like a connection that went away.
+     */
+    private static boolean isFinalRefusal(MessagingException e) {
+        for (Throwable cause : Throwables.causalChain(e)) {
+            if (cause instanceof BadCommandException) {
+                return true;
+            }
+            if (cause instanceof CommandFailedException failed) {
+                String code = responseCode(failed);
+                return code == null || !TRANSIENT_NO_CODES.contains(code);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The response code a tagged NO carries, {@code UNAVAILABLE} out of
+     * {@code A7 NO [UNAVAILABLE] Temporary failure}, or {@code null} when it has
+     * none. Angus keeps the line on the exception; only the code is read, never the
+     * text, which is the server's and in its language.
+     */
+    private static @Nullable String responseCode(ProtocolException e) {
+        Response response = e.getResponse();
+        String rest = response == null ? null : response.getRest();
+        if (rest == null || !rest.startsWith("[")) {
+            return null;
+        }
+        int end = rest.indexOf(']');
+        if (end < 0) {
+            return null;
+        }
+        String code = rest.substring(1, end);
+        int space = code.indexOf(' ');
+        return (space < 0 ? code : code.substring(0, space)).toUpperCase(Locale.ROOT);
     }
 
     private void inBatches(List<Long> uids, Consumer<List<Long>> action) {
@@ -443,10 +574,11 @@ public class ImapActionService {
 
     /**
      * What the STOREs settled: groups the server stored or refused, messages it no
-     * longer has, and whether the unread count moved.
+     * longer has, whether the unread count moved, and whether any group was
+     * refused.
      */
-    private record FlagWriteResult(List<FlagGroup> settled, List<Long> gone, boolean storedSeen) {
-        private static final FlagWriteResult NOTHING = new FlagWriteResult(List.of(), List.of(), false);
+    private record FlagWriteResult(List<FlagGroup> settled, List<Long> gone, boolean storedSeen, boolean refused) {
+        private static final FlagWriteResult NOTHING = new FlagWriteResult(List.of(), List.of(), false, false);
     }
 
     private static Flags.Flag toJavaMailFlag(MessageFlag flag) {

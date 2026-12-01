@@ -9,6 +9,7 @@ import org.voxrox.mailbackend.feature.mail.dto.MailSummaryResponse;
 import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingFlagRow;
 import org.voxrox.mailbackend.feature.mail.repository.PendingFlagWriteRepository;
 
 import module java.base;
@@ -98,6 +99,24 @@ public class MessageService {
     @Transactional
     public void deleteByStableId(String stableId) {
         messageRepository.deleteByStableId(stableId);
+    }
+
+    /**
+     * Deletes the row of a message the user moves, and hands back its flags that
+     * the server has not stored yet (#1063), so that the move can store them before
+     * it moves the message. The mark goes with the row (ON DELETE CASCADE), and the
+     * write that was waiting for it then finds nothing: without this a message read
+     * and moved at once arrived in the target folder unread.
+     * <p>
+     * Read in the transaction that deletes, so a click between the two is either in
+     * what comes back or fails the delete, which is then retried.
+     */
+    @Transactional
+    public Optional<PendingFlagRow> deleteTakingWaitingFlags(String stableId) {
+        Optional<PendingFlagRow> waiting = pendingFlagWriteRepository.findPendingOfStableId(stableId).stream()
+                .findFirst();
+        messageRepository.deleteByStableId(stableId);
+        return waiting;
     }
 
     /**

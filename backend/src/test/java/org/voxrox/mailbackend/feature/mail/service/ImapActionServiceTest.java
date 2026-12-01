@@ -7,7 +7,9 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -15,7 +17,11 @@ import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import jakarta.mail.Flags;
 import jakarta.mail.Folder;
@@ -26,11 +32,13 @@ import jakarta.mail.ReadOnlyFolderException;
 import jakarta.mail.UIDFolder;
 
 import org.eclipse.angus.mail.iap.CommandFailedException;
+import org.eclipse.angus.mail.iap.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
@@ -68,12 +76,22 @@ class ImapActionServiceTest {
     @Mock
     private PendingFlagWriteRepository pendingFlagWrites;
 
+    @Mock
+    private SyncStateService syncStateService;
+
     private ImapActionService service(FolderListCache folderListCache) {
         SyncProperties sync = new SyncProperties(100, 2, Duration.ofMinutes(5), Duration.ofSeconds(10), 50, 30, 300, 4,
                 256, 200, Duration.ofMinutes(30), Duration.ofSeconds(30), Duration.ofHours(1));
         // ImapActionService reads only mailProps.sync().batchSize().
         return new ImapActionService(folderExecutor, connectionManager, metrics, folderListCache, pendingFlagWrites,
-                new MailClientProperties(null, null, sync, null));
+                syncStateService, new MailClientProperties(null, null, sync, null));
+    }
+
+    /**
+     * What Angus throws for a tagged NO to a command: the line rides on the cause.
+     */
+    private static MessagingException no(String line) {
+        return new MessagingException(line, new CommandFailedException(new Response(line)));
     }
 
     @Test
@@ -82,9 +100,74 @@ class ImapActionServiceTest {
         doThrow(new RuntimeException("connection down")).when(folderExecutor).executeReadWrite(eq(7L),
                 eq(Lane.BACKGROUND), eq("INBOX"), any());
 
-        service.moveOnServerAsync(7L, "INBOX", "Archive", 42L);
+        service.moveOnServerAsync(7L, "INBOX", "Archive", 42L, null);
 
         verify(metrics).recordMove(MailMetrics.OUTCOME_FAILURE);
+    }
+
+    /**
+     * A move deletes the local row, and with it the mark of a flag the server has
+     * not stored yet (#1063), so the move carries those flags itself.
+     */
+    @Nested
+    @DisplayName("Moving a message whose flags wait for the server")
+    class MoveWithWaitingFlags {
+
+        private static final long UID = 42L;
+        private static final long UID_VALIDITY = 3L;
+
+        private final Folder source = mock(Folder.class);
+        private final UIDFolder uidSource = mock(UIDFolder.class);
+        private final Message message = mock(Message.class);
+        private ImapActionService service;
+
+        @BeforeEach
+        void setUp() throws Exception {
+            service = service(new FolderListCache());
+            when(uidSource.getMessageByUID(UID)).thenReturn(message);
+            when(folderExecutor.executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq("INBOX"), any()))
+                    .thenAnswer(invocation -> invocation.<ImapFolderAction<?>>getArgument(3).apply(source, uidSource));
+        }
+
+        @Test
+        @DisplayName("Stores the waiting flags before the move, so they travel with the message")
+        void storesWaitingFlagsBeforeTheMove() throws Exception {
+            when(uidSource.getUIDValidity()).thenReturn(UID_VALIDITY);
+            PendingFlagRow waiting = new PendingFlagRow(UID, UID_VALIDITY, true, true, false, false, false, false);
+
+            service.moveOnServerAsync(ACCOUNT_ID, "INBOX", "Archive", UID, waiting);
+
+            InOrder order = inOrder(message, source);
+            order.verify(message).setFlag(Flags.Flag.SEEN, true);
+            order.verify(source).copyMessages(new Message[]{message}, null);
+            verify(message, never()).setFlag(eq(Flags.Flag.FLAGGED), anyBoolean());
+            verify(metrics).recordMove(MailMetrics.OUTCOME_SUCCESS);
+        }
+
+        @Test
+        @DisplayName("A refused flag does not stop the move")
+        void refusedFlagStillMoves() throws Exception {
+            when(uidSource.getUIDValidity()).thenReturn(UID_VALIDITY);
+            doThrow(no("A7 NO [UNAVAILABLE] Temporary failure")).when(message).setFlag(Flags.Flag.SEEN, true);
+            PendingFlagRow waiting = new PendingFlagRow(UID, UID_VALIDITY, true, true, false, false, false, false);
+
+            service.moveOnServerAsync(ACCOUNT_ID, "INBOX", "Archive", UID, waiting);
+
+            verify(source).copyMessages(new Message[]{message}, null);
+            verify(metrics).recordMove(MailMetrics.OUTCOME_SUCCESS);
+        }
+
+        @Test
+        @DisplayName("Flags of a UID fetched under another UIDVALIDITY are not stored")
+        void otherUidValidityStoresNoFlag() throws Exception {
+            when(uidSource.getUIDValidity()).thenReturn(UID_VALIDITY + 1);
+            PendingFlagRow waiting = new PendingFlagRow(UID, UID_VALIDITY, true, true, false, false, false, false);
+
+            service.moveOnServerAsync(ACCOUNT_ID, "INBOX", "Archive", UID, waiting);
+
+            verify(message, never()).setFlag(eq(Flags.Flag.SEEN), anyBoolean());
+            verify(source).copyMessages(new Message[]{message}, null);
+        }
     }
 
     /**
@@ -105,6 +188,8 @@ class ImapActionServiceTest {
         private final Folder folder = mock(Folder.class);
         private final UIDFolder uidFolder = mock(UIDFolder.class);
         private final Message message = mock(Message.class);
+        // Raised while the stubbed executor runs the action, as the lane is held then.
+        private final AtomicBoolean laneHeld = new AtomicBoolean();
 
         // Not in the field initializer: the outer test's @Mock fields are filled only
         // before each test, after this nested instance is built.
@@ -125,6 +210,30 @@ class ImapActionServiceTest {
             verify(folder).setFlags(new Message[]{message}, new Flags(Flags.Flag.SEEN), true);
             verify(pendingFlagWrites).clearSeen(ACCOUNT_ID, INBOX, List.of(UID), true);
             verify(folderListCache).invalidate(ACCOUNT_ID);
+            verify(syncStateService, never()).forgetModseqBaseline(anyLong(), anyString());
+        }
+
+        @Test
+        @DisplayName("The marks are settled before the lane is released, so no sync reconciles in between")
+        void marksAreSettledWhileTheLaneIsHeld() throws Exception {
+            when(pendingFlagWrites.findPendingOfUid(ACCOUNT_ID, INBOX, UID))
+                    .thenReturn(List.of(seenRow(UID, UID_VALIDITY, true)));
+            serverHolds(UID_VALIDITY, new long[]{UID}, message);
+            AtomicBoolean clearedInLane = new AtomicBoolean();
+            AtomicBoolean deletedInLane = new AtomicBoolean();
+            doAnswer(invocation -> {
+                clearedInLane.set(laneHeld.get());
+                return 1;
+            }).when(pendingFlagWrites).clearSeen(ACCOUNT_ID, INBOX, List.of(UID), true);
+            doAnswer(invocation -> {
+                deletedInLane.set(laneHeld.get());
+                return 1;
+            }).when(pendingFlagWrites).deleteSettled();
+
+            service.writePendingFlagsAsync(ACCOUNT_ID, INBOX, UID);
+
+            assertThat(clearedInLane).as("mark cleared while the lane is held").isTrue();
+            assertThat(deletedInLane).as("settled row deleted while the lane is held").isTrue();
         }
 
         @Test
@@ -188,6 +297,49 @@ class ImapActionServiceTest {
 
             verify(pendingFlagWrites).clearSeen(ACCOUNT_ID, INBOX, List.of(UID), true);
             verify(folderListCache, never()).invalidate(ACCOUNT_ID);
+            // The server kept its value and the message did not change there: only a full
+            // compare brings that value back on a CONDSTORE or QRESYNC server.
+            verify(syncStateService).forgetModseqBaseline(ACCOUNT_ID, INBOX);
+        }
+
+        @Test
+        @DisplayName("A NO with a response code of its own, not a passing one, settles the change too")
+        void refusalWithAnotherCodeClearsTheMark() throws Exception {
+            when(pendingFlagWrites.findPendingOfUid(ACCOUNT_ID, INBOX, UID))
+                    .thenReturn(List.of(seenRow(UID, UID_VALIDITY, true)));
+            serverHolds(UID_VALIDITY, new long[]{UID}, message);
+            doThrow(no("A7 NO [CANNOT] Flags cannot be changed here")).when(folder).setFlags(any(Message[].class),
+                    any(Flags.class), eq(true));
+
+            service.writePendingFlagsAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(pendingFlagWrites).clearSeen(ACCOUNT_ID, INBOX, List.of(UID), true);
+            verify(syncStateService).forgetModseqBaseline(ACCOUNT_ID, INBOX);
+        }
+
+        @Test
+        @DisplayName("A NO that says the refusal passes keeps the mark, like a connection that went away")
+        void transientRefusalKeepsTheMark() throws Exception {
+            when(pendingFlagWrites.findPendingOfUid(ACCOUNT_ID, INBOX, UID))
+                    .thenReturn(List.of(seenRow(UID, UID_VALIDITY, true)));
+            when(uidFolder.getUIDValidity()).thenReturn(UID_VALIDITY);
+            when(uidFolder.getMessagesByUID(new long[]{UID})).thenReturn(new Message[]{message});
+            doThrow(no("A7 NO [UNAVAILABLE] Temporary failure")).when(folder).setFlags(any(Message[].class),
+                    any(Flags.class), eq(true));
+            // What ImapFolderExecutor makes of a MessagingException the action throws.
+            when(folderExecutor.executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(INBOX), any()))
+                    .thenAnswer(invocation -> {
+                        try {
+                            return invocation.<ImapFolderAction<?>>getArgument(3).apply(folder, uidFolder);
+                        } catch (MessagingException e) {
+                            throw new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR, "Failed", e);
+                        }
+                    });
+
+            service.writePendingFlagsAsync(ACCOUNT_ID, INBOX, UID);
+
+            verifyNoMarkCleared();
+            verify(syncStateService, never()).forgetModseqBaseline(anyLong(), anyString());
         }
 
         @Test
@@ -230,6 +382,7 @@ class ImapActionServiceTest {
             service.writePendingFlagsAsync(ACCOUNT_ID, INBOX, UID);
 
             verify(pendingFlagWrites).deleteForUids(ACCOUNT_ID, INBOX, List.of(UID));
+            verify(syncStateService).forgetModseqBaseline(ACCOUNT_ID, INBOX);
         }
 
         @Test
@@ -259,6 +412,10 @@ class ImapActionServiceTest {
             verify(pendingFlagWrites).clearSeen(ACCOUNT_ID, INBOX, List.of(3L), true);
             verify(pendingFlagWrites).clearSeen(ACCOUNT_ID, INBOX, List.of(4L), false);
             verify(pendingFlagWrites).clearFlagged(ACCOUNT_ID, INBOX, List.of(5L), true);
+            // The UIDs are looked up in batches of the same size, not in one command.
+            verify(uidFolder).getMessagesByUID(new long[]{1L, 2L});
+            verify(uidFolder).getMessagesByUID(new long[]{3L, 4L});
+            verify(uidFolder).getMessagesByUID(new long[]{5L});
         }
 
         @Test
@@ -281,17 +438,34 @@ class ImapActionServiceTest {
             service.replayPendingFlags(ACCOUNT_ID, INBOX);
 
             verifyNoMarkCleared();
+            verify(syncStateService, never()).forgetModseqBaseline(anyLong(), anyString());
         }
 
+        /**
+         * The server holds {@code messages[i]} under {@code uids[i]}, null where it has
+         * none, and answers a lookup of any subset of them, in the order asked.
+         */
         private void serverHolds(long uidValidity, long[] uids, Message... messages) throws MessagingException {
+            Map<Long, Message> held = new HashMap<>();
+            for (int i = 0; i < uids.length; i++) {
+                held.put(uids[i], messages[i]);
+            }
             when(uidFolder.getUIDValidity()).thenReturn(uidValidity);
-            when(uidFolder.getMessagesByUID(uids)).thenReturn(messages);
+            when(uidFolder.getMessagesByUID(any(long[].class))).thenAnswer(invocation -> Arrays
+                    .stream(invocation.<long[]>getArgument(0)).mapToObj(held::get).toArray(Message[]::new));
             stubExecutorRuns(INBOX);
         }
 
         private void stubExecutorRuns(String folderName) {
             when(folderExecutor.executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(folderName), any()))
-                    .thenAnswer(invocation -> invocation.<ImapFolderAction<?>>getArgument(3).apply(folder, uidFolder));
+                    .thenAnswer(invocation -> {
+                        laneHeld.set(true);
+                        try {
+                            return invocation.<ImapFolderAction<?>>getArgument(3).apply(folder, uidFolder);
+                        } finally {
+                            laneHeld.set(false);
+                        }
+                    });
         }
 
         private void verifyNoMarkCleared() {
@@ -311,7 +485,7 @@ class ImapActionServiceTest {
     void moveOnServerAsyncShouldUseReadWriteSourceFolder() {
         ImapActionService service = service(new FolderListCache());
 
-        service.moveOnServerAsync(7L, "INBOX", "Archive", 42L);
+        service.moveOnServerAsync(7L, "INBOX", "Archive", 42L, null);
 
         verify(folderExecutor).executeReadWrite(eq(7L), eq(Lane.BACKGROUND), eq("INBOX"), any());
     }
