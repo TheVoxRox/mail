@@ -32,6 +32,9 @@ import org.voxrox.mailbackend.util.Throwables;
 public class ImapActionService {
     private static final Logger log = LoggerFactory.getLogger(ImapActionService.class);
 
+    /** RFC 4315, which brings {@code UID EXPUNGE}. */
+    private static final String CAP_UIDPLUS = "UIDPLUS";
+
     private final ImapFolderExecutor folderExecutor;
     private final ImapConnectionManager connectionManager;
     private final MailMetrics metrics;
@@ -59,13 +62,10 @@ public class ImapActionService {
      * {@link IMAPFolder#moveMessages(Message[], Folder)}. Requires the server
      * CAPABILITY {@code MOVE}; failure surfaces as {@link MessagingException} with
      * {@code "MOVE not supported"} → fallback below.</li>
-     * <li><b>UID EXPUNGE fallback</b> — when MOVE is not available, use classic
-     * COPY + STORE \Deleted + {@link IMAPFolder#expunge(Message[])}. The latter is
-     * RFC 4315 UID EXPUNGE: the server expunges only the specified message, leaving
-     * foreign {@code \Deleted} flags in other sessions untouched.</li>
-     * <li><b>Generic fallback</b> — JavaMail provider other than Angus: COPY +
-     * STORE \Deleted + {@code folder.expunge()} (removes all DELETED messages in
-     * the folder — acceptable for our single-tenant desktop scenario).</li>
+     * <li><b>COPY fallback</b> — when MOVE is not available, COPY + STORE
+     * {@code \Deleted} + {@link #expungeOnly}, which removes only this message
+     * where the server advertises UIDPLUS and every message marked {@code \Deleted}
+     * in the folder where it does not.</li>
      * </ol>
      */
     @Async("userMailExecutor")
@@ -150,23 +150,52 @@ public class ImapActionService {
         // 2) Fallback: COPY + STORE \Deleted + (UID) EXPUNGE
         src.copyMessages(msgs, dest);
         msg.setFlag(Flags.Flag.DELETED, true);
-        if (src instanceof IMAPFolder imapSrc) {
-            // RFC 4315 UID EXPUNGE — expunges only this message, leaves foreign \Deleted
-            // untouched.
-            imapSrc.expunge(msgs);
-            log.info("{} Move of UID {} from {} to {} completed (COPY + UID EXPUNGE).", LogCategory.IMAP, uid,
-                    sourceFolder, targetFolder);
-        } else {
-            src.expunge();
-            log.info("{} Move of UID {} from {} to {} completed (COPY + EXPUNGE).", LogCategory.IMAP, uid, sourceFolder,
-                    targetFolder);
+        String expunge = expungeOnly(src, msg) ? "UID EXPUNGE" : "EXPUNGE";
+        log.info("{} Move of UID {} from {} to {} completed (COPY + {}).", LogCategory.IMAP, uid, sourceFolder,
+                targetFolder, expunge);
+    }
+
+    /**
+     * Expunges {@code msg}, which the caller has just marked {@code \Deleted}, and
+     * where the server allows it nothing else.
+     *
+     * <p>
+     * The folder may hold other messages marked {@code \Deleted}: another client in
+     * "mark as deleted" mode leaves them there for its user to purge or restore,
+     * and RFC 3501 gives the expunge to whoever asks for it. A plain
+     * {@code EXPUNGE} would remove them all (#1067). RFC 4315 {@code UID EXPUNGE}
+     * names the message, so it is used wherever the folder's connection advertises
+     * UIDPLUS. A server without UIDPLUS offers no way to remove one message, and
+     * the plain {@code EXPUNGE} sent there removes the others with it. That is what
+     * this client cannot avoid there, not what it chose.
+     *
+     * <p>
+     * The capability is read off the folder's own connection, through
+     * {@link IMAPFolder#doCommand}, and that sends nothing: Angus keeps the
+     * capabilities a connection was given. Asking the {@link jakarta.mail.Store}
+     * instead could take a second connection from the pool while this folder holds
+     * the first. Angus would also refuse {@code UID EXPUNGE} by itself without
+     * UIDPLUS, but only as a message string to match ("UID EXPUNGE not supported").
+     *
+     * @return {@code true} when only {@code msg} was expunged
+     *         ({@code UID EXPUNGE}), {@code false} when the whole folder's
+     *         {@code \Deleted} messages were
+     */
+    private static boolean expungeOnly(Folder folder, Message msg) throws MessagingException {
+        if (folder instanceof IMAPFolder imapFolder
+                && Boolean.TRUE.equals(imapFolder.doCommand(protocol -> protocol.hasCapability(CAP_UIDPLUS)))) {
+            imapFolder.expunge(new Message[]{msg});
+            return true;
         }
+        folder.expunge();
+        return false;
     }
 
     /**
      * Synchronously hard-deletes a message from the server — sets {@code \Deleted}
-     * and immediately performs {@code EXPUNGE}. Used for the previous draft
-     * revision during {@code POST /drafts?replaces=...} and for the sent draft in
+     * and immediately expunges it, by UID where the server allows
+     * ({@link #expungeOnly}). Used for the previous draft revision during
+     * {@code POST /drafts?replaces=...} and for the sent draft in
      * {@link SmtpMessageService#sendDraftAsync}, where we do not want the trash
      * folder cluttered with working versions.
      * <p>
@@ -197,9 +226,9 @@ public class ImapActionService {
                             return true;
                         }
                         msg.setFlag(Flags.Flag.DELETED, true);
-                        folder.expunge();
-                        log.info("{} Hard delete of UID {} from folder {} completed.", LogCategory.IMAP, uid,
-                                folderName);
+                        String expunge = expungeOnly(folder, msg) ? "UID EXPUNGE" : "EXPUNGE";
+                        log.info("{} Hard delete of UID {} from folder {} completed ({}).", LogCategory.IMAP, uid,
+                                folderName, expunge);
                         return true;
                     } catch (MessagingException e) {
                         log.error("{} Error during hard delete of UID {} from folder {}: {}", LogCategory.IMAP, uid,
