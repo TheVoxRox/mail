@@ -64,6 +64,16 @@ Entries before 2026-09-17 predate that split and are left as written.
   whole folder. A folder is now closed without expunging, and a delete removes
   only its own message where the server supports `UID EXPUNGE` (UIDPLUS). On a
   server without it, a delete still has to expunge the whole folder (#1067).
+- The sync and moving or deleting a message no longer sign in to the mail
+  server again for each folder and each message. The app keeps one connection
+  per account for this work, but the sync logged in a second one for every
+  folder it checked and a move for every message it moved, and the first was
+  logged out. Gmail slows down under that many sign-ins: deleting 39 spam
+  messages at once took four minutes on the server, held the next check of the
+  inbox back for three, and Gmail refused two of the moves with an error. The
+  sync and a move by IMAP `MOVE` now run on the connection the account already
+  has; only a server without `MOVE` still needs a second one to copy the
+  message.
 
 ### Repo
 

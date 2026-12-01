@@ -654,7 +654,8 @@ public class MailSyncService {
             return flagSyncService.cleanupDeletedViaUidEnumerationIfDue(ctx);
         }
 
-        ImapCapabilities caps = ImapCapabilities.probe(folder.getStore());
+        // Off the folder's connection: asking the store here logs a new one in.
+        ImapCapabilities caps = ImapCapabilities.probe(folder);
         /*
          * The only place the probe result is observable. Without it, a server that
          * advertises neither capability is indistinguishable from a broken QRESYNC

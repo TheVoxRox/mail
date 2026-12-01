@@ -318,20 +318,50 @@ public class ImapActionService {
         pendingMoves.markRefused(move.getId());
     }
 
+    /**
+     * Moves one message, by the server's own command where it has one.
+     * <ol>
+     * <li><b>RFC 6851 IMAP MOVE</b> where the server advertises {@code MOVE}. Safe
+     * to send again: each message "SHOULD either be moved or unaffected" and
+     * "SHOULD NOT" be left in both mailboxes, even after a NO, so a retry after a
+     * lost answer finds the UID gone ({@link #carryOutInFolder}) or the MOVE not
+     * done. The command names the target and does not select it, so the target is
+     * not opened: opening it took a second connection, as the source holds the one
+     * Angus keeps pooled, so every message moved cost a sign-in, about 39 of them
+     * on Gmail in four minutes for one bulk delete
+     * ({@code ImapConnectionReuseGreenMailIT}). A target that does not exist comes
+     * back as the server's {@code [TRYCREATE]}, which Angus raises as a
+     * {@link FolderNotFoundException}, and a read-only one as the server's NO; both
+     * refuse the move, as a failed open of the target used to.</li>
+     * <li><b>COPY + STORE \Deleted + {@link #expungeOnly}</b> otherwise; see
+     * {@link #copyAndExpunge}.</li>
+     * </ol>
+     * The choice follows the capability, not the exception: Angus refuses a MOVE
+     * the server does not advertise client-side, as a {@link BadCommandException},
+     * which reads exactly like the server's own BAD.
+     */
     private void moveTo(Folder src, Message msg, PendingServerMoveEntity move, String targetFolder)
             throws MessagingException {
+        log.info("{} Moving UID {} from {} to {}", LogCategory.IMAP, move.getUid(), move.getFolderName(), targetFolder);
+        if (src instanceof IMAPFolder imapSrc && hasCapability(imapSrc, CAP_MOVE)) {
+            /*
+             * src.getStore() rather than a lookup by account: Angus sends the MOVE on the
+             * source's connection, the one whose lock this action holds, only for a target
+             * of the same Store. An account has one Store per lane, so anything that
+             * resolves a Store by id could hand back the other lane's. getFolder sends
+             * nothing.
+             */
+            imapSrc.moveMessages(new Message[]{msg}, src.getStore().getFolder(targetFolder));
+            log.info("{} Move of UID {} from {} to {} completed via IMAP MOVE.", LogCategory.IMAP, move.getUid(),
+                    move.getFolderName(), targetFolder);
+            return;
+        }
         Folder dest = null;
         try {
-            log.info("{} Moving UID {} from {} to {}", LogCategory.IMAP, move.getUid(), move.getFolderName(),
-                    targetFolder);
-            /*
-             * src.getStore() rather than a lookup by account: the destination must be
-             * opened on the very connection whose lock this action holds. An account has
-             * one Store per lane now, so anything that resolves a Store by id could hand
-             * back the other lane's.
-             */
+            // The same Store, for the same reason as above. The COPY path has to open the
+            // target: copyAlreadyLanded searches it and recordCopyTarget reads its UIDNEXT.
             dest = connectionManager.openFolder(src.getStore(), targetFolder, Folder.READ_WRITE);
-            performMove(src, dest, msg, move, targetFolder);
+            copyAndExpunge(src, dest, msg, move, targetFolder);
         } finally {
             if (dest != null && dest.isOpen()) {
                 try {
@@ -346,40 +376,20 @@ public class ImapActionService {
     }
 
     /**
-     * Moves one message, by the server's own command where it has one.
-     * <ol>
-     * <li><b>RFC 6851 IMAP MOVE</b> where the server advertises {@code MOVE}. Safe
-     * to send again: each message "SHOULD either be moved or unaffected" and
-     * "SHOULD NOT" be left in both mailboxes, even after a NO, so a retry after a
-     * lost answer finds the UID gone ({@link #carryOutInFolder}) or the MOVE not
-     * done.</li>
-     * <li><b>COPY + STORE \Deleted + {@link #expungeOnly}</b> otherwise, which
-     * removes only this message where the server advertises UIDPLUS and every
-     * message marked {@code \Deleted} in the folder where it does not. The one
-     * ambiguous point is a COPY whose answer was lost: COPY is all or nothing (RFC
-     * 3501 §6.4.7), but the client cannot tell which. So the first COPY records the
-     * target's UIDNEXT beforehand, and a retry looks for the copy above it before
-     * copying again; see {@link #copyAlreadyLanded}.</li>
-     * </ol>
-     * The choice follows the capability, not the exception: Angus refuses a MOVE
-     * the server does not advertise client-side, as a {@link BadCommandException},
-     * which reads exactly like the server's own BAD.
+     * The move of a server without {@code MOVE}: COPY + STORE \Deleted +
+     * {@link #expungeOnly}, which removes only this message where the server
+     * advertises UIDPLUS and every message marked {@code \Deleted} in the folder
+     * where it does not. The one ambiguous point is a COPY whose answer was lost:
+     * COPY is all or nothing (RFC 3501 §6.4.7), but the client cannot tell which.
+     * So the first COPY records the target's UIDNEXT beforehand, and a retry looks
+     * for the copy above it before copying again; see {@link #copyAlreadyLanded}.
      */
-    private void performMove(Folder src, Folder dest, Message msg, PendingServerMoveEntity move, String targetFolder)
+    private void copyAndExpunge(Folder src, Folder dest, Message msg, PendingServerMoveEntity move, String targetFolder)
             throws MessagingException {
         Message[] msgs = new Message[]{msg};
         String sourceFolder = move.getFolderName();
         long uid = move.getUid();
 
-        // 1) Atomic RFC 6851 MOVE
-        if (src instanceof IMAPFolder imapSrc && hasCapability(imapSrc, CAP_MOVE)) {
-            imapSrc.moveMessages(msgs, dest);
-            log.info("{} Move of UID {} from {} to {} completed via IMAP MOVE.", LogCategory.IMAP, uid, sourceFolder,
-                    targetFolder);
-            return;
-        }
-
-        // 2) Fallback: COPY + STORE \Deleted + (UID) EXPUNGE
         if (copyAlreadyLanded(dest, msg, move)) {
             log.info("{} The copy of UID {} from {} is already in {}; not copying it again.", LogCategory.IMAP, uid,
                     sourceFolder, targetFolder);
