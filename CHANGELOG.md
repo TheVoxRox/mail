@@ -19,6 +19,20 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+### Backend
+
+- A message marked read, unread, flagged or unflagged while the mail server
+  cannot be reached stays that way, and the server learns of it once it can be
+  reached. Until now a flag change the server did not take was logged and
+  dropped. On Outlook and seznam.cz the next sync then put the old state back,
+  so a message read during a short outage was unread again. On Gmail the
+  message stayed read in the app but unread on the server, in every other
+  client and in the app's own unread count, for good. The change now waits on
+  the message until the server has stored it, the next sync writes it before
+  it reads the server's flags, and a change that waits survives a restart of
+  the app. A new database migration adds the small table that records which
+  changes wait (#1063).
+
 ### Repo
 
 - The `v0.2.2-beta.1` release decision: §9 of the 2026-11-30 sheet, with no

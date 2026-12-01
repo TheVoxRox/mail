@@ -61,13 +61,15 @@ public class MailSyncService {
     private final AccountRepository accountRepository;
     private final FolderCountCache folderCountCache;
     private final SyncCrashGuard crashGuard;
+    private final ImapActionService imapActionService;
 
     public MailSyncService(ImapFolderService imapFolderService, MessageRepository messageRepository,
             SyncStateService syncStateService, SyncLockManager lockManager,
             MailboxMaintenanceService maintenanceService, TransactionTemplate transactionTemplate,
             MailClientProperties mailProps, ApplicationEventPublisher eventPublisher,
             MessageDownloader messageDownloader, FlagSyncService flagSyncService, MailMetrics metrics,
-            AccountRepository accountRepository, FolderCountCache folderCountCache, SyncCrashGuard crashGuard) {
+            AccountRepository accountRepository, FolderCountCache folderCountCache, SyncCrashGuard crashGuard,
+            ImapActionService imapActionService) {
         this.imapFolderService = imapFolderService;
         this.messageRepository = messageRepository;
         this.syncStateService = syncStateService;
@@ -82,6 +84,7 @@ public class MailSyncService {
         this.accountRepository = accountRepository;
         this.folderCountCache = folderCountCache;
         this.crashGuard = crashGuard;
+        this.imapActionService = imapActionService;
     }
 
     private static final int LAST_ERROR_MAX_LENGTH = 950;
@@ -418,6 +421,15 @@ public class MailSyncService {
         // times the connect-time retry inside ImapConnectionManager — a few seconds for
         // a background @Async sync — before the failure is recorded as last_error.
         int maxAttempts = mailProps.retry().maxAttempts();
+        /*
+         * Flags the user changed that the server has not stored yet go first (#1063),
+         * so the reconciliation below reads the server with them. It runs on a
+         * read-only open, which takes no STORE, hence a write of its own; it opens
+         * nothing when no flag waits. A failure is the replay's to log: the marks stay,
+         * the reconciliation leaves those flags alone, and the next cycle writes them
+         * again.
+         */
+        imapActionService.replayPendingFlags(account.getId(), folderName);
         /*
          * Carried across attempts, because an abandoned attempt does not undo its work:
          * batches are persisted in their own transactions and advance lastKnownUid as

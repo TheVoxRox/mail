@@ -315,6 +315,11 @@ public class FlagSyncService {
      * Fallback path for servers without CONDSTORE — enumerate local UIDs and fetch
      * flags in batched ranges. O(folder size) every cycle, but works on any IMAP
      * server.
+     * <p>
+     * The server's flags win, except one the user changed that the server has not
+     * stored yet: {@code MessageRepository.updateFlagsIfChanged} leaves that one
+     * alone (#1063). This path reports every flag on every cycle, so without that a
+     * write that failed was undone by the next cycle.
      */
     public void syncMessageFlagsBatched(FolderSyncContext ctx) throws MessagingException {
         int batchSize = mailProps.sync().batchSize();
