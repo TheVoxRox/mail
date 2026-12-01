@@ -42,6 +42,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The `v0.2.2-beta.1` updater item: §3b of the 2026-11-30 sheet, taken after
   publishing by updating an installation of `v0.2.1-beta.3` on the beta
   channel, with its data kept (#1065).
+- `cross-spawn` moves up to 7.1.2 in the lockfile, for GHSA-ghv9-86vm-4v8m
+  (critical, command injection on Windows when spawning batch files), which
+  `npm run audit:ci` failed on from 2026-12-01. Only `eslint` pulls it in, a
+  development tool, so nothing the app ships moves (#1069).
 
 ## [0.2.2-beta.1] - 2026-11-30
 
