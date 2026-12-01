@@ -356,7 +356,6 @@ public class ImapActionService {
              */
             log.warn("{} Writing the waiting flags of folder {} failed; the next sync writes them again: {}",
                     LogCategory.IMAP, folderName, e.getMessage());
-            log.debug("{} Waiting flags of folder {} not written.", LogCategory.IMAP, folderName, e);
             AuditLog.failure("imap_flag_replay", "account=" + accountId,
                     "folder=" + folderName + " " + e.getClass().getSimpleName());
         }
