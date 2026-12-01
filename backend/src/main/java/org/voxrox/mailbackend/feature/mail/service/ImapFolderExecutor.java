@@ -46,6 +46,11 @@ public class ImapFolderExecutor {
 
     /**
      * Runs the action on a folder in read-write mode.
+     *
+     * <p>
+     * Closing the folder afterwards expunges nothing. An action that deletes a
+     * message expunges that message itself, because the folder may hold others that
+     * another client marked {@code \Deleted} and left for its user (#1067).
      */
     public <R> @Nullable R executeReadWrite(Long accountId, Lane lane, String folderName, ImapFolderAction<R> action) {
         return execute(accountId, lane, folderName, Folder.READ_WRITE, action);
@@ -76,7 +81,7 @@ public class ImapFolderExecutor {
      */
     public <R> @Nullable R executeReadOnlyResynced(Long accountId, Lane lane, String folderName,
             @Nullable ResyncRequest resync, ImapResyncFolderAction<R> action) {
-        return execute(accountId, lane, folderName, Folder.READ_ONLY,
+        return execute(accountId, lane, folderName,
                 (store, folder) -> openForSync(store, folder, Folder.READ_ONLY, resync, folderName), action);
     }
 
@@ -113,13 +118,13 @@ public class ImapFolderExecutor {
      */
     private <R> @Nullable R execute(Long accountId, Lane lane, String folderName, int mode,
             ImapFolderAction<R> action) {
-        return execute(accountId, lane, folderName, mode, (_, folder) -> {
+        return execute(accountId, lane, folderName, (_, folder) -> {
             folder.open(mode);
             return null;
         }, (folder, uidFolder, _) -> action.apply(folder, uidFolder));
     }
 
-    private <R> @Nullable R execute(Long accountId, Lane lane, String folderName, int mode, FolderOpener opener,
+    private <R> @Nullable R execute(Long accountId, Lane lane, String folderName, FolderOpener opener,
             ImapResyncFolderAction<R> action) {
         return connectionManager.executeWithLock(accountId, lane, store -> {
             Folder folder = null;
@@ -198,15 +203,21 @@ public class ImapFolderExecutor {
                 if (folder != null && folder.isOpen()) {
                     try {
                         /*
-                         * Always close(boolean), never the inherited no-arg close(). Folder does
-                         * implement AutoCloseable, so a try-with-resources compiles here — but
-                         * Folder.close() is defined as close(TRUE), i.e. expunge. That would turn every
-                         * folder close in this class into a permanent delete of whatever carries
-                         * \Deleted, including on the READ_ONLY path where this code asks for no writes
-                         * at all. Passing the flag explicitly is the reason this is a try/finally and
-                         * not a resource block.
+                         * close(false) in both modes, never close(true) and never the inherited no-arg
+                         * close(), which is close(true). Folder does implement AutoCloseable, so a
+                         * try-with-resources compiles here, and that is the reason this is a
+                         * try/finally and not a resource block.
+                         *
+                         * close(true) is IMAP CLOSE on a read-write folder, and CLOSE removes every
+                         * message carrying \Deleted (RFC 3501 §6.4.2), not only the ones this client
+                         * marked: a message another client left marked deleted in the folder was
+                         * permanently gone after this client set a flag beside it (#1067). An action
+                         * that deletes a message expunges that message itself
+                         * (ImapActionService.expungeOnly). close(false) on a read-write folder is
+                         * UNSELECT where advertised, otherwise EXAMINE and then CLOSE; on a read-only
+                         * one it is CLOSE, which expunges nothing there.
                          */
-                        folder.close(mode == Folder.READ_WRITE);
+                        folder.close(false);
                     } catch (MessagingException e) {
                         log.warn("{} Error while closing folder {}: {}", LogCategory.IMAP, folderName, e.getMessage());
                     }

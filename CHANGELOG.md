@@ -54,6 +54,15 @@ Entries before 2026-09-17 predate that split and are left as written.
   move the server refuses, because the target folder is gone or the mailbox is
   full, brings the message back to its folder in the app. A new database
   migration adds the table that records which actions wait (#1063).
+- Marking a message read or flagged, moving it or deleting it no longer
+  permanently deletes the folder's other messages that another mail client
+  marked as deleted. Thunderbird in "mark as deleted" mode and similar clients
+  leave such a message in its folder until their user purges or restores it.
+  Every such action here used to close the folder with an IMAP `CLOSE`, which
+  expunges them all, and a permanent delete also sent an `EXPUNGE` for the
+  whole folder. A folder is now closed without expunging, and a delete removes
+  only its own message where the server supports `UID EXPUNGE` (UIDPLUS). On a
+  server without it, a delete still has to expunge the whole folder (#1067).
 
 ### Repo
 

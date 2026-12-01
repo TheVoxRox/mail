@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Properties;
 
+import jakarta.mail.Flags;
 import jakarta.mail.Folder;
 import jakarta.mail.Message;
 import jakarta.mail.Session;
@@ -36,6 +37,7 @@ import org.voxrox.mailbackend.feature.account.dto.MailServerSettings;
 import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
 import org.voxrox.mailbackend.feature.account.service.AccountService;
+import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
@@ -207,6 +209,37 @@ class MoveOutageGreenMailIT {
             softly.assertThat(inboxOnServer).as("inbox on the server after the next pass")
                     .containsExactlyInAnyOrder("first", "last");
             softly.assertThat(trashOnServer).as("trash on the server after the next pass").containsExactly("middle");
+        });
+    }
+
+    /*
+     * Both halves wait at once: the read's own write fails, and the move deletes
+     * the row and the read's mark with it. The move's record carries the read
+     * instead, so the next pass stores it before it moves the message.
+     */
+    @Test
+    @DisplayName("A message read and then deleted during an outage arrives read in the trash after the next pass")
+    void readThenDeletedDuringOutageArrivesRead() throws Exception {
+        AccountEntity account = accountWithMessages("readmove", "older", "read");
+
+        proxy.dropConnections();
+        proxy.refuse();
+        String stableId = row(account, INBOX, "read").getStableId();
+        mailFacade.updateMessageFlag(stableId, MessageFlag.SEEN, true);
+        mailFacade.moveToTrash(stableId);
+        assertThat(waitingMoves(account)).as("the move waiting after the failed writes").singleElement()
+                .satisfies(move -> assertThat(move.waitingFlag(MessageFlag.SEEN)).as("the read on it").isTrue());
+
+        proxy.restore();
+        assertThat(pass(account)).as("error after the pass that followed the outage").isNull();
+
+        boolean seenInTrashOnServer = seenOnServer("readmove", TRASH, "read");
+        boolean seenInTrashHere = row(account, TRASH, "read").isSeen();
+        List<PendingServerMoveEntity> waiting = waitingMoves(account);
+        assertSoftly(softly -> {
+            softly.assertThat(seenInTrashOnServer).as("seen in the trash on the server after the next pass").isTrue();
+            softly.assertThat(seenInTrashHere).as("seen in the local trash after the next pass").isTrue();
+            softly.assertThat(waiting).as("moves waiting after the next pass").isEmpty();
         });
     }
 
@@ -385,6 +418,27 @@ class MoveOutageGreenMailIT {
                     subjects.add(message.getSubject());
                 }
                 return subjects;
+            } finally {
+                folder.close(false);
+            }
+        } finally {
+            store.close();
+        }
+    }
+
+    /** Whether a second client sees the message with this subject as read. */
+    private static boolean seenOnServer(String login, String folderName, String subject) throws Exception {
+        Store store = secondClient(login);
+        try {
+            Folder folder = store.getFolder(folderName);
+            folder.open(Folder.READ_ONLY);
+            try {
+                for (Message message : folder.getMessages()) {
+                    if (subject.equals(message.getSubject())) {
+                        return message.isSet(Flags.Flag.SEEN);
+                    }
+                }
+                throw new AssertionError("no message '" + subject + "' in " + folderName + " on the server");
             } finally {
                 folder.close(false);
             }

@@ -659,11 +659,16 @@ class MessageRepositoryIT {
         pendingFlagWrites.markSeen(message.getStableId());
         messageRepository.updateFlaggedStatus(message.getStableId(), true);
 
+        assertThat(pendingFlagWrites.existsById(message.getId())).as("the mark before the move").isTrue();
+
         pendingMoves.record(message.getStableId(), "Archive");
         messageRepository.deleteByStableId(message.getStableId());
+        // The derived delete removes through the persistence context; flush it before
+        // the context is dropped, or the row is never deleted.
+        entityManager.flush();
         entityManager.clear();
 
-        assertThat(pendingFlagWrites.findPending(account.getId(), "INBOX")).as("the mark went with the row").isEmpty();
+        assertThat(pendingFlagWrites.existsById(message.getId())).as("the mark went with the row").isFalse();
         assertThat(pendingMoves.findWaiting(account.getId(), "INBOX")).singleElement().satisfies(move -> {
             assertThat(move.waitingFlag(MessageFlag.SEEN)).isTrue();
             assertThat(move.waitingFlag(MessageFlag.FLAGGED)).as("the server's own value").isNull();
