@@ -774,6 +774,8 @@
 				"listOpenMessage": "Otevřít zprávu",
 				"listDeleteMessage": "Smazat zprávu na aktivním řádku",
 				"listArchiveMessage": "Přesunout zprávu nebo konverzaci na aktivním řádku do složky Archiv",
+				"listMarkRead": "Označit zprávu nebo konverzaci na aktivním řádku jako přečtenou",
+				"listMarkUnread": "Označit zprávu nebo konverzaci na aktivním řádku jako nepřečtenou",
 				"contactsListNav": "Pohyb po buňkách seznamu kontaktů (včetně tlačítek akcí)",
 				"cancelContactForm": "Zrušit vytváření nebo úpravu kontaktu",
 				"sendMessage": "Odeslat rozepsanou zprávu",

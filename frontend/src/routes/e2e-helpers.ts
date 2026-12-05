@@ -181,6 +181,21 @@ export function setMockFlags(page: Page, flags: MockFlags): Promise<void> {
 	return seed(page, entries);
 }
 
+/**
+ * Every read-state write the app sends from now on, as `stableId=value`, in
+ * the order the requests went out. The array fills as the page runs.
+ */
+export function recordSeenWrites(page: Page): string[] {
+	const writes: string[] = [];
+	page.on('request', (request) => {
+		const match = /\/api\/v1\/messages\/([^/]+)\/flags\?type=seen&value=(true|false)$/.exec(
+			request.url()
+		);
+		if (request.method() === 'PATCH' && match) writes.push(`${match[1]}=${match[2]}`);
+	});
+	return writes;
+}
+
 /** The UI language a spec runs the app in. */
 export type Locale = NonNullable<AppPrefs['locale']>;
 

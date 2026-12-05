@@ -52,6 +52,23 @@ export interface GlobalShortcutHandlers {
 	printSelection: () => void;
 }
 
+/**
+ * The read state a keystroke asks for: `true` for Ctrl+Q (read), `false` for
+ * Ctrl+U (unread), as in Outlook, and `null` for any other key. One answer for
+ * the open-message handler below and for the message grids (MessageList,
+ * ConversationList, SearchResultsGrid), which claim the two keys on a focused
+ * row the way they claim Delete and Backspace: a row in focus is often not an
+ * open message (no reading pane, or a folder just entered), and a key that
+ * worked only on the open message did nothing there and said nothing.
+ */
+export function readStateShortcut(event: KeyboardEvent): boolean | null {
+	if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return null;
+	const key = event.key.toLowerCase();
+	if (key === 'q') return true;
+	if (key === 'u') return false;
+	return null;
+}
+
 /** Returns true if the target is input-like and should receive the key instead of the handler. */
 export function isEditableTarget(target: EventTarget | null): boolean {
 	if (!(target instanceof HTMLElement)) return false;
@@ -295,30 +312,29 @@ function handleMessageShortcut(event: KeyboardEvent, handlers: GlobalShortcutHan
 		return false;
 	}
 
-	switch (key) {
-		case 'f': // Forward (shadows the webview find bar).
-			event.preventDefault();
-			handlers.forward();
-			return true;
-		/*
-		 * Both ask for a state rather than for a change, and neither checks
-		 * whether the message is in it already. The check used to be here, reading
-		 * the open message's `seen` flag — and opening a message marks it read
-		 * through a request that patches that flag only once it returns, so Ctrl+U
-		 * pressed in that window read "already unread", dropped the press without
-		 * a sound, and the message then settled as read. Asking for the state the
-		 * key names cannot go stale; a message already in it costs one idempotent
-		 * request and gains the announcement that the press did something.
-		 */
-		case 'q': // Mark as read.
-			event.preventDefault();
-			handlers.setSeen(true);
-			return true;
-		case 'u': // Mark as unread (shadows view-source).
-			event.preventDefault();
-			handlers.setSeen(false);
-			return true;
-		default:
-			return false;
+	/*
+	 * Ctrl+Q mark as read, Ctrl+U mark as unread (Ctrl+U shadows view-source).
+	 * Both ask for a state rather than for a change, and neither checks whether
+	 * the message is in it already. The check used to be here, reading the open
+	 * message's `seen` flag — and opening a message marks it read through a
+	 * request that patches that flag only once it returns, so Ctrl+U pressed in
+	 * that window read "already unread", dropped the press without a sound, and
+	 * the message then settled as read. Asking for the state the key names cannot
+	 * go stale; a message already in it costs one idempotent request and gains
+	 * the announcement that the press did something.
+	 */
+	const seen = readStateShortcut(event);
+	if (seen !== null) {
+		event.preventDefault();
+		handlers.setSeen(seen);
+		return true;
 	}
+
+	if (key === 'f') {
+		// Forward (shadows the webview find bar).
+		event.preventDefault();
+		handlers.forward();
+		return true;
+	}
+	return false;
 }

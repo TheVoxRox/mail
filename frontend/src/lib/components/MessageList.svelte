@@ -51,6 +51,7 @@
 	import MailStatusCell from '#lib/components/mail-list/MailStatusCell.svelte';
 	import MailSubjectCell from '#lib/components/mail-list/MailSubjectCell.svelte';
 	import { announcePolite } from '#lib/stores/toasts.js';
+	import { readStateShortcut } from '#lib/shortcuts/globalShortcuts.js';
 	import { nativeControlClass } from '#lib/components/ui/native-control/index.js';
 	import { getContext } from 'svelte';
 	import { get } from 'svelte/store';
@@ -175,6 +176,16 @@
 		if (event.key === 'Backspace' && unmodified) {
 			event.preventDefault();
 			if (!event.repeat) void archiveMessage(message.stableId, message.folderName);
+			return;
+		}
+		// Ctrl+Q / Ctrl+U mark the row read or unread, as in Outlook's list. Claimed
+		// here like Delete: the open-message handler reaches only an open message,
+		// and the row in focus often is not one. An auto-repeat is claimed and
+		// dropped, so a held key sends one request, not one per repeat.
+		const seen = readStateShortcut(event);
+		if (seen !== null) {
+			event.preventDefault();
+			if (!event.repeat) void markMessagesSeen([message.stableId], seen);
 			return;
 		}
 		if ($messagesState.status !== 'ready') return;

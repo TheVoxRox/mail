@@ -3,6 +3,9 @@
 	import { folders } from '#lib/stores/folders.js';
 	import { folderLabelByRef } from '#lib/mail/folderLabel.js';
 	import { messageStatusLabel } from '#lib/mail/messageStatus.js';
+	import { markMessagesSeen } from '#lib/mail/mailbox.js';
+	import { readStateShortcut } from '#lib/shortcuts/globalShortcuts.js';
+	import { markSearchResultSeenLocally } from '#lib/stores/search.js';
 	import MessageRowActionsMenu from '#lib/components/MessageRowActionsMenu.svelte';
 	import MailActionsCell from '#lib/components/mail-list/MailActionsCell.svelte';
 	import MailDateCell from '#lib/components/mail-list/MailDateCell.svelte';
@@ -93,7 +96,22 @@
 			onSelect(message);
 			return;
 		}
+		// Ctrl+Q / Ctrl+U mark the result read or unread, as in the message list.
+		// The row takes its new state in place rather than through a search again,
+		// which would unmount the grid under the focus the key was pressed from.
+		// Repeat dropped: one held key, one request.
+		const seen = readStateShortcut(event);
+		if (seen !== null) {
+			event.preventDefault();
+			if (!event.repeat) void markResultSeen(message.stableId, seen);
+			return;
+		}
 		grid.navigate(event, rowIndex, results.content.length);
+	}
+
+	async function markResultSeen(stableId: string, seen: boolean): Promise<void> {
+		const result = await markMessagesSeen([stableId], seen);
+		if (result.succeeded > 0) markSearchResultSeenLocally(stableId, seen);
 	}
 
 	/**

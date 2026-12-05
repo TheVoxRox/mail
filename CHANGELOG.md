@@ -84,6 +84,17 @@ Entries before 2026-09-17 predate that split and are left as written.
   that code; the smoke of the packaged backend that every build of it runs
   now deletes a message in the trash as well.
 
+### Frontend
+
+- Ctrl+Q and Ctrl+U mark the message on the focused row of the message list
+  read or unread, as in Outlook's list, and in search results too. In the
+  conversation view they mark the conversation's messages in the folder, or
+  the one message of a thread's row. Until now the two keys worked only on an
+  open message: on a row with no message open they did nothing and said
+  nothing, and with a message open in the reading pane they marked that
+  message rather than the row the arrows had moved to. Settings › Keyboard
+  shortcuts lists them for the list.
+
 ### Repo
 
 - The `v0.2.2-beta.1` release decision: §9 of the 2026-11-30 sheet, with no

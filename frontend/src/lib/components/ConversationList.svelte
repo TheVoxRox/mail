@@ -65,6 +65,7 @@
 		type ListFocusRestore
 	} from '#lib/stores/selectedMessage.js';
 	import { announcePolite } from '#lib/stores/toasts.js';
+	import { readStateShortcut } from '#lib/shortcuts/globalShortcuts.js';
 	import { nativeControlClass } from '#lib/components/ui/native-control/index.js';
 	import { focusRingInset } from '#lib/components/ui/focus-ring/index.js';
 	import { badgeVariants } from '#lib/components/ui/badge/index.js';
@@ -988,6 +989,21 @@
 		);
 	}
 
+	/**
+	 * Ctrl+Q / Ctrl+U on a row: the set the row menu's read toggle takes — the
+	 * whole conversation in this folder, or the one member — in the direction the
+	 * key names rather than the opposite of what the row shows. A member from
+	 * another folder has no menu, but marking it reaches nothing beyond that one
+	 * message, so it is marked too, with the unread badge of its own folder
+	 * adjusted, as archiveRow does.
+	 */
+	function markRowSeen(row: VisibleRow, seen: boolean): void {
+		const folderName = row.kind === 'conversation' ? currentFolderName : row.message.folderName;
+		void runRowAction(row, (ids, ctx) =>
+			markConversationMembersSeen(ids, seen, { ...ctx, folderName })
+		);
+	}
+
 	/** The message a row stands for — its own folder included, see openMessage. */
 	function rowMessage(row: VisibleRow): MailSummaryResponse {
 		return row.kind === 'conversation' ? row.conversation.latest : row.message;
@@ -1029,6 +1045,13 @@
 		) {
 			event.preventDefault();
 			if (!event.repeat) archiveRow(row);
+			return;
+		}
+		// Ctrl+Q / Ctrl+U, as in the flat list: claimed on the row, repeat dropped.
+		const seen = readStateShortcut(event);
+		if (seen !== null) {
+			event.preventDefault();
+			if (!event.repeat) markRowSeen(row, seen);
 			return;
 		}
 		if ($conversationsState.status !== 'ready') return;

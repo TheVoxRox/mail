@@ -4,6 +4,7 @@ import {
 	conversationGrid,
 	messageGrid,
 	openApp,
+	recordSeenWrites,
 	rowsOf,
 	setMockFlags,
 	setPrefs,
@@ -1264,5 +1265,50 @@ test.describe('Backspace v seskupeném režimu', () => {
 		).toBeVisible();
 		await expect(parent).toBeVisible();
 		expect(moves).toEqual([]);
+	});
+});
+
+test.describe('Ctrl+Q a Ctrl+U v seskupeném režimu', () => {
+	test('Ctrl+U na řádku konverzace označí její členy v aktuální složce jako nepřečtené', async ({
+		page
+	}) => {
+		// The set the row menu's read toggle takes, and the bulk bar: every member
+		// in this folder, not the inbox copy the thread also holds.
+		await setMockFlags(page, { inboxThreadMember: true });
+		const writes = recordSeenWrites(page);
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+
+		const parent = archiveRow(page, 'arch-03');
+		await expect(parent).toBeVisible();
+		await parent.press('Control+u');
+
+		await expect(
+			page.getByRole('status').filter({ hasText: 'Označeny 3 zprávy jako nepřečtené.' })
+		).toBeVisible();
+		expect([...writes].sort()).toEqual(['arch-01=false', 'arch-02=false', 'arch-03=false']);
+		// Marked in place: the key opened nothing, and focus stayed on the row.
+		expect(new URL(page.url()).pathname).toBe(`/mail/${accountId}/ARCHIVE`);
+		await expect(
+			conversationGrid(page).locator(
+				'[role="row"][data-row-kind="conversation"][data-stable-id="arch-03"]:focus-within'
+			)
+		).toHaveCount(1);
+	});
+
+	test('Ctrl+U na členském řádku označí jen tu zprávu', async ({ page }) => {
+		const writes = recordSeenWrites(page);
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+
+		const parent = archiveRow(page, 'arch-03');
+		await expect(parent).toBeVisible();
+		await parent.locator('[data-expand-toggle]').click();
+		const member = archiveMember(page, 'arch-01');
+		await expect(member).toBeVisible();
+		await member.press('Control+u');
+
+		await expect(
+			page.getByRole('status').filter({ hasText: 'Označena 1 zpráva jako nepřečtená.' })
+		).toBeVisible();
+		expect(writes).toEqual(['arch-01=false']);
 	});
 });
