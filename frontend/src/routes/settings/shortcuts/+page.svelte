@@ -219,6 +219,16 @@
 					shortcut: SHORTCUT_LABELS.archiveMessage,
 					actionKey: 'settings.shortcuts.actions.listArchiveMessage',
 					scopeKey: 'settings.shortcuts.scopes.messageGrid'
+				},
+				{
+					shortcut: SHORTCUT_LABELS.markRead,
+					actionKey: 'settings.shortcuts.actions.listMarkRead',
+					scopeKey: 'settings.shortcuts.scopes.messageGrid'
+				},
+				{
+					shortcut: SHORTCUT_LABELS.markUnread,
+					actionKey: 'settings.shortcuts.actions.listMarkUnread',
+					scopeKey: 'settings.shortcuts.scopes.messageGrid'
 				}
 			]
 		},

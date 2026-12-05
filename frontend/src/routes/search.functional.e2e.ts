@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
 	bodyFrame,
 	openApp,
+	recordSeenWrites,
 	rowsOf,
 	searchResultsGrid,
 	setMockFlags,
@@ -336,6 +337,33 @@ test.describe('Search', () => {
 		await expect(
 			page.locator(`[role="row"][data-stable-id="${secondId}"] [data-col="1"]`)
 		).toBeFocused();
+	});
+
+	test('Ctrl+U na výsledku ho označí jako nepřečtený a fokus zůstane v buňce', async ({ page }) => {
+		/*
+		 * The result takes its new state in place. Searching again to show it,
+		 * as the row menu does, passes through the "searching" screen, which
+		 * unmounts the grid under the cell the key was pressed in.
+		 */
+		const writes = recordSeenWrites(page);
+		let searchesAfterKey = 0;
+		let keyPressed = false;
+		page.on('request', (r) => {
+			if (keyPressed && /\/messages\/account\/\d+\/search/.test(r.url())) searchesAfterKey++;
+		});
+		await openApp(page, '/search/1?q=zpráva');
+
+		const row = searchResultsGrid(page).locator('[role="row"][data-stable-id="msg-04"]');
+		await expect(row).toBeVisible();
+		const subject = row.locator('[data-col="1"]');
+		keyPressed = true;
+		await subject.press('Control+u');
+
+		await expect(page.locator('#live-region')).toContainText('Označeno jako nepřečtené.');
+		await expect(row.getByText('Nepřečtená.', { exact: true })).toHaveCount(1);
+		await expect(subject).toBeFocused();
+		expect(writes).toEqual(['msg-04=false']);
+		expect(searchesAfterKey).toBe(0);
 	});
 
 	test('smazání otevřeného výsledku zůstane v hledání a vrátí fokus do gridu', async ({ page }) => {

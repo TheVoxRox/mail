@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { bodyFrame, openApp, setPrefs, waitForFocus } from '../e2e-helpers';
+import { bodyFrame, openApp, recordSeenWrites, setPrefs, waitForFocus } from '../e2e-helpers';
 
 /*
  * Regression cover for the message-body iframe key bridge (lib/mail/mailFrame.ts).
@@ -91,6 +91,63 @@ test('Backspace na fokusovaném řádku seznamu přesune tu zprávu do archivu',
 
 	await expect(row).toHaveCount(0);
 	expect(moved).toEqual(['msg-02']);
+});
+
+/*
+ * Ctrl+Q / Ctrl+U on a list row, as in Outlook's list. The row is focused
+ * without being opened, like the Backspace test above: no message is open, so
+ * only the grid row handler can act — the open-message handler, which used to
+ * be the only one, reached nothing here and said nothing.
+ */
+test('Ctrl+U na fokusovaném řádku seznamu označí tu zprávu jako nepřečtenou', async ({ page }) => {
+	const writes = recordSeenWrites(page);
+	await openApp(page, '/mail/1/INBOX');
+
+	const row = page.locator('[role="row"][data-stable-id="msg-04"]');
+	await expect(row).toBeVisible();
+	await expect(row.getByText('Nepřečtená.', { exact: true })).toHaveCount(0);
+	await row.press('Control+u');
+
+	await expect(page.locator('#live-region')).toContainText('Označeno jako nepřečtené.');
+	await expect(row.getByText('Nepřečtená.', { exact: true })).toHaveCount(1);
+	expect(writes).toEqual(['msg-04=false']);
+	// Marked in place: the key opened nothing.
+	expect(new URL(page.url()).pathname).toBe('/mail/1/INBOX');
+});
+
+test('Ctrl+Q na fokusovaném řádku seznamu označí tu zprávu jako přečtenou', async ({ page }) => {
+	const writes = recordSeenWrites(page);
+	await openApp(page, '/mail/1/INBOX');
+
+	const row = page.locator('[role="row"][data-stable-id="msg-02"]');
+	await expect(row.getByText('Nepřečtená.', { exact: true })).toHaveCount(1);
+	await row.press('Control+q');
+
+	await expect(page.locator('#live-region')).toContainText('Označeno jako přečtené.');
+	await expect(row.getByText('Nepřečtená.', { exact: true })).toHaveCount(0);
+	expect(writes).toEqual(['msg-02=true']);
+	expect(new URL(page.url()).pathname).toBe('/mail/1/INBOX');
+});
+
+test('Ctrl+U na jiném řádku, než je otevřená zpráva, označí řádek, ne otevřenou zprávu', async ({
+	page
+}) => {
+	/*
+	 * Outlook marks what is selected in the list. Here the open message and the
+	 * row in focus part as soon as the arrows move on, and the row claims the
+	 * key before the open-message handler could take it.
+	 */
+	const writes = recordSeenWrites(page);
+	await openHtmlMessage(page);
+
+	const row = page.locator('[role="row"][data-stable-id="msg-05"]');
+	await row.press('Control+u');
+
+	await expect(row.getByText('Nepřečtená.', { exact: true })).toHaveCount(1);
+	// Opening msg-01 marks it read on its own; whenever that write goes out, it
+	// is the only one msg-01 gets — the key did not reach the open message.
+	expect(writes.filter((write) => write !== 'msg-01=true')).toEqual(['msg-05=false']);
+	expect(new URL(page.url()).pathname).toBe('/mail/1/INBOX/msg-01');
 });
 
 test('tělo zprávy: CSP zablokuje jiný než hash-připnutý skript', async ({ page }) => {

@@ -3,6 +3,7 @@ import { describe, expect, it, vi, type Mock } from 'vitest';
 import {
 	handleGlobalKeydown,
 	isEditableTarget,
+	readStateShortcut,
 	type GlobalShortcutHandlers
 } from './globalShortcuts.js';
 
@@ -73,6 +74,27 @@ describe('isEditableTarget', () => {
 		document.body.appendChild(parent);
 		expect(isEditableTarget(child)).toBe(true);
 		document.body.removeChild(parent);
+	});
+});
+
+describe('readStateShortcut', () => {
+	it('Ctrl+Q asks for read, Ctrl+U for unread', () => {
+		expect(readStateShortcut(makeEvent({ key: 'q', ctrlKey: true }))).toBe(true);
+		expect(readStateShortcut(makeEvent({ key: 'u', ctrlKey: true }))).toBe(false);
+	});
+
+	it('takes Meta for Ctrl and either letter case', () => {
+		expect(readStateShortcut(makeEvent({ key: 'u', metaKey: true }))).toBe(false);
+		expect(readStateShortcut(makeEvent({ key: 'Q', ctrlKey: true }))).toBe(true);
+	});
+
+	it('answers nothing without Ctrl, or with Shift or Alt on top of it', () => {
+		// The grids ask this before their own navigation and prevent what it
+		// claims, so a key claimed by mistake would be swallowed on every row.
+		expect(readStateShortcut(makeEvent({ key: 'u' }))).toBeNull();
+		expect(readStateShortcut(makeEvent({ key: 'U', ctrlKey: true, shiftKey: true }))).toBeNull();
+		expect(readStateShortcut(makeEvent({ key: 'q', ctrlKey: true, altKey: true }))).toBeNull();
+		expect(readStateShortcut(makeEvent({ key: 'r', ctrlKey: true }))).toBeNull();
 	});
 });
 

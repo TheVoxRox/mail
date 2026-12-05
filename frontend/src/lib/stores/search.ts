@@ -34,3 +34,19 @@ export async function runSearch(
 export function reloadSearch(): Promise<void> | void {
 	return store.reload();
 }
+
+/**
+ * Sets one result's read state in place, without searching again. A search
+ * again takes the state through `loading`, which unmounts the grid, and the
+ * keyboard user who pressed Ctrl+Q on a row would find focus on <body>; a row
+ * whose read state changed is still a match, so nothing needs to be fetched.
+ */
+export function markSearchResultSeenLocally(stableId: string, seen: boolean): void {
+	store.mutateReadyPage((page) => {
+		if (!page.content.some((m) => m.stableId === stableId && m.seen !== seen)) return page;
+		return {
+			...page,
+			content: page.content.map((m) => (m.stableId === stableId ? { ...m, seen } : m))
+		};
+	});
+}
