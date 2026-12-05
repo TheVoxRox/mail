@@ -16,10 +16,10 @@ import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
  * were still waiting for the server, which the row's deletion took with it.
  *
  * <p>
- * Written only by {@code PendingServerMoveRepository.record}, in the
- * transaction that deletes the message row, and changed only by that
- * repository's bulk updates. A null {@code targetFolder} is a delete inside the
- * trash, which expunges instead of moving.
+ * Written only by {@code PendingServerMoveRepository.recordMove} and
+ * {@code recordPurge}, in the transaction that deletes the message row, and
+ * changed only by that repository's bulk updates. A null {@code targetFolder}
+ * is a delete inside the trash (recordPurge), which expunges instead of moving.
  */
 @Entity
 @Table(name = "pending_server_moves")

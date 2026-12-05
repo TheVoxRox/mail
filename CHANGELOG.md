@@ -74,6 +74,15 @@ Entries before 2026-09-17 predate that split and are left as written.
   sync and a move by IMAP `MOVE` now run on the connection the account already
   has; only a server without `MOVE` still needs a second one to copy the
   message.
+- Deleting a message for good in the trash no longer fails with an error in
+  the installed app. The change above that keeps a move or delete until the
+  server carries it out records a delete in the trash with no target folder,
+  and the precompiled database code only the installed app runs (Spring AOT)
+  could not hand SQLite that empty value as the first one of its statement:
+  every such delete failed and the message stayed. The record now spells the
+  empty target out in the statement itself. No test saw it, since none runs
+  that code; the smoke of the packaged backend that every build of it runs
+  now deletes a message in the trash as well.
 
 ### Repo
 

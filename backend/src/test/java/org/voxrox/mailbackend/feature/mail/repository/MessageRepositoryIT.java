@@ -632,7 +632,7 @@ class MessageRepositoryIT {
         AccountEntity account = newAccount("move-record@example.com");
         MessageEntity message = newMessage(account, 7L, "<mv1@example.com>", null, "T-mv1", "<mv1@example.com>");
 
-        pendingMoves.record(message.getStableId(), "Trash");
+        pendingMoves.recordMove(message.getStableId(), "Trash");
         messageRepository.deleteByStableId(message.getStableId());
         entityManager.clear();
 
@@ -661,7 +661,7 @@ class MessageRepositoryIT {
 
         assertThat(pendingFlagWrites.existsById(message.getId())).as("the mark before the move").isTrue();
 
-        pendingMoves.record(message.getStableId(), "Archive");
+        pendingMoves.recordMove(message.getStableId(), "Archive");
         messageRepository.deleteByStableId(message.getStableId());
         // The derived delete removes through the persistence context; flush it before
         // the context is dropped, or the row is never deleted.
@@ -677,17 +677,36 @@ class MessageRepositoryIT {
     }
 
     @Test
+    @DisplayName("A recorded delete inside the trash has no target, and takes the waiting flags as a move does")
+    void aRecordedPurgeHasNoTarget() {
+        AccountEntity account = newAccount("purge-record@example.com");
+        MessageEntity message = newMessage(account, 7L, "<pg1@example.com>", null, "T-pg1", "<pg1@example.com>");
+        messageRepository.updateSeenStatus(message.getStableId(), true);
+        pendingFlagWrites.markSeen(message.getStableId());
+
+        pendingMoves.recordPurge(message.getStableId());
+        entityManager.clear();
+
+        assertThat(pendingMoves.findWaiting(account.getId(), "INBOX")).singleElement().satisfies(move -> {
+            assertThat(move.getUid()).isEqualTo(7L);
+            assertThat(move.getTargetFolder()).isNull();
+            assertThat(move.waitingFlag(MessageFlag.SEEN)).isTrue();
+            assertThat(move.waitingFlag(MessageFlag.FLAGGED)).isNull();
+        });
+    }
+
+    @Test
     @DisplayName("Recording the same message again replaces the move, and clears a refusal and the COPY marks")
     void aSecondRecordReplacesTheFirst() {
         AccountEntity account = newAccount("move-again@example.com");
         MessageEntity message = newMessage(account, 7L, "<mv2@example.com>", null, "T-mv2", "<mv2@example.com>");
-        pendingMoves.record(message.getStableId(), "Trash");
+        pendingMoves.recordMove(message.getStableId(), "Trash");
         Long id = pendingMoves.findWaiting(account.getId(), "INBOX").getFirst().getId();
         pendingMoves.recordCopyTarget(id, 5L, 50L);
         pendingMoves.markRefused(id);
 
         // The message came back after the refusal, and the user moves it again.
-        pendingMoves.record(message.getStableId(), "Archive");
+        pendingMoves.recordMove(message.getStableId(), "Archive");
         entityManager.clear();
 
         assertThat(pendingMoves.findAll()).singleElement().satisfies(move -> {
@@ -702,7 +721,7 @@ class MessageRepositoryIT {
     void theDownloadGuardSeesWaitingMovesOfTheSameUidValidity() {
         AccountEntity account = newAccount("move-guard@example.com");
         MessageEntity message = newMessage(account, 7L, "<mv3@example.com>", null, "T-mv3", "<mv3@example.com>");
-        pendingMoves.record(message.getStableId(), "Trash");
+        pendingMoves.recordMove(message.getStableId(), "Trash");
         Long id = pendingMoves.findWaiting(account.getId(), "INBOX").getFirst().getId();
 
         assertThat(pendingMoves.findWaitingUids(account.getId(), "INBOX", 1L, List.of(7L, 8L))).containsExactly(7L);
@@ -726,8 +745,8 @@ class MessageRepositoryIT {
         MessageEntity current = newMessage(account, 8L, "<mv5@example.com>", null, "T-mv5", "<mv5@example.com>");
         current.setUidValidity(2L);
         messageRepository.saveAndFlush(current);
-        pendingMoves.record(older.getStableId(), "Trash");
-        pendingMoves.record(current.getStableId(), "Trash");
+        pendingMoves.recordMove(older.getStableId(), "Trash");
+        pendingMoves.recordMove(current.getStableId(), "Trash");
 
         assertThat(pendingMoves.deleteOfOtherUidValidity(account.getId(), "INBOX", 2L)).isOne();
         assertThat(pendingMoves.findWaiting(account.getId(), "INBOX")).extracting(PendingServerMoveEntity::getUid)
@@ -739,7 +758,7 @@ class MessageRepositoryIT {
     void waitingMovesGoWithTheirAccount() {
         AccountEntity account = newAccount("move-cascade@example.com");
         MessageEntity message = newMessage(account, 7L, "<mv6@example.com>", null, "T-mv6", "<mv6@example.com>");
-        pendingMoves.record(message.getStableId(), null);
+        pendingMoves.recordPurge(message.getStableId());
 
         entityManager.createNativeQuery("DELETE FROM accounts WHERE id = :id").setParameter("id", account.getId())
                 .executeUpdate();

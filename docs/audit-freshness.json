@@ -104,7 +104,7 @@
   },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "3ae87c54239b9851d666dd99d6b7e7d81274f5c6",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "fa85f448c3a2435fcc6b9844bcba1c898c743e78",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "afb7188f00814cc09ff658167bd27ab417401252",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/FolderSyncStateRepository.java": "93199d0a795b7db08f34dbfc49c77a5193baed51"
     },
@@ -128,6 +128,10 @@
       {
         "date": "2026-12-01",
         "note": "Fewer IMAP connections, no new command. MailSyncService.syncFlagsAndDeletions now reads the capabilities through ImapCapabilities.probe(Folder), IMAPFolder.doCommand on the open folder's own connection, which sends nothing, instead of IMAPStore.hasCapability, which took the store's connection: with Angus's default pool of one held by the open folder, that logged a new connection in per folder and pass, and releaseProtocol logged the folder's own out on close. ImapActionService.moveTo no longer opens the target for a MOVE: moveMessages takes the target from src.getStore().getFolder, which sends nothing, and Angus sends the MOVE on the source's connection for a target of the same Store, the lane whose lock the action holds. A missing target answers [TRYCREATE], which Angus raises as FolderNotFoundException, and isMissingOrReadOnlyFolder refuses it as the failed open did; a read-only target answers a NO, which isFinalRefusal refuses. The COPY fallback still opens the target on the same Store, as before, so the three connections B1-16 prices per account (a move's source and target on BACKGROUND, a fetch on INTERACTIVE) remain the worst case, now on a server without MOVE only. Every changed line was read. What a server can make of it: one EXAMINE or SELECT, one CLOSE or UNSELECT and one sign-in fewer per MOVE, and one sign-in fewer per folder cycle; the MOVE itself and its UID set are unchanged, and the target name is the record's, as it was. No fetch, parse or persistence bound moves, and no TLS, sign-in or connect path changes. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-05",
+        "note": "The record of a delete in the trash no longer binds a null. MessageService.deleteByUser calls PendingServerMoveRepository.recordPurge when the target is null and recordMove otherwise, where it called record with a nullable target; the AOT-generated repository bound that null untyped, and sqlite-jdbc failed every delete in the trash of the packaged sidecar. The two methods share the SQL text, recordPurge with the literal NULL where recordMove binds :target, and the repository sits outside Code paths. Every changed line was read: the one method, in the same transaction, with the same row deleted after the record. What a server can make of it: nothing new; the record holds what it held, and the dispatch, the replay and every IMAP command they send are unchanged. No fetch, parse or persistence bound moves, and no TLS, sign-in or connect path changes. Verdict unchanged."
       }
     ]
   }
