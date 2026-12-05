@@ -403,7 +403,7 @@ installation.
 A move deletes the local row, and the mark with it, before any server write
 runs, so the waiting write then finds nothing. The move's record (the next
 decision) therefore takes the flags that wait, in the statement that records it
-(`PendingServerMoveRepository.record`), and every attempt at the move stores
+(`PendingServerMoveRepository.recordMove`), and every attempt at the move stores
 them on the message before it moves it (`ImapActionService.moveOnServerAsync`).
 A refusal of those flags for good does not stop the move; a NO that passes
 keeps the record, and the move waits for it. A delete in trash needs no flags.

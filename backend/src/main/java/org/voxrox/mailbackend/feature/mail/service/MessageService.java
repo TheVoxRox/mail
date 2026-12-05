@@ -123,7 +123,13 @@ public class MessageService {
      */
     @Transactional
     public void deleteByUser(String stableId, @Nullable String targetFolder) {
-        pendingServerMoveRepository.record(stableId, targetFolder);
+        // Two statements rather than one binding a null: see
+        // PendingServerMoveRepository.
+        if (targetFolder == null) {
+            pendingServerMoveRepository.recordPurge(stableId);
+        } else {
+            pendingServerMoveRepository.recordMove(stableId, targetFolder);
+        }
         messageRepository.deleteByStableId(stableId);
     }
 

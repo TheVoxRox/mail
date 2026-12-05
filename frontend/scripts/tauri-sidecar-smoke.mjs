@@ -28,7 +28,10 @@
  *   - an account can be created and mapped. This is the half the boot probes
  *     cannot reach: over the empty table of a fresh install they map no row, so
  *     everything AccountMapper pulls in stays unloaded. #393 shipped straight
- *     through that gap. See assertMappedAccount.
+ *     through that gap. See assertMappedAccount;
+ *   - a message in the trash can be deleted. The record of that delete is the
+ *     one write whose native query bound a null first, which the AOT-generated
+ *     repository cannot do on SQLite. See assertPurgeInTrash.
  *
  * It deliberately does NOT launch the full Tauri app: the sidecar is what
  * enforces CORS, and a headless check is deterministic on a CI runner (no
@@ -46,6 +49,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { findLeaks } from './lib/log-scan.mjs';
 import { terminateProcessTree, waitForExit } from './lib/process-tree.mjs';
@@ -306,7 +310,10 @@ async function assertMappedAccount(session) {
 		);
 	}
 
-	return `POST → 201, GET → ${listed.status} over ${accounts.length} account`;
+	return {
+		accountId: account.id,
+		summary: `POST → 201, GET → ${listed.status} over ${accounts.length} account`
+	};
 }
 
 /*
@@ -430,6 +437,108 @@ async function assertDumpHoldsNoSecret(session) {
 	return `${entries.length} entries, no credential, key or full address`;
 }
 
+/*
+ * A delete inside the trash, through the AOT-generated repository the packaged
+ * sidecar runs (spring.aot.enabled). That repository binds the parameters of a
+ * native query without their types, and Hibernate then asks sqlite-jdbc for the
+ * type of a null, which the driver cannot answer while no parameter of the
+ * statement is bound yet. The record of a delete inside the trash (#1063) has no
+ * target, and the target was the first parameter of its statement, so every such
+ * delete failed with a 500 here while every suite passed: the repository Spring
+ * Data builds at run time, which mvn verify and tauri dev use, binds the null
+ * with its type. The fix writes NULL into the statement instead
+ * (PendingServerMoveRepository.recordPurge).
+ *
+ * Nothing the API offers puts a message in a folder without a mail server, so the
+ * smoke writes the two rows a sync would have left: the account's trash folder
+ * with its role, and one message in it. Straight into the sidecar's database
+ * (spring.datasource.url in backend/src/main/resources/application.properties),
+ * which WAL lets a second connection write while the sidecar runs. Only the
+ * columns without a default are written, and the folder's role, so a later
+ * migration that adds a column with a default leaves this alone.
+ *
+ * Not offline like the rest: the delete dispatches the expunge to the server
+ * after it responds, and that fails at resolving imap.voxrox.invalid. A failed
+ * expunge keeps the record for the next sync, so the record is still there to be
+ * read. It runs last for the same reason, after the dump, whose logs would
+ * otherwise depend on how far that failure had got.
+ */
+const SMOKE_TRASH = 'Trash';
+const SMOKE_PURGED_STABLE_ID = 'smoke-purge-in-trash';
+const SMOKE_PURGED_UID = 1;
+
+function openDatabase(dataDir) {
+	const db = new DatabaseSync(path.join(dataDir, 'db', 'mail.db'));
+	db.exec('PRAGMA busy_timeout = 5000');
+	return db;
+}
+
+async function assertPurgeInTrash(session, dataDir, accountId) {
+	const seed = openDatabase(dataDir);
+	try {
+		seed
+			.prepare(
+				"INSERT INTO folder_sync_state (account_id, folder_name, role) VALUES (?, ?, 'TRASH')"
+			)
+			.run(accountId, SMOKE_TRASH);
+		seed
+			.prepare(
+				'INSERT INTO messages (stable_id, account_id, folder_name, uid, uid_validity, received_at) ' +
+					'VALUES (?, ?, ?, ?, 1, ?)'
+			)
+			.run(SMOKE_PURGED_STABLE_ID, accountId, SMOKE_TRASH, SMOKE_PURGED_UID, Date.now());
+	} finally {
+		seed.close();
+	}
+
+	const request = `DELETE /v1/messages/${SMOKE_PURGED_STABLE_ID}`;
+	const response = await send(`${session.baseUrl}/v1/messages/${SMOKE_PURGED_STABLE_ID}`, {
+		method: 'DELETE',
+		origin: WEBVIEW_ORIGIN,
+		apiKey: session.apiKey,
+		timeoutMs: 10_000
+	});
+	if (response.status !== 204) {
+		throw new Error(
+			`${request}, a message in the trash, returned HTTP ${response.status} (expected 204) through the ` +
+				`packaged sidecar. The record of this delete has failed here, and only here, by binding a ` +
+				`null as the first parameter of a native query; see PendingServerMoveRepository. Body: ` +
+				`${response.body.slice(0, 400)}`
+		);
+	}
+
+	const check = openDatabase(dataDir);
+	try {
+		const left = check
+			.prepare('SELECT COUNT(*) AS n FROM messages WHERE stable_id = ?')
+			.get(SMOKE_PURGED_STABLE_ID).n;
+		if (left !== 0) {
+			throw new Error(`${request} answered 204 and left the message row in place.`);
+		}
+		const records = check
+			.prepare(
+				'SELECT folder_name, uid, target_folder FROM pending_server_moves WHERE account_id = ?'
+			)
+			.all(accountId);
+		const recorded =
+			records.length === 1 &&
+			records[0].folder_name === SMOKE_TRASH &&
+			Number(records[0].uid) === SMOKE_PURGED_UID &&
+			records[0].target_folder === null;
+		if (!recorded) {
+			throw new Error(
+				`${request} answered 204, but the record of the delete is not the one expected ` +
+					`(one row for ${SMOKE_TRASH} UID ${SMOKE_PURGED_UID} with no target): ` +
+					`${JSON.stringify(records)}`
+			);
+		}
+	} finally {
+		check.close();
+	}
+
+	return `${request} → 204, the row gone and the expunge recorded with no target`;
+}
+
 async function removeWithRetry(dir) {
 	// The sidecar JVM briefly keeps the SQLite db handles after the process tree
 	// is torn down; one retry clears the transient lock. The dir lives under the
@@ -477,14 +586,16 @@ try {
 	const mapped = await assertMappedAccount(session);
 	const localeData = await assertCzechNumberFormatting(session);
 	const dump = await assertDumpHoldsNoSecret(session);
+	const purge = await assertPurgeInTrash(session, dataDir, mapped.accountId);
 	console.log(
 		`OK — webview origin ${WEBVIEW_ORIGIN} → ${result.webviewStatus} ` +
 			`(Access-Control-Allow-Origin ${result.allowOriginHeader}); foreign origin → ${result.foreignStatus}.`
 	);
 	console.log(`OK - boot endpoints through ${WEBVIEW_ORIGIN}: ${endpoints.join(', ')}.`);
-	console.log(`OK - account mapped through the packaged sidecar: ${mapped}.`);
+	console.log(`OK - account mapped through the packaged sidecar: ${mapped.summary}.`);
 	console.log(`OK - jdk.localedata live in the packaged runtime: ${localeData}.`);
 	console.log(`OK - diagnostic dump: ${dump}.`);
+	console.log(`OK - delete inside the trash: ${purge}.`);
 } catch (error) {
 	if (stderr.trim()) {
 		console.error('--- sidecar stderr (tail) ---');

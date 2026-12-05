@@ -2,7 +2,6 @@ package org.voxrox.mailbackend.feature.mail.repository;
 
 import java.util.List;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -31,20 +30,43 @@ public interface PendingServerMoveRepository extends JpaRepository<PendingServer
      * a refusal can be moved again; the new action replaces the old one entirely.
      * SQLite's own syntax, hence native; the WHERE is what lets SQLite tell the
      * upsert clause from the join's ON in INSERT ... SELECT.
+     *
+     * One statement in two halves, RECORD_BEFORE_TARGET and RECORD_AFTER_TARGET,
+     * with the target between them: a bound one for a move (recordMove), the
+     * literal NULL for a delete inside the trash (recordPurge). A null is never
+     * bound here. The AOT-generated repository the packaged sidecar runs
+     * (spring.aot.enabled) binds a parameter without its type, and Hibernate then
+     * asks the driver for the type of a null, which sqlite-jdbc cannot answer while
+     * no parameter of the statement is bound yet; the target is the first. Every
+     * delete inside the trash failed that way, and only in the packaged sidecar,
+     * since the repository Spring Data builds at run time binds a null typed.
      */
-    @Modifying
-    @Transactional
-    @Query(value = "INSERT INTO pending_server_moves (account_id, folder_name, uid_validity, uid, target_folder, "
-            + "waiting_seen, waiting_flagged, waiting_answered) "
-            + "SELECT m.account_id, m.folder_name, m.uid_validity, m.uid, :target, "
-            + "CASE WHEN p.seen_pending THEN m.seen END, CASE WHEN p.flagged_pending THEN m.flagged END, "
-            + "CASE WHEN p.answered_pending THEN m.answered END "
+    String RECORD_BEFORE_TARGET = "INSERT INTO pending_server_moves (account_id, folder_name, uid_validity, uid, "
+            + "target_folder, waiting_seen, waiting_flagged, waiting_answered) "
+            + "SELECT m.account_id, m.folder_name, m.uid_validity, m.uid, ";
+
+    String RECORD_AFTER_TARGET = ", CASE WHEN p.seen_pending THEN m.seen END, "
+            + "CASE WHEN p.flagged_pending THEN m.flagged END, CASE WHEN p.answered_pending THEN m.answered END "
             + "FROM messages m LEFT JOIN pending_flag_writes p ON p.message_id = m.id WHERE m.stable_id = :stableId "
             + "ON CONFLICT (account_id, folder_name, uid_validity, uid) DO UPDATE SET "
             + "target_folder = excluded.target_folder, refused = 0, copy_uid_validity = NULL, "
             + "copy_uid_next = NULL, waiting_seen = excluded.waiting_seen, "
-            + "waiting_flagged = excluded.waiting_flagged, waiting_answered = excluded.waiting_answered", nativeQuery = true)
-    void record(@Param("stableId") String stableId, @Param("target") @Nullable String targetFolder);
+            + "waiting_flagged = excluded.waiting_flagged, waiting_answered = excluded.waiting_answered";
+
+    /** The user's move of one message to {@code targetFolder}; see above. */
+    @Modifying
+    @Transactional
+    @Query(value = RECORD_BEFORE_TARGET + ":target" + RECORD_AFTER_TARGET, nativeQuery = true)
+    void recordMove(@Param("stableId") String stableId, @Param("target") String targetFolder);
+
+    /**
+     * The user's delete of one message inside the trash, which expunges it: the
+     * target is NULL. See above for why it is not {@link #recordMove} with a null.
+     */
+    @Modifying
+    @Transactional
+    @Query(value = RECORD_BEFORE_TARGET + "NULL" + RECORD_AFTER_TARGET, nativeQuery = true)
+    void recordPurge(@Param("stableId") String stableId);
 
     /** Every waiting move out of the folder, oldest first. */
     @Query("SELECT p FROM PendingServerMoveEntity p WHERE p.accountId = :accId AND p.folderName = :folder "
