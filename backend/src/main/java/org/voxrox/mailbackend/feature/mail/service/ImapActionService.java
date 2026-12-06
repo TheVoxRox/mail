@@ -398,7 +398,7 @@ public class ImapActionService {
             src.copyMessages(msgs, dest);
         }
         msg.setFlag(Flags.Flag.DELETED, true);
-        String expunge = expungeOnly(src, msg) ? "UID EXPUNGE" : "EXPUNGE";
+        Expunge expunge = expungeOnly(src, msg);
         log.info("{} Move of UID {} from {} to {} completed (COPY + {}).", LogCategory.IMAP, uid, sourceFolder,
                 targetFolder, expunge);
     }
@@ -478,7 +478,7 @@ public class ImapActionService {
      */
     private static void purge(Folder folder, Message msg, String folderName, long uid) throws MessagingException {
         msg.setFlag(Flags.Flag.DELETED, true);
-        String expunge = expungeOnly(folder, msg) ? "UID EXPUNGE" : "EXPUNGE";
+        Expunge expunge = expungeOnly(folder, msg);
         log.info("{} Hard delete of UID {} from folder {} completed ({}).", LogCategory.IMAP, uid, folderName, expunge);
     }
 
@@ -502,17 +502,54 @@ public class ImapActionService {
      * itself without UIDPLUS, but only as a message string to match ("UID EXPUNGE
      * not supported").
      *
-     * @return {@code true} when only {@code msg} was expunged
-     *         ({@code UID EXPUNGE}), {@code false} when the whole folder's
-     *         {@code \Deleted} messages were
+     * <p>
+     * A server may expunge the message on the STORE that marks it and report the
+     * {@code EXPUNGE} in that STORE's answer. seznam.cz does (#1075). Angus then
+     * knows the message as expunged, and asked for {@code UID EXPUNGE} of it,
+     * leaves it out of the UID set and sends {@code UID EXPUNGE null}, which the
+     * server answers BAD. The message is gone, which is what the caller wants, so
+     * nothing more is sent. A BAD to a {@code UID EXPUNGE} that did go out stays
+     * the server's refusal.
+     *
+     * @return how the message left the folder
      */
-    private static boolean expungeOnly(Folder folder, Message msg) throws MessagingException {
+    private static Expunge expungeOnly(Folder folder, Message msg) throws MessagingException {
+        if (msg.isExpunged()) {
+            return Expunge.ON_STORE;
+        }
         if (folder instanceof IMAPFolder imapFolder && hasCapability(imapFolder, CAP_UIDPLUS)) {
             imapFolder.expunge(new Message[]{msg});
-            return true;
+            return Expunge.UID_EXPUNGE;
         }
         folder.expunge();
-        return false;
+        return Expunge.EXPUNGE;
+    }
+
+    /**
+     * How {@link #expungeOnly} took a message out of its folder, as the log line
+     * names it.
+     */
+    private enum Expunge {
+        /**
+         * The server expunged it on the STORE of {@code \Deleted}, and nothing more was
+         * sent.
+         */
+        ON_STORE("the server's own expunge on STORE"),
+        /** RFC 4315 {@code UID EXPUNGE} of this message alone. */
+        UID_EXPUNGE("UID EXPUNGE"),
+        /** {@code EXPUNGE} of every message in the folder marked {@code \Deleted}. */
+        EXPUNGE("EXPUNGE");
+
+        private final String label;
+
+        Expunge(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
     }
 
     /**
@@ -572,7 +609,7 @@ public class ImapActionService {
                             return true;
                         }
                         msg.setFlag(Flags.Flag.DELETED, true);
-                        String expunge = expungeOnly(folder, msg) ? "UID EXPUNGE" : "EXPUNGE";
+                        Expunge expunge = expungeOnly(folder, msg);
                         log.info("{} Hard delete of UID {} from folder {} completed ({}).", LogCategory.IMAP, uid,
                                 folderName, expunge);
                         return true;

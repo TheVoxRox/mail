@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -34,6 +35,7 @@ import jakarta.mail.ReadOnlyFolderException;
 import jakarta.mail.UIDFolder;
 import jakarta.mail.search.HeaderTerm;
 
+import org.eclipse.angus.mail.iap.BadCommandException;
 import org.eclipse.angus.mail.iap.CommandFailedException;
 import org.eclipse.angus.mail.iap.Response;
 import org.eclipse.angus.mail.imap.IMAPFolder;
@@ -122,6 +124,46 @@ class ImapActionServiceTest {
             IMAPFolder.ProtocolCommand command = invocation.getArgument(0);
             return command.doCommand(protocol);
         });
+    }
+
+    /**
+     * A server that expunges a message on the STORE that marks it {@code \Deleted}
+     * and reports the {@code EXPUNGE} in that STORE's answer, as seznam.cz does
+     * (#1075): from then on Angus knows the message as expunged.
+     */
+    private static void theStoreExpunges(Message msg) throws MessagingException {
+        AtomicBoolean expunged = new AtomicBoolean();
+        when(msg.isExpunged()).thenAnswer(invocation -> expunged.get());
+        doAnswer(invocation -> {
+            expunged.set(true);
+            return null;
+        }).when(msg).setFlag(Flags.Flag.DELETED, true);
+    }
+
+    /**
+     * The rest of seznam.cz as #1075 met it: it advertises UIDPLUS, and a
+     * {@code UID EXPUNGE} of a message Angus knows as expunged goes out as
+     * {@code UID EXPUNGE null}, since Angus leaves such a message out of the UID
+     * set, and comes back as the server's BAD. Lenient: a client that saw the
+     * expunge asks for neither.
+     */
+    private static void uidExpungeOfItIsBad(IMAPFolder folder, Message msg) throws Exception {
+        IMAPProtocol protocol = mock(IMAPProtocol.class);
+        lenient().when(protocol.hasCapability(anyString()))
+                .thenAnswer(invocation -> "UIDPLUS".equals(invocation.getArgument(0)));
+        lenient().when(folder.doCommand(any())).thenAnswer(invocation -> {
+            IMAPFolder.ProtocolCommand command = invocation.getArgument(0);
+            return command.doCommand(protocol);
+        });
+        lenient().doThrow(bad("A6 BAD mtd: internal error: Bad sequence set.")).when(folder)
+                .expunge(new Message[]{msg});
+    }
+
+    /**
+     * What Angus throws for a tagged BAD to a command.
+     */
+    private static MessagingException bad(String line) {
+        return new MessagingException(line, new BadCommandException(new Response(line)));
     }
 
     /**
@@ -862,6 +904,62 @@ class ImapActionServiceTest {
         }
 
         @Test
+        @DisplayName("A delete in the trash that the server expunged on the STORE sends no UID EXPUNGE and is done")
+        void purgeExpungedOnTheStoreIsDone() throws Exception {
+            when(pendingMoves.findWaitingOfUid(ACCOUNT_ID, TRASH, UID)).thenReturn(List.of(move(null)));
+            when(folder.getUIDValidity()).thenReturn(UID_VALIDITY);
+            when(folder.getMessageByUID(UID)).thenReturn(message);
+            theStoreExpunges(message);
+            uidExpungeOfItIsBad(folder, message);
+            stubExecutorRuns(TRASH);
+
+            service.hardDeleteAsync(ACCOUNT_ID, TRASH, UID);
+
+            verify(folder, never()).expunge(any(Message[].class));
+            verify(folder, never()).expunge();
+            verify(pendingMoves).settle(MOVE_ID);
+            verify(pendingMoves, never()).markRefused(anyLong());
+            verify(metrics).recordPurge(MailMetrics.OUTCOME_SUCCESS);
+            verify(metrics, never()).recordPurge(MailMetrics.OUTCOME_FAILURE);
+        }
+
+        @Test
+        @DisplayName("A delete in the trash whose UID EXPUNGE the server answers BAD is refused")
+        void purgeWhoseUidExpungeIsBadIsRefused() throws Exception {
+            when(pendingMoves.findWaitingOfUid(ACCOUNT_ID, TRASH, UID)).thenReturn(List.of(move(null)));
+            when(folder.getUIDValidity()).thenReturn(UID_VALIDITY);
+            when(folder.getMessageByUID(UID)).thenReturn(message);
+            advertises(folder, "UIDPLUS");
+            doThrow(bad("A6 BAD Bad sequence set.")).when(folder).expunge(new Message[]{message});
+            stubExecutorRuns(TRASH);
+
+            service.hardDeleteAsync(ACCOUNT_ID, TRASH, UID);
+
+            verify(pendingMoves).markRefused(MOVE_ID);
+            verify(pendingMoves, never()).settle(anyLong());
+            verify(metrics).recordPurge(MailMetrics.OUTCOME_FAILURE);
+        }
+
+        @Test
+        @DisplayName("Without MOVE, a source the server expunged on the STORE is not expunged again")
+        void copyWhoseSourceWasExpungedOnTheStoreIsDone() throws Exception {
+            waiting(move(TRASH));
+            sourceHoldsTheMessage();
+            targetOpens("UIDPLUS");
+            when(dest.getUIDValidity()).thenReturn(5L);
+            when(dest.getUIDNext()).thenReturn(50L);
+            theStoreExpunges(message);
+
+            service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
+
+            verify(folder).copyMessages(new Message[]{message}, dest);
+            verify(folder, never()).expunge(any(Message[].class));
+            verify(folder, never()).expunge();
+            verify(pendingMoves).settle(MOVE_ID);
+            verify(metrics).recordMove(MailMetrics.OUTCOME_SUCCESS);
+        }
+
+        @Test
         @DisplayName("A delete in the trash whose connection fails keeps its record")
         void purgeConnectionFailureKeepsTheRecord() {
             when(pendingMoves.findWaitingOfUid(ACCOUNT_ID, TRASH, UID)).thenReturn(List.of(move(null)));
@@ -1054,6 +1152,39 @@ class ImapActionServiceTest {
         assertThat(result).isTrue();
         verify(folder).expunge();
         verify(folder, never()).expunge(any(Message[].class));
+    }
+
+    /**
+     * seznam.cz expunges the previous draft revision on the STORE of
+     * {@code \Deleted} (#1075). The delete has succeeded then, and sends nothing
+     * more: a {@code UID EXPUNGE} after it went out as {@code UID EXPUNGE null},
+     * and its BAD logged an error on every autosave.
+     */
+    @Test
+    void hardDeleteSendsNothingMoreWhenTheServerExpungedOnTheStore() throws Exception {
+        ImapActionService service = service(new FolderListCache());
+        IMAPFolder folder = mock(IMAPFolder.class);
+        Message msg = mock(Message.class);
+        when(folder.getMessageByUID(DRAFT_UID)).thenReturn(msg);
+        theStoreExpunges(msg);
+        uidExpungeOfItIsBad(folder, msg);
+        stubExecutorRunsAction(folder, folder);
+
+        ListAppender<ILoggingEvent> appender = attachAppender();
+        boolean result;
+        try {
+            result = service.hardDelete(ACCOUNT_ID, DRAFTS, DRAFT_UID);
+        } finally {
+            detachAppender(appender);
+        }
+
+        assertThat(result).isTrue();
+        verify(folder, never()).expunge(any(Message[].class));
+        verify(folder, never()).expunge();
+        assertThat(appender.list).noneMatch(e -> e.getLevel().isGreaterOrEqual(Level.WARN));
+        assertThat(appender.list).anyMatch(
+                e -> e.getLevel() == Level.INFO && e.getFormattedMessage().contains("Hard delete of UID " + DRAFT_UID)
+                        && e.getFormattedMessage().contains("expunge on STORE"));
     }
 
     /**
