@@ -108,6 +108,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   (critical, command injection on Windows when spawning batch files), which
   `npm run audit:ci` failed on from 2026-12-01. Only `eslint` pulls it in, a
   development tool, so nothing the app ships moves (#1069).
+- The IMAP/SMTP audit is re-verified at 2.0 against the waiting server writes
+  of #1063, the folder close of #1067 and the connection changes of #1072,
+  which clears its six acknowledgements before the cap of eight. §4m no
+  longer says a folder open expunges at most one message, since the replay of
+  waiting moves expunges one per move, and the verdict is unchanged.
 
 ## [0.2.2-beta.1] - 2026-11-30
 
