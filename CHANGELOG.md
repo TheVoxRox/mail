@@ -83,6 +83,15 @@ Entries before 2026-09-17 predate that split and are left as written.
   empty target out in the statement itself. No test saw it, since none runs
   that code; the smoke of the packaged backend that every build of it runs
   now deletes a message in the trash as well.
+- On seznam.cz, deleting a message for good in the trash and saving a draft
+  no longer log a failure for a delete that went through. Seznam removes a
+  message as soon as it is marked deleted and says so in its answer, so the
+  `UID EXPUNGE` that a delete sends since the change above that removes only
+  its own message named no message at all, and Seznam refused it. Every
+  delete in the trash was then logged as refused by the server and counted as
+  a failure, and every autosave of a draft logged an error for the revision
+  it replaced, while the message was gone each time. A delete now sees that
+  the server has already removed the message and sends nothing more (#1075).
 
 ### Frontend
 

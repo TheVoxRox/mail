@@ -104,7 +104,7 @@
   },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "fa85f448c3a2435fcc6b9844bcba1c898c743e78",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "a98d2876908854d8e7643b9c438a21eabb71ae55",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "afb7188f00814cc09ff658167bd27ab417401252",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/FolderSyncStateRepository.java": "93199d0a795b7db08f34dbfc49c77a5193baed51"
     },
@@ -132,6 +132,10 @@
       {
         "date": "2026-12-05",
         "note": "The record of a delete in the trash no longer binds a null. MessageService.deleteByUser calls PendingServerMoveRepository.recordPurge when the target is null and recordMove otherwise, where it called record with a nullable target; the AOT-generated repository bound that null untyped, and sqlite-jdbc failed every delete in the trash of the packaged sidecar. The two methods share the SQL text, recordPurge with the literal NULL where recordMove binds :target, and the repository sits outside Code paths. Every changed line was read: the one method, in the same transaction, with the same row deleted after the record. What a server can make of it: nothing new; the record holds what it held, and the dispatch, the replay and every IMAP command they send are unchanged. No fetch, parse or persistence bound moves, and no TLS, sign-in or connect path changes. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-06",
+        "note": "#1075: a delete sends no expunge for a message the server already expunged. ImapActionService.expungeOnly, used by hardDelete, the delete in the trash and the move's COPY fallback, now returns before any command when Message.isExpunged() is true after the STORE \\Deleted, which Angus sets only from an untagged EXPUNGE for that message. seznam.cz sends one in the STORE's answer, and Angus's Utility.toUIDSet leaves an expunged message out, so the UID EXPUNGE went out as 'UID EXPUNGE null' and drew a BAD that isFinalRefusal took as a refusal. The return value becomes a private enum the log line prints; the callers and their outcomes are otherwise unchanged. Every changed line was read. What a server can make of it: one command fewer, never one more; with an untagged EXPUNGE it can now have a delete counted done without a UID EXPUNGE, which it could already have by answering OK to one and keeping the message (§4e). On a server without UIDPLUS it also spares the plain EXPUNGE, and with it other clients' \\Deleted messages. §4m's bound of one expunged message per folder holds and gets no looser. No fetch, parse or persistence bound moves, and no TLS, sign-in or connect path changes. Verdict unchanged."
       }
     ]
   }
