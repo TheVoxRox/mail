@@ -12,6 +12,8 @@ import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
 
+import org.assertj.core.api.InstanceOfAssertFactories;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +28,7 @@ import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.account.entity.MailServerConfig;
 import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
 import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
+import org.voxrox.mailbackend.feature.mail.entity.AttachmentEntity;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.entity.PendingFlagWriteEntity;
 import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
@@ -735,6 +738,68 @@ class MessageRepositoryIT {
         assertThat(pendingMoves.countWaiting(account.getId(), "INBOX")).isZero();
         assertThat(pendingMoves.findRefusedUids(account.getId(), "INBOX", 1L)).containsExactly(7L);
         assertThat(pendingMoves.deleteRefused(account.getId(), "INBOX", List.of(7L))).isOne();
+    }
+
+    /*
+     * The local half of emptying a folder (#1078), as MessageService.deleteEmptied
+     * composes it: the server has removed what the folder held below the bound.
+     */
+    @Test
+    @DisplayName("Emptying deletes the folder's rows below the bound with their attachments, marks and search entries, "
+            + "and the deletes it carried out; moves, later mail and other folders stay")
+    void emptyingDeletesBelowTheBound() {
+        AccountEntity account = newAccount("empty-folder@example.com");
+        MessageEntity emptied = inTrash(
+                newMessage(account, 5L, "<ef1@example.com>", null, "T-ef1", "<ef1@example.com>"));
+        emptied.setContent("vysypanyobsah zpravy");
+        AttachmentEntity attachment = new AttachmentEntity();
+        attachment.setPartPath("2");
+        attachment.setFileName("invoice.pdf");
+        attachment.setContentType("application/pdf");
+        attachment.setSize(10);
+        emptied.addAttachment(attachment);
+        messageRepository.saveAndFlush(emptied);
+        pendingFlagWrites.markSeen(emptied.getStableId());
+        MessageEntity arrivedSince = inTrash(
+                newMessage(account, 9L, "<ef2@example.com>", null, "T-ef2", "<ef2@example.com>"));
+        MessageEntity sameUidInInbox = newMessage(account, 5L, "<ef3@example.com>", null, "T-ef3", "<ef3@example.com>");
+        // Deleted and moved out of the trash by the user, still waiting for the server.
+        recordAndDelete(inTrash(newMessage(account, 6L, "<ef4@example.com>", null, "T-ef4", "<ef4@example.com>")),
+                null);
+        recordAndDelete(inTrash(newMessage(account, 7L, "<ef5@example.com>", null, "T-ef5", "<ef5@example.com>")),
+                "INBOX");
+        recordAndDelete(inTrash(newMessage(account, 10L, "<ef6@example.com>", null, "T-ef6", "<ef6@example.com>")),
+                null);
+
+        assertThat(pendingMoves.deleteWaitingPurgesBelow(account.getId(), "Trash", 1L, 9L)).isOne();
+        assertThat(messageRepository.deleteOlderThan(account.getId(), "Trash", 9L)).isOne();
+        entityManager.clear();
+
+        assertThat(messageRepository.findById(arrivedSince.getId())).as("mail that arrived since").isPresent();
+        assertThat(messageRepository.findById(sameUidInInbox.getId())).as("another folder").isPresent();
+        assertThat(entityManager.createNativeQuery("SELECT COUNT(*) FROM attachments").getSingleResult())
+                .asInstanceOf(InstanceOfAssertFactories.type(Number.class)).extracting(Number::longValue).isEqualTo(0L);
+        assertThat(pendingFlagWrites.existsById(emptied.getId())).as("the waiting flag").isFalse();
+        assertThat(messageRepository.fullTextSearchIds("vysypanyobsah*", account.getId(),
+                org.springframework.data.domain.PageRequest.of(0, 10)).getContent()).as("the search entry").isEmpty();
+        assertThat(pendingMoves.findWaiting(account.getId(), "Trash")).as("the move, and a delete above the bound")
+                .extracting(PendingServerMoveEntity::getUid).containsExactly(7L, 10L);
+    }
+
+    private MessageEntity inTrash(MessageEntity message) {
+        message.setFolderName("Trash");
+        return messageRepository.saveAndFlush(message);
+    }
+
+    /** The user's move or delete of the message, recorded and its row gone. */
+    private void recordAndDelete(MessageEntity message, @Nullable String target) {
+        if (target == null) {
+            pendingMoves.recordPurge(message.getStableId());
+        } else {
+            pendingMoves.recordMove(message.getStableId(), target);
+        }
+        messageRepository.deleteByStableId(message.getStableId());
+        entityManager.flush();
     }
 
     @Test

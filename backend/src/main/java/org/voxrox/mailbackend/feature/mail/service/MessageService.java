@@ -134,6 +134,24 @@ public class MessageService {
     }
 
     /**
+     * The local half of emptying a folder (#1078), once the server has removed what
+     * the folder held below {@code uidBound}: the folder's rows below the bound,
+     * with their attachments, waiting flags and search entries (ON DELETE CASCADE
+     * and the FTS trigger), and the deletes inside the folder that still waited for
+     * the server below it, which the emptying has carried out. One transaction, so
+     * the list and the records never disagree. A move out of the folder that still
+     * waits keeps its record: the emptying left its message on the server for the
+     * move.
+     *
+     * @return the rows deleted
+     */
+    @Transactional
+    public int deleteEmptied(Long accountId, String folderName, long uidValidity, long uidBound) {
+        pendingServerMoveRepository.deleteWaitingPurgesBelow(accountId, folderName, uidValidity, uidBound);
+        return messageRepository.deleteOlderThan(accountId, folderName, uidBound);
+    }
+
+    /**
      * Inserts the row unless one with the same stableId already exists. Used by the
      * draft-save pipeline to make an appended draft addressable immediately; the
      * next folder sync reconciles the same message under the same deterministic

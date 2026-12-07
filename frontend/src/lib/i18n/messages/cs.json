@@ -144,6 +144,11 @@
 		"permanentDeleteConfirmTitle": "Trvalé smazání",
 		"permanentDeleteConfirm": "{count, plural, one {Trvale smazat {count} zprávu z koše?} few {Trvale smazat {count} zprávy z koše?} other {Trvale smazat {count} zpráv z koše?}} Tuto akci nelze vzít zpět.",
 		"permanentDeleteConfirmAction": "Smazat trvale",
+		"emptyTrash": "Vyprázdnit koš",
+		"emptyJunk": "Vyprázdnit spam",
+		"emptyingFolder": "Vyprazdňuji…",
+		"emptyJunkConfirm": "{count, plural, one {Trvale smazat {count} zprávu ze složky Spam?} few {Trvale smazat {count} zprávy ze složky Spam?} other {Trvale smazat {count} zpráv ze složky Spam?}} Do koše se nic nepřesune. Tuto akci nelze vzít zpět.",
+		"emptyFolderDone": "{count, plural, one {Trvale smazána {count} zpráva.} few {Trvale smazány {count} zprávy.} other {Trvale smazáno {count} zpráv.}}",
 		"markedReadAnnounce": "Označeno jako přečtené.",
 		"markedUnreadAnnounce": "Označeno jako nepřečtené.",
 		"noArchiveFolder": "Účet nemá složku Archiv, zpráva zůstala na místě.",
@@ -1025,7 +1030,9 @@
 		"moveMessageToFolder": "Přesunout do složky {folder}",
 		"print": "Vytisknout zprávu",
 		"loadRemoteImages": "Načíst obrázky z internetu v této zprávě",
-		"printSelection": "Vytisknout výběr: {summary}"
+		"printSelection": "Vytisknout výběr: {summary}",
+		"emptyTrash": "Vyprázdnit koš",
+		"emptyJunk": "Vyprázdnit spam"
 	},
 	"commandKeywords": {
 		"openAccounts": "účty",
@@ -1035,6 +1042,8 @@
 		"openCompose": "nová zpráva, psát",
 		"syncNow": "synchronizovat, obnovit schránku",
 		"printSelection": "tisk, vytisknout, vybrané",
+		"emptyTrash": "vysypat, vyprázdnit, koš, smazat vše",
+		"emptyJunk": "vyprázdnit, spam, nevyžádaná pošta, smazat vše",
 		"loadRemoteImages": "obrázky, načíst, zobrazit, blokované",
 		"reply": "odpovědět",
 		"replyAll": "odpovědět všem",

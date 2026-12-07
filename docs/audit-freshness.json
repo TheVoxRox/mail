@@ -50,17 +50,23 @@
   ],
   "docs/API_SURFACE_AUDIT.md": {
     "reviewedTrees": {
-      "frontend/src-tauri/src/redact.rs": "93e23503d271de812e998a0a4b03bccaf8a7341e",
-      "backend/src/main/java/org/voxrox/mailbackend/exception": "17b1fd76a95ce4cc77aaf466ba85b362b3bb4c26"
+      "backend/src/main/java/org/voxrox/mailbackend/exception": "757d2f5390939ade09a04d4dea57cdac6e2ffbb3"
     },
     "acknowledgements": [
       {
-        "date": "2026-11-28",
-        "note": "#1035: one test string in redact.rs's own tests, a_line_that_keeps_the_rules_is_unchanged, names the Windows home C:\\Users\\Jan instead of the maintainer's account, as the shared redaction vector beside it does. The line still has no address, token or key to mask and is still asserted unchanged; no rule, pattern or production line of the redactor moves. Verdict unchanged."
-      },
+        "date": "2026-12-07",
+        "note": "#1078 follow-up, recorded as 1.38 by its author: ErrorCode alone moved under exception, gaining FOLDER_BEING_EMPTIED for the 409 MailFacade.executeMove now answers when the source folder is being emptied, with the fixed text of error.folder.beingEmptied and no argument. No endpoint, parameter, bound, handler or text built from an exception moves. Waits for an independent pass. Verdict unchanged."
+      }
+    ]
+  },
+  "docs/IMAP_SMTP_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "a305b6cd713b94b8059dbcb017ebe869678b147b"
+    },
+    "acknowledgements": [
       {
-        "date": "2026-11-29",
-        "note": "#1051: MailFailureCause alone moved under exception. A second marker in a reply's text, Outlook's 'User is authenticated but not connected', is read by the new isSessionNotConnected and picks the existing CONNECTION cause ahead of the rejected-sign-in rule, as the SMTP AUTH marker of #763 picks its own; like that one it chooses a cause and goes no further than the log. No cause is added or renamed, no message key or text changes, and no throw site builds a message from a caught exception (the section 3 regeneration grep still finds none). Verdict unchanged."
+        "date": "2026-12-07",
+        "note": "#1078 follow-up, recorded as 2.3 by its author (section 4m): the two items the pass of 2.2 recorded, fixed. FolderEmptyingGuard is one lock around the record of a move out of a folder (MailFacade.executeMove) and the mark emptyFolder sets before its replay and first share, so a move is either seen by every share or refused with a 409; a second emptying of the folder is refused; the mark goes in a finally. EmptyingProgress bounds the shares: removed UIDs only rise, a spared one excepted, and the total stays within the first selection's count, both checked before a share's STORE. Every changed line under service was read; no fetch, parse, persistence, TLS or sign-in bound moves. Waits for an independent pass. Verdict unchanged."
       }
     ]
   },
