@@ -95,7 +95,8 @@
   "docs/UPDATER_AUDIT.md": {
     "reviewedTrees": {
       "frontend/src/lib/components/settings/AboutSettings.svelte": "11bc14804ff237174179e2a4841ca32340e4bd2f",
-      "frontend/src/lib/components/UpdatePromptDialog.svelte": "36dc8299935df2bb5a9d8112487e696af9863e0c"
+      "frontend/src/lib/components/UpdatePromptDialog.svelte": "36dc8299935df2bb5a9d8112487e696af9863e0c",
+      "frontend/src-tauri/src": "0a7d585f45e6ce334ec1867f480c1bca8bb8d32e"
     },
     "acknowledgements": [
       {
@@ -105,6 +106,10 @@
       {
         "date": "2026-11-30",
         "note": "#1055: UpdatePromptDialog's three buttons and About's Check for updates, Reconnect and diagnostics buttons go from disabled={busy} to aria-disabled={busy}, so the pressed one keeps its focus while the work runs. Button now refuses a press while aria-disabled, so none of them can start an update check, an install, a skip or a postpone during an install or a check, as the native attribute did. Every changed line was read; no update check, channel, signature verification, download, install or failure path is touched. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-07",
+        "note": "#1089: new_mail.rs alone moved under src-tauri/src, in its module doc comment, which now names SetLnkAppUserModelId as coming from the shell.nsh the Tauri bundler writes beside windows/nsis-installer.nsi, since the 2.13 template no longer carries it. A Rust comment, which comment-only.mjs does not read, so it counts as drift; no code line under the path moves. The Tauri 2.13 bump moves Cargo.toml and Cargo.lock, outside Code paths, and tauri-plugin-updater stays at 2.14.1. Verdict unchanged."
       }
     ]
   }

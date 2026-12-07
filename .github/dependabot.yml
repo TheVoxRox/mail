@@ -26,6 +26,12 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
+    # @tauri-apps/api lands with npm-production and @tauri-apps/cli with
+    # npm-development, while the tauri crate comes through the Cargo entry
+    # below, so a Tauri minor arrives split into pull requests that each build
+    # nothing. `npm run check:tauri-versions` fails the half that moves ahead,
+    # and the set moves in one pull request of its own (docs/DECISIONS.md, "The
+    # Tauri set moves in one pull request").
     groups:
       npm-production:
         dependency-type: production
