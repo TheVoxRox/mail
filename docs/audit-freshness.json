@@ -53,7 +53,7 @@
       "frontend/src-tauri/src/redact.rs": "93e23503d271de812e998a0a4b03bccaf8a7341e",
       "backend/src/main/java/org/voxrox/mailbackend/exception": "ed09acc170e49159212d171de94239a3af8624fe",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/controller": "85ff1390ce13319f2fe0b3fcb5ee3cec9c91d43e",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "f0bd0d86e313d1dbd5df07bb7cf228282e737548"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "6f59cf7e804e1f41a7217da235746061a767eaa0"
     },
     "acknowledgements": [
       {
@@ -66,18 +66,18 @@
       },
       {
         "date": "2026-12-07",
-        "note": "#1078, recorded as 1.36 by its author: two endpoints on MailFolderController, already @Validated, so the enumeration stays 18, 13 public, 12 and 4. GET empty-preview bounds folderRef with @NotBlank and @Size(max = 255); POST empty takes @Valid EmptyFolderRequest, folderRef bounded the same and both UID bounds @Positive, a missing or null bound an unreadable body (400). MailFacade refuses any folder not recorded as TRASH or JUNK before the server is asked. ErrorCode gains FOLDER_CHANGED for the 409 of a UIDVALIDITY that moved, with the fixed text of error.folder.changedSinceConfirm and no argument. Every changed line was read; no auth, filter, exception mapping or text built from an exception moves. Waits for an independent pass. Verdict unchanged."
+        "note": "#1078, recorded as 1.36 by its author: two endpoints on MailFolderController, already @Validated, so the enumeration stays 18, 13 public, 12 and 4. GET empty-preview bounds folderRef with @NotBlank and @Size(max = 255); POST empty answers with two integers, the number removed and the unread left, and takes @Valid EmptyFolderRequest, folderRef bounded the same and both UID bounds @Positive, a missing or null bound an unreadable body (400). MailFacade refuses any folder not recorded as TRASH or JUNK before the server is asked. ErrorCode gains FOLDER_CHANGED for the 409 of a UIDVALIDITY that moved, with the fixed text of error.folder.changedSinceConfirm and no argument. Every changed line was read; no auth, filter, exception mapping or text built from an exception moves. Waits for an independent pass. Verdict unchanged."
       }
     ]
   },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "997bb06eba64bf3277adc44ee3e01cce20b62692"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "03929a327ea75bd5e93a67cd46fe7d8a414375d3"
     },
     "acknowledgements": [
       {
         "date": "2026-12-07",
-        "note": "#1078, recorded as 2.1 by its author (section 4m, 4h): emptying the trash or the junk folder. Only UIDs below the confirmed preview UIDNEXT, nothing under another UIDVALIDITY; waiting moves out of the folder carried out first and the still-waiting ones spared; one selection per share within half of MAX_SELECTION_EXPUNGE_STEPS and at most 5,000; UID EXPUNGE over the share with UIDPLUS, the plain EXPUNGE without, nothing after an expunge on STORE; local rows deleted under the lane after the server answered. expungeOnly takes a list; for one message it sends what it sent. Every changed line under service was read, the rest of the delta being MessageService.deleteEmptied, the BoundedImapProtocol javadoc and MailFacade. No fetch, parse, persistence, TLS or sign-in bound moves. Waits for an independent pass. Verdict unchanged."
+        "note": "#1078, recorded as 2.1 by its author (section 4m, 4h): emptying the trash or the junk folder. Only UIDs below the confirmed preview UIDNEXT, nothing under another UIDVALIDITY; waiting moves out of the folder carried out first and the still-waiting ones spared; one selection per share within half of MAX_SELECTION_EXPUNGE_STEPS and at most 5,000; UID EXPUNGE over the share with UIDPLUS, the plain EXPUNGE without, nothing after an expunge on STORE; local rows deleted under the lane after the server answered; the last share counts the unread left with SEARCH UNSEEN on its own connection, since Gmail's STATUS on another one still gave the count from before. expungeOnly takes a list; for one message it sends what it sent. Every changed line under service was read, the rest of the delta being MessageService.deleteEmptied, the BoundedImapProtocol javadoc and MailFacade. No fetch, parse, persistence, TLS or sign-in bound moves. Waits for an independent pass. Verdict unchanged."
       }
     ]
   },

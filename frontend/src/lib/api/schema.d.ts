@@ -1265,6 +1265,12 @@ export interface components {
 			 * @example 42
 			 */
 			removed: number;
+			/**
+			 * Format: int32
+			 * @description Unread messages the folder holds after the emptying: mail that arrived after the preview.
+			 * @example 0
+			 */
+			unreadCount: number;
 		};
 		FolderEmptyPreviewResponse: {
 			/**

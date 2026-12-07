@@ -387,7 +387,8 @@ The folder controller empties the trash or the junk folder (#1078, 1.36), in
 two requests. `GET …/folders/empty-preview` takes the `folderRef` as a
 parameter, `@NotBlank` and `@Size(max = 255)` as every other folder
 parameter, and answers with the server's count and the folder's UIDVALIDITY
-and UIDNEXT. `POST …/folders/empty` takes `@Valid @RequestBody
+and UIDNEXT. `POST …/folders/empty` answers with the number removed and the
+unread messages left, two integers, and takes `@Valid @RequestBody
 EmptyFolderRequest`: the same `folderRef` bounds and the two numbers
 `@Positive`: zero or below is a 400, and a body without either, or with a
 `null`, is an unreadable body, a 400 too (the request mapper fails on a null

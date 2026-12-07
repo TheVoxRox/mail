@@ -156,7 +156,7 @@ public class MailFacade {
                 "folder=" + folderRef + " removed=" + emptied.removed() + " expunge=" + emptied.expunge());
         log.info("{} Folder {} emptied: {} message(s) removed on the server and locally ({}).", LogCategory.IMAP,
                 folderRef, emptied.removed(), emptied.expunge());
-        return new EmptyFolderResponse(emptied.removed());
+        return new EmptyFolderResponse(emptied.removed(), emptied.unreadLeft());
     }
 
     /**

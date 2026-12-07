@@ -187,6 +187,7 @@ class EmptyFolderGreenMailIT {
                 new EmptyFolderRequest(TRASH, preview.uidValidity(), preview.uidNext()));
 
         assertThat(response.removed()).isEqualTo(2);
+        assertThat(response.unreadCount()).isZero();
         assertThat(subjectsIn(TRASH)).isEmpty();
     }
 
@@ -224,6 +225,7 @@ class EmptyFolderGreenMailIT {
                 new EmptyFolderRequest(folderName, preview.uidValidity(), preview.uidNext()));
 
         assertThat(response.removed()).isEqualTo(3);
+        assertThat(response.unreadCount()).as("the late message, unread").isEqualTo(1);
         assertThat(subjectsIn(folderName)).as("left on the server").containsExactly(ARRIVED_SINCE);
         assertThat(messageRepository.countByAccountIdAndFolderName(account.getId(), folderName)).as("rows left here")
                 .isZero();

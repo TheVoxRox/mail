@@ -3423,7 +3423,12 @@ the previous share expunged that the server still lists fails the emptying
 rather than marking it again on every round. The local rows below the share's
 highest UID, and below the preview's bound after the last share, go in one
 transaction while the lane is still held and only after the server answered
-(`MessageService.deleteEmptied`). What a server can make of it: a UIDNEXT
+(`MessageService.deleteEmptied`). The last share also counts what the folder
+holds unread, by the `SEARCH UNSEEN` Angus sends for an open folder, on the
+connection that emptied it, and the response carries the count to the
+client: Gmail answered the folder list's `STATUS` on another connection with
+the count from before the emptying, seven unread in a Spam folder just emptied
+(seen 2026-12-07). What a server can make of it: a UIDNEXT
 too high in the preview widens the set only to the messages the folder really
 holds below it, all in the folder the user is emptying, and one too low leaves
 messages; a UIDVALIDITY changed in between draws the 409; refusing, keeping the
@@ -6288,7 +6293,9 @@ gives. Read or run as follows:
   expunge budget (at most 5,000 messages), expunges each share by
   `UID EXPUNGE` where UIDPLUS is advertised and otherwise by the plain
   `EXPUNGE`, which here removes what the user asked to remove, and deletes
-  the share's local rows under the lane once the server has answered.
+  the share's local rows under the lane once the server has answered. The last
+  share counts the unread left with `SEARCH UNSEEN` on its own connection,
+  since Gmail's `STATUS` on another one still gave the count from before.
   `expungeOnly` takes the share rather than one message; for one message it
   does what it did. §4m records the exception to its one-message claim, the
   arithmetic of a share and what a server can make of it; §4h the commands'

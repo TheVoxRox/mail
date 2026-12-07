@@ -96,11 +96,12 @@ class MailFolderControllerTest {
     @DisplayName("POST empty -> 200 with the number removed")
     void emptyFolderOk() throws Exception {
         when(mailFacade.emptyFolder(7L, new EmptyFolderRequest("[Gmail]/Trash", 5L, 1234L)))
-                .thenReturn(new EmptyFolderResponse(42));
+                .thenReturn(new EmptyFolderResponse(42, 1));
 
         mockMvc.perform(post("/api/v1/accounts/7/folders/empty").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"folderRef\":\"[Gmail]/Trash\",\"uidValidity\":5,\"uidNext\":1234}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.removed").value(42));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.removed").value(42))
+                .andExpect(jsonPath("$.unreadCount").value(1));
     }
 
     @Test

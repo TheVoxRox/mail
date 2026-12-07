@@ -883,12 +883,13 @@ class MailFacadeTest {
             when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
             recordedAs(FOLDER_TRASH, FolderRole.TRASH);
             when(imapActionService.emptyFolder(ACCOUNT_ID, FOLDER_TRASH, UID_VALIDITY, UID_NEXT))
-                    .thenReturn(new ImapActionService.EmptiedFolder(3, "UID EXPUNGE"));
+                    .thenReturn(new ImapActionService.EmptiedFolder(3, "UID EXPUNGE", 1));
 
             EmptyFolderResponse response = mailFacade.emptyFolder(ACCOUNT_ID,
                     new EmptyFolderRequest(FOLDER_TRASH, UID_VALIDITY, UID_NEXT));
 
             assertThat(response.removed()).isEqualTo(3);
+            assertThat(response.unreadCount()).as("the unread left, as the emptying counted it").isEqualTo(1);
             verify(folderCountCache).invalidate(ACCOUNT_ID, FOLDER_TRASH);
         }
 
@@ -898,7 +899,7 @@ class MailFacadeTest {
             when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
             recordedAs(FOLDER_JUNK, FolderRole.JUNK);
             when(imapActionService.emptyFolder(ACCOUNT_ID, FOLDER_JUNK, UID_VALIDITY, UID_NEXT))
-                    .thenReturn(new ImapActionService.EmptiedFolder(1, "UID EXPUNGE"));
+                    .thenReturn(new ImapActionService.EmptiedFolder(1, "UID EXPUNGE", 0));
 
             EmptyFolderResponse response = mailFacade.emptyFolder(ACCOUNT_ID,
                     new EmptyFolderRequest(FOLDER_JUNK, UID_VALIDITY, UID_NEXT));

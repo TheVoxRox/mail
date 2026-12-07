@@ -1104,10 +1104,13 @@ class ImapActionServiceTest {
         void removesOnlyBelowUidNext() throws Exception {
             selectionsHold(new long[]{10, 11, UID_NEXT});
             advertises(folder, "UIDPLUS");
+            // The message that arrived after the preview, unread.
+            when(folder.getUnreadMessageCount()).thenReturn(1);
 
             ImapActionService.EmptiedFolder emptied = service.emptyFolder(ACCOUNT_ID, TRASH, UID_VALIDITY, UID_NEXT);
 
             assertThat(emptied.removed()).isEqualTo(2);
+            assertThat(emptied.unreadLeft()).as("counted on the folder the emptying has open").isEqualTo(1);
             verify(folder).setFlags(new Message[]{byUid.get(10L), byUid.get(11L)}, new Flags(Flags.Flag.DELETED), true);
             verify(folder).expunge(new Message[]{byUid.get(10L), byUid.get(11L)});
             verify(folder, never()).expunge();
@@ -1283,6 +1286,8 @@ class ImapActionServiceTest {
             assertThat(emptied.removed()).isEqualTo(chunk + 2);
             verify(folder).getMessages(1, chunk);
             verify(folder).getMessages(1, 2);
+            // Only the last selection counts what is left unread.
+            verify(folder).getUnreadMessageCount();
             InOrder order = inOrder(messageService);
             order.verify(messageService).deleteEmptied(ACCOUNT_ID, TRASH, UID_VALIDITY, chunk + 1L);
             order.verify(messageService).deleteEmptied(ACCOUNT_ID, TRASH, UID_VALIDITY, chunk + 10L);

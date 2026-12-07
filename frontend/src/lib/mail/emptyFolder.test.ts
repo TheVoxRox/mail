@@ -13,9 +13,14 @@ vi.mock('#lib/api/folders.js', () => ({
 	emptyFolder: vi.fn()
 }));
 
-vi.mock('#lib/stores/folders.js', () => ({
-	refreshFolders: vi.fn().mockResolvedValue([])
-}));
+vi.mock('#lib/stores/folders.js', async () => {
+	const { writable } = await import('svelte/store');
+	return {
+		folders: writable([]),
+		adjustFolderUnread: vi.fn(),
+		refreshFolders: vi.fn().mockResolvedValue([])
+	};
+});
 
 vi.mock('#lib/stores/confirmDialog.js', () => ({
 	confirmAction: vi.fn()
@@ -77,6 +82,7 @@ import { emptyFolder as emptyFolderOnServer, previewEmptyFolder } from '#lib/api
 import { pushErrorToast } from '#lib/api/errors.js';
 import { closeOpenDetail } from '#lib/mail/detailHost.js';
 import { confirmAction } from '#lib/stores/confirmDialog.js';
+import { adjustFolderUnread, folders, refreshFolders } from '#lib/stores/folders.js';
 import { messagesState, reloadCurrentPage } from '#lib/stores/messages.js';
 import {
 	requestEmptyListFocus,
@@ -120,7 +126,7 @@ describe('emptyFolder', () => {
 		(selectedMessage as unknown as Writable<unknown>).set(null);
 		(messagesState as unknown as Writable<unknown>).set({ status: 'idle' });
 		vi.mocked(previewEmptyFolder).mockResolvedValue(PREVIEW);
-		vi.mocked(emptyFolderOnServer).mockResolvedValue({ removed: 42 });
+		vi.mocked(emptyFolderOnServer).mockResolvedValue({ removed: 42, unreadCount: 0 });
 		vi.mocked(confirmAction).mockResolvedValue(true);
 		listingAfterReload([]);
 	});
@@ -143,6 +149,17 @@ describe('emptyFolder', () => {
 		expect(pushToast).toHaveBeenCalledWith('messages.emptyFolderDone {"count":42}', {
 			tone: 'success'
 		});
+	});
+
+	it('sets the folder’s unread badge from the emptying’s own count, without asking the folder list again', async () => {
+		(folders as unknown as Writable<FolderResponse[]>).set([{ ...TRASH, unreadCount: 7 }]);
+		vi.mocked(emptyFolderOnServer).mockResolvedValue({ removed: 42, unreadCount: 1 });
+
+		await emptyFolder(1, TRASH);
+
+		// On Gmail the list asked again still said 7 for an emptied folder.
+		expect(adjustFolderUnread).toHaveBeenCalledWith(1, '[Gmail]/Trash', -6);
+		expect(refreshFolders).not.toHaveBeenCalled();
 	});
 
 	it('says of the junk folder that nothing goes to the trash', async () => {
@@ -183,6 +200,9 @@ describe('emptyFolder', () => {
 
 		expect(pushErrorToast).toHaveBeenCalledWith(conflict);
 		expect(reloadCurrentPage).toHaveBeenCalled();
+		// No count came back, so the folder list is the only source left.
+		expect(refreshFolders).toHaveBeenCalledWith(1);
+		expect(adjustFolderUnread).not.toHaveBeenCalled();
 		expect(pushToast).not.toHaveBeenCalled();
 	});
 
@@ -286,7 +306,7 @@ describe('emptyFolderAction', () => {
 	it('empties the folder it was made for, and reports its own busy state to the list', async () => {
 		vi.mocked(previewEmptyFolder).mockResolvedValue(PREVIEW);
 		vi.mocked(confirmAction).mockResolvedValue(true);
-		vi.mocked(emptyFolderOnServer).mockResolvedValue({ removed: 42 });
+		vi.mocked(emptyFolderOnServer).mockResolvedValue({ removed: 42, unreadCount: 0 });
 		const set = vi.fn();
 		emptyFolderAction(1, TRASH, label, { isBusy: () => false, set })?.onEmpty();
 

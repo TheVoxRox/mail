@@ -113,7 +113,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   list, in those two folders only, and the same in the command palette
   (#1078). The confirmation names how many messages the server holds,
   not how many the list shows, which is only part of a large folder, and says
-  for the spam folder that nothing goes to the trash. Afterwards focus lands on
+  for the spam folder that nothing goes to the trash. The folder's unread count
+  drops at once to what is left, as the server counted it while emptying, since
+  Gmail went on reporting the count from before for a while. Afterwards focus
+  lands on
   the empty folder, or on the first message when mail arrived in between, so a
   screen reader says what is left. As in Outlook there is no keyboard
   shortcut.

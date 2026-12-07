@@ -730,14 +730,22 @@ public class ImapActionService {
      * <p>
      * A folder whose UIDVALIDITY is no longer the preview's is refused with a 409
      * before anything is sent to it: its UIDs name other messages now.
+     * <p>
+     * The last selection also counts the folder's unread messages, which is what
+     * mail arriving in between leaves. It asks the folder it has open, on the
+     * connection that emptied it, rather than leaving the count to the folder
+     * list's {@code STATUS} on another connection: Gmail answered that one with the
+     * count from before the emptying, seven unread in a Spam folder just emptied
+     * (seen 2026-12-07).
      *
-     * @return how many messages were removed, and how
+     * @return how many messages were removed, how, and how many unread are left
      */
     public EmptiedFolder emptyFolder(Long accountId, String folderName, long uidValidity, long uidNext) {
         replayPendingMoves(accountId, folderName);
         int removed = 0;
         Set<Expunge> how = EnumSet.noneOf(Expunge.class);
         Set<Long> previous = Set.of();
+        int unreadLeft = 0;
         try {
             while (true) {
                 Set<Long> expungedBefore = previous;
@@ -749,6 +757,7 @@ public class ImapActionService {
                     how.add(chunk.expunge());
                 }
                 if (chunk.last()) {
+                    unreadLeft = chunk.unreadLeft();
                     break;
                 }
                 previous = chunk.removed();
@@ -760,7 +769,8 @@ public class ImapActionService {
             }
         }
         return new EmptiedFolder(removed,
-                how.isEmpty() ? "nothing sent" : how.stream().map(Expunge::toString).collect(Collectors.joining(", ")));
+                how.isEmpty() ? "nothing sent" : how.stream().map(Expunge::toString).collect(Collectors.joining(", ")),
+                unreadLeft);
     }
 
     /**
@@ -784,7 +794,7 @@ public class ImapActionService {
         }
         int count = folder.getMessageCount();
         if (count <= 0) {
-            return nothingLeft(accountId, folderName, uidValidity, uidNext);
+            return nothingLeft(accountId, folder, folderName, uidValidity, uidNext);
         }
         Set<Long> moving = waitingMoveUids(accountId, folderName, uidValidity);
         int end = (int) Math.min(count, (long) emptyChunkSize(count) + moving.size());
@@ -817,7 +827,7 @@ public class ImapActionService {
         if (doomed.isEmpty()) {
             // At least emptyChunkSize candidates are not kept for a move unless the
             // folder ended first, so there is nothing more to empty.
-            return nothingLeft(accountId, folderName, uidValidity, uidNext);
+            return nothingLeft(accountId, folder, folderName, uidValidity, uidNext);
         }
 
         for (List<Message> batch : doomed.stream().gather(Gatherers.windowFixed(mailProps.sync().batchSize()))
@@ -834,7 +844,7 @@ public class ImapActionService {
         messageService.deleteEmptied(accountId, folderName, uidValidity, last ? uidNext : highest + 1);
         log.info("{} Emptying folder {}: {} message(s) removed ({}){}.", LogCategory.IMAP, folderName, doomed.size(),
                 expunge, last ? "" : ", more to come");
-        return new EmptyChunk(doomedUids, expunge, last);
+        return new EmptyChunk(doomedUids, expunge, last, last ? folder.getUnreadMessageCount() : 0);
     }
 
     /**
@@ -844,9 +854,10 @@ public class ImapActionService {
      * server no longer has, removed by another client or by an earlier selection of
      * this emptying, and goes now rather than at the folder's next sync.
      */
-    private EmptyChunk nothingLeft(Long accountId, String folderName, long uidValidity, long uidNext) {
+    private EmptyChunk nothingLeft(Long accountId, Folder folder, String folderName, long uidValidity, long uidNext)
+            throws MessagingException {
         messageService.deleteEmptied(accountId, folderName, uidValidity, uidNext);
-        return EmptyChunk.NOTHING;
+        return new EmptyChunk(Set.of(), null, true, folder.getMessageCount() > 0 ? folder.getUnreadMessageCount() : 0);
     }
 
     /**
@@ -884,16 +895,20 @@ public class ImapActionService {
         return Math.clamp(k, 1, MAX_EMPTY_CHUNK);
     }
 
-    /** What {@link #emptyFolder} removed, and how the server expunged it. */
-    public record EmptiedFolder(int removed, String expunge) {
+    /**
+     * What {@link #emptyFolder} removed, how the server expunged it, and how many
+     * unread messages the folder holds after it, as the connection that emptied it
+     * counts them.
+     */
+    public record EmptiedFolder(int removed, String expunge, int unreadLeft) {
     }
 
     /**
-     * What one selection of {@link #emptyFolder} removed, how, and whether it
-     * reached the end of what the preview counted.
+     * What one selection of {@link #emptyFolder} removed, how, whether it reached
+     * the end of what the preview counted, and, when it did, the unread messages
+     * left in the folder.
      */
-    private record EmptyChunk(Set<Long> removed, @Nullable Expunge expunge, boolean last) {
-        private static final EmptyChunk NOTHING = new EmptyChunk(Set.of(), null, true);
+    private record EmptyChunk(Set<Long> removed, @Nullable Expunge expunge, boolean last, int unreadLeft) {
     }
 
     /**

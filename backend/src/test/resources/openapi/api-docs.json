@@ -916,9 +916,15 @@
             "example" : 42,
             "format" : "int32",
             "type" : "integer"
+          },
+          "unreadCount" : {
+            "description" : "Unread messages the folder holds after the emptying: mail that arrived after the preview.",
+            "example" : 0,
+            "format" : "int32",
+            "type" : "integer"
           }
         },
-        "required" : [ "removed" ],
+        "required" : [ "removed", "unreadCount" ],
         "type" : "object"
       },
       "FolderEmptyPreviewResponse" : {

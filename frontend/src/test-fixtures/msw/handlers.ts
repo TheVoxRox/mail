@@ -478,7 +478,7 @@ function accountRoutes(
 			}
 			for (const message of messages) removeMessageEverywhere(message.stableId);
 			replaceFolderMessages(accountId, folderRef, []);
-			return HttpResponse.json({ removed: messages.length });
+			return HttpResponse.json({ removed: messages.length, unreadCount: 0 });
 		};
 		if (segments[3] === 'empty-preview' && method === 'GET') {
 			return respond(new URL(request.url).searchParams.get('folderRef') ?? '');

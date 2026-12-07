@@ -18,13 +18,14 @@
 import { goto } from '$app/navigation';
 import { get } from 'svelte/store';
 import { emptyFolder as emptyFolderOnServer, previewEmptyFolder } from '#lib/api/folders.js';
+import type { EmptyFolderResponse } from '#lib/api/generated.js';
 import { pushErrorToast } from '#lib/api/errors.js';
 import { _ } from '#lib/i18n/index.js';
 import { currentFolderHref, groupedListingIsShowing } from '#lib/mail/currentListing.js';
 import { closeOpenDetail } from '#lib/mail/detailHost.js';
 import { confirmAction } from '#lib/stores/confirmDialog.js';
 import { conversationsState, reloadCurrentConversationsPage } from '#lib/stores/conversations.js';
-import { refreshFolders } from '#lib/stores/folders.js';
+import { adjustFolderUnread, folders as folderList, refreshFolders } from '#lib/stores/folders.js';
 import { clearMessageSelection } from '#lib/stores/messageSelection.js';
 import { messagesState, reloadCurrentPage } from '#lib/stores/messages.js';
 import {
@@ -153,19 +154,19 @@ async function confirmAndEmpty(
 
 	busy(true);
 	try {
-		let removed: number | null = null;
+		let emptied: EmptyFolderResponse | null = null;
 		try {
-			({ removed } = await emptyFolderOnServer(accountId, {
+			emptied = await emptyFolderOnServer(accountId, {
 				folderRef: folder.folderRef,
 				uidValidity: preview.uidValidity,
 				uidNext: preview.uidNext
-			}));
+			});
 		} catch (err) {
 			pushErrorToast(err);
 		}
-		await showWhatIsLeft(accountId, folder.folderRef);
-		if (removed !== null) {
-			pushToast(t('messages.emptyFolderDone', { values: { count: removed } }), {
+		await showWhatIsLeft(accountId, folder.folderRef, emptied?.unreadCount ?? null);
+		if (emptied) {
+			pushToast(t('messages.emptyFolderDone', { values: { count: emptied.removed } }), {
 				tone: 'success'
 			});
 		}
@@ -179,8 +180,19 @@ async function confirmAndEmpty(
  * from the server, so its detail closes first; the listing then reloads, which
  * unmounts the toolbar that held focus, so focus is placed again once the page
  * is back.
+ *
+ * The folder's unread badge takes the count the emptying answered with,
+ * `unreadLeft`, rather than the folder list asked again: that asks each
+ * folder's `STATUS` on another connection, and Gmail answered it with the
+ * count from before the emptying, so an emptied Spam folder still said seven
+ * unread (2026-12-07). Only a failure, which answers with no count and may
+ * have emptied part of the folder, asks the list again.
  */
-async function showWhatIsLeft(accountId: number, folderRef: string): Promise<void> {
+async function showWhatIsLeft(
+	accountId: number,
+	folderRef: string,
+	unreadLeft: number | null
+): Promise<void> {
 	clearMessageSelection();
 	const open = get(selectedMessage);
 	// A detail still loading has no folder yet; it was opened from this listing.
@@ -192,9 +204,14 @@ async function showWhatIsLeft(accountId: number, folderRef: string): Promise<voi
 		}
 	}
 
-	void refreshFolders(accountId).catch(() => {
-		// The sidebar keeps its last counts; the next sync refreshes them.
-	});
+	if (unreadLeft === null) {
+		void refreshFolders(accountId).catch(() => {
+			// The sidebar keeps its last counts; the next sync refreshes them.
+		});
+	} else {
+		const shown = get(folderList).find((entry) => entry.folderRef === folderRef)?.unreadCount;
+		if (shown !== undefined) adjustFolderUnread(accountId, folderRef, unreadLeft - shown);
+	}
 
 	if (groupedListingIsShowing()) {
 		await reloadCurrentConversationsPage();
