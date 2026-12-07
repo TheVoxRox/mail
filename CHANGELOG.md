@@ -181,6 +181,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The CodeQL action moves up a patch to 4.39.5, still pinned to a commit, and
   takes the CodeQL bundle 2.27.6. Neither workflow it touches lies under an
   audit's code paths, so no ledger entry follows (#1083).
+- The swagger-ui webjar moves up to 5.36.0, which adds the OAS 3.0 and 2.0
+  dialects and an opt-in schema view to its JSON Schema renderer. Only the
+  `openapi` debug build carries it, and its bundle keeps DOMPurify 3.4.17, the
+  version the pin in `backend/pom.xml` exists for. The shipped jar does not
+  move, so neither does the license list (#1082).
 
 ## [0.2.2-beta.1] - 2026-11-30
 
