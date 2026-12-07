@@ -610,7 +610,9 @@ the second, and the run summary does not tell them apart; the job log does.
   restores `main`'s NVD database, and the tracking-issue jobs do not run on a
   manual run. Read what is left in the `backend-vuln-report` artifact. Only a
   finding that is still there and does not apply earns a Dependency-Check
-  suppression, and the next run's log must not say
+  suppression in `backend/dependency-check-suppressions.xml`, whose header
+  says what a rule carries (an expiry, the advisories by id, the one artifact
+  it covers), and the next run's log must not say
   `Suppression Rule had zero matches`. Dependency-Check reads a four-part
   version like `3.54.1.0` as later than `3.54.1`, so a suppression written for
   an NVD range ending at 3.54.1 matched nothing on the driver it was written

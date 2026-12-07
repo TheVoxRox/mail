@@ -194,6 +194,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   `openapi` debug build carries it, and its bundle keeps DOMPurify 3.4.17, the
   version the pin in `backend/pom.xml` exists for. The shipped jar does not
   move, so neither does the license list (#1082).
+- The nightly OWASP scan reads a suppression file,
+  `backend/dependency-check-suppressions.xml`. Its one rule holds back
+  CVE-2026-144292 and CVE-2026-140391 in the DOMPurify 3.4.17 that the
+  swagger-ui webjar bundles, until 2027-02-01: no webjar carries the fixed
+  DOMPurify 3.5.0 yet, swagger-ui never sets the `SAFE_FOR_TEMPLATES` option
+  both advisories bypass, and only the `openapi` debug build serves it (#1090).
 
 ## [0.2.2-beta.1] - 2026-11-30
 

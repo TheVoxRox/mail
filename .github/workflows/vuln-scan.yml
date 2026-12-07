@@ -129,9 +129,12 @@ jobs:
             # Version pinned: an unpinned `:check` resolves the latest plugin on
             # every run, and a plugin upgrade with a new DB schema silently turns
             # the cached NVD H2 database into a full re-download.
+            # The suppression file holds findings with no fixed release that do
+            # not apply here, each with an expiry; its header says what earns one.
             mvn --batch-mode org.owasp:dependency-check-maven:12.2.2:check \
               -DnvdApiKey="$NVD_API_KEY" \
               -DfailBuildOnCVSS=8 \
+              -DsuppressionFile=dependency-check-suppressions.xml \
               -DskipTests \
               -Dformats=HTML,JSON,SARIF 2>&1 | tee "$log"
             rc=${PIPESTATUS[0]}
