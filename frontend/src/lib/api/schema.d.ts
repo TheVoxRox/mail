@@ -152,6 +152,46 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/accounts/{accountId}/folders/empty': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Empty the trash or junk folder
+		 * @description Deletes for good every message the folder held when its preview was taken: those with a UID below the preview's uidNext. Mail that arrived since stays. Runs on the mail server before it answers, and the folder's local copies go with it. Deleting from the junk folder does not move to the trash.
+		 */
+		post: operations['emptyFolder'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/accounts/{accountId}/folders/empty-preview': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Preview emptying a folder
+		 * @description Asks the mail server how many messages the trash or junk folder holds, with its UIDVALIDITY and UIDNEXT. The client shows the count in its confirmation and sends the two bounds back to the empty endpoint, which then removes only what the folder held at this point. Only a folder with the TRASH or JUNK role can be emptied.
+		 */
+		get: operations['previewEmptyFolder'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/accounts/{id}': {
 		parameters: {
 			query?: never;
@@ -1199,6 +1239,53 @@ export interface components {
 			/** @description Stable identifier the saved draft persists under. Valid immediately for replaces= chaining; the row itself appears as soon as the async append completes. */
 			stableId?: string;
 		};
+		EmptyFolderRequest: {
+			/**
+			 * @description Opaque reference to the folder to empty, obtained from the folder list.
+			 * @example [Gmail]/Trash
+			 */
+			folderRef: string;
+			/**
+			 * Format: int64
+			 * @description uidNext from the preview.
+			 * @example 1234
+			 */
+			uidNext: number;
+			/**
+			 * Format: int64
+			 * @description uidValidity from the preview.
+			 * @example 1700000000
+			 */
+			uidValidity: number;
+		};
+		EmptyFolderResponse: {
+			/**
+			 * Format: int32
+			 * @description Messages removed from the folder for good. Fewer than the preview counted when a move out of the folder was still waiting for the server, or another client removed some first.
+			 * @example 42
+			 */
+			removed: number;
+		};
+		FolderEmptyPreviewResponse: {
+			/**
+			 * Format: int32
+			 * @description Messages in the folder on the server, which the confirmation names.
+			 * @example 42
+			 */
+			messageCount: number;
+			/**
+			 * Format: int64
+			 * @description The folder's UIDNEXT, sent back with the confirmed request: emptying removes only UIDs below it.
+			 * @example 1234
+			 */
+			uidNext: number;
+			/**
+			 * Format: int64
+			 * @description The folder's UIDVALIDITY, sent back with the confirmed request.
+			 * @example 1700000000
+			 */
+			uidValidity: number;
+		};
 		FolderResponse: {
 			displayName?: string;
 			/** @description Opaque folder reference. The client does not parse it, only passes it back to other mail endpoints. */
@@ -1962,6 +2049,155 @@ export interface operations {
 				};
 				content: {
 					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+			/** @description Internal server error. */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+			/** @description IMAP/SMTP server unavailable (MAIL_CONNECTION_ERROR). */
+			503: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+		};
+	};
+	emptyFolder: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				accountId: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['EmptyFolderRequest'];
+			};
+		};
+		responses: {
+			/** @description The folder was emptied; the number of messages removed. */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'*/*': components['schemas']['EmptyFolderResponse'];
+				};
+			};
+			/** @description Invalid input (validation error). */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+			/** @description Missing or invalid X-API-KEY. */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+			/** @description No such account, or the folder no longer exists on the server. */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'*/*': components['schemas']['EmptyFolderResponse'];
+				};
+			};
+			/** @description The folder's UIDVALIDITY changed since the preview, so its UIDs name other messages; nothing was removed. */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'*/*': components['schemas']['EmptyFolderResponse'];
+				};
+			};
+			/** @description Internal server error. */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+			/** @description IMAP/SMTP server unavailable (MAIL_CONNECTION_ERROR). */
+			503: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+		};
+	};
+	previewEmptyFolder: {
+		parameters: {
+			query: {
+				folderRef: string;
+			};
+			header?: never;
+			path: {
+				accountId: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The folder's message count and bounds on the server. */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'*/*': components['schemas']['FolderEmptyPreviewResponse'];
+				};
+			};
+			/** @description The folderRef is blank or too long, or the folder is neither the trash nor the junk folder. */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'*/*': components['schemas']['FolderEmptyPreviewResponse'];
+				};
+			};
+			/** @description Missing or invalid X-API-KEY. */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+			/** @description No such account, or the folder no longer exists on the server. */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'*/*': components['schemas']['FolderEmptyPreviewResponse'];
 				};
 			};
 			/** @description Internal server error. */

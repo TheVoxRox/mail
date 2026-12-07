@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	/** The action currently running; the whole bar is unavailable while one is. */
-	export type BulkAction = 'read' | 'unread' | 'delete' | 'move' | 'print';
+	export type BulkAction = 'read' | 'unread' | 'delete' | 'move' | 'print' | 'empty';
 </script>
 
 <script lang="ts">
@@ -19,6 +19,11 @@
 	 *
 	 * The menus' open state and the select-all element are internal — nothing
 	 * outside reads them.
+	 *
+	 * In the trash and the junk folder the bar also empties the folder (#1078),
+	 * at its right end, with or without a selection, as Outlook on the web
+	 * offers it above the list. It acts on the whole folder rather than on
+	 * what is ticked, so it does not wait for a selection like the others.
 	 */
 	import { DropdownMenu, Toolbar } from 'bits-ui';
 	import { MenuContent, menuItemVariants } from '#lib/components/ui/menu/index.js';
@@ -31,6 +36,7 @@
 	} from '#lib/components/ui/native-control/index.js';
 	import { _ } from '#lib/i18n/index.js';
 	import { cn } from '#lib/utils.js';
+	import type { EmptyFolderAction } from '#lib/mail/emptyFolder.js';
 	import type { FolderResponse } from '#lib/types.js';
 
 	interface Props {
@@ -47,6 +53,8 @@
 		moveTargets: readonly FolderResponse[];
 		/** Failure of the last action, rendered as an alert on its own row. */
 		error?: string | null;
+		/** Set in the trash and the junk folder only. */
+		emptyAction?: EmptyFolderAction | null;
 		onSelectAll: (checked: boolean) => void;
 		onClear: () => void;
 		onDelete: () => void;
@@ -63,6 +71,7 @@
 		busy,
 		moveTargets,
 		error = null,
+		emptyAction = null,
 		onSelectAll,
 		onClear,
 		onDelete,
@@ -248,6 +257,24 @@
 				>
 					<Icon name="printer" />
 					<span>{busy === 'print' ? $_('messages.bulkPrinting') : $_('messages.bulkPrint')}</span>
+				</Button>
+			{/snippet}
+		</Toolbar.Button>
+	{/if}
+	{#if emptyAction}
+		<Toolbar.Button>
+			{#snippet child({ props })}
+				<Button
+					{...props}
+					variant="outline"
+					size="xs"
+					class="ml-auto"
+					onclick={whenIdle(emptyAction.onEmpty)}
+					aria-disabled={idle ? undefined : 'true'}
+					aria-busy={busy === 'empty' ? 'true' : undefined}
+				>
+					<Icon name="trash" />
+					<span>{busy === 'empty' ? $_('messages.emptyingFolder') : emptyAction.label}</span>
 				</Button>
 			{/snippet}
 		</Toolbar.Button>

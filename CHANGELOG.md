@@ -92,8 +92,31 @@ Entries before 2026-09-17 predate that split and are left as written.
   a failure, and every autosave of a draft logged an error for the revision
   it replaced, while the message was gone each time. A delete now sees that
   the server has already removed the message and sends nothing more (#1075).
+- The trash and the spam folder can be emptied on the server in one action
+  (#1078). Until now emptying the trash meant selecting and deleting page by
+  page, since a delete covers only the messages a page has loaded, and the
+  spam folder took two rounds, since a delete there moves to the trash. The
+  server now removes what the folder held when the user confirmed: mail that
+  arrives while the confirmation is open stays, and a folder the server has
+  renumbered in the meantime is left alone. A move out of the folder that
+  still waits for the server is carried out first and its message spared. A
+  large folder is emptied in parts, each within the limit the app keeps on
+  what one open folder may cost, so even a very large trash empties without
+  the connection being cut. The emptying finishes before the app answers, and
+  the folder's copies in the app go only once the server has removed the
+  messages. Only the trash and the spam folder can be emptied; the
+  newsletters folder Seznam marks as spam cannot.
 
 ### Frontend
+
+- Empty Trash and Empty Spam at the right end of the bar above the message
+  list, in those two folders only, and the same in the command palette
+  (#1078). The confirmation names how many messages the server holds,
+  not how many the list shows, which is only part of a large folder, and says
+  for the spam folder that nothing goes to the trash. Afterwards focus lands on
+  the empty folder, or on the first message when mail arrived in between, so a
+  screen reader says what is left. As in Outlook there is no keyboard
+  shortcut.
 
 - Ctrl+Q and Ctrl+U mark the message on the focused row of the message list
   read or unread, as in Outlook's list, and in search results too. In the

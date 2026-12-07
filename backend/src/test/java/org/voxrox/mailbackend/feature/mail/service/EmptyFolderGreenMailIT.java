@@ -1,0 +1,308 @@
+package org.voxrox.mailbackend.feature.mail.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Properties;
+
+import jakarta.mail.Flags;
+import jakarta.mail.Folder;
+import jakarta.mail.Message;
+import jakarta.mail.Session;
+import jakarta.mail.Store;
+import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeMessage;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.util.AopTestUtils;
+import org.voxrox.mailbackend.core.init.StorageContextInitializer;
+import org.voxrox.mailbackend.exception.ValidationException;
+import org.voxrox.mailbackend.feature.account.dto.AccountCreateRequest;
+import org.voxrox.mailbackend.feature.account.dto.MailServerSettings;
+import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
+import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
+import org.voxrox.mailbackend.feature.account.service.AccountService;
+import org.voxrox.mailbackend.feature.mail.dto.EmptyFolderRequest;
+import org.voxrox.mailbackend.feature.mail.dto.EmptyFolderResponse;
+import org.voxrox.mailbackend.feature.mail.dto.FolderEmptyPreviewResponse;
+import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
+
+import com.icegreen.greenmail.junit5.GreenMailExtension;
+import com.icegreen.greenmail.util.ServerSetup;
+
+/**
+ * Emptying the trash and the junk folder against a real IMAP server (#1078):
+ * the folder as the preview counted it goes, on the server and locally, and
+ * mail that arrived after the preview stays.
+ *
+ * <p>
+ * GreenMail advertises UIDPLUS, so the expunge here is {@code UID EXPUNGE} over
+ * the messages the emptying marked. Its roles come by name ("Trash", "Junk"),
+ * which the account's pass records before anything is emptied, as the app's own
+ * first sync does.
+ *
+ * <p>
+ * The other client is a second Jakarta Mail session of the test's own, as in
+ * {@code ForeignDeletedFlagGreenMailIT}.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        // Keep the background scheduler out of the test; the actions are explicit.
+        "mail.client.sync.initial-delay=PT1H",
+        // A context of its own, so the data dir above is the one in use.
+        "mail.test-context=EmptyFolderGreenMailIT"})
+@ContextConfiguration(initializers = StorageContextInitializer.class)
+class EmptyFolderGreenMailIT {
+
+    private static final Path DATA_DIR = Path.of("target", "test-tmp", "EmptyFolderGreenMailIT").toAbsolutePath()
+            .normalize();
+
+    private static final String EMAIL = "empty-folder-it@greenmail.local";
+    private static final String LOGIN = "empty-folder-user";
+    private static final String PASSWORD = "empty-folder-password";
+    private static final String INBOX = "INBOX";
+    private static final String TRASH = "Trash";
+    private static final String JUNK = "Junk";
+
+    /** Arrives after the preview, so the emptying leaves it. */
+    private static final String ARRIVED_SINCE = "Arrived after the preview";
+
+    static {
+        try {
+            // Before the extension below opens GreenMail's TLS listener: the backend
+            // connects to it over TLS only (audit B1-4).
+            TestTls.install();
+            deleteRecursively(DATA_DIR);
+            Files.createDirectories(DATA_DIR.resolve("logs"));
+            System.setProperty("app.data-dir", DATA_DIR.toString());
+            System.setProperty("logging.file.name", DATA_DIR.resolve("logs").resolve("mail.log").toString());
+            System.setProperty("spring.security.oauth2.client.registration.google.client-id", "dummy-client-id");
+            System.setProperty("spring.security.oauth2.client.registration.google.client-secret",
+                    "dummy-client-secret");
+            System.setProperty("spring.security.oauth2.client.registration.microsoft.client-id", "dummy-client-id");
+        } catch (Exception e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    @RegisterExtension
+    static GreenMailExtension greenMail = new GreenMailExtension(
+            new ServerSetup(0, "127.0.0.1", ServerSetup.PROTOCOL_IMAPS)).withPerMethodLifecycle(false);
+
+    @AfterAll
+    static void clearSystemProperties() {
+        System.clearProperty("app.data-dir");
+        System.clearProperty("logging.file.name");
+        System.clearProperty("spring.security.oauth2.client.registration.google.client-id");
+        System.clearProperty("spring.security.oauth2.client.registration.google.client-secret");
+        System.clearProperty("spring.security.oauth2.client.registration.microsoft.client-id");
+    }
+
+    @Autowired
+    private AccountService accountService;
+    @Autowired
+    private AccountRepository accountRepository;
+    @Autowired
+    private MailFacade mailFacade;
+    @Autowired
+    private MailSyncService mailSyncService;
+    @Autowired
+    private MessageRepository messageRepository;
+
+    private AccountEntity account;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        greenMail.setUser(EMAIL, LOGIN, PASSWORD);
+        greenMail.purgeEmailFromAllMailboxes();
+        account = accountRepository.findByEmail(EMAIL).orElseGet(() -> {
+            MailServerSettings server = new MailServerSettings("127.0.0.1", greenMail.getImaps().getPort(), true);
+            accountService.createAccount(
+                    new AccountCreateRequest("Empty folder IT", null, EMAIL, null, server, server, LOGIN, PASSWORD));
+            return accountRepository.findByEmail(EMAIL).orElseThrow();
+        });
+        withStore(store -> {
+            for (String name : List.of(TRASH, JUNK)) {
+                Folder folder = store.getFolder(name);
+                if (!folder.exists()) {
+                    folder.create(Folder.HOLDS_MESSAGES);
+                }
+            }
+            return null;
+        });
+    }
+
+    @Test
+    @DisplayName("Emptying the trash removes what the preview counted, on the server and locally, and keeps later mail")
+    void emptiesTheTrash() throws Exception {
+        assertEmptiesKeepingLaterMail(TRASH);
+    }
+
+    @Test
+    @DisplayName("Emptying the junk folder deletes for good, without moving anything to the trash")
+    void emptiesTheJunkFolder() throws Exception {
+        assertEmptiesKeepingLaterMail(JUNK);
+
+        assertThat(subjectsIn(TRASH)).as("nothing went to the trash").isEmpty();
+    }
+
+    /*
+     * Emptying is the one action that removes what another client only marked
+     * \Deleted (#1067 keeps every other action from it): the user asked for the
+     * folder to be empty.
+     */
+    @Test
+    @DisplayName("Emptying the trash also removes a message another client only marked deleted")
+    void removesAMessageMarkedDeletedElsewhere() throws Exception {
+        append(TRASH, "Kept by the user", "Marked deleted elsewhere");
+        withStore(store -> {
+            Folder trash = store.getFolder(TRASH);
+            trash.open(Folder.READ_WRITE);
+            try {
+                for (Message candidate : trash.getMessages()) {
+                    if ("Marked deleted elsewhere".equals(candidate.getSubject())) {
+                        candidate.setFlag(Flags.Flag.DELETED, true);
+                    }
+                }
+            } finally {
+                trash.close(false);
+            }
+            return null;
+        });
+        mirrorTheAccount();
+
+        FolderEmptyPreviewResponse preview = mailFacade.previewEmptyFolder(account.getId(), TRASH);
+        EmptyFolderResponse response = mailFacade.emptyFolder(account.getId(),
+                new EmptyFolderRequest(TRASH, preview.uidValidity(), preview.uidNext()));
+
+        assertThat(response.removed()).isEqualTo(2);
+        assertThat(subjectsIn(TRASH)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("The inbox cannot be emptied, and keeps its mail")
+    void refusesTheInbox() throws Exception {
+        append(INBOX, "Stays in the inbox");
+        mirrorTheAccount();
+
+        assertThatThrownBy(() -> mailFacade.previewEmptyFolder(account.getId(), INBOX))
+                .isInstanceOf(ValidationException.class);
+        assertThatThrownBy(
+                () -> mailFacade.emptyFolder(account.getId(), new EmptyFolderRequest(INBOX, 1L, Long.MAX_VALUE)))
+                .isInstanceOf(ValidationException.class);
+
+        assertThat(subjectsIn(INBOX)).containsExactly("Stays in the inbox");
+    }
+
+    /**
+     * Fills the folder, mirrors it, takes the preview, lets one more message
+     * arrive, and empties the folder with the preview's bounds: only the late
+     * message is left on the server, and none of the mirrored rows here.
+     */
+    private void assertEmptiesKeepingLaterMail(String folderName) throws Exception {
+        append(folderName, "First", "Second", "Third");
+        mirrorTheAccount();
+        assertThat(messageRepository.countByAccountIdAndFolderName(account.getId(), folderName))
+                .as("the rows the pass mirrored").isEqualTo(3);
+
+        FolderEmptyPreviewResponse preview = mailFacade.previewEmptyFolder(account.getId(), folderName);
+        assertThat(preview.messageCount()).as("the server's count").isEqualTo(3);
+
+        append(folderName, ARRIVED_SINCE);
+        EmptyFolderResponse response = mailFacade.emptyFolder(account.getId(),
+                new EmptyFolderRequest(folderName, preview.uidValidity(), preview.uidNext()));
+
+        assertThat(response.removed()).isEqualTo(3);
+        assertThat(subjectsIn(folderName)).as("left on the server").containsExactly(ARRIVED_SINCE);
+        assertThat(messageRepository.countByAccountIdAndFolderName(account.getId(), folderName)).as("rows left here")
+                .isZero();
+    }
+
+    /** The account's pass, which records the folders' roles and mirrors them. */
+    private void mirrorTheAccount() {
+        AopTestUtils.<MailSyncService>getUltimateTargetObject(mailSyncService)
+                .syncAllFolders(accountRepository.findById(account.getId()).orElseThrow(), SyncTrigger.SCHEDULED);
+    }
+
+    private void append(String folderName, String... subjects) throws Exception {
+        withStore(store -> {
+            List<Message> messages = new ArrayList<>();
+            for (String subject : subjects) {
+                messages.add(message(subject));
+            }
+            store.getFolder(folderName).appendMessages(messages.toArray(Message[]::new));
+            return null;
+        });
+    }
+
+    private List<String> subjectsIn(String folderName) throws Exception {
+        return withStore(store -> {
+            Folder folder = store.getFolder(folderName);
+            folder.open(Folder.READ_ONLY);
+            try {
+                List<String> subjects = new ArrayList<>();
+                for (Message m : folder.getMessages()) {
+                    subjects.add(m.getSubject());
+                }
+                return subjects;
+            } finally {
+                folder.close(false);
+            }
+        });
+    }
+
+    private static MimeMessage message(String subject) throws Exception {
+        MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
+        message.setFrom(new InternetAddress("sender@example.com"));
+        message.setRecipient(Message.RecipientType.TO, new InternetAddress(EMAIL));
+        message.setSubject(subject);
+        message.setText("Body of " + subject);
+        message.saveChanges();
+        return message;
+    }
+
+    @FunctionalInterface
+    private interface StoreAction<R> {
+        R apply(Store store) throws Exception;
+    }
+
+    /**
+     * Runs an action on a fresh IMAP session of the test's own, separate from the
+     * backend's pooled connections: the other client.
+     */
+    private <R> R withStore(StoreAction<R> action) throws Exception {
+        Properties props = new Properties();
+        props.put("mail.store.protocol", "imaps");
+        Session session = Session.getInstance(props);
+        try (Store store = session.getStore("imaps")) {
+            store.connect("127.0.0.1", greenMail.getImaps().getPort(), LOGIN, PASSWORD);
+            return action.apply(store);
+        }
+    }
+
+    private static void deleteRecursively(Path path) throws Exception {
+        if (Files.notExists(path)) {
+            return;
+        }
+        try (var stream = Files.walk(path)) {
+            stream.sorted(Comparator.reverseOrder()).forEach(item -> {
+                try {
+                    Files.deleteIfExists(item);
+                } catch (Exception e) {
+                    throw new IllegalStateException("Failed to delete test path " + item, e);
+                }
+            });
+        }
+    }
+}

@@ -157,6 +157,12 @@ const routes: ReadonlyArray<{
 		ready: (page, locale) => rowsOf(messageGrid(page, locale)).first()
 	},
 	{
+		// The bulk bar offers emptying the folder here, with nothing ticked (#1078).
+		path: '/mail/1/TRASH',
+		name: 'Koš',
+		ready: (page, locale) => rowsOf(messageGrid(page, locale)).first()
+	},
+	{
 		path: `/mail/${mailFixture.accountId}/${mailFixture.folderName}/${mailFixture.stableId}`,
 		name: 'Detail zprávy',
 		ready: (page, locale) => bodyFrame(page, locale).contentFrame().locator('body')
@@ -383,6 +389,25 @@ test.describe('Přístupnost', () => {
 		await waitForFocus(bodyFrame(page));
 		await expect(toolbar.locator('[tabindex="0"]')).toHaveCount(1);
 		expect(await apgLosses(page)).toEqual([]);
+	});
+
+	test('dialog vysypání koše nemá a11y porušení a zrušení vrátí fokus na tlačítko', async ({
+		page
+	}) => {
+		await openApp(page, `/mail/${mailFixture.accountId}/TRASH`);
+		await expect(rowsOf(messageGrid(page)).first()).toBeVisible();
+		const emptyButton = page
+			.getByRole('toolbar', { name: 'Hromadné akce' })
+			.getByRole('button', { name: 'Vysypat koš' });
+		await emptyButton.click();
+
+		const dialog = page.getByRole('dialog', { name: 'Vysypat koš' });
+		await expect(dialog).toBeVisible();
+		const results = await wcagScan(page).include('[role="dialog"]').analyze();
+		await expectNoFindings(page, results);
+
+		await dialog.getByRole('button', { name: 'Zrušit' }).click();
+		await expect(emptyButton).toBeFocused();
 	});
 
 	test('toolbar hromadných akcí je jedna zastávka Tabu a projdou jím šipky (APG)', async ({

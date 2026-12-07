@@ -1,0 +1,104 @@
+import { expect, test } from '@playwright/test';
+import { openApp, setPrefs } from '../e2e-helpers';
+
+/**
+ * Emptying the trash and the junk folder (#1078): a button at the right end of
+ * the list's toolbar, in those two folders only, which asks the server for the
+ * count, confirms it, and deletes the whole folder for good.
+ */
+const fixture = {
+	accountId: 1,
+	trashIds: ['trash-01', 'trash-02'],
+	junkId: 'junk-plan-01',
+	inboxId: 'msg-03'
+};
+
+test.beforeEach(async ({ page }) => {
+	await setPrefs(page, { locale: 'cs', readingPane: 'right' });
+});
+
+function emptyRequestsOf(page: import('@playwright/test').Page): string[] {
+	const requests: string[] = [];
+	page.on('request', (request) => {
+		if (request.method() === 'POST' && /\/folders\/empty$/.test(request.url())) {
+			requests.push(request.postData() ?? '');
+		}
+	});
+	return requests;
+}
+
+test.describe('Vysypání koše a spamu', () => {
+	test('tlačítko je v koši a ve spamu i bez výběru, v doručené poště není', async ({ page }) => {
+		const bar = page.getByRole('toolbar', { name: 'Hromadné akce' });
+
+		await openApp(page, `/mail/${fixture.accountId}/TRASH`);
+		await expect(
+			page.locator(`[role="row"][data-stable-id="${fixture.trashIds[0]}"]`)
+		).toBeVisible();
+		await expect(bar.getByRole('button', { name: 'Vysypat koš' })).toBeVisible();
+
+		await openApp(page, `/mail/${fixture.accountId}/JUNK`);
+		await expect(page.locator(`[role="row"][data-stable-id="${fixture.junkId}"]`)).toBeVisible();
+		await expect(bar.getByRole('button', { name: 'Vyprázdnit spam' })).toBeVisible();
+
+		await openApp(page, `/mail/${fixture.accountId}/INBOX`);
+		await expect(page.locator(`[role="row"][data-stable-id="${fixture.inboxId}"]`)).toBeVisible();
+		await expect(bar.getByRole('button', { name: /Vysypat|Vyprázdnit/ })).toHaveCount(0);
+	});
+
+	test('vysypání koše se potvrzuje s počtem; zrušení nic nesmaže, potvrzení koš vyprázdní a fokus přejde na prázdný seznam', async ({
+		page
+	}) => {
+		const emptyRequests = emptyRequestsOf(page);
+		await openApp(page, `/mail/${fixture.accountId}/TRASH`);
+		await expect(
+			page.locator(`[role="row"][data-stable-id="${fixture.trashIds[0]}"]`)
+		).toBeVisible();
+
+		const emptyButton = page
+			.getByRole('toolbar', { name: 'Hromadné akce' })
+			.getByRole('button', { name: 'Vysypat koš' });
+		await emptyButton.click();
+
+		const dialog = page.getByRole('dialog', { name: 'Vysypat koš' });
+		await expect(dialog).toBeVisible();
+		await expect(dialog).toContainText('Trvale smazat 2 zprávy z koše? Tuto akci nelze vzít zpět.');
+		await dialog.getByRole('button', { name: 'Zrušit' }).click();
+		await expect(dialog).not.toBeVisible();
+
+		expect(emptyRequests).toEqual([]);
+		await expect(
+			page.locator(`[role="row"][data-stable-id="${fixture.trashIds[1]}"]`)
+		).toBeVisible();
+
+		await emptyButton.click();
+		await expect(dialog).toBeVisible();
+		await dialog.getByRole('button', { name: 'Smazat trvale' }).click();
+
+		await expect(
+			page.getByRole('region', { name: 'Oznámení' }).getByText('Trvale smazány 2 zprávy.')
+		).toBeVisible();
+		for (const stableId of fixture.trashIds) {
+			await expect(page.locator(`[role="row"][data-stable-id="${stableId}"]`)).toHaveCount(0);
+		}
+		await expect(page.getByText('Tato složka je prázdná.')).toBeFocused();
+		expect(emptyRequests).toHaveLength(1);
+		expect(JSON.parse(emptyRequests[0])).toMatchObject({ folderRef: 'TRASH' });
+	});
+
+	test('vyprázdnění spamu řekne, že se do koše nic nepřesune', async ({ page }) => {
+		await openApp(page, `/mail/${fixture.accountId}/JUNK`);
+		await expect(page.locator(`[role="row"][data-stable-id="${fixture.junkId}"]`)).toBeVisible();
+
+		await page
+			.getByRole('toolbar', { name: 'Hromadné akce' })
+			.getByRole('button', { name: 'Vyprázdnit spam' })
+			.click();
+
+		const dialog = page.getByRole('dialog', { name: 'Vyprázdnit spam' });
+		await expect(dialog).toContainText('Do koše se nic nepřesune.');
+		await dialog.getByRole('button', { name: 'Smazat trvale' }).click();
+
+		await expect(page.locator(`[role="row"][data-stable-id="${fixture.junkId}"]`)).toHaveCount(0);
+	});
+});

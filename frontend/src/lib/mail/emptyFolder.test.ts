@@ -1,0 +1,267 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn().mockResolvedValue(undefined)
+}));
+
+vi.mock('$app/paths', () => ({
+	resolve: vi.fn((path: string) => path)
+}));
+
+vi.mock('#lib/api/folders.js', () => ({
+	previewEmptyFolder: vi.fn(),
+	emptyFolder: vi.fn()
+}));
+
+vi.mock('#lib/stores/folders.js', () => ({
+	refreshFolders: vi.fn().mockResolvedValue([])
+}));
+
+vi.mock('#lib/stores/confirmDialog.js', () => ({
+	confirmAction: vi.fn()
+}));
+
+vi.mock('#lib/stores/selectedMessage.js', async () => {
+	const { writable } = await import('svelte/store');
+	return {
+		selectedMessage: writable(null),
+		clearSelection: vi.fn(),
+		requestEmptyListFocus: vi.fn(),
+		requestListFocusRestore: vi.fn()
+	};
+});
+
+vi.mock('#lib/stores/conversations.js', async () => {
+	const { writable } = await import('svelte/store');
+	return {
+		conversationsState: writable({ status: 'idle' }),
+		reloadCurrentConversationsPage: vi.fn()
+	};
+});
+
+vi.mock('#lib/stores/messages.js', async () => {
+	const { writable } = await import('svelte/store');
+	return {
+		messagesState: writable({ status: 'idle' }),
+		reloadCurrentPage: vi.fn()
+	};
+});
+
+vi.mock('#lib/stores/messageSelection.js', () => ({
+	clearMessageSelection: vi.fn()
+}));
+
+vi.mock('#lib/mail/detailHost.js', () => ({
+	closeOpenDetail: vi.fn().mockResolvedValue(true)
+}));
+
+vi.mock('#lib/i18n/index.js', async () => {
+	const { readable } = await import('svelte/store');
+	return {
+		_: readable((key: string, options?: { values?: Record<string, unknown> }) =>
+			options?.values ? `${key} ${JSON.stringify(options.values)}` : key
+		)
+	};
+});
+
+vi.mock('#lib/api/errors.js', () => ({
+	pushErrorToast: vi.fn()
+}));
+
+vi.mock('#lib/stores/toasts.js', () => ({
+	pushToast: vi.fn()
+}));
+
+import { emptyFolder, emptyFolderAction } from './emptyFolder.js';
+import { emptyFolder as emptyFolderOnServer, previewEmptyFolder } from '#lib/api/folders.js';
+import { pushErrorToast } from '#lib/api/errors.js';
+import { closeOpenDetail } from '#lib/mail/detailHost.js';
+import { confirmAction } from '#lib/stores/confirmDialog.js';
+import { messagesState, reloadCurrentPage } from '#lib/stores/messages.js';
+import {
+	requestEmptyListFocus,
+	requestListFocusRestore,
+	selectedMessage
+} from '#lib/stores/selectedMessage.js';
+import { pushToast } from '#lib/stores/toasts.js';
+import type { FolderResponse } from '#lib/types.js';
+import type { Writable } from 'svelte/store';
+
+const TRASH: FolderResponse = {
+	displayName: 'Trash',
+	folderRef: '[Gmail]/Trash',
+	unreadCount: 0,
+	role: 'TRASH',
+	parentRef: null
+};
+const JUNK: FolderResponse = {
+	displayName: 'Spam',
+	folderRef: '[Gmail]/Spam',
+	unreadCount: 0,
+	role: 'JUNK',
+	parentRef: null
+};
+const PREVIEW = { messageCount: 42, uidValidity: 7, uidNext: 120 };
+
+/** The listing the reload brings back: these rows, or none. */
+function listingAfterReload(stableIds: string[]): void {
+	vi.mocked(reloadCurrentPage).mockImplementation(() => {
+		(messagesState as unknown as Writable<unknown>).set({
+			status: 'ready',
+			context: { accountId: 1, folderName: TRASH.folderRef, page: 0, size: 50 },
+			page: { content: stableIds.map((stableId) => ({ stableId })) }
+		});
+	});
+}
+
+describe('emptyFolder', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		(selectedMessage as unknown as Writable<unknown>).set(null);
+		(messagesState as unknown as Writable<unknown>).set({ status: 'idle' });
+		vi.mocked(previewEmptyFolder).mockResolvedValue(PREVIEW);
+		vi.mocked(emptyFolderOnServer).mockResolvedValue({ removed: 42 });
+		vi.mocked(confirmAction).mockResolvedValue(true);
+		listingAfterReload([]);
+	});
+
+	it('confirms with the server’s count and sends the preview’s bounds back', async () => {
+		await emptyFolder(1, TRASH);
+
+		expect(confirmAction).toHaveBeenCalledWith(
+			expect.objectContaining({
+				title: 'messages.emptyTrash',
+				description: 'messages.permanentDeleteConfirm {"count":42}',
+				tone: 'destructive'
+			})
+		);
+		expect(emptyFolderOnServer).toHaveBeenCalledWith(1, {
+			folderRef: '[Gmail]/Trash',
+			uidValidity: 7,
+			uidNext: 120
+		});
+		expect(pushToast).toHaveBeenCalledWith('messages.emptyFolderDone {"count":42}', {
+			tone: 'success'
+		});
+	});
+
+	it('says of the junk folder that nothing goes to the trash', async () => {
+		await emptyFolder(1, JUNK);
+
+		expect(confirmAction).toHaveBeenCalledWith(
+			expect.objectContaining({
+				title: 'messages.emptyJunk',
+				description: 'messages.emptyJunkConfirm {"count":42}'
+			})
+		);
+	});
+
+	it('sends nothing when the user cancels', async () => {
+		vi.mocked(confirmAction).mockResolvedValue(false);
+
+		await emptyFolder(1, TRASH);
+
+		expect(emptyFolderOnServer).not.toHaveBeenCalled();
+		expect(reloadCurrentPage).not.toHaveBeenCalled();
+	});
+
+	it('opens no dialog for a folder the server counts empty', async () => {
+		vi.mocked(previewEmptyFolder).mockResolvedValue({ ...PREVIEW, messageCount: 0 });
+
+		await emptyFolder(1, TRASH);
+
+		expect(confirmAction).not.toHaveBeenCalled();
+		expect(emptyFolderOnServer).not.toHaveBeenCalled();
+		expect(pushToast).toHaveBeenCalledWith('messages.empty', { tone: 'info' });
+	});
+
+	it('shows the server’s refusal, and redraws the list, which may have lost part of the folder', async () => {
+		const conflict = new Error('409');
+		vi.mocked(emptyFolderOnServer).mockRejectedValue(conflict);
+
+		await emptyFolder(1, TRASH);
+
+		expect(pushErrorToast).toHaveBeenCalledWith(conflict);
+		expect(reloadCurrentPage).toHaveBeenCalled();
+		expect(pushToast).not.toHaveBeenCalled();
+	});
+
+	it('does nothing for a folder that is neither the trash nor the junk folder', async () => {
+		await emptyFolder(1, { ...TRASH, role: 'NEWSLETTERS' });
+
+		expect(previewEmptyFolder).not.toHaveBeenCalled();
+	});
+
+	it('puts focus on the empty list, or on the first row when mail arrived meanwhile', async () => {
+		await emptyFolder(1, TRASH);
+		expect(requestEmptyListFocus).toHaveBeenCalledOnce();
+
+		listingAfterReload(['arrived-since']);
+		await emptyFolder(1, TRASH);
+		expect(requestListFocusRestore).toHaveBeenCalledWith('arrived-since');
+	});
+
+	it('closes an open message of the folder', async () => {
+		(selectedMessage as unknown as Writable<unknown>).set({
+			stableId: 'msg-01',
+			detail: { folderName: TRASH.folderRef }
+		});
+
+		await emptyFolder(1, TRASH);
+
+		expect(closeOpenDetail).toHaveBeenCalledWith({ removedStableId: 'msg-01' });
+	});
+
+	it('is busy while the server works, and not while the user decides', async () => {
+		let busyNow = false;
+		let busyDuringDialog: boolean | null = null;
+		const changes: boolean[] = [];
+		vi.mocked(confirmAction).mockImplementation(async () => {
+			busyDuringDialog = busyNow;
+			return true;
+		});
+
+		await emptyFolder(1, TRASH, {
+			onBusy: (on) => {
+				busyNow = on;
+				changes.push(on);
+			}
+		});
+
+		expect(busyDuringDialog).toBe(false);
+		// The preview, then the emptying with the redraw after it.
+		expect(changes).toEqual([true, false, true, false]);
+	});
+});
+
+describe('emptyFolderAction', () => {
+	const label = (key: string) => key;
+	const idle = { isBusy: () => false, set: vi.fn() };
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		vi.mocked(previewEmptyFolder).mockResolvedValue({ ...PREVIEW, messageCount: 0 });
+	});
+
+	it('is offered in the trash and the junk folder only, named by the role', () => {
+		expect(emptyFolderAction(1, TRASH, label, idle)?.label).toBe('messages.emptyTrash');
+		expect(emptyFolderAction(1, JUNK, label, idle)?.label).toBe('messages.emptyJunk');
+		expect(emptyFolderAction(1, { ...TRASH, role: 'INBOX' }, label, idle)).toBeNull();
+		expect(emptyFolderAction(1, undefined, label, idle)).toBeNull();
+	});
+
+	it('does nothing while another action of the bar runs', () => {
+		emptyFolderAction(1, TRASH, label, { isBusy: () => true, set: vi.fn() })?.onEmpty();
+
+		expect(previewEmptyFolder).not.toHaveBeenCalled();
+	});
+
+	it('empties the folder it was made for, and reports its own busy state to the list', async () => {
+		const set = vi.fn();
+		emptyFolderAction(1, TRASH, label, { isBusy: () => false, set })?.onEmpty();
+
+		await vi.waitFor(() => expect(set).toHaveBeenLastCalledWith(false));
+		expect(previewEmptyFolder).toHaveBeenCalledWith(1, '[Gmail]/Trash');
+		expect(set).toHaveBeenCalledWith(true);
+	});
+});
