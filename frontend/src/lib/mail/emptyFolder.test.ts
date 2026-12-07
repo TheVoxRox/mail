@@ -212,10 +212,15 @@ describe('emptyFolder', () => {
 		expect(closeOpenDetail).toHaveBeenCalledWith({ removedStableId: 'msg-01' });
 	});
 
-	it('is busy while the server works, and not while the user decides', async () => {
+	it('is busy from the confirmation on, not while it only counts or the user decides', async () => {
 		let busyNow = false;
+		let busyDuringPreview: boolean | null = null;
 		let busyDuringDialog: boolean | null = null;
 		const changes: boolean[] = [];
+		vi.mocked(previewEmptyFolder).mockImplementation(async () => {
+			busyDuringPreview = busyNow;
+			return PREVIEW;
+		});
 		vi.mocked(confirmAction).mockImplementation(async () => {
 			busyDuringDialog = busyNow;
 			return true;
@@ -228,9 +233,31 @@ describe('emptyFolder', () => {
 			}
 		});
 
+		// A screen reader heard "Emptying…" on the press, before the dialog.
+		expect(busyDuringPreview).toBe(false);
 		expect(busyDuringDialog).toBe(false);
-		// The preview, then the emptying with the redraw after it.
-		expect(changes).toEqual([true, false, true, false]);
+		expect(changes).toEqual([true, false]);
+	});
+
+	it('ignores a second press while the first one still asks', async () => {
+		let answer: (confirmed: boolean) => void = () => {};
+		vi.mocked(confirmAction).mockImplementation(
+			() => new Promise<boolean>((resolve) => (answer = resolve))
+		);
+
+		const first = emptyFolder(1, TRASH);
+		await vi.waitFor(() => expect(confirmAction).toHaveBeenCalledOnce());
+		await emptyFolder(1, TRASH);
+		answer(false);
+		await first;
+
+		expect(previewEmptyFolder).toHaveBeenCalledOnce();
+		expect(confirmAction).toHaveBeenCalledOnce();
+
+		// And once the first is over, a press works again.
+		vi.mocked(confirmAction).mockResolvedValue(false);
+		await emptyFolder(1, TRASH);
+		expect(previewEmptyFolder).toHaveBeenCalledTimes(2);
 	});
 });
 
@@ -257,6 +284,9 @@ describe('emptyFolderAction', () => {
 	});
 
 	it('empties the folder it was made for, and reports its own busy state to the list', async () => {
+		vi.mocked(previewEmptyFolder).mockResolvedValue(PREVIEW);
+		vi.mocked(confirmAction).mockResolvedValue(true);
+		vi.mocked(emptyFolderOnServer).mockResolvedValue({ removed: 42 });
 		const set = vi.fn();
 		emptyFolderAction(1, TRASH, label, { isBusy: () => false, set })?.onEmpty();
 

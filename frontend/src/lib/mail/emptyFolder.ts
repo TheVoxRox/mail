@@ -81,15 +81,26 @@ export function emptyFolderAction(
 
 interface EmptyFolderOptions {
 	/**
-	 * Told while the server works: the preview, and the emptying with the redraw
-	 * after it. Not while the confirmation is open, which is the user's turn.
+	 * Told while the folder is being emptied, from the confirmation to the
+	 * redrawn list. The bar then says "Emptying…". Not during the preview, which
+	 * only counts: a screen reader heard "Emptying…" on the press, with the
+	 * confirmation still to come (2026-12-07).
 	 */
 	onBusy?: (busy: boolean) => void;
 }
 
 /**
+ * Whether an emptying is under way, from the press to the redrawn list. A
+ * second press meanwhile, from the bar or the palette, does nothing: it would
+ * stack a second confirmation over the first. Kept here rather than in the
+ * bar's busy state, which would announce a busy control during the preview.
+ */
+let running = false;
+
+/**
  * Asks the server what `folder` holds, confirms with the user, and empties it.
- * Does nothing for a folder that is neither the trash nor the junk folder.
+ * Does nothing for a folder that is neither the trash nor the junk folder, or
+ * while another emptying is under way.
  */
 export async function emptyFolder(
 	accountId: number,
@@ -97,19 +108,29 @@ export async function emptyFolder(
 	options: EmptyFolderOptions = {}
 ): Promise<void> {
 	const role = emptiableRole(folder);
-	if (!role) return;
-	const busy = options.onBusy ?? (() => {});
+	if (!role || running) return;
+	running = true;
+	try {
+		await confirmAndEmpty(accountId, folder, role, options.onBusy ?? (() => {}));
+	} finally {
+		running = false;
+	}
+}
+
+async function confirmAndEmpty(
+	accountId: number,
+	folder: FolderResponse,
+	role: EmptiableRole,
+	busy: (busy: boolean) => void
+): Promise<void> {
 	const t = get(_);
 
-	busy(true);
 	let preview;
 	try {
 		preview = await previewEmptyFolder(accountId, folder.folderRef);
 	} catch (err) {
 		pushErrorToast(err);
 		return;
-	} finally {
-		busy(false);
 	}
 	if (preview.messageCount === 0) {
 		pushToast(t('messages.empty'), { tone: 'info' });
