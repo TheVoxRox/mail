@@ -513,6 +513,56 @@ MOVE whose answer was lost (RFC 6851 §3.3 says it SHOULD NOT), which would need
 the COPY guard on the MOVE path too; or a provider is found without MOVE that
 alters the Message-ID of a copy, which would defeat the guard.
 
+### Emptying the trash or the junk folder removes what the user confirmed, before it answers
+
+**Decided 2026-12-07** (maintainer, #1078). The trash and the junk folder can
+be emptied as one action on the whole folder. Three choices:
+
+- **What goes is the folder as it was when the user confirmed.** Before the
+  dialog opens, the client asks the server for the folder's message count,
+  UIDNEXT and UIDVALIDITY in one `STATUS`. The dialog names that count, not the
+  list's, which mirrors only part of the folder. The confirmed request sends the
+  two bounds back, and the server removes only UIDs below that UIDNEXT, so mail
+  arriving while the dialog is open survives. A UIDVALIDITY that moved in
+  between is refused with a 409 before anything is removed.
+- **It runs in the request, not through the records of #1063.** A move or a
+  delete of one message is recorded locally and carried out on the server in
+  the background (the decision above). Emptying is not: the server removes the
+  messages before the request answers, and the folder's local rows go only once
+  it has. A failure therefore reaches the user at once and loses nothing, and
+  the moves waiting to leave the folder are carried out first, so emptying
+  never destroys a message the user moved out of it. Why the difference: the
+  action is rare and explicit, the user waits on it, and a record for "the
+  whole folder below this UID" would be a second kind of record for one action,
+  failing out of sight.
+- **Only the folders with the TRASH or JUNK role.** The server refuses any
+  other, the newsletters folder that Seznam tags `\Junk` included. Emptying the
+  junk folder deletes for good rather than moving to the trash, and its
+  confirmation says so.
+
+On a large folder the server works in shares that fit within the expunge
+budget of `BoundedImapProtocol`, each in a selection of its own
+([IMAP_SMTP_AUDIT.md](IMAP_SMTP_AUDIT.md) §4m).
+
+**Revisit when:** a server is found that does not report UIDNEXT in `STATUS`,
+which leaves the confirmation no bound to send back; or emptying is asked for
+another folder.
+
+### An action on the whole folder lives in the list's toolbar
+
+**Decided 2026-12-07** (maintainer, #1078). "Vyprázdnit koš" and "Vyprázdnit
+spam" sit at the right end of the toolbar above the list, "Hromadné akce"
+([MailBulkToolbar.svelte](../frontend/src/lib/components/mail-list/MailBulkToolbar.svelte)),
+only in those two folders and with or without a selection, as Outlook on the
+web offers it. The command palette offers the same action; there is no
+keyboard shortcut, as Outlook has none. Not a menu button on every folder of
+the sidebar, which would add a Tab stop or a menu per folder for two folders'
+sake. The button is a `Toolbar.Button` like the rest of the bar, so the
+toolbar stays one Tab stop (see "A toolbar is one Tab stop" below).
+
+**Revisit when:** #973, which creates, renames and deletes folders, introduces
+a menu for the open folder; emptying then moves there or is offered in both.
+
 ### An incomplete Let's Encrypt chain is completed from bundled intermediates, not fetched
 
 **Decided 2026-11-18** (#928). The sidecar's JDK trusts ISRG Root X1 and X2

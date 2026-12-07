@@ -299,10 +299,14 @@ final class BoundedImapProtocol extends IMAPProtocol implements AccountMemoryBud
      * admits, about half a second at that rate, or some 46,000 in a folder of
      * 20,000: each one lengthens the next pass, since Angus keeps the expunged
      * entry until the folder closes, so k of them in a folder of n cost
-     * {@code k·n + k(k-1)/2} steps. This client expunges one message per folder it
-     * opens; more come only from other clients while the folder is selected, and a
-     * burst past the budget costs a retried cycle, not the folder: the reconnected
-     * SELECT reports what is left in its EXISTS count, with no EXPUNGE to process.
+     * {@code k·n + k(k-1)/2} steps. One action of the user's expunges one message
+     * from the folder it opens. More come from other clients while the folder is
+     * selected, from the replay of moves and deletes that waited for the server,
+     * and from emptying the trash or the junk folder, which selects the folder
+     * again for each share that fits in half of this budget
+     * ({@code ImapActionService.emptyChunkSize}). A burst past the budget costs a
+     * retried cycle, not the folder: the reconnected SELECT reports what is left in
+     * its EXISTS count, with no EXPUNGE to process.
      */
     static final long MAX_SELECTION_EXPUNGE_STEPS = 1_000L * MAX_MESSAGES;
 
