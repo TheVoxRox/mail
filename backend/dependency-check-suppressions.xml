@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    OWASP Dependency-Check suppressions, read by the nightly scan in
+    .github/workflows/vuln-scan.yml through -DsuppressionFile.
+
+    A finding comes here only when it is still in the report after the version
+    has moved as far as a release allows, and does not apply to this app
+    (CONTRIBUTING.md, "When the vulnerability scan goes red"). Each rule:
+
+    - carries an `until` date no more than 90 days ahead, the ceiling the npm
+      acceptances use (docs/DECISIONS.md, "An npm advisory with no fix can be
+      accepted, for a dated while"). On that date Dependency-Check stops
+      applying the rule, the finding is back, and the scan fails until someone
+      decides again;
+    - names its advisories by id and scopes them to the one artifact the reason
+      is about, so it cannot wave through a later advisory or the same library
+      inside another artifact;
+    - says in its notes why the finding does not apply, and when to delete it.
+
+    Delete a rule once the version that fixes its advisories lands, or once a
+    scan logs "Suppression Rule had zero matches" for it.
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+    <suppress until="2027-02-01Z">
+        <notes><![CDATA[
+DOMPurify 3.4.17 bundled in the swagger-ui webjar (swagger-ui-bundle.js and
+swagger-ui-es-bundle.js), #1088. CVE-2026-140391 (GHSA-qm7q-q8h9-jg8q, fixed
+in DOMPurify 3.4.18) and CVE-2026-144292 (GHSA-hrxw-jjj6-2g2j, fixed in 3.5.0;
+3.5.0 also ends the 3.4.x line) are both SAFE_FOR_TEMPLATES bypasses. The scan
+reports them through Retire.js with no score, and Dependency-Check reads an
+unscored "high" as CVSS 10.0, which trips failBuildOnCVSS=8; the advisory
+itself scores CVE-2026-144292 at CVSS 4.0 7.6.
+
+No swagger-ui webjar carries a fixed DOMPurify yet: the latest, 5.36.0, still
+bundles 3.4.17 (DOMPurify.version read from both bundles), and upstream
+swagger-ui has the move to 3.5.0 as an open pull request
+(swagger-api/swagger-ui#11171).
+
+Does not apply: swagger-ui calls DOMPurify in one place, its Markdown
+sanitizer, with ADD_ATTR, FORBID_TAGS ["style", "form"], ALLOW_DATA_ATTR and
+FORBID_ATTR, and never sets SAFE_FOR_TEMPLATES (read from the 5.36.0 bundles,
+whose only SAFE_FOR_TEMPLATES is DOMPurify's own config parsing). It also
+strips <form>, the element both bypasses nest. And only the openapi debug
+build serves swagger-ui at all: the shipped fat jar excludes the webjar, and
+springdoc.swagger-ui.enabled defaults to false.
+
+Delete this rule with the webjar bump that brings DOMPurify 3.5.0 or later.
+]]></notes>
+        <filePath regex="true">.*[/\\]swagger-ui-[^/\\]+\.jar[/\\].*</filePath>
+        <cve>CVE-2026-144292</cve>
+        <cve>CVE-2026-140391</cve>
+    </suppress>
+</suppressions>

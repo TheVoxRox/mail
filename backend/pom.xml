@@ -172,6 +172,14 @@
 				changelog: the bundle inside the 5.34.0 webjar carries 3.4.16 and the
 				one inside 5.34.1 carries 3.4.17, so 5.34.1 is the first past all five.
 
+				Two later advisories, published 2026-12-03, are fixed only in
+				DOMPurify 3.4.18 (CVE-2026-140391) and 3.5.0 (CVE-2026-144292), and no
+				webjar carries either yet: the bundle inside 5.36.0 still carries
+				3.4.17. Both bypass SAFE_FOR_TEMPLATES, which swagger-ui never sets, so
+				they are suppressed in dependency-check-suppressions.xml until
+				2027-02-01 (#1088). The webjar bump that brings DOMPurify 3.5.0 deletes
+				that rule.
+
 				Drop this once springdoc's own managed swagger-ui is at or past
 				5.34.1 — and take springdoc.swagger-ui.version in
 				application.properties with it. springdoc 3.2.0 manages 5.34.0, which
