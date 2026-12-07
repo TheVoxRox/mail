@@ -11,6 +11,9 @@ export type AccountUpdateRequest = Schema<'AccountUpdateRequest'>;
 
 export type MailProviderResponse = Schema<'MailProviderResponse'>;
 export type FolderResponse = Schema<'FolderResponse'>;
+export type FolderEmptyPreviewResponse = Schema<'FolderEmptyPreviewResponse'>;
+export type EmptyFolderRequest = Schema<'EmptyFolderRequest'>;
+export type EmptyFolderResponse = Schema<'EmptyFolderResponse'>;
 
 export type MailRequest = Schema<'MailRequest'>;
 export type DraftRequest = Schema<'DraftRequest'>;

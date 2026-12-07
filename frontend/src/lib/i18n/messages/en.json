@@ -144,6 +144,11 @@
 		"permanentDeleteConfirmTitle": "Permanent deletion",
 		"permanentDeleteConfirm": "{count, plural, one {Permanently delete {count} message from the trash?} other {Permanently delete {count} messages from the trash?}} This action cannot be undone.",
 		"permanentDeleteConfirmAction": "Delete permanently",
+		"emptyTrash": "Empty Trash",
+		"emptyJunk": "Empty Spam",
+		"emptyingFolder": "Emptying…",
+		"emptyJunkConfirm": "{count, plural, one {Permanently delete {count} message from Spam?} other {Permanently delete {count} messages from Spam?}} Nothing is moved to the Trash. This action cannot be undone.",
+		"emptyFolderDone": "{count, plural, one {{count} message permanently deleted.} other {{count} messages permanently deleted.}}",
 		"markedReadAnnounce": "Marked as read.",
 		"markedUnreadAnnounce": "Marked as unread.",
 		"noArchiveFolder": "This account has no Archive folder, so the message stayed where it is.",
@@ -1025,7 +1030,9 @@
 		"moveMessageToFolder": "Move to {folder}",
 		"print": "Print message",
 		"loadRemoteImages": "Load this message's images from the internet",
-		"printSelection": "Print selection: {summary}"
+		"printSelection": "Print selection: {summary}",
+		"emptyTrash": "Empty Trash",
+		"emptyJunk": "Empty Spam"
 	},
 	"commandKeywords": {
 		"openAccounts": "accounts",
@@ -1035,6 +1042,8 @@
 		"openCompose": "compose, new message",
 		"syncNow": "sync, refresh mailbox",
 		"printSelection": "print, selected, selection",
+		"emptyTrash": "empty, trash, deleted items, delete all",
+		"emptyJunk": "empty, spam, junk, delete all",
 		"loadRemoteImages": "images, pictures, load, download, blocked",
 		"reply": "reply",
 		"replyAll": "reply all",

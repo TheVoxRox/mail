@@ -26,6 +26,9 @@
 #   seven left Cargo.lock). An entry that matches nothing hides nothing, and it
 #   reads as an accepted risk that is not there. To repeat the check, copy
 #   Cargo.lock to an empty directory and run `cargo audit -f Cargo.lock` there.
+# Re-reviewed: 2026-12-07 — RUSTSEC-2026-0649 and -0650 (serde_json, published
+#   2026-12-06) answered without an entry here, by
+#   `cargo update -p serde_json --precise 1.0.157`, 1.0.154 -> 1.0.157.
 # Re-review when a NEW advisory appears (the whole point of the scheduled scan).
 # Check the fixed version before adding an ID: an advisory whose fix is already
 # reachable by `cargo update` does not belong on this list.

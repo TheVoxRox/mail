@@ -9,6 +9,7 @@
 	import MailBulkToolbar, {
 		type BulkAction
 	} from '#lib/components/mail-list/MailBulkToolbar.svelte';
+	import { emptyFolderAction } from '#lib/mail/emptyFolder.js';
 	import MailListState from '#lib/components/mail-list/MailListState.svelte';
 	import { createRovingGrid } from '#lib/components/grid/rovingGrid.svelte.js';
 	import { createBulkAnnouncer } from '#lib/components/grid/bulkAnnouncer.js';
@@ -157,6 +158,23 @@
 	);
 	const currentFolderRole = $derived(
 		$folders.find((folder: FolderResponse) => folder.folderRef === currentFolderName)?.role
+	);
+	/*
+	 * The trash and the junk folder can be emptied from the bar (#1078). The
+	 * bar's own busy rule covers it like the other actions: one at a time.
+	 */
+	const emptyAction = $derived(
+		$conversationsState.status === 'idle'
+			? null
+			: emptyFolderAction(
+					$conversationsState.context.accountId,
+					$folders.find((folder: FolderResponse) => folder.folderRef === currentFolderName),
+					$_,
+					{
+						isBusy: () => bulkAction !== null,
+						set: (busy) => (bulkAction = busy ? 'empty' : null)
+					}
+				)
 	);
 	const folderRoleByRef = $derived(
 		new Map($folders.map((folder: FolderResponse) => [folder.folderRef, folder.role]))
@@ -1233,6 +1251,7 @@
 				busy={bulkAction ?? ($printInProgress ? 'print' : null)}
 				{moveTargets}
 				error={bulkError}
+				{emptyAction}
 				onSelectAll={handleSelectAll}
 				onClear={() => selection.clear()}
 				onDelete={handleBulkDelete}

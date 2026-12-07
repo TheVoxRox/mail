@@ -92,8 +92,41 @@ Entries before 2026-09-17 predate that split and are left as written.
   a failure, and every autosave of a draft logged an error for the revision
   it replaced, while the message was gone each time. A delete now sees that
   the server has already removed the message and sends nothing more (#1075).
+- The trash and the spam folder can be emptied on the server in one action
+  (#1078). Until now emptying the trash meant selecting and deleting page by
+  page, since a delete covers only the messages a page has loaded, and the
+  spam folder took two rounds, since a delete there moves to the trash. The
+  server now removes what the folder held when the user confirmed: mail that
+  arrives while the confirmation is open stays, and a folder the server has
+  renumbered in the meantime is left alone. A move out of the folder that
+  still waits for the server is carried out first and its message spared. A
+  large folder is emptied in parts, each within the limit the app keeps on
+  what one open folder may cost, so even a very large trash empties without
+  the connection being cut. The emptying finishes before the app answers, and
+  the folder's copies in the app go only once the server has removed the
+  messages. Only the trash and the spam folder can be emptied; the
+  newsletters folder Seznam marks as spam cannot.
+- A message moved out of the trash or the spam folder while that folder is
+  being emptied is no longer deleted with it. The emptying could not see a move
+  made while it ran, deleted the message, and the move then counted as done, so
+  the message was gone. Such a move is now refused with a message that the
+  folder is being emptied, and goes through once the emptying has finished.
+  An emptying also ends on a mail server that keeps listing messages it was
+  told to delete, instead of going round without end (#1078).
 
 ### Frontend
+
+- Empty Trash and Empty Spam at the right end of the bar above the message
+  list, in those two folders only, and the same in the command palette
+  (#1078). The confirmation names how many messages the server holds,
+  not how many the list shows, which is only part of a large folder, and says
+  for the spam folder that nothing goes to the trash. The folder's unread count
+  drops at once to what is left, as the server counted it while emptying, since
+  Gmail went on reporting the count from before for a while. Afterwards focus
+  lands on
+  the empty folder, or on the first message when mail arrived in between, so a
+  screen reader says what is left. As in Outlook there is no keyboard
+  shortcut.
 
 - Ctrl+Q and Ctrl+U mark the message on the focused row of the message list
   read or unread, as in Outlook's list, and in search results too. In the
@@ -103,6 +136,18 @@ Entries before 2026-09-17 predate that split and are left as written.
   nothing, and with a message open in the reading pane they marked that
   message rather than the row the arrows had moved to. Settings › Keyboard
   shortcuts lists them for the list.
+
+### Tauri / Release
+
+- The shell moves up to serde_json 1.0.157, for two advisories published on
+  2026-12-06 that `cargo audit` failed every pull request on. In
+  RUSTSEC-2026-0650 crafted JSON parsed into a `Value` gets past serde_json's
+  nesting limit and overflows the stack; in RUSTSEC-2026-0649 a `RawValue` read
+  from a `Map` can hold text that is not one JSON value. Tauri builds
+  serde_json with the `raw_value` feature both go through, and the updater
+  parses the manifest it downloads from GitHub into a `Value`, so a manifest
+  made for it could have crashed the app. The license list and the notice
+  follow the tree (#1085).
 
 ### Repo
 
@@ -123,6 +168,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   cap of eight. §4m no longer says a folder open expunges at most one message,
   since the replay of waiting moves expunges one per move, and the verdict is
   unchanged (#1077).
+- The IMAP/SMTP audit at 2.2 and the API surface audit at 1.37 are re-verified
+  by an independent pass over the emptying of the trash and the junk folder
+  (#1078), which clears four acknowledgements. Claims that did not hold at the
+  code are corrected, and a server that keeps an emptying going without end is
+  recorded as Low and not chased; the verdicts are unchanged (#1086).
+- The CodeQL action moves up a patch to 4.39.5, still pinned to a commit, and
+  takes the CodeQL bundle 2.27.6. Neither workflow it touches lies under an
+  audit's code paths, so no ledger entry follows (#1083).
 
 ## [0.2.2-beta.1] - 2026-11-30
 
