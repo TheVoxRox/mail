@@ -138,6 +138,20 @@ public interface PendingServerMoveRepository extends JpaRepository<PendingServer
     int settle(@Param("id") Long id);
 
     /*
+     * The deletes inside a folder that emptying it carried out (#1078): every
+     * waiting one below the UID the emptying reached. A move out of the folder is
+     * not among them, since the emptying leaves its message for the move, nor a
+     * refused delete, whose message the folder's next sync looks for anyway.
+     */
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM PendingServerMoveEntity p WHERE p.accountId = :accId AND p.folderName = :folder "
+            + "AND p.uidValidity = :uidValidity AND p.uid < :uidBound AND p.targetFolder IS NULL "
+            + "AND p.refused = false")
+    int deleteWaitingPurgesBelow(@Param("accId") Long accountId, @Param("folder") String folderName,
+            @Param("uidValidity") long uidValidity, @Param("uidBound") long uidBound);
+
+    /*
      * The refused moves out of the folder whose messages are back, or no longer on
      * the server: nothing is left for them to do.
      */

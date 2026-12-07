@@ -16,6 +16,7 @@ import {
 	upsertContact
 } from './fixtures.js';
 import { openSyncStream } from './sse-bridge.js';
+import type { EmptyFolderRequest } from '#lib/api/generated.js';
 import type {
 	AccountConnectionTestRequest,
 	AccountCreateRequest,
@@ -450,6 +451,40 @@ function accountRoutes(
 				const validationError = validateAccountPayload(requestBody, 'PUT', accountId);
 				return validationError ?? HttpResponse.json(upsertAccount(requestBody, accountId));
 			});
+		}
+	}
+
+	/*
+	 * Emptying the trash or the junk folder (#1078). The fixtures carry no UIDs,
+	 * so the bounds are stand-ins: the preview counts the folder, and the empty
+	 * removes what it holds. Any other folder is refused as the backend refuses
+	 * it.
+	 */
+	if (segments[2] === 'folders' && segments[3]?.startsWith('empty')) {
+		const respond = (folderRef: string): MockResponse => {
+			const folder = (fixtureState.foldersByAccount[accountId] ?? []).find(
+				(item) => item.folderRef === folderRef
+			);
+			if (folder?.role !== 'TRASH' && folder?.role !== 'JUNK') {
+				return problem(400, 'Vyprázdnit lze jen Koš a složku Spam.', 'VALIDATION_ERROR');
+			}
+			const messages = getFolderMessages(accountId, folderRef);
+			if (method === 'GET') {
+				return HttpResponse.json({
+					messageCount: messages.length,
+					uidValidity: 1,
+					uidNext: messages.length + 1
+				});
+			}
+			for (const message of messages) removeMessageEverywhere(message.stableId);
+			replaceFolderMessages(accountId, folderRef, []);
+			return HttpResponse.json({ removed: messages.length, unreadCount: 0 });
+		};
+		if (segments[3] === 'empty-preview' && method === 'GET') {
+			return respond(new URL(request.url).searchParams.get('folderRef') ?? '');
+		}
+		if (segments[3] === 'empty' && method === 'POST') {
+			return request.json().then((body) => respond((body as EmptyFolderRequest).folderRef));
 		}
 	}
 

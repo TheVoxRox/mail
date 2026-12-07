@@ -87,7 +87,7 @@ Counts: 283 crates total. 136 MIT OR Apache-2.0, 55 MIT, 34 Apache-2.0 OR MIT, 1
 - **serde_core** 1.0.229 — [https://github.com/serde-rs/serde](https://github.com/serde-rs/serde)
 - **serde_derive** 1.0.229 — [https://github.com/serde-rs/serde](https://github.com/serde-rs/serde)
 - **serde_derive_internals** 0.29.1 — [https://github.com/serde-rs/serde](https://github.com/serde-rs/serde)
-- **serde_json** 1.0.154 — [https://github.com/serde-rs/json](https://github.com/serde-rs/json)
+- **serde_json** 1.0.157 — [https://github.com/serde-rs/json](https://github.com/serde-rs/json)
 - **serde_repr** 0.1.21 — [https://github.com/dtolnay/serde-repr](https://github.com/dtolnay/serde-repr)
 - **serde_spanned** 1.1.2 — [https://github.com/toml-rs/toml](https://github.com/toml-rs/toml)
 - **serde_with** 3.24.0 — [https://github.com/jonasbb/serde_with/](https://github.com/jonasbb/serde_with/)
