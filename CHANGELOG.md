@@ -130,6 +130,18 @@ Entries before 2026-09-17 predate that split and are left as written.
   message rather than the row the arrows had moved to. Settings › Keyboard
   shortcuts lists them for the list.
 
+### Tauri / Release
+
+- The shell moves up to serde_json 1.0.157, for two advisories published on
+  2026-12-06 that `cargo audit` failed every pull request on. In
+  RUSTSEC-2026-0650 crafted JSON parsed into a `Value` gets past serde_json's
+  nesting limit and overflows the stack; in RUSTSEC-2026-0649 a `RawValue` read
+  from a `Map` can hold text that is not one JSON value. Tauri builds
+  serde_json with the `raw_value` feature both go through, and the updater
+  parses the manifest it downloads from GitHub into a `Value`, so a manifest
+  made for it could have crashed the app. The license list and the notice
+  follow the tree (#1085).
+
 ### Repo
 
 - The `v0.2.2-beta.1` release decision: §9 of the 2026-11-30 sheet, with no
