@@ -13,10 +13,21 @@
 	import { focusRing } from '#lib/components/ui/focus-ring/index.js';
 	import { cn } from '#lib/utils.js';
 
+	/*
+	 * Every tone is opaque. A toast floats over the page, so the tint of the
+	 * success and error tones is mixed into the page background rather than laid
+	 * over whatever happens to be underneath: as `bg-destructive/10` the list
+	 * rows below showed through nine tenths of it, and the text had no one
+	 * background to be read against (WCAG 1.4.3). The mix comes out within a
+	 * hair of what the tint gave over the page background, which the
+	 * foreground pairs were measured on.
+	 */
 	const toneClass: Record<ToastTone, string> = {
 		info: 'border-border bg-popover text-popover-foreground',
-		success: 'border-success/50 bg-success/10 text-success-foreground',
-		error: 'border-destructive/50 bg-destructive/10 text-destructive-foreground'
+		success:
+			'border-success/50 bg-[color-mix(in_oklab,var(--color-success)_10%,var(--color-background))] text-success-foreground',
+		error:
+			'border-destructive/50 bg-[color-mix(in_oklab,var(--color-destructive)_10%,var(--color-background))] text-destructive-foreground'
 	};
 
 	let regionEl = $state<HTMLDivElement | null>(null);
