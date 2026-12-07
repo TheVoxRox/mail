@@ -219,7 +219,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   CLI on the `tauri` crate's major.minor, each plugin package on its crate's,
   and the NSIS template on the CLI it names as its source, to the patch. No CI
   job builds the app, so the split bumps of #1079 and #1080 were green until a
-  local build (#1089).
+  local build. A comment in the shell that placed `SetLnkAppUserModelId` in the
+  template now names the bundler's include, and the updater audit's ledger
+  acknowledges it as drift, since a Rust comment counts as one (#1089).
 
 ## [0.2.2-beta.1] - 2026-11-30
 
