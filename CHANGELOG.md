@@ -106,6 +106,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   the folder's copies in the app go only once the server has removed the
   messages. Only the trash and the spam folder can be emptied; the
   newsletters folder Seznam marks as spam cannot.
+- A message moved out of the trash or the spam folder while that folder is
+  being emptied is no longer deleted with it. The emptying could not see a move
+  made while it ran, deleted the message, and the move then counted as done, so
+  the message was gone. Such a move is now refused with a message that the
+  folder is being emptied, and goes through once the emptying has finished.
+  An emptying also ends on a mail server that keeps listing messages it was
+  told to delete, instead of going round without end (#1078).
 
 ### Frontend
 

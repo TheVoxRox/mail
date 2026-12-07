@@ -15,6 +15,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -107,12 +108,16 @@ class ImapActionServiceTest {
     @Mock
     private MessageService messageService;
 
+    /** Real: the emptying tests assert what it refuses while a folder empties. */
+    private final FolderEmptyingGuard emptyingGuard = new FolderEmptyingGuard();
+
     private ImapActionService service(FolderListCache folderListCache) {
         SyncProperties sync = new SyncProperties(100, 2, Duration.ofMinutes(5), Duration.ofSeconds(10), 50, 30, 300, 4,
                 256, 200, Duration.ofMinutes(30), Duration.ofSeconds(30), Duration.ofHours(1));
         // ImapActionService reads only mailProps.sync().batchSize().
         return new ImapActionService(folderExecutor, connectionManager, metrics, folderListCache, pendingFlagWrites,
-                pendingMoves, syncStateService, messageService, new MailClientProperties(null, null, sync, null));
+                pendingMoves, syncStateService, messageService, new MailClientProperties(null, null, sync, null),
+                emptyingGuard);
     }
 
     /**
@@ -1093,6 +1098,9 @@ class ImapActionServiceTest {
         private final Map<Message, Long> uidOf = new HashMap<>();
         private final Map<Long, Message> byUid = new HashMap<>();
         private final Set<Message> expunged = new HashSet<>();
+        /** Runs as each selection opens, before the share's action. */
+        private Runnable duringSelection = () -> {
+        };
 
         @BeforeEach
         void setUp() {
@@ -1297,7 +1305,9 @@ class ImapActionServiceTest {
         @DisplayName("A message the server kept after its expunge fails the emptying rather than going round again")
         void failsWhenTheServerKeepsAnExpungedMessage() throws Exception {
             int chunk = ImapActionService.MAX_EMPTY_CHUNK;
-            selectionsHold(LongStream.rangeClosed(1, chunk + 2L).toArray(), new long[]{chunk, chunk + 1L, chunk + 2L});
+            // The first selection holds enough that the ceiling stays above what is
+            // removed, so only the rising-UID check can stop this.
+            selectionsHold(LongStream.rangeClosed(1, chunk + 20L).toArray(), new long[]{chunk, chunk + 1L, chunk + 2L});
             advertises(folder, "UIDPLUS");
 
             assertThatThrownBy(() -> service.emptyFolder(ACCOUNT_ID, TRASH, UID_VALIDITY, chunk + 10L))
@@ -1305,6 +1315,93 @@ class ImapActionServiceTest {
 
             verify(messageService).deleteEmptied(ACCOUNT_ID, TRASH, UID_VALIDITY, chunk + 1L);
             verify(messageService, never()).deleteEmptied(ACCOUNT_ID, TRASH, UID_VALIDITY, chunk + 10L);
+        }
+
+        /*
+         * The shape the audit pass of 2026-12-07 ran without end: a server that removes
+         * nothing and answers each share with UIDs no share has seen.
+         */
+        @Test
+        @DisplayName("A server listing more messages below the bound than the folder held fails the emptying before the share's STORE")
+        void failsPastTheFirstSelectionsCount() throws Exception {
+            int chunk = ImapActionService.MAX_EMPTY_CHUNK;
+            selectionsHold(LongStream.rangeClosed(1, chunk + 2L).toArray(),
+                    LongStream.rangeClosed(chunk + 3L, 2L * chunk + 4L).toArray());
+            advertises(folder, "UIDPLUS");
+
+            assertThatThrownBy(() -> service.emptyFolder(ACCOUNT_ID, TRASH, UID_VALIDITY, 3L * chunk))
+                    .isInstanceOf(MailOperationException.class);
+
+            // The first share's STOREs, in batches of the test's two, and none after.
+            verify(folder, times(chunk / 2)).setFlags(any(Message[].class), any(Flags.class), anyBoolean());
+            verify(messageService).deleteEmptied(ACCOUNT_ID, TRASH, UID_VALIDITY, chunk + 1L);
+        }
+
+        /*
+         * A move the server refused after a share spared its message: the message stays
+         * at the front of the folder, below UIDs already removed, and is the emptying's
+         * to remove after all.
+         */
+        @Test
+        @DisplayName("Removes a message an earlier share spared for a move the server then refused")
+        void removesASparedMessageOnceItsMoveNoLongerWaits() throws Exception {
+            int chunk = ImapActionService.MAX_EMPTY_CHUNK;
+            selectionsHold(LongStream.rangeClosed(1, chunk + 2L).toArray(), new long[]{1, chunk + 2L});
+            advertises(folder, "UIDPLUS");
+            when(pendingMoves.findWaiting(ACCOUNT_ID, TRASH))
+                    .thenReturn(List.of(new PendingServerMoveEntity(1L, ACCOUNT_ID, TRASH, UID_VALIDITY, 1L, "INBOX")))
+                    .thenReturn(List.of());
+
+            ImapActionService.EmptiedFolder emptied = service.emptyFolder(ACCOUNT_ID, TRASH, UID_VALIDITY, 3L * chunk);
+
+            assertThat(emptied.removed()).isEqualTo(chunk + 2);
+            verify(messageService).deleteEmptied(ACCOUNT_ID, TRASH, UID_VALIDITY, 3L * chunk);
+        }
+
+        @Test
+        @DisplayName("Refuses a move out of the folder and a second emptying while it empties, and releases the folder after")
+        void holdsTheFolderWhileItEmpties() throws Exception {
+            selectionsHold(new long[]{10, 11});
+            advertises(folder, "UIDPLUS");
+            List<Throwable> refusals = new ArrayList<>();
+            duringSelection = () -> {
+                try {
+                    emptyingGuard.recordMoveOut(ACCOUNT_ID, TRASH, () -> {
+                        throw new AssertionError("a move out of the folder was recorded while it emptied");
+                    });
+                } catch (MailOperationException e) {
+                    refusals.add(e);
+                }
+                try {
+                    service.emptyFolder(ACCOUNT_ID, TRASH, UID_VALIDITY, UID_NEXT);
+                } catch (MailOperationException e) {
+                    refusals.add(e);
+                }
+            };
+
+            service.emptyFolder(ACCOUNT_ID, TRASH, UID_VALIDITY, UID_NEXT);
+
+            assertThat(refusals).hasSize(2).allSatisfy(e -> {
+                assertThat(((MailOperationException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                assertThat(((MailOperationException) e).getCode()).isEqualTo(ErrorCode.FOLDER_BEING_EMPTIED);
+            });
+            AtomicBoolean recorded = new AtomicBoolean();
+            emptyingGuard.recordMoveOut(ACCOUNT_ID, TRASH, () -> recorded.set(true));
+            assertThat(recorded).as("a move after the emptying").isTrue();
+        }
+
+        @Test
+        @DisplayName("Releases the folder when the emptying fails")
+        void releasesTheFolderOnFailure() throws Exception {
+            selectionsHold(new long[]{10});
+            when(folder.getUIDValidity()).thenReturn(UID_VALIDITY + 1);
+
+            assertThatThrownBy(() -> service.emptyFolder(ACCOUNT_ID, TRASH, UID_VALIDITY, UID_NEXT))
+                    .isInstanceOf(MailOperationException.class);
+
+            AtomicBoolean recorded = new AtomicBoolean();
+            emptyingGuard.recordMoveOut(ACCOUNT_ID, TRASH, () -> recorded.set(true));
+            assertThat(recorded).isTrue();
         }
 
         @Test
@@ -1381,6 +1478,7 @@ class ImapActionServiceTest {
             when(folderExecutor.executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(TRASH), any()))
                     .thenAnswer(invocation -> {
                         current = selections.removeFirst();
+                        duringSelection.run();
                         try {
                             return invocation.<ImapFolderAction<?>>getArgument(3).apply(folder, folder);
                         } catch (MessagingException e) {

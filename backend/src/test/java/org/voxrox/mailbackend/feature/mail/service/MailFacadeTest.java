@@ -87,6 +87,13 @@ class MailFacadeTest {
     @Spy
     private RetryTemplate dbWriteRetryTemplate = new RetryConfig().dbWriteRetryTemplate();
 
+    /*
+     * Real, so that a move out of a folder being emptied is refused as it is in the
+     * app.
+     */
+    @Spy
+    private FolderEmptyingGuard emptyingGuard = new FolderEmptyingGuard();
+
     @InjectMocks
     private MailFacade mailFacade;
 
@@ -953,6 +960,43 @@ class MailFacadeTest {
             when(imapActionService.previewEmptyFolder(ACCOUNT_ID, FOLDER_TRASH)).thenReturn(preview);
 
             assertThat(mailFacade.previewEmptyFolder(ACCOUNT_ID, FOLDER_TRASH)).isEqualTo(preview);
+        }
+
+        /*
+         * Found by the audit pass of 2026-12-07: a move recorded while a share ran was
+         * expunged with the folder, and its dispatch settled it as carried out.
+         */
+        @Test
+        @DisplayName("A move out of a folder being emptied is refused before anything is recorded or sent")
+        void refusesAMoveOutOfAFolderBeingEmptied() {
+            entity.setFolderName(FOLDER_JUNK);
+            when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
+            when(imapFolderService.findFolderNameByRoleOrThrow(ACCOUNT_ID, FolderRole.TRASH)).thenReturn(FOLDER_TRASH);
+            emptyingGuard.begin(ACCOUNT_ID, FOLDER_JUNK);
+
+            assertThatThrownBy(() -> mailFacade.moveToTrash(STABLE_ID)).isInstanceOfSatisfying(
+                    MailOperationException.class,
+                    e -> assertThat(e.getCode()).isEqualTo(ErrorCode.FOLDER_BEING_EMPTIED));
+
+            verify(messageService, never()).deleteByUser(anyString(), any());
+            verify(imapActionService, never()).moveOnServerAsync(anyLong(), anyString(), anyLong());
+
+            emptyingGuard.end(ACCOUNT_ID, FOLDER_JUNK);
+            mailFacade.moveToTrash(STABLE_ID);
+            verify(messageService).deleteByUser(STABLE_ID, FOLDER_TRASH);
+        }
+
+        @Test
+        @DisplayName("A delete inside the trash while it empties still goes through: the emptying does the same")
+        void letsADeleteInsideTheTrashThrough() {
+            entity.setFolderName(FOLDER_TRASH);
+            when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
+            when(imapFolderService.findFolderNameByRoleOrThrow(ACCOUNT_ID, FolderRole.TRASH)).thenReturn(FOLDER_TRASH);
+            emptyingGuard.begin(ACCOUNT_ID, FOLDER_TRASH);
+
+            mailFacade.moveToTrash(STABLE_ID);
+
+            verify(messageService).deleteByUser(STABLE_ID, null);
         }
 
         private void recordedAs(String folder, FolderRole role) {

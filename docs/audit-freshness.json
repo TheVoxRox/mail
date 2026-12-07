@@ -48,6 +48,28 @@
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
   ],
+  "docs/API_SURFACE_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/exception": "757d2f5390939ade09a04d4dea57cdac6e2ffbb3"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-07",
+        "note": "#1078 follow-up, recorded as 1.38 by its author: ErrorCode alone moved under exception, gaining FOLDER_BEING_EMPTIED for the 409 MailFacade.executeMove now answers when the source folder is being emptied, with the fixed text of error.folder.beingEmptied and no argument. No endpoint, parameter, bound, handler or text built from an exception moves. Waits for an independent pass. Verdict unchanged."
+      }
+    ]
+  },
+  "docs/IMAP_SMTP_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "a305b6cd713b94b8059dbcb017ebe869678b147b"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-07",
+        "note": "#1078 follow-up, recorded as 2.3 by its author (section 4m): the two items the pass of 2.2 recorded, fixed. FolderEmptyingGuard is one lock around the record of a move out of a folder (MailFacade.executeMove) and the mark emptyFolder sets before its replay and first share, so a move is either seen by every share or refused with a 409; a second emptying of the folder is refused; the mark goes in a finally. EmptyingProgress bounds the shares: removed UIDs only rise, a spared one excepted, and the total stays within the first selection's count, both checked before a share's STORE. Every changed line under service was read; no fetch, parse, persistence, TLS or sign-in bound moves. Waits for an independent pass. Verdict unchanged."
+      }
+    ]
+  },
   "docs/CRYPTO_STORAGE_AUDIT.md": {
     "reviewedTrees": {
       "backend/src/main/java/org/voxrox/mailbackend/core/init": "3a662cc7b24259c517a45651cdedca497bf9b628"

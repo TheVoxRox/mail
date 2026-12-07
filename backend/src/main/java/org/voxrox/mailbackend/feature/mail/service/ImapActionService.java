@@ -86,11 +86,12 @@ public class ImapActionService {
     private final SyncStateService syncStateService;
     private final MessageService messageService;
     private final MailClientProperties mailProps;
+    private final FolderEmptyingGuard emptyingGuard;
 
     public ImapActionService(ImapFolderExecutor folderExecutor, ImapConnectionManager connectionManager,
             MailMetrics metrics, FolderListCache folderListCache, PendingFlagWriteRepository pendingFlagWrites,
             PendingServerMoveRepository pendingMoves, SyncStateService syncStateService, MessageService messageService,
-            MailClientProperties mailProps) {
+            MailClientProperties mailProps, FolderEmptyingGuard emptyingGuard) {
         this.folderExecutor = folderExecutor;
         this.connectionManager = connectionManager;
         this.metrics = metrics;
@@ -100,6 +101,7 @@ public class ImapActionService {
         this.syncStateService = syncStateService;
         this.messageService = messageService;
         this.mailProps = mailProps;
+        this.emptyingGuard = emptyingGuard;
     }
 
     /**
@@ -715,7 +717,10 @@ public class ImapActionService {
      * First the moves and deletes out of the folder that still wait for the server
      * are carried out ({@link #replayPendingMoves}), so that emptying does not
      * destroy a message the user moved out of it. A move that still waits after
-     * that keeps its message, which is left out of the emptying.
+     * that keeps its message, which is left out of the emptying. A move out of the
+     * folder that the user makes while it is being emptied is refused
+     * ({@link FolderEmptyingGuard}), so no move appears that a share has not seen,
+     * and so is a second emptying of the same folder.
      * <p>
      * Then, one selection of the folder at a time, as many messages as one
      * selection can expunge ({@link #emptyChunkSize}): {@code \Deleted} on them,
@@ -741,18 +746,26 @@ public class ImapActionService {
      * @return how many messages were removed, how, and how many unread are left
      */
     public EmptiedFolder emptyFolder(Long accountId, String folderName, long uidValidity, long uidNext) {
-        replayPendingMoves(accountId, folderName);
-        int removed = 0;
+        // Before the replay, so that every move out of the folder the user made is
+        // either among the waiting ones the shares read, or refused.
+        emptyingGuard.begin(accountId, folderName);
+        try {
+            replayPendingMoves(accountId, folderName);
+            return emptyShares(accountId, folderName, uidValidity, uidNext);
+        } finally {
+            emptyingGuard.end(accountId, folderName);
+        }
+    }
+
+    private EmptiedFolder emptyShares(Long accountId, String folderName, long uidValidity, long uidNext) {
+        EmptyingProgress progress = new EmptyingProgress();
         Set<Expunge> how = EnumSet.noneOf(Expunge.class);
-        Set<Long> previous = Set.of();
         int unreadLeft = 0;
         try {
             while (true) {
-                Set<Long> expungedBefore = previous;
                 EmptyChunk chunk = Objects.requireNonNull(folderExecutor.executeReadWrite(accountId, Lane.BACKGROUND,
                         folderName, (folder, uidFolder) -> emptyChunk(accountId, folder, uidFolder, folderName,
-                                uidValidity, uidNext, expungedBefore)));
-                removed += chunk.removed().size();
+                                uidValidity, uidNext, progress)));
                 if (chunk.expunge() != null) {
                     how.add(chunk.expunge());
                 }
@@ -760,17 +773,44 @@ public class ImapActionService {
                     unreadLeft = chunk.unreadLeft();
                     break;
                 }
-                previous = chunk.removed();
             }
         } finally {
-            if (removed > 0) {
+            if (progress.removed > 0) {
                 // The folder's server-side count changed; see carryOut.
                 folderListCache.invalidate(accountId);
             }
         }
-        return new EmptiedFolder(removed,
+        return new EmptiedFolder(progress.removed,
                 how.isEmpty() ? "nothing sent" : how.stream().map(Expunge::toString).collect(Collectors.joining(", ")),
                 unreadLeft);
+    }
+
+    /**
+     * What the shares of one emptying have done so far, which bounds what the next
+     * may do (found by the audit pass of 2026-12-07): a server that removed nothing
+     * and answered each share with UIDs the share before had not seen kept the
+     * emptying going without end.
+     * <ul>
+     * <li>The UIDs a share removes are each above every UID removed before, since
+     * every message below those is gone. The one exception is a message an earlier
+     * share spared for a waiting move, whose move the server then refused: it stays
+     * in the folder, at the front, and a later share removes it.</li>
+     * <li>No more messages are removed in all than the folder held at the first
+     * selection. A message with a UID below the bound was in the folder then, as
+     * every message that arrives or is moved in later takes a UID at or above
+     * it.</li>
+     * </ul>
+     * Together they end every emptying: a share that does not reach the end of the
+     * folder removes at least {@link #emptyChunkSize} messages, so the shares are
+     * at most what the ceiling allows of them.
+     */
+    private static final class EmptyingProgress {
+        /** The folder's message count at the first selection, or -1 before it. */
+        private int ceiling = -1;
+        private int removed;
+        private long highestRemoved;
+        /** UIDs a share left for a waiting move. */
+        private final Set<Long> spared = new HashSet<>();
     }
 
     /**
@@ -781,18 +821,21 @@ public class ImapActionService {
      * so the first message at or above {@code uidNext} ends the emptying:
      * everything after it arrived after the preview too.
      * <p>
-     * A message the previous selection expunged that is still there means the
-     * server did not carry out the expunge, and sending it again would go round for
-     * ever, so that fails the action.
+     * A server that lists what an earlier share removed, or more messages than the
+     * folder held when the emptying began, fails the action before this share sends
+     * anything: going round again would not end ({@link EmptyingProgress}).
      */
     private EmptyChunk emptyChunk(Long accountId, Folder folder, UIDFolder uidFolder, String folderName,
-            long uidValidity, long uidNext, Set<Long> expungedBefore) throws MessagingException {
+            long uidValidity, long uidNext, EmptyingProgress progress) throws MessagingException {
         if (uidFolder.getUIDValidity() != uidValidity) {
             throw new MailOperationException(ErrorCode.FOLDER_CHANGED,
                     "Folder " + folderName + " has a new UIDVALIDITY since the preview; nothing was removed from it.",
                     HttpStatus.CONFLICT, "error.folder.changedSinceConfirm");
         }
         int count = folder.getMessageCount();
+        if (progress.ceiling < 0) {
+            progress.ceiling = Math.max(0, count);
+        }
         if (count <= 0) {
             return nothingLeft(accountId, folder, folderName, uidValidity, uidNext);
         }
@@ -805,8 +848,7 @@ public class ImapActionService {
 
         boolean last = end == count;
         List<Message> doomed = new ArrayList<>();
-        Set<Long> doomedUids = new HashSet<>();
-        long highest = 0;
+        long highest = progress.highestRemoved;
         for (Message candidate : candidates) {
             long uid = uidFolder.getUID(candidate);
             if (uid >= uidNext) {
@@ -814,15 +856,22 @@ public class ImapActionService {
                 break;
             }
             if (moving.contains(uid)) {
+                progress.spared.add(uid);
                 continue;
             }
-            if (expungedBefore.contains(uid)) {
-                throw new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR, "The server still holds UID " + uid
-                        + " of folder " + folderName + " after expunging it; not emptying the folder further.");
+            if (uid <= progress.highestRemoved && !progress.spared.contains(uid)) {
+                throw new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR,
+                        "The server lists UID " + uid + " of folder " + folderName + ", at or below UID "
+                                + progress.highestRemoved
+                                + " which this emptying already expunged; not emptying the folder further.");
             }
             doomed.add(candidate);
-            doomedUids.add(uid);
             highest = Math.max(highest, uid);
+        }
+        if ((long) progress.removed + doomed.size() > progress.ceiling) {
+            throw new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR,
+                    "The server lists more messages of folder " + folderName + " below UID " + uidNext + " than the "
+                            + progress.ceiling + " it held when the emptying began; not emptying the folder further.");
         }
         if (doomed.isEmpty()) {
             // At least emptyChunkSize candidates are not kept for a move unless the
@@ -842,9 +891,11 @@ public class ImapActionService {
          * preview's bound, which also covers rows of messages another client removed.
          */
         messageService.deleteEmptied(accountId, folderName, uidValidity, last ? uidNext : highest + 1);
+        progress.removed += doomed.size();
+        progress.highestRemoved = highest;
         log.info("{} Emptying folder {}: {} message(s) removed ({}){}.", LogCategory.IMAP, folderName, doomed.size(),
                 expunge, last ? "" : ", more to come");
-        return new EmptyChunk(doomedUids, expunge, last, last ? folder.getUnreadMessageCount() : 0);
+        return new EmptyChunk(expunge, last, last ? folder.getUnreadMessageCount() : 0);
     }
 
     /**
@@ -857,7 +908,7 @@ public class ImapActionService {
     private EmptyChunk nothingLeft(Long accountId, Folder folder, String folderName, long uidValidity, long uidNext)
             throws MessagingException {
         messageService.deleteEmptied(accountId, folderName, uidValidity, uidNext);
-        return new EmptyChunk(Set.of(), null, true, folder.getMessageCount() > 0 ? folder.getUnreadMessageCount() : 0);
+        return new EmptyChunk(null, true, folder.getMessageCount() > 0 ? folder.getUnreadMessageCount() : 0);
     }
 
     /**
@@ -904,11 +955,11 @@ public class ImapActionService {
     }
 
     /**
-     * What one selection of {@link #emptyFolder} removed, how, whether it reached
-     * the end of what the preview counted, and, when it did, the unread messages
-     * left in the folder.
+     * How one selection of {@link #emptyFolder} expunged what it removed, which
+     * {@link EmptyingProgress} counts, whether it reached the end of what the
+     * preview counted, and, when it did, the unread messages left in the folder.
      */
-    private record EmptyChunk(Set<Long> removed, @Nullable Expunge expunge, boolean last, int unreadLeft) {
+    private record EmptyChunk(@Nullable Expunge expunge, boolean last, int unreadLeft) {
     }
 
     /**
