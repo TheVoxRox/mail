@@ -148,6 +148,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   parses the manifest it downloads from GitHub into a `Value`, so a manifest
   made for it could have crashed the app. The license list and the notice
   follow the tree (#1085).
+- The shell moves up to zip 9.9.0, which writes the log archive. The fixes in
+  9.8.2 are to reading an archive's end record, which only the shell's tests
+  do, and to a raw file copy the shell does not use; 9.9.0 adds an optional
+  date feature that stays off. The license list and the notice follow the tree
+  (#1081).
 
 ### Repo
 
