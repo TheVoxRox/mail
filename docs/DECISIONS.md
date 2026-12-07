@@ -531,7 +531,10 @@ be emptied as one action on the whole folder. Three choices:
   messages before the request answers, and the folder's local rows go only once
   it has. A failure therefore reaches the user at once and loses nothing, and
   the moves waiting to leave the folder are carried out first, so emptying
-  never destroys a message the user moved out of it. Why the difference: the
+  never destroys a message the user moved out of it before it began. A move
+  made while a share of it runs is not yet protected: that share can expunge
+  the message (found by the audit pass of 2026-12-07,
+  [IMAP_SMTP_AUDIT.md](IMAP_SMTP_AUDIT.md) §4m at 2.2). Why the difference: the
   action is rare and explicit, the user waits on it, and a record for "the
   whole folder below this UID" would be a second kind of record for one action,
   failing out of sight.

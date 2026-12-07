@@ -161,6 +161,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   cap of eight. §4m no longer says a folder open expunges at most one message,
   since the replay of waiting moves expunges one per move, and the verdict is
   unchanged (#1077).
+- The IMAP/SMTP audit at 2.2 and the API surface audit at 1.37 are re-verified
+  by an independent pass over the emptying of the trash and the junk folder
+  (#1078), which clears four acknowledgements. Claims that did not hold at the
+  code are corrected, and a server that keeps an emptying going without end is
+  recorded as Low and not chased; the verdicts are unchanged (#1086).
 
 ## [0.2.2-beta.1] - 2026-11-30
 

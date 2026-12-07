@@ -48,39 +48,6 @@
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
   ],
-  "docs/API_SURFACE_AUDIT.md": {
-    "reviewedTrees": {
-      "frontend/src-tauri/src/redact.rs": "93e23503d271de812e998a0a4b03bccaf8a7341e",
-      "backend/src/main/java/org/voxrox/mailbackend/exception": "ed09acc170e49159212d171de94239a3af8624fe",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/controller": "85ff1390ce13319f2fe0b3fcb5ee3cec9c91d43e",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "6f59cf7e804e1f41a7217da235746061a767eaa0"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-11-28",
-        "note": "#1035: one test string in redact.rs's own tests, a_line_that_keeps_the_rules_is_unchanged, names the Windows home C:\\Users\\Jan instead of the maintainer's account, as the shared redaction vector beside it does. The line still has no address, token or key to mask and is still asserted unchanged; no rule, pattern or production line of the redactor moves. Verdict unchanged."
-      },
-      {
-        "date": "2026-11-29",
-        "note": "#1051: MailFailureCause alone moved under exception. A second marker in a reply's text, Outlook's 'User is authenticated but not connected', is read by the new isSessionNotConnected and picks the existing CONNECTION cause ahead of the rejected-sign-in rule, as the SMTP AUTH marker of #763 picks its own; like that one it chooses a cause and goes no further than the log. No cause is added or renamed, no message key or text changes, and no throw site builds a message from a caught exception (the section 3 regeneration grep still finds none). Verdict unchanged."
-      },
-      {
-        "date": "2026-12-07",
-        "note": "#1078, recorded as 1.36 by its author: two endpoints on MailFolderController, already @Validated, so the enumeration stays 18, 13 public, 12 and 4. GET empty-preview bounds folderRef with @NotBlank and @Size(max = 255); POST empty answers with two integers, the number removed and the unread left, and takes @Valid EmptyFolderRequest, folderRef bounded the same and both UID bounds @Positive, a missing or null bound an unreadable body (400). MailFacade refuses any folder not recorded as TRASH or JUNK before the server is asked. ErrorCode gains FOLDER_CHANGED for the 409 of a UIDVALIDITY that moved, with the fixed text of error.folder.changedSinceConfirm and no argument. Every changed line was read; no auth, filter, exception mapping or text built from an exception moves. Waits for an independent pass. Verdict unchanged."
-      }
-    ]
-  },
-  "docs/IMAP_SMTP_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "03929a327ea75bd5e93a67cd46fe7d8a414375d3"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-07",
-        "note": "#1078, recorded as 2.1 by its author (section 4m, 4h): emptying the trash or the junk folder. Only UIDs below the confirmed preview UIDNEXT, nothing under another UIDVALIDITY; waiting moves out of the folder carried out first and the still-waiting ones spared; one selection per share within half of MAX_SELECTION_EXPUNGE_STEPS and at most 5,000; UID EXPUNGE over the share with UIDPLUS, the plain EXPUNGE without, nothing after an expunge on STORE; local rows deleted under the lane after the server answered; the last share counts the unread left with SEARCH UNSEEN on its own connection, since Gmail's STATUS on another one still gave the count from before. expungeOnly takes a list; for one message it sends what it sent. Every changed line under service was read, the rest of the delta being MessageService.deleteEmptied, the BoundedImapProtocol javadoc and MailFacade. No fetch, parse, persistence, TLS or sign-in bound moves. Waits for an independent pass. Verdict unchanged."
-      }
-    ]
-  },
   "docs/CRYPTO_STORAGE_AUDIT.md": {
     "reviewedTrees": {
       "backend/src/main/java/org/voxrox/mailbackend/core/init": "3a662cc7b24259c517a45651cdedca497bf9b628"
