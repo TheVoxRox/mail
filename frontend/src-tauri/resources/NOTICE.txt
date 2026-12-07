@@ -482,7 +482,7 @@ Components and their copyright notices:
       Dany Castillo
       git+https://github.com/dcastil/tailwind-merge.git#packages/tailwind-merge
 
-  * tailwind-variants 4.0.2  [npm]
+  * tailwind-variants 4.1.0  [npm]
       Junior Garcia
       git+https://github.com/heroui-inc/tailwind-variants.git
 
