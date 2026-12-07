@@ -2,9 +2,9 @@
 
 VoxRox Mail bundles or transitively depends on the following npm packages. All listed packages are runtime / production dependencies (npm `dependencies`, not `devDependencies`). Development tooling that does not ship code to end users (vitest, playwright, eslint, etc.) is excluded.
 
-Counts: 120 packages total. 90 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2 BSD-3-Clause, 2 MPL-2.0, 1 0BSD, 1 Apache-2.0 OR MIT, 1 MIT*.
+Counts: 121 packages total. 91 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2 BSD-3-Clause, 2 MPL-2.0, 1 0BSD, 1 Apache-2.0 OR MIT, 1 MIT*.
 
-## MIT (90)
+## MIT (91)
 
 - **@emnapi/core** 1.11.3 — [https://github.com/toyobayashi/emnapi](https://github.com/toyobayashi/emnapi)
 - **@emnapi/runtime** 1.11.3 — [https://github.com/toyobayashi/emnapi](https://github.com/toyobayashi/emnapi)
@@ -24,14 +24,14 @@ Counts: 120 packages total. 90 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2
 - **@jridgewell/sourcemap-codec** 1.6.0 — [https://github.com/jridgewell/sourcemaps](https://github.com/jridgewell/sourcemaps)
 - **@jridgewell/trace-mapping** 0.3.31 — [https://github.com/jridgewell/sourcemaps](https://github.com/jridgewell/sourcemaps)
 - **@napi-rs/wasm-runtime** 1.2.2 — [https://github.com/napi-rs/napi-rs](https://github.com/napi-rs/napi-rs)
-- **@oxc-project/types** 0.156.0 — [https://github.com/oxc-project/oxc](https://github.com/oxc-project/oxc)
+- **@oxc-project/types** 0.160.0 — [https://github.com/oxc-project/oxc](https://github.com/oxc-project/oxc)
 - **@polka/url** 1.0.0-next.29 — [https://github.com/lukeed/polka](https://github.com/lukeed/polka)
-- **@rolldown/binding-win32-x64-msvc** 1.2.18 — [https://github.com/rolldown/rolldown](https://github.com/rolldown/rolldown)
+- **@rolldown/binding-win32-x64-msvc** 1.3.4 — [https://github.com/rolldown/rolldown](https://github.com/rolldown/rolldown)
 - **@rolldown/pluginutils** 1.0.1 — [https://github.com/rolldown/plugins](https://github.com/rolldown/plugins)
 - **@standard-schema/spec** 1.1.0 — [https://github.com/standard-schema/standard-schema](https://github.com/standard-schema/standard-schema)
 - **@sveltejs/acorn-typescript** 1.0.13 — [https://github.com/sveltejs/acorn-typescript](https://github.com/sveltejs/acorn-typescript)
-- **@sveltejs/kit** 3.4.0 — [https://github.com/sveltejs/kit](https://github.com/sveltejs/kit)
-- **@sveltejs/vite-plugin-svelte** 7.3.1 — [https://github.com/sveltejs/vite-plugin-svelte](https://github.com/sveltejs/vite-plugin-svelte)
+- **@sveltejs/kit** 3.4.1 — [https://github.com/sveltejs/kit](https://github.com/sveltejs/kit)
+- **@sveltejs/vite-plugin-svelte** 7.3.2 — [https://github.com/sveltejs/vite-plugin-svelte](https://github.com/sveltejs/vite-plugin-svelte)
 - **@tailwindcss/node** 4.3.5 — [https://github.com/tailwindlabs/tailwindcss](https://github.com/tailwindlabs/tailwindcss)
 - **@tailwindcss/oxide** 4.3.5 — [https://github.com/tailwindlabs/tailwindcss](https://github.com/tailwindlabs/tailwindcss)
 - **@tailwindcss/oxide-wasm32-wasi** 4.3.5 — [https://github.com/tailwindlabs/tailwindcss](https://github.com/tailwindlabs/tailwindcss)
@@ -40,7 +40,7 @@ Counts: 120 packages total. 90 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2
 - **@tybys/wasm-util** 0.10.3 — [https://github.com/toyobayashi/wasm-util](https://github.com/toyobayashi/wasm-util)
 - **@types/estree** 1.0.9 — [https://github.com/DefinitelyTyped/DefinitelyTyped](https://github.com/DefinitelyTyped/DefinitelyTyped)
 - **@types/node** 25.9.1 — [https://github.com/DefinitelyTyped/DefinitelyTyped](https://github.com/DefinitelyTyped/DefinitelyTyped)
-- **@typescript-eslint/types** 8.73.0 — [https://github.com/typescript-eslint/typescript-eslint](https://github.com/typescript-eslint/typescript-eslint)
+- **@typescript-eslint/types** 8.74.0 — [https://github.com/typescript-eslint/typescript-eslint](https://github.com/typescript-eslint/typescript-eslint)
 - **acorn** 8.18.0 — [https://github.com/acornjs/acorn](https://github.com/acornjs/acorn)
 - **bits-ui** 2.22.0 — [https://github.com/huntabyte/bits-ui](https://github.com/huntabyte/bits-ui)
 - **clsx** 2.1.1 — [https://github.com/lukeed/clsx](https://github.com/lukeed/clsx)
@@ -49,6 +49,7 @@ Counts: 120 packages total. 90 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2
 - **deepmerge** 4.3.1 — [https://github.com/TehShrike/deepmerge](https://github.com/TehShrike/deepmerge)
 - **dequal** 2.0.3 — [https://github.com/lukeed/dequal](https://github.com/lukeed/dequal)
 - **devalue** 5.9.4 — [https://github.com/sveltejs/devalue](https://github.com/sveltejs/devalue)
+- **devalue** 6.0.4 — [https://github.com/sveltejs/devalue](https://github.com/sveltejs/devalue)
 - **enhanced-resolve** 5.26.1 — [https://github.com/webpack/enhanced-resolve](https://github.com/webpack/enhanced-resolve)
 - **es6-iterator** 2.0.3 — [https://github.com/medikoo/es6-iterator](https://github.com/medikoo/es6-iterator)
 - **esbuild** 0.28.1 — [https://github.com/evanw/esbuild](https://github.com/evanw/esbuild)
@@ -67,21 +68,21 @@ Counts: 120 packages total. 90 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2
 - **lru-queue** 0.1.0 — [https://github.com/medikoo/lru-queue](https://github.com/medikoo/lru-queue)
 - **lz-string** 1.5.0 — [https://github.com/pieroxy/lz-string](https://github.com/pieroxy/lz-string)
 - **magic-string** 0.30.21 — [https://github.com/Rich-Harris/magic-string](https://github.com/Rich-Harris/magic-string)
-- **magic-string** 1.2.0 — [https://github.com/Rich-Harris/magic-string](https://github.com/Rich-Harris/magic-string)
 - **magic-string** 1.4.3 — [https://github.com/Rich-Harris/magic-string](https://github.com/Rich-Harris/magic-string)
 - **magic-string** 1.4.5 — [https://github.com/Rich-Harris/magic-string](https://github.com/Rich-Harris/magic-string)
 - **mri** 1.2.0 — [https://github.com/lukeed/mri](https://github.com/lukeed/mri)
 - **mrmime** 2.0.1 — [https://github.com/lukeed/mrmime](https://github.com/lukeed/mrmime)
 - **nanoid** 3.3.20 — [https://github.com/ai/nanoid](https://github.com/ai/nanoid)
-- **obug** 2.1.4 — [https://github.com/sxzz/obug](https://github.com/sxzz/obug)
+- **napi-windows-process-start-time** 0.1.0 — [https://github.com/sapphi-red/napi-windows-process-start-time](https://github.com/sapphi-red/napi-windows-process-start-time)
+- **obug** 3.0.0 — [https://github.com/sxzz/obug](https://github.com/sxzz/obug)
 - **picomatch** 4.0.7 — [https://github.com/micromatch/picomatch](https://github.com/micromatch/picomatch)
-- **postcss** 8.5.32 — [https://github.com/postcss/postcss](https://github.com/postcss/postcss)
-- **rolldown** 1.2.18 — [https://github.com/rolldown/rolldown](https://github.com/rolldown/rolldown)
+- **postcss** 8.5.34 — [https://github.com/postcss/postcss](https://github.com/postcss/postcss)
+- **rolldown** 1.3.4 — [https://github.com/rolldown/rolldown](https://github.com/rolldown/rolldown)
 - **runed** 0.35.1 — [https://github.com/svecosystem/runed](https://github.com/svecosystem/runed)
 - **sade** 1.8.1 — [https://github.com/lukeed/sade](https://github.com/lukeed/sade)
 - **sirv** 3.0.2 — [https://github.com/lukeed/sirv](https://github.com/lukeed/sirv)
 - **style-to-object** 1.0.14 — [https://github.com/remarkablemark/style-to-object](https://github.com/remarkablemark/style-to-object)
-- **svelte** 5.59.1 — [https://github.com/sveltejs/svelte](https://github.com/sveltejs/svelte)
+- **svelte** 5.59.2 — [https://github.com/sveltejs/svelte](https://github.com/sveltejs/svelte)
 - **svelte-i18n** 4.0.1 — [https://github.com/kaisermann/svelte-i18n](https://github.com/kaisermann/svelte-i18n)
 - **tabbable** 6.5.1 — [https://github.com/focus-trap/tabbable](https://github.com/focus-trap/tabbable)
 - **tailwind-merge** 3.7.1 — [https://github.com/dcastil/tailwind-merge](https://github.com/dcastil/tailwind-merge)
@@ -93,7 +94,7 @@ Counts: 120 packages total. 90 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2
 - **totalist** 3.0.1 — [https://github.com/lukeed/totalist](https://github.com/lukeed/totalist)
 - **tw-animate-css** 1.4.0 — [https://github.com/Wombosvideo/tw-animate-css](https://github.com/Wombosvideo/tw-animate-css)
 - **undici-types** 7.24.6 — [https://github.com/nodejs/undici](https://github.com/nodejs/undici)
-- **vite** 8.3.8 — [https://github.com/vitejs/vite](https://github.com/vitejs/vite)
+- **vite** 8.4.0 — [https://github.com/vitejs/vite](https://github.com/vitejs/vite)
 - **vitefu** 1.1.3 — [https://github.com/svitejs/vitefu](https://github.com/svitejs/vitefu)
 - **zimmerframe** 1.1.4 — [https://github.com/sveltejs/zimmerframe](https://github.com/sveltejs/zimmerframe)
 
@@ -132,7 +133,7 @@ Counts: 120 packages total. 90 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2
 ## BSD-3-Clause (2)
 
 - **intl-messageformat** 10.7.18 — [https://github.com/formatjs/formatjs](https://github.com/formatjs/formatjs)
-- **source-map-js** 1.2.2 — [https://github.com/7rulnik/source-map-js](https://github.com/7rulnik/source-map-js)
+- **source-map-js** 1.3.0 — [https://github.com/7rulnik/source-map-js](https://github.com/7rulnik/source-map-js)
 
 ## MPL-2.0 (2)
 

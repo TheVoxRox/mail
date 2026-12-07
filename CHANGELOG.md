@@ -144,6 +144,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   app while the npm package and the `tauri` crate, still at 2.12.7, differ in
   their minor version, and the two move together. The license list and the
   notice follow the tree (#1079).
+- An error or success toast no longer lets the page show through it. Both
+  tones had a background nine tenths transparent, so the list rows under a
+  toast stayed visible behind its message, and the text had no one
+  background to be read against. Their tint is now mixed into the page
+  background, the colour it showed over an empty page, and every tone is
+  opaque; the contrast of their text stays above 6:1 in both themes (#1080).
 
 ### Tauri / Release
 
@@ -215,6 +221,18 @@ Entries before 2026-09-17 predate that split and are left as written.
   `openapi` debug build carries it, and its bundle keeps DOMPurify 3.4.17, the
   version the pin in `backend/pom.xml` exists for. The shipped jar does not
   move, so neither does the license list (#1082).
+- The npm development group moves up: axe-core 4.14.1 under
+  `@axe-core/playwright`, Svelte 5.59.2, SvelteKit 3.4.1, Vite 8.4.0 with
+  rolldown 1.3, vite-plugin-svelte 7.3.2, ESLint 10.16.0, typescript-eslint
+  8.74.0, Vitest 5.1.2, knip 6.49.0 and MSW 3.0.8. axe-core now places fixed
+  elements where they are drawn, which found the see-through toast; it also
+  no longer asks for a review of an open menu's `aria-controls`, so the
+  reviewed case for it in `e2e-helpers.ts` is gone: without it the whole
+  accessibility suite passes on 4.14.1, and the open-menu scan fails on
+  4.14.0.
+  `@tauri-apps/cli` stays at 2.12.6, to move with the `tauri` crate and with
+  the installer template 2.13 reworks. The license list and the notice follow
+  the tree, which takes a second devalue for Svelte (#1080).
 - `npm run check:tauri-versions` holds the Tauri set together: the api and the
   CLI on the `tauri` crate's major.minor, each plugin package on its crate's,
   and the NSIS template on the CLI it names as its source, to the patch. No CI
