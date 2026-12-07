@@ -66,7 +66,7 @@ Components and their copyright notices:
       Carl Lerche <me@carllerche.com>, Sean McArthur <sean@seanmonstar.com>
       https://github.com/tokio-rs/bytes
 
-  * cargo_metadata 0.19.2  [cargo]
+  * cargo_metadata 0.23.1  [cargo]
       Oliver Schneider <git-spam-no-reply9815368754983@oli-obk.de>
       https://github.com/oli-obk/cargo_metadata
 
@@ -134,7 +134,7 @@ Components and their copyright notices:
       atomiks
       git+https://github.com/floating-ui/floating-ui.git#packages/dom
 
-  * dom_query 0.28.0  [cargo]
+  * dom_query 0.30.0  [cargo]
       niklak <morgenpurple@gmail.com>, importcjj <importcjj@gmail.com>
       https://github.com/niklak/dom_query
 
@@ -350,19 +350,19 @@ Components and their copyright notices:
       (no author in package.json — see git+https://github.com/tailwindlabs/tailwindcss.git#crates/node/npm/win32-x64-msvc)
       git+https://github.com/tailwindlabs/tailwindcss.git#crates/node/npm/win32-x64-msvc
 
-  * phf 0.13.1  [cargo]
+  * phf 0.14.0  [cargo]
       Steven Fackler <sfackler@gmail.com>
       https://github.com/rust-phf/rust-phf
 
-  * phf_generator 0.13.1  [cargo]
+  * phf_generator 0.14.0  [cargo]
       Steven Fackler <sfackler@gmail.com>
       https://github.com/rust-phf/rust-phf
 
-  * phf_macros 0.13.1  [cargo]
+  * phf_macros 0.14.0  [cargo]
       Steven Fackler <sfackler@gmail.com>
       https://github.com/rust-phf/rust-phf
 
-  * phf_shared 0.13.1  [cargo]
+  * phf_shared 0.14.0  [cargo]
       Steven Fackler <sfackler@gmail.com>
       https://github.com/rust-phf/rust-phf
 
@@ -682,7 +682,7 @@ Components and their copyright notices:
       Without Boats <saoirse@without.boats>, Ashley Williams <ashley666ashley@gmail.com>, Steve Klabnik <steve@steveklabnik.com>, Rain <rain@sunshowers.io>
       https://github.com/camino-rs/camino
 
-  * cargo-platform 0.1.9  [cargo]
+  * cargo-platform 0.3.3  [cargo]
       (copyright not declared)
       https://github.com/rust-lang/cargo
 
@@ -818,7 +818,7 @@ Components and their copyright notices:
       (copyright not declared)
       https://github.com/withoutboats/heck
 
-  * html5ever 0.39.0  [cargo]
+  * html5ever 0.40.1  [cargo]
       The html5ever Project Developers
       https://github.com/servo/html5ever
 
@@ -854,11 +854,11 @@ Components and their copyright notices:
       David Tolnay <dtolnay@gmail.com>
       https://github.com/dtolnay/itoa
 
-  * json-patch 4.2.0  [cargo]
+  * json-patch 5.0.0  [cargo]
       Ivan Dubrov <dubrov.ivan@gmail.com>
       https://github.com/idubrov/json-patch
 
-  * jsonptr 0.7.1  [cargo]
+  * jsonptr 0.8.2  [cargo]
       chance dinkins, André Sá de Mello <codasm@pm.me>, Oliver Wangler <oliver@wngr.de>
       https://github.com/chanced/jsonptr
 
@@ -878,7 +878,7 @@ Components and their copyright notices:
       The Rust Project Developers
       https://github.com/rust-lang/log
 
-  * markup5ever 0.39.0  [cargo]
+  * markup5ever 0.40.0  [cargo]
       The html5ever Project Developers
       https://github.com/servo/html5ever
 
@@ -1034,7 +1034,7 @@ Components and their copyright notices:
       Chip Reed <chip@chip.sh>
       https://github.com/chippers/serialize-to-javascript
 
-  * servo_arc 0.4.3  [cargo]
+  * servo_arc 0.5.0  [cargo]
       The Servo Project Developers
       https://github.com/servo/stylo
 
@@ -1066,7 +1066,7 @@ Components and their copyright notices:
       Robert Grosse <n210241048576@gmail.com>
       https://github.com/storyyeller/stable_deref_trait
 
-  * string_cache 0.9.0  [cargo]
+  * string_cache 0.11.0  [cargo]
       The Servo Project Developers
       https://github.com/servo/string-cache
 
@@ -1130,7 +1130,7 @@ Components and their copyright notices:
       (copyright not declared)
       https://github.com/toml-rs/toml
 
-  * tray-icon 0.25.1  [cargo]
+  * tray-icon 0.27.0  [cargo]
       (copyright not declared)
       https://github.com/tauri-apps/tray-icon
 
@@ -1154,7 +1154,7 @@ Components and their copyright notices:
       The rust-url developers
       https://github.com/servo/rust-url
 
-  * web_atoms 0.2.6  [cargo]
+  * web_atoms 0.3.0  [cargo]
       The html5ever Project Developers
       https://github.com/servo/html5ever
 
@@ -1755,7 +1755,7 @@ Components and their copyright notices:
       Actyx AG <developer@actyx.io>
       https://github.com/Actyx/sync_wrapper
 
-  * tao 0.37.2  [cargo]
+  * tao 0.38.0  [cargo]
       Tauri Programme within The Commons Conservancy, The winit contributors
       https://github.com/tauri-apps/tao
 
@@ -1780,7 +1780,7 @@ License text: see https://spdx.org/licenses/Apache-2.0%20OR%20MIT.html
 
 Components and their copyright notices:
 
-  * api 2.12.5  [npm]
+  * api 2.13.0  [npm]
       (no author in package.json — see git+https://github.com/tauri-apps/tauri.git)
       git+https://github.com/tauri-apps/tauri.git
 
@@ -1788,11 +1788,11 @@ Components and their copyright notices:
       Stjepan Glavina <stjepang@gmail.com>, Contributors to futures-rs
       https://github.com/smol-rs/atomic-waker
 
-  * bit-set 0.8.0  [cargo]
+  * bit-set 0.11.1  [cargo]
       Alexis Beingessner <a.beingessner@gmail.com>
-      https://github.com/contain-rs/bit-set
+      https://github.com/contain-rs/bit-vec
 
-  * bit-vec 0.8.0  [cargo]
+  * bit-vec 0.10.2  [cargo]
       Alexis Beingessner <a.beingessner@gmail.com>
       https://github.com/contain-rs/bit-vec
 
@@ -1824,7 +1824,7 @@ Components and their copyright notices:
       (copyright not declared)
       https://github.com/indexmap-rs/indexmap
 
-  * muda 0.20.0  [cargo]
+  * muda 0.22.2  [cargo]
       (copyright not declared)
       https://github.com/tauri-apps/muda
 
@@ -1840,15 +1840,15 @@ Components and their copyright notices:
       The Rust Project Developers
       https://github.com/rust-lang/rustc-hash
 
-  * tauri 2.12.7  [cargo]
+  * tauri 2.13.0  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
-  * tauri-codegen 2.7.6  [cargo]
+  * tauri-codegen 2.8.0  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
-  * tauri-macros 2.7.6  [cargo]
+  * tauri-macros 2.8.0  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
@@ -1880,15 +1880,15 @@ Components and their copyright notices:
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/plugins-workspace
 
-  * tauri-runtime 2.12.4  [cargo]
+  * tauri-runtime 2.13.0  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
-  * tauri-runtime-wry 2.12.5  [cargo]
+  * tauri-runtime-wry 2.13.0  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
-  * tauri-utils 2.10.4  [cargo]
+  * tauri-utils 2.11.0  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
@@ -1908,7 +1908,7 @@ Components and their copyright notices:
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri-plugin-vibrancy
 
-  * wry 0.57.1  [cargo]
+  * wry 0.58.2  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/wry
 
@@ -2244,7 +2244,7 @@ name. None of these components are modified in this distribution.
 
 Components and their copyright notices:
 
-  * cssparser 0.37.0  [cargo]
+  * cssparser 0.38.0  [cargo]
       Simon Sapin <simon.sapin@exyr.org>
       https://github.com/servo/rust-cssparser
 
@@ -2268,7 +2268,7 @@ Components and their copyright notices:
       Simon Ochsenreither <simon@ochsenreither.de>
       https://github.com/soc/option-ext.git
 
-  * selectors 0.38.0  [cargo]
+  * selectors 0.41.0  [cargo]
       The Servo Project Developers
       https://github.com/servo/stylo
 

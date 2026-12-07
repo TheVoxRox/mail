@@ -23,8 +23,9 @@
 //!
 //! A dev build (`target/debug`) posts under Windows PowerShell's app id rather
 //! than the bundle identifier: a toast's app id needs a Start-menu shortcut
-//! that carries it, and only the installer creates one (`SetLnkAppUserModelId`
-//! in `windows/nsis-installer.nsi`). The toast then names PowerShell as its
+//! that carries it, and only the installer creates one (`SetLnkAppUserModelId`,
+//! from the `shell.nsh` the Tauri bundler writes next to
+//! `windows/nsis-installer.nsi`). The toast then names PowerShell as its
 //! sender; in the installed app it names VoxRox Mail.
 
 use tauri::{AppHandle, Manager, Runtime};

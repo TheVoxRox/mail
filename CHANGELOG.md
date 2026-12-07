@@ -161,6 +161,27 @@ Entries before 2026-09-17 predate that split and are left as written.
   do, and to a raw file copy the shell does not use; 9.9.0 adds an optional
   date feature that stays off. The license list and the notice follow the tree
   (#1081).
+- The app moves up to Tauri 2.13.0 in one step: the `tauri` crate,
+  `@tauri-apps/api` and `@tauri-apps/cli` together, with wry 0.58.2 and
+  tray-icon 0.27.0 under them, and Rust 1.92 as the oldest compiler that builds
+  the shell. The CLI refuses to build the app while an npm package and its crate
+  differ in their minor version, which is why the api and the CLI stayed at 2.12
+  in #1079 and #1080. The fixes in 2.13.0 that reach Windows are a crash when
+  the main thread's dispatcher is dropped on another thread and a window's menu
+  handler kept after the window closes; its new features are not used here.
+  The installer is rebuilt
+  on the bundler's 2.13.0 template, which moved its helpers into include files
+  and gives the messages named variables instead of registers; our copy had
+  stayed at 2.12.3's while 2.12.6 built it. What the app adds is carried over
+  unchanged: no welcome or folder page, the fixed folder under
+  `Programs\VoxRox\Mail`, the privacy page, the sidecar check, the
+  always-created desktop shortcut and the removal of the sidecar's data on
+  uninstall. From
+  the newer template the uninstaller takes `/DELETEAPPDATA`, which deletes the
+  application data without asking. The Czech messages read the new variable
+  names, and the template now fails to compile on a variable that is read but
+  never declared, so a message cannot show a variable's name. The license lists
+  and the notice follow the tree (#1089).
 
 ### Repo
 
@@ -194,6 +215,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   `openapi` debug build carries it, and its bundle keeps DOMPurify 3.4.17, the
   version the pin in `backend/pom.xml` exists for. The shipped jar does not
   move, so neither does the license list (#1082).
+- `npm run check:tauri-versions` holds the Tauri set together: the api and the
+  CLI on the `tauri` crate's major.minor, each plugin package on its crate's,
+  and the NSIS template on the CLI it names as its source, to the patch. No CI
+  job builds the app, so the split bumps of #1079 and #1080 were green until a
+  local build (#1089).
 
 ## [0.2.2-beta.1] - 2026-11-30
 

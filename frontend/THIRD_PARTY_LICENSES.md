@@ -145,7 +145,7 @@ Counts: 120 packages total. 90 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2
 
 ## Apache-2.0 OR MIT (1)
 
-- **@tauri-apps/api** 2.12.5 — [https://github.com/tauri-apps/tauri](https://github.com/tauri-apps/tauri)
+- **@tauri-apps/api** 2.13.0 — [https://github.com/tauri-apps/tauri](https://github.com/tauri-apps/tauri)
 
 ## MIT* (1)
 

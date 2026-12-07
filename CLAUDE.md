@@ -182,6 +182,16 @@ someone a rework at least once. For the human-facing versions see
     the sidecar dies at startup under `spring.aot.enabled=true` — the shape of
     #393. The `openapi` profile resets both filters and must reset **both**;
     resetting one is the same failure by another route.
+  - `check:tauri-versions` — the Tauri set moves as one. `@tauri-apps/api`
+    and `@tauri-apps/cli` share major.minor with the `tauri` crate, and each
+    `@tauri-apps/plugin-*` with its `tauri-plugin-*` crate, read from the two
+    lockfiles: `tauri build` and `tauri dev` refuse a split pair, no CI job
+    runs either, and Dependabot proposes the halves in different pull requests
+    (#1079, #1080). The NSIS template also names, as `(tauri-cli X.Y.Z)`, the
+    bundler template it was ported from, and that has to be the installed CLI
+    to the patch: the CLI writes its includes beside the template at build
+    time. A CLI bump therefore owes the bundler's template diff between the two
+    tags, ported or found empty; the failure prints the comparison link.
   - `check:notice` — the bundled `NOTICE.txt` may not fall behind the three
     license inventories. It is rendered from SBOMs, the built jar,
     `cargo tree` and `node_modules`, none committed, so `regen:notice` records
