@@ -136,6 +136,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   nothing, and with a message open in the reading pane they marked that
   message rather than the row the arrows had moved to. Settings › Keyboard
   shortcuts lists them for the list.
+- tailwind-variants moves up to 4.1.0, which changes how cached calls match
+  compound variants, a `false` among them. The two components with compound
+  variants, the button and the dialog shell, match only `true` and named
+  values, so their classes do not change. `@tauri-apps/api` stays at 2.12.5
+  although the group proposed 2.13.0: the Tauri CLI refuses to build or run the
+  app while the npm package and the `tauri` crate, still at 2.12.7, differ in
+  their minor version, and the two move together. The license list and the
+  notice follow the tree (#1079).
 
 ### Tauri / Release
 
