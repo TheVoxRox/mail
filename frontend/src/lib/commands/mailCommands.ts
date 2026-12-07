@@ -12,6 +12,7 @@ import {
 	toggleMessageSeen
 } from '#lib/mail/mailbox.js';
 import type { Command } from '#lib/commands/shared.js';
+import { emptiableRole, emptyFolder } from '#lib/mail/emptyFolder.js';
 import { printOpenMessage, type PrintableSelection } from '#lib/mail/printMessages.js';
 import type { RemoteImageOffer } from '#lib/mail/remoteImageOffer.js';
 import { SHORTCUT_LABELS } from '#lib/shortcuts/shortcutLabels.js';
@@ -110,6 +111,27 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			restoreFocus: true,
 			available: () => true,
 			run: () => printableSelection.print()
+		});
+	}
+
+	/*
+	 * Emptying belongs to the folder, not to a message, so it is offered on the
+	 * folder's list as well as with one of its messages open (#1078). No
+	 * shortcut: Outlook has none for it either.
+	 */
+	const currentFolder = folders.find((folder) => folder.folderRef === currentFolderName);
+	const emptyRole = emptiableRole(currentFolder);
+	if (activeAccountId != null && currentFolder && emptyRole && mailRouteAvailable(pathname)) {
+		commands.push({
+			id: 'mail.emptyFolder',
+			titleKey: emptyRole === 'TRASH' ? 'command.emptyTrash' : 'command.emptyJunk',
+			groupKey: 'mail',
+			icon: 'trash',
+			contexts: ['mail'],
+			routePrefixes: ['/mail/'],
+			priority: 50,
+			available: () => true,
+			run: () => emptyFolder(activeAccountId, currentFolder)
 		});
 	}
 

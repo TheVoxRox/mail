@@ -87,6 +87,13 @@ class MailFacadeTest {
     @Spy
     private RetryTemplate dbWriteRetryTemplate = new RetryConfig().dbWriteRetryTemplate();
 
+    /*
+     * Real, so that a move out of a folder being emptied is refused as it is in the
+     * app.
+     */
+    @Spy
+    private FolderEmptyingGuard emptyingGuard = new FolderEmptyingGuard();
+
     @InjectMocks
     private MailFacade mailFacade;
 
@@ -867,6 +874,133 @@ class MailFacadeTest {
 
             verify(messageService, times(2)).updateFlagByUser(STABLE_ID, MessageFlag.SEEN, true);
             verify(imapActionService).writePendingFlagsAsync(ACCOUNT_ID, FOLDER_INBOX, UID);
+        }
+    }
+
+    @Nested
+    @DisplayName("emptyFolder / previewEmptyFolder")
+    class EmptyFolder {
+
+        private static final long UID_VALIDITY = 7L;
+        private static final long UID_NEXT = 120L;
+
+        @Test
+        @DisplayName("Empties the trash and says how many messages went")
+        void emptiesTheTrash() {
+            when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
+            recordedAs(FOLDER_TRASH, FolderRole.TRASH);
+            when(imapActionService.emptyFolder(ACCOUNT_ID, FOLDER_TRASH, UID_VALIDITY, UID_NEXT))
+                    .thenReturn(new ImapActionService.EmptiedFolder(3, "UID EXPUNGE", 1));
+
+            EmptyFolderResponse response = mailFacade.emptyFolder(ACCOUNT_ID,
+                    new EmptyFolderRequest(FOLDER_TRASH, UID_VALIDITY, UID_NEXT));
+
+            assertThat(response.removed()).isEqualTo(3);
+            assertThat(response.unreadCount()).as("the unread left, as the emptying counted it").isEqualTo(1);
+            verify(folderCountCache).invalidate(ACCOUNT_ID, FOLDER_TRASH);
+        }
+
+        @Test
+        @DisplayName("Empties the junk folder")
+        void emptiesTheJunkFolder() {
+            when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
+            recordedAs(FOLDER_JUNK, FolderRole.JUNK);
+            when(imapActionService.emptyFolder(ACCOUNT_ID, FOLDER_JUNK, UID_VALIDITY, UID_NEXT))
+                    .thenReturn(new ImapActionService.EmptiedFolder(1, "UID EXPUNGE", 0));
+
+            EmptyFolderResponse response = mailFacade.emptyFolder(ACCOUNT_ID,
+                    new EmptyFolderRequest(FOLDER_JUNK, UID_VALIDITY, UID_NEXT));
+
+            assertThat(response.removed()).isEqualTo(1);
+        }
+
+        /*
+         * The newsletters folder is the case that matters: Seznam tags it \Junk, and
+         * the sync records it as NEWSLETTERS, never as JUNK, so it is refused.
+         */
+        @Test
+        @DisplayName("Refuses the inbox, a user folder and the newsletters folder, and sends nothing")
+        void refusesEveryOtherFolder() {
+            when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
+
+            for (String folder : List.of(FOLDER_INBOX, "Projects", "newsletters")) {
+                assertThatThrownBy(() -> mailFacade.emptyFolder(ACCOUNT_ID,
+                        new EmptyFolderRequest(folder, UID_VALIDITY, UID_NEXT)))
+                        .isInstanceOfSatisfying(ValidationException.class,
+                                e -> assertThat(e.getMessageKey()).isEqualTo("validation.folder.notEmptiable"));
+                assertThatThrownBy(() -> mailFacade.previewEmptyFolder(ACCOUNT_ID, folder))
+                        .isInstanceOf(ValidationException.class);
+            }
+
+            verify(imapActionService, never()).emptyFolder(anyLong(), anyString(), anyLong(), anyLong());
+            verify(imapActionService, never()).previewEmptyFolder(anyLong(), anyString());
+        }
+
+        @Test
+        @DisplayName("A failure on the server propagates, and the cached count goes all the same")
+        void aServerFailurePropagates() {
+            when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
+            recordedAs(FOLDER_TRASH, FolderRole.TRASH);
+            MailOperationException failure = new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR, "Failed");
+            when(imapActionService.emptyFolder(ACCOUNT_ID, FOLDER_TRASH, UID_VALIDITY, UID_NEXT)).thenThrow(failure);
+
+            assertThatThrownBy(() -> mailFacade.emptyFolder(ACCOUNT_ID,
+                    new EmptyFolderRequest(FOLDER_TRASH, UID_VALIDITY, UID_NEXT))).isSameAs(failure);
+
+            // Part of the folder may be gone by then.
+            verify(folderCountCache).invalidate(ACCOUNT_ID, FOLDER_TRASH);
+        }
+
+        @Test
+        @DisplayName("The preview is the server's count and bounds")
+        void previewIsTheServers() {
+            when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
+            recordedAs(FOLDER_TRASH, FolderRole.TRASH);
+            FolderEmptyPreviewResponse preview = new FolderEmptyPreviewResponse(42, UID_VALIDITY, UID_NEXT);
+            when(imapActionService.previewEmptyFolder(ACCOUNT_ID, FOLDER_TRASH)).thenReturn(preview);
+
+            assertThat(mailFacade.previewEmptyFolder(ACCOUNT_ID, FOLDER_TRASH)).isEqualTo(preview);
+        }
+
+        /*
+         * Found by the audit pass of 2026-12-07: a move recorded while a share ran was
+         * expunged with the folder, and its dispatch settled it as carried out.
+         */
+        @Test
+        @DisplayName("A move out of a folder being emptied is refused before anything is recorded or sent")
+        void refusesAMoveOutOfAFolderBeingEmptied() {
+            entity.setFolderName(FOLDER_JUNK);
+            when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
+            when(imapFolderService.findFolderNameByRoleOrThrow(ACCOUNT_ID, FolderRole.TRASH)).thenReturn(FOLDER_TRASH);
+            emptyingGuard.begin(ACCOUNT_ID, FOLDER_JUNK);
+
+            assertThatThrownBy(() -> mailFacade.moveToTrash(STABLE_ID)).isInstanceOfSatisfying(
+                    MailOperationException.class,
+                    e -> assertThat(e.getCode()).isEqualTo(ErrorCode.FOLDER_BEING_EMPTIED));
+
+            verify(messageService, never()).deleteByUser(anyString(), any());
+            verify(imapActionService, never()).moveOnServerAsync(anyLong(), anyString(), anyLong());
+
+            emptyingGuard.end(ACCOUNT_ID, FOLDER_JUNK);
+            mailFacade.moveToTrash(STABLE_ID);
+            verify(messageService).deleteByUser(STABLE_ID, FOLDER_TRASH);
+        }
+
+        @Test
+        @DisplayName("A delete inside the trash while it empties still goes through: the emptying does the same")
+        void letsADeleteInsideTheTrashThrough() {
+            entity.setFolderName(FOLDER_TRASH);
+            when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
+            when(imapFolderService.findFolderNameByRoleOrThrow(ACCOUNT_ID, FolderRole.TRASH)).thenReturn(FOLDER_TRASH);
+            emptyingGuard.begin(ACCOUNT_ID, FOLDER_TRASH);
+
+            mailFacade.moveToTrash(STABLE_ID);
+
+            verify(messageService).deleteByUser(STABLE_ID, null);
+        }
+
+        private void recordedAs(String folder, FolderRole role) {
+            lenient().when(imapFolderService.isRecordedWithRole(ACCOUNT_ID, folder, role)).thenReturn(true);
         }
     }
 

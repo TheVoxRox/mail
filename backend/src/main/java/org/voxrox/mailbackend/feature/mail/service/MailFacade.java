@@ -46,13 +46,14 @@ public class MailFacade {
     private final RemoteImageAllowlistService remoteImageAllowlistService;
     private final ConversationViewService conversationViewService;
     private final RetryTemplate dbWriteRetryTemplate;
+    private final FolderEmptyingGuard emptyingGuard;
 
     public MailFacade(MessageRepository messageRepository, MessageMapper mapper, MailSyncService mailSyncService,
             MailContentService mailContentService, ImapActionService imapActionService,
             ImapFolderService imapFolderService, AttachmentService attachmentService, AccountService accountService,
             MessageService messageService, MailDraftService mailDraftService, FolderCountCache folderCountCache,
             RemoteImageAllowlistService remoteImageAllowlistService, ConversationViewService conversationViewService,
-            @Qualifier("dbWriteRetryTemplate") RetryTemplate dbWriteRetryTemplate) {
+            @Qualifier("dbWriteRetryTemplate") RetryTemplate dbWriteRetryTemplate, FolderEmptyingGuard emptyingGuard) {
         this.messageRepository = messageRepository;
         this.mapper = mapper;
         this.mailSyncService = mailSyncService;
@@ -67,6 +68,7 @@ public class MailFacade {
         this.remoteImageAllowlistService = remoteImageAllowlistService;
         this.conversationViewService = conversationViewService;
         this.dbWriteRetryTemplate = dbWriteRetryTemplate;
+        this.emptyingGuard = emptyingGuard;
     }
 
     /*
@@ -112,6 +114,64 @@ public class MailFacade {
      */
     public List<FolderResponse> getFolders(Long accountId) {
         return FolderDisplayOrder.sort(imapFolderService.getFolders(accountId), LocaleContextHolder.getLocale());
+    }
+
+    /**
+     * What emptying the trash or the junk folder would remove, as the server
+     * reports it (#1078). The count the confirmation shows comes from here, not
+     * from the client's list, which mirrors only part of the folder.
+     */
+    public FolderEmptyPreviewResponse previewEmptyFolder(Long accountId, String folderRef) {
+        accountService.getAccountOrThrow(accountId);
+        requireEmptiable(accountId, folderRef);
+        return imapActionService.previewEmptyFolder(accountId, folderRef);
+    }
+
+    /**
+     * Empties the trash or the junk folder of what it held when its preview was
+     * taken (#1078), on the server and locally; see
+     * {@link ImapActionService#emptyFolder}.
+     * <p>
+     * Synchronous, unlike a move or a delete of one message, which is recorded
+     * locally and carried out on the server in the background (#1063). Emptying is
+     * a rare action the user asks for explicitly and waits on: a failure reaches
+     * the user at once, and loses nothing, because the local rows go only once the
+     * server has removed their messages (decided 2026-12-07, docs/DECISIONS.md).
+     */
+    public EmptyFolderResponse emptyFolder(Long accountId, EmptyFolderRequest request) {
+        AccountEntity account = accountService.getAccountOrThrow(accountId);
+        String folderRef = request.folderRef();
+        requireEmptiable(accountId, folderRef);
+        String maskedEmail = LogMasker.maskEmail(account.getEmail());
+        ImapActionService.EmptiedFolder emptied;
+        try {
+            emptied = imapActionService.emptyFolder(accountId, folderRef, request.uidValidity(), request.uidNext());
+        } catch (RuntimeException e) {
+            AuditLog.failure("mail_empty_folder", maskedEmail,
+                    "folder=" + folderRef + " " + e.getClass().getSimpleName());
+            throw e;
+        } finally {
+            // Whatever part of it happened changed the folder's size on the server.
+            folderCountCache.invalidate(accountId, folderRef);
+        }
+        AuditLog.success("mail_empty_folder", maskedEmail,
+                "folder=" + folderRef + " removed=" + emptied.removed() + " expunge=" + emptied.expunge());
+        log.info("{} Folder {} emptied: {} message(s) removed on the server and locally ({}).", LogCategory.IMAP,
+                folderRef, emptied.removed(), emptied.expunge());
+        return new EmptyFolderResponse(emptied.removed(), emptied.unreadLeft());
+    }
+
+    /**
+     * Only the trash and the junk folder can be emptied, as the sync recorded their
+     * roles. Anything else is refused, the newsletters folder included, which
+     * Seznam tags {@code \Junk} although it is not spam.
+     */
+    private void requireEmptiable(Long accountId, String folderRef) {
+        if (!imapFolderService.isRecordedWithRole(accountId, folderRef, FolderRole.TRASH)
+                && !imapFolderService.isRecordedWithRole(accountId, folderRef, FolderRole.JUNK)) {
+            throw new ValidationException("Folder " + folderRef + " is neither the trash nor the junk folder.",
+                    "validation.folder.notEmptiable");
+        }
     }
 
     /**
@@ -342,8 +402,13 @@ public class MailFacade {
          * still on the server. The record also takes the flags the server has not
          * stored yet, whose mark goes with the row, and every attempt at the move
          * stores them first.
+         *
+         * Not while the source folder is being emptied (#1078): the emptying could not
+         * spare a move it did not see, and would expunge the message the user moved
+         * out. The move is refused with a 409 then, before anything is recorded.
          */
-        withDbWriteRetry(() -> messageService.deleteByUser(stableId, targetFolder));
+        emptyingGuard.recordMoveOut(accountId, sourceFolder,
+                () -> withDbWriteRetry(() -> messageService.deleteByUser(stableId, targetFolder)));
         imapActionService.moveOnServerAsync(accountId, sourceFolder, entity.getUid());
 
         AuditLog.success(auditAction, LogMasker.maskEmail(entity.getAccount().getEmail()),

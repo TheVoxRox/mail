@@ -8,6 +8,10 @@ vi.mock('#lib/mail/actions.js', () => ({
 	syncCurrentAccount: vi.fn()
 }));
 vi.mock('#lib/mail/printMessages.js', () => ({ printOpenMessage: vi.fn() }));
+vi.mock('#lib/mail/emptyFolder.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/mail/emptyFolder.js')>()),
+	emptyFolder: vi.fn()
+}));
 vi.mock('#lib/mail/mailbox.js', () => ({
 	deleteMessages: vi.fn(),
 	moveMessages: vi.fn(),
@@ -16,7 +20,9 @@ vi.mock('#lib/mail/mailbox.js', () => ({
 }));
 
 import { createMailCommands } from './mailCommands.js';
+import { emptyFolder } from '#lib/mail/emptyFolder.js';
 import type { PrintableSelection } from '#lib/mail/printMessages.js';
+import type { FolderResponse } from '#lib/types.js';
 
 function commands(
 	overrides: Partial<Parameters<typeof createMailCommands>[0]> = {}
@@ -121,5 +127,59 @@ describe('createMailCommands — moving', () => {
 			['mail.move.Archive', 'Backspace'],
 			['mail.move.Projects', undefined]
 		]);
+	});
+});
+
+describe('createMailCommands — emptying a folder', () => {
+	const folders: FolderResponse[] = [
+		{ displayName: 'Inbox', folderRef: 'INBOX', unreadCount: 0, role: 'INBOX', parentRef: null },
+		{
+			displayName: 'Trash',
+			folderRef: '[Gmail]/Trash',
+			unreadCount: 0,
+			role: 'TRASH',
+			parentRef: null
+		},
+		{
+			displayName: 'Spam',
+			folderRef: '[Gmail]/Spam',
+			unreadCount: 0,
+			role: 'JUNK',
+			parentRef: null
+		},
+		{
+			displayName: 'newsletters',
+			folderRef: 'newsletters',
+			unreadCount: 0,
+			role: 'NEWSLETTERS',
+			parentRef: null
+		}
+	];
+	const emptyEntry = (pathname: string, stableId: string | null = null) =>
+		commands({ folders, pathname, stableId }).find((command) => command.id === 'mail.emptyFolder');
+
+	it('offers to empty the trash and the junk folder, each by its own name', () => {
+		expect(emptyEntry('/mail/1/' + encodeURIComponent('[Gmail]/Trash'))?.titleKey).toBe(
+			'command.emptyTrash'
+		);
+		expect(emptyEntry('/mail/1/' + encodeURIComponent('[Gmail]/Spam'))?.titleKey).toBe(
+			'command.emptyJunk'
+		);
+	});
+
+	it('offers it with one of the folder’s messages open too, and runs it on that folder', () => {
+		const entry = emptyEntry(
+			'/mail/1/' + encodeURIComponent('[Gmail]/Trash') + '/msg-01',
+			'msg-01'
+		);
+		void entry?.run();
+		expect(emptyFolder).toHaveBeenCalledWith(1, folders[1]);
+		// No shortcut, as in Outlook.
+		expect(entry?.shortcut).toBeUndefined();
+	});
+
+	it('does not offer it in any other folder, the newsletters folder included', () => {
+		expect(emptyEntry('/mail/1/INBOX')).toBeUndefined();
+		expect(emptyEntry('/mail/1/newsletters')).toBeUndefined();
 	});
 });

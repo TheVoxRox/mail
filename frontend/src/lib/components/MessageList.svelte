@@ -21,6 +21,7 @@
 	import MailBulkToolbar, {
 		type BulkAction
 	} from '#lib/components/mail-list/MailBulkToolbar.svelte';
+	import { emptyFolderAction } from '#lib/mail/emptyFolder.js';
 	import MailListState from '#lib/components/mail-list/MailListState.svelte';
 	import { createRovingGrid } from '#lib/components/grid/rovingGrid.svelte.js';
 	import { createBulkAnnouncer } from '#lib/components/grid/bulkAnnouncer.js';
@@ -97,6 +98,23 @@
 		$folders.find((folder: FolderResponse) => folder.folderRef === currentFolderName)?.role
 	);
 	const showRecipients = $derived(currentFolderRole === 'DRAFTS' || currentFolderRole === 'SENT');
+	/*
+	 * The trash and the junk folder can be emptied from the bar (#1078). The
+	 * bar's own busy rule covers it like the other actions: one at a time.
+	 */
+	const emptyAction = $derived(
+		$messagesState.status === 'idle'
+			? null
+			: emptyFolderAction(
+					$messagesState.context.accountId,
+					$folders.find((folder: FolderResponse) => folder.folderRef === currentFolderName),
+					$_,
+					{
+						isBusy: () => bulkAction !== null,
+						set: (busy) => (bulkAction = busy ? 'empty' : null)
+					}
+				)
+	);
 
 	// Effective pane mode from the mail layout; the `off` fallback keeps arrow
 	// keys from navigating if the list ever renders outside that layout.
@@ -417,6 +435,7 @@
 				busy={bulkAction ?? ($printInProgress ? 'print' : null)}
 				{moveTargets}
 				error={bulkError}
+				{emptyAction}
 				onSelectAll={handleSelectAll}
 				onClear={clearMessageSelection}
 				onDelete={handleBulkDelete}
