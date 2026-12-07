@@ -3441,8 +3441,14 @@ working tree of #1078 before it landed: `ImapActionServiceTest`'s `EmptyFolder`
 cases (the chunk arithmetic, the bound, a waiting move, a UIDVALIDITY that
 moved, with and without UIDPLUS, the expunge on `STORE`, two selections, a
 message kept after its expunge) and `EmptyFolderGreenMailIT`, whose trash and
-junk cases fail with the UIDNEXT bound switched off, run and seen. Written by
-the author of the change, so it waits for an independent pass (§7).
+junk cases fail with the UIDNEXT bound switched off, run and seen. By hand on
+2026-12-07, in the dev app with the maintainer at the screen reader, the
+audit log and `mail.log` read afterwards: Gmail emptied a Spam folder of 7
+and a trash of 260, each in one share by `UID EXPUNGE`; seznam.cz a spam
+folder of 1 and a trash of 75, each expunged on its `STORE` with nothing more
+sent, and its newsletters folder offered no emptying. Outlook was not tried.
+Written by the author of the change, so it waits for an independent pass
+(§7).
 
 **Dynamic verification.** `HostileImapResponseIT` opens a folder at 2,000,000
 messages and sends 2,000 `* 1 EXPUNGE` ahead of the UID listing: the command
