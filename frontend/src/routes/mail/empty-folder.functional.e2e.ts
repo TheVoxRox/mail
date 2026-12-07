@@ -27,7 +27,7 @@ function emptyRequestsOf(page: import('@playwright/test').Page): string[] {
 	return requests;
 }
 
-test.describe('Vysypání koše a spamu', () => {
+test.describe('Vyprázdnění koše a spamu', () => {
 	test('tlačítko je v koši a ve spamu i bez výběru, v doručené poště není', async ({ page }) => {
 		const bar = page.getByRole('toolbar', { name: 'Hromadné akce' });
 
@@ -35,7 +35,7 @@ test.describe('Vysypání koše a spamu', () => {
 		await expect(
 			page.locator(`[role="row"][data-stable-id="${fixture.trashIds[0]}"]`)
 		).toBeVisible();
-		await expect(bar.getByRole('button', { name: 'Vysypat koš' })).toBeVisible();
+		await expect(bar.getByRole('button', { name: 'Vyprázdnit koš' })).toBeVisible();
 
 		await openApp(page, `/mail/${fixture.accountId}/JUNK`);
 		await expect(page.locator(`[role="row"][data-stable-id="${fixture.junkId}"]`)).toBeVisible();
@@ -43,10 +43,10 @@ test.describe('Vysypání koše a spamu', () => {
 
 		await openApp(page, `/mail/${fixture.accountId}/INBOX`);
 		await expect(page.locator(`[role="row"][data-stable-id="${fixture.inboxId}"]`)).toBeVisible();
-		await expect(bar.getByRole('button', { name: /Vysypat|Vyprázdnit/ })).toHaveCount(0);
+		await expect(bar.getByRole('button', { name: /Vyprázdnit/ })).toHaveCount(0);
 	});
 
-	test('vysypání koše se potvrzuje s počtem; zrušení nic nesmaže, potvrzení koš vyprázdní a fokus přejde na prázdný seznam', async ({
+	test('vyprázdnění koše se potvrzuje s počtem; zrušení nic nesmaže, potvrzení koš vyprázdní a fokus přejde na prázdný seznam', async ({
 		page
 	}) => {
 		const emptyRequests = emptyRequestsOf(page);
@@ -57,10 +57,10 @@ test.describe('Vysypání koše a spamu', () => {
 
 		const emptyButton = page
 			.getByRole('toolbar', { name: 'Hromadné akce' })
-			.getByRole('button', { name: 'Vysypat koš' });
+			.getByRole('button', { name: 'Vyprázdnit koš' });
 		await emptyButton.click();
 
-		const dialog = page.getByRole('dialog', { name: 'Vysypat koš' });
+		const dialog = page.getByRole('dialog', { name: 'Vyprázdnit koš' });
 		await expect(dialog).toBeVisible();
 		await expect(dialog).toContainText('Trvale smazat 2 zprávy z koše? Tuto akci nelze vzít zpět.');
 		await dialog.getByRole('button', { name: 'Zrušit' }).click();

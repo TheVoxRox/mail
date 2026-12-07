@@ -39,7 +39,7 @@ IMAP/SMTP servery a poskytuje API pro uživatelské rozhraní.
   myši nebo fokus, odpočet stojí. V Nastavení → Vzhled → Zavírání oznámení je
   můžete nechat zobrazená všechna, dokud je nezavřete.
 - Hromadné akce se zprávami: označení jako přečtené, mazání, přesun a spam.
-- Vysypání koše a vyprázdnění spamu jedním tlačítkem v liště nad seznamem
+- Vyprázdnění koše a spamu jedním tlačítkem v liště nad seznamem
   zpráv (nebo z palety příkazů). Zprávy se smažou trvale, i ty, které seznam
   ještě nenačetl; pošta, která mezitím dorazí, zůstane.
 - Správa kontaktů, vlastní štítky kontaktů (Rodina, Klienti, …) a export

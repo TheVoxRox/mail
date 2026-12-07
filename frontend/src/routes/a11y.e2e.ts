@@ -391,17 +391,17 @@ test.describe('Přístupnost', () => {
 		expect(await apgLosses(page)).toEqual([]);
 	});
 
-	test('dialog vysypání koše nemá a11y porušení a zrušení vrátí fokus na tlačítko', async ({
+	test('dialog vyprázdnění koše nemá a11y porušení a zrušení vrátí fokus na tlačítko', async ({
 		page
 	}) => {
 		await openApp(page, `/mail/${mailFixture.accountId}/TRASH`);
 		await expect(rowsOf(messageGrid(page)).first()).toBeVisible();
 		const emptyButton = page
 			.getByRole('toolbar', { name: 'Hromadné akce' })
-			.getByRole('button', { name: 'Vysypat koš' });
+			.getByRole('button', { name: 'Vyprázdnit koš' });
 		await emptyButton.click();
 
-		const dialog = page.getByRole('dialog', { name: 'Vysypat koš' });
+		const dialog = page.getByRole('dialog', { name: 'Vyprázdnit koš' });
 		await expect(dialog).toBeVisible();
 		const results = await wcagScan(page).include('[role="dialog"]').analyze();
 		await expectNoFindings(page, results);

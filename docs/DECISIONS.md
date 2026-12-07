@@ -550,7 +550,7 @@ another folder.
 
 ### An action on the whole folder lives in the list's toolbar
 
-**Decided 2026-12-07** (maintainer, #1078). "Vysypat koš" and "Vyprázdnit
+**Decided 2026-12-07** (maintainer, #1078). "Vyprázdnit koš" and "Vyprázdnit
 spam" sit at the right end of the toolbar above the list, "Hromadné akce"
 ([MailBulkToolbar.svelte](../frontend/src/lib/components/mail-list/MailBulkToolbar.svelte)),
 only in those two folders and with or without a selection, as Outlook on the

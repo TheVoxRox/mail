@@ -466,7 +466,7 @@ function accountRoutes(
 				(item) => item.folderRef === folderRef
 			);
 			if (folder?.role !== 'TRASH' && folder?.role !== 'JUNK') {
-				return problem(400, 'Vysypat lze jen Koš a složku Spam.', 'VALIDATION_ERROR');
+				return problem(400, 'Vyprázdnit lze jen Koš a složku Spam.', 'VALIDATION_ERROR');
 			}
 			const messages = getFolderMessages(accountId, folderRef);
 			if (method === 'GET') {
