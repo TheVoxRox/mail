@@ -512,9 +512,23 @@ commit of yours on its own branch before it merges, the _record commit_:
      such as the signed-release workflow under the updater audit's, fails
      `check:audits` like any other change there: acknowledge the drift or
      re-verify the audit (#878).
+   - The Tauri set moves together: the `tauri` crate with `@tauri-apps/api`
+     and `@tauri-apps/cli`, each `tauri-plugin-*` crate with its
+     `@tauri-apps/plugin-*` package, on one major.minor. The CLI refuses to
+     build a split pair, no CI job builds the app, and Dependabot proposes the
+     Cargo half and the two npm halves in three pull requests, so
+     `npm run check:tauri-versions` fails the one that moves ahead. Hold that
+     half back in its record commit and move the set in one pull request of its
+     own, with a local `npm run tauri:build`.
    - The `tauri` crate's release notes also list fixes to the NSIS installer.
-     Those reach the installer with `@tauri-apps/cli`, the bundler, not with
-     the crate.
+     Those reach the installer with `@tauri-apps/cli`, the bundler, and only
+     through [`nsis-installer.nsi`](frontend/src-tauri/windows/nsis-installer.nsi),
+     our copy of its template. The copy names the CLI it was ported from, and
+     `check:tauri-versions` holds that to the installed CLI to the patch, so a
+     CLI bump owes the bundler's `installer.nsi`, `includes/` and
+     `languages/English.nsh` compared between the two `tauri-cli-v*` tags,
+     ported into the copy and `Czech.nsh` or found unchanged, and the new
+     version in the copy's first comment.
    - A file `npm run check:eol` reports after the merge carries the line
      endings the API commit wrote; `git add --renormalize <path>` in the record
      commit fixes it.

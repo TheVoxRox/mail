@@ -1657,6 +1657,33 @@ exclude that package or shorten the window), or the package managers refuse a
 release younger than a set age on install, which would cover the hand bumps
 too.
 
+### The Tauri set moves in one pull request
+
+**Decided 2026-12-07** (maintainer, #1089). The `tauri` crate,
+`@tauri-apps/api`, `@tauri-apps/cli` and the plugin pairs move together on one
+major.minor, in one pull request that also ports the installer template to the
+CLI it brings and builds the installer locally. A Dependabot pull request that
+moves only one half holds that half back in its record commit.
+`npm run check:tauri-versions` fails a split pair, and fails a template whose
+`(tauri-cli X.Y.Z)` marker is not the installed CLI.
+
+Why: the CLI refuses `tauri build` and `tauri dev` on a pair that differs in
+major.minor, and no CI job runs either, so a split bump is green in its pull
+request and breaks the next local build and the release. Dependabot cannot
+avoid proposing one: the crate is a Cargo update and the two npm packages sit
+in different npm groups, so 2.13.0 arrived as two npm pull requests and no
+Cargo one (#1079, #1080). The template is a copy of the bundler's
+`installer.nsi`, and the CLI writes its own includes beside it at build time,
+so a copy behind its CLI compiles against includes it was not written for.
+2.13.0 split the template into includes and renamed the variables its language
+strings read, and the copy had stayed at 2.12.3's while 2.12.6 built it.
+Holding the marker to the patch costs a comparison on each CLI bump, usually
+an empty one.
+
+**Revisit when:** Dependabot proposes the Cargo and the npm halves here in one
+pull request, which would let the set arrive whole, or the app no longer needs
+a template of its own, which would leave only the version pairs to hold.
+
 ### An npm advisory with no fix can be accepted, for a dated while
 
 **Decided 2026-11-17** (maintainer, #937). `npm run audit:ci` passes when
