@@ -173,6 +173,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   (#1078), which clears four acknowledgements. Claims that did not hold at the
   code are corrected, and a server that keeps an emptying going without end is
   recorded as Low and not chased; the verdicts are unchanged (#1086).
+- The CodeQL action moves up a patch to 4.39.5, still pinned to a commit, and
+  takes the CodeQL bundle 2.27.6. Neither workflow it touches lies under an
+  audit's code paths, so no ledger entry follows (#1083).
 
 ## [0.2.2-beta.1] - 2026-11-30
 
