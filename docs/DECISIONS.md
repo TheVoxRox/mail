@@ -532,9 +532,11 @@ be emptied as one action on the whole folder. Three choices:
   it has. A failure therefore reaches the user at once and loses nothing, and
   the moves waiting to leave the folder are carried out first, so emptying
   never destroys a message the user moved out of it before it began. A move
-  made while a share of it runs is not yet protected: that share can expunge
-  the message (found by the audit pass of 2026-12-07,
-  [IMAP_SMTP_AUDIT.md](IMAP_SMTP_AUDIT.md) §4m at 2.2). Why the difference: the
+  out of the folder while it is being emptied is refused, and the user makes
+  it once the emptying ends: the audit pass of 2026-12-07 found that a move
+  made while a share ran was expunged with the folder, and since
+  [IMAP_SMTP_AUDIT.md](IMAP_SMTP_AUDIT.md) 2.3 (§4m) one lock takes the
+  record of a move and the start of an emptying. Why the difference: the
   action is rare and explicit, the user waits on it, and a record for "the
   whole folder below this UID" would be a second kind of record for one action,
   failing out of sight.

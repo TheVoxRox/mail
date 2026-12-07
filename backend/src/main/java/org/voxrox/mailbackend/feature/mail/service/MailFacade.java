@@ -46,13 +46,14 @@ public class MailFacade {
     private final RemoteImageAllowlistService remoteImageAllowlistService;
     private final ConversationViewService conversationViewService;
     private final RetryTemplate dbWriteRetryTemplate;
+    private final FolderEmptyingGuard emptyingGuard;
 
     public MailFacade(MessageRepository messageRepository, MessageMapper mapper, MailSyncService mailSyncService,
             MailContentService mailContentService, ImapActionService imapActionService,
             ImapFolderService imapFolderService, AttachmentService attachmentService, AccountService accountService,
             MessageService messageService, MailDraftService mailDraftService, FolderCountCache folderCountCache,
             RemoteImageAllowlistService remoteImageAllowlistService, ConversationViewService conversationViewService,
-            @Qualifier("dbWriteRetryTemplate") RetryTemplate dbWriteRetryTemplate) {
+            @Qualifier("dbWriteRetryTemplate") RetryTemplate dbWriteRetryTemplate, FolderEmptyingGuard emptyingGuard) {
         this.messageRepository = messageRepository;
         this.mapper = mapper;
         this.mailSyncService = mailSyncService;
@@ -67,6 +68,7 @@ public class MailFacade {
         this.remoteImageAllowlistService = remoteImageAllowlistService;
         this.conversationViewService = conversationViewService;
         this.dbWriteRetryTemplate = dbWriteRetryTemplate;
+        this.emptyingGuard = emptyingGuard;
     }
 
     /*
@@ -400,8 +402,13 @@ public class MailFacade {
          * still on the server. The record also takes the flags the server has not
          * stored yet, whose mark goes with the row, and every attempt at the move
          * stores them first.
+         *
+         * Not while the source folder is being emptied (#1078): the emptying could not
+         * spare a move it did not see, and would expunge the message the user moved
+         * out. The move is refused with a 409 then, before anything is recorded.
          */
-        withDbWriteRetry(() -> messageService.deleteByUser(stableId, targetFolder));
+        emptyingGuard.recordMoveOut(accountId, sourceFolder,
+                () -> withDbWriteRetry(() -> messageService.deleteByUser(stableId, targetFolder)));
         imapActionService.moveOnServerAsync(accountId, sourceFolder, entity.getUid());
 
         AuditLog.success(auditAction, LogMasker.maskEmail(entity.getAccount().getEmail()),
