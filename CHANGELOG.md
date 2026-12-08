@@ -19,6 +19,13 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+### Repo
+
+- The `v0.2.2-beta.2` release decision: §9 of the 2026-12-08 sheet, with no
+  open blocker, the three known issues of 0.2.2-beta.1 and the conversation
+  view's Delete on a row (#1093), and the release notes in
+  `docs/release-notes/v0.2.2-beta.2.md` (#1094).
+
 ## [0.2.2-beta.2] - 2026-12-08
 
 ### Backend
@@ -231,14 +238,15 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Known issues
 
-Provisional until §9 of the 2026-12-08 candidate sheet, per
+Reconciled with §9 of the 2026-12-08 candidate sheet, per
 [RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. The three of
 0.2.2-beta.1, and one older than this release that #1074 found on the way:
 
 - **In the conversation view, Delete on a list row deletes the message open in
   the reading pane, not the row's.** The row does not claim the key as a row of
   the flat list does, so the key reaches the open message's shortcut; with no
-  message open it does nothing. Backspace, Ctrl+Q and Ctrl+U act on the row.
+  message open it does nothing. Backspace, Ctrl+Q and Ctrl+U act on the row
+  (#1093).
 - **A transient IMAP hiccup, `failed to create new store connection`, appears
   in the log a couple of times a day.** A bounded retry with backoff recovers it
   on the next attempt.
@@ -260,12 +268,12 @@ Provisional until §9 of the 2026-12-08 candidate sheet, per
   the migration above.
 - **For the operator:** of the updater's inputs, only the version in
   `tauri.conf.json` moved since the 2026-11-30 sheet ticked §3b: `lib.rs`,
-  `updates.ts`, `updateChannel.ts` and `tauri-plugin-updater` did not.
-  `release:status` judges whether §3b carries once this sheet is on `main`.
-  The installer the updater hands over to did move: it is rebuilt on the
-  bundler's 2.13.0 template (#1089) and its pages are reworked (#1091), and
-  before publishing only Release Candidate Smoke's update job runs it as an
-  update, from 0.2.1. Heard or accepted by the maintainer during development:
+  `updates.ts`, `updateChannel.ts` and `tauri-plugin-updater` did not, and
+  `release:status` reports §3b as carried from that sheet. The installer the
+  updater hands over to did move: it is rebuilt on the bundler's 2.13.0
+  template (#1089) and its pages are reworked (#1091), and before publishing
+  only Release Candidate Smoke's update job ran it as an update, from 0.2.1,
+  green. Heard or accepted by the maintainer during development:
   the Seznam deletes (#1076), emptying the trash and the spam folder on Gmail
   and Seznam with JAWS, Outlook accepted untried (#1084), the installer's
   upgrade, uninstall and fresh install with NVDA (#1089) and every page of
