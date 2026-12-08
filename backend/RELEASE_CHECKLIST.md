@@ -496,6 +496,25 @@ Findings:
   the row's, since the row does not claim the key. It is a known issue of this
   beta, followed up in #1093 with the shortcuts page that promises Delete and
   Backspace in search results.
+- **The installation of `v0.2.1` on the beta channel, on the laptop, took this
+  release through its updater on 2026-12-08**, after publishing: the first
+  hand-over of an updater to the installer reworked in #1089 and #1091 outside
+  Release Candidate Smoke. `mail-frontend.log` records "Sidecar stopped as
+  asked" at 12:05:11 UTC, the hand-over to the installer, and the shell
+  starting again at 12:05:26 UTC. `audit.log` records, in local time,
+  `app_started` for `0.2.1` at 13:04:27, `db_backup_created` for
+  `mail.db.backup-pre-v0.2.2-beta.2` at 13:05:29, and `app_started` for
+  `0.2.2-beta.2` at 13:05:32 with `dbSchemaVersion=3` and `V3:-874018788`
+  beside the unchanged V1 and V2 checksums: the pre-migration backup was
+  written and `V3__Pending_server_writes` applied. The first sync after the
+  start completed in every folder of the Seznam account with no new message,
+  so the stored mail survived, and the maintainer reports the app working. The Gmail account asked for a new sign-in, but Google had refused
+  its refresh token at 13:04:29, under 0.2.1 and before the update: the seven
+  days a token lasts while the OAuth app is in Testing, as on 2026-11-30
+  (#1050). `previousAppVersion` reads `0.2.1-beta.2` in both `app_started`
+  records, not `0.2.1`: it names the newest pre-migration backup, and only a
+  release that brings a migration writes one, so it names the last version
+  that migrated rather than the one the update came from.
 
 ### Candidate 2026-11-30 — tag `v0.2.2-beta.1` (see the object ids below)
 

@@ -25,6 +25,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   open blocker, the three known issues of 0.2.2-beta.1 and the conversation
   view's Delete on a row (#1093), and the release notes in
   `docs/release-notes/v0.2.2-beta.2.md` (#1094).
+- The `v0.2.2-beta.2` update record: a finding on the 2026-12-08 sheet that an
+  installation of 0.2.1 on the beta channel took this release through its
+  updater, the reworked installer's first such hand-over outside the smoke,
+  with `V3__Pending_server_writes` applied after its pre-migration backup
+  (#1096).
 
 ## [0.2.2-beta.2] - 2026-12-08
 
