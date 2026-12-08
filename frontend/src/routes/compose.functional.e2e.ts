@@ -1571,14 +1571,18 @@ test.describe('Koncept, jehož text aplikace neumí ukázat', () => {
 		await setMockFlags(page, { withheldDraft: true });
 	});
 
-	/** Every request that would save, send or delete a draft, or fetch its attachments. */
+	/** Every request that would save, send, delete or move a draft, or fetch its attachments. */
 	function recordDraftWrites(page: Page): string[] {
 		const writes: string[] = [];
-		const write = /\/drafts|\/send|\/api\/v1\/messages\/[^/?]+$/;
+		const message = /^\/api\/v1\/messages\/[^/]+(?:\/move)?$/;
 		page.on('request', (request) => {
-			const url = request.url();
-			const changes = request.method() !== 'GET' && write.test(url);
-			if (changes || url.includes('/attachments/')) writes.push(`${request.method()} ${url}`);
+			const { pathname } = new URL(request.url());
+			const changes =
+				request.method() !== 'GET' &&
+				(pathname.includes('/drafts') || pathname.endsWith('/send') || message.test(pathname));
+			if (changes || pathname.includes('/attachments/')) {
+				writes.push(`${request.method()} ${request.url()}`);
+			}
 		});
 		return writes;
 	}
