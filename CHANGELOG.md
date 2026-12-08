@@ -19,6 +19,8 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+## [0.2.2-beta.2] - 2026-12-08
+
 ### Backend
 
 - A message marked read, unread, flagged or unflagged while the mail server
@@ -123,11 +125,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   for the spam folder that nothing goes to the trash. The folder's unread count
   drops at once to what is left, as the server counted it while emptying, since
   Gmail went on reporting the count from before for a while. Afterwards focus
-  lands on
-  the empty folder, or on the first message when mail arrived in between, so a
-  screen reader says what is left. As in Outlook there is no keyboard
-  shortcut.
-
+  lands on the empty folder, or on the first message when mail arrived in
+  between, so a screen reader says what is left. As in Outlook there is no
+  keyboard shortcut.
 - Ctrl+Q and Ctrl+U mark the message on the focused row of the message list
   read or unread, as in Outlook's list, and in search results too. In the
   conversation view they mark the conversation's messages in the folder, or
@@ -214,6 +214,71 @@ Entries before 2026-09-17 predate that split and are left as written.
   previous version was uninstalled from the installer, and is hidden then
   (#1091).
 
+### Migrations
+
+- `V3__Pending_server_writes` runs once, on the first start after the update.
+  It adds two tables, `pending_flag_writes` and `pending_server_moves`, which
+  record a flag change, a move or a delete that the mail server has not yet
+  carried out (#1063). It writes no row: both tables hold one only while such
+  a change waits. Before it runs, the backend writes
+  `db/mail.db.backup-pre-v0.2.2-beta.2`; a start that fails, or data that looks
+  wrong afterwards, is recovered from that backup as
+  [OPERATIONS.md](backend/OPERATIONS.md) "Update troubleshooting" describes.
+  The updater and the installer refuse a downgrade, so the way back from a
+  faulty build is a newer one, not 0.2.2-beta.1. An installation older than
+  0.2.1-beta.2 runs `V2__Fold_keys_and_strip_text` first, as described under
+  0.2.1-beta.2.
+
+### Known issues
+
+Provisional until §9 of the 2026-12-08 candidate sheet, per
+[RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. The three of
+0.2.2-beta.1, and one older than this release that #1074 found on the way:
+
+- **In the conversation view, Delete on a list row deletes the message open in
+  the reading pane, not the row's.** The row does not claim the key as a row of
+  the flat list does, so the key reaches the open message's shortcut; with no
+  message open it does nothing. Backspace, Ctrl+Q and Ctrl+U act on the row.
+- **A transient IMAP hiccup, `failed to create new store connection`, appears
+  in the log a couple of times a day.** A bounded retry with backoff recovers it
+  on the next attempt.
+- **Google sign-in works only for accounts on the test list.** The OAuth
+  consent screen stays in `Testing`.
+- **A hostile mail server can still run the mail service out of memory when
+  two such accounts sync at once.** What one account keeps is bounded by an
+  account budget, so a single hostile server costs only its own account. Three
+  restarts in a row still pause that account's sync.
+
+### Manual steps
+
+- **For the user:** an installation switched to the beta channel, on 0.2.0,
+  on 0.2.0-beta.2 to 0.2.0-beta.4, or on 0.2.1-beta.1 to 0.2.2-beta.1, takes
+  this release through the updater; the stable channel stays on 0.2.1. An
+  installation of 0.1.0 or 0.2.0-beta.1 trusts only the retired signing key and
+  installs this release by hand: run its installer over the existing
+  installation, which keeps mail, accounts and settings. The first start runs
+  the migration above.
+- **For the operator:** of the updater's inputs, only the version in
+  `tauri.conf.json` moved since the 2026-11-30 sheet ticked §3b: `lib.rs`,
+  `updates.ts`, `updateChannel.ts` and `tauri-plugin-updater` did not.
+  `release:status` judges whether §3b carries once this sheet is on `main`.
+  The installer the updater hands over to did move: it is rebuilt on the
+  bundler's 2.13.0 template (#1089) and its pages are reworked (#1091), and
+  before publishing only Release Candidate Smoke's update job runs it as an
+  update, from 0.2.1. Heard or accepted by the maintainer during development:
+  the Seznam deletes (#1076), emptying the trash and the spam folder on Gmail
+  and Seznam with JAWS, Outlook accepted untried (#1084), the installer's
+  upgrade, uninstall and fresh install with NVDA (#1089) and every page of
+  #1091 with NVDA. Of what 0.2.2-beta.1 left open, the screen-reader passes of
+  #1021 to #1023 and #1025, the send under `EHLO [127.0.0.1]` (#1034), signing
+  in again from **Účty** (#1050) and a Google sign-in on Spring Boot 4.2.0
+  (#1011) have been answered since. Left for this beta, from `Not verified`
+  notes nothing answers yet: a screen-reader pass of Ctrl+Q and Ctrl+U on a
+  row and the keys in the running app (#1074), the installer with JAWS and at
+  a display scaling other than 100% (#1091), a Microsoft sign-in on Spring
+  Boot 4.2.0 (#1011), and a first start on a Windows display language other
+  than Czech or English (#1018).
+
 ### Repo
 
 - The `v0.2.2-beta.1` release decision: §9 of the 2026-11-30 sheet, with no
@@ -271,6 +336,8 @@ Entries before 2026-09-17 predate that split and are left as written.
   swagger-ui webjar bundles, until 2027-02-01: no webjar carries the fixed
   DOMPurify 3.5.0 yet, swagger-ui never sets the `SAFE_FOR_TEMPLATES` option
   both advisories bypass, and only the `openapi` debug build serves it (#1090).
+- The `0.2.2-beta.2` cut: the version in the seven files `bump:version`
+  writes, and the 2026-12-08 candidate sheet with §0 to §2 ticked (#1092).
 
 ## [0.2.2-beta.1] - 2026-11-30
 
