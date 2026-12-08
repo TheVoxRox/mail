@@ -290,21 +290,57 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 ; ${NSD_CreateLabel}: x y width height text, and pushes the field's handle.
 !define CreateReadOnlyText "nsDialogs::CreateControl EDIT ${DEFAULT_STYLES}|${WS_TABSTOP}|${ES_MULTILINE}|${ES_READONLY}|${ES_AUTOVSCROLL} 0"
 
+; The buttons of the installer's and the uninstaller's finish page (PageFinish,
+; un.PageFinish): Next says Finish, and Back and Cancel are off, since there is
+; nothing left to go back to or to cancel. Clobbers $0.
+!macro FinishPageButtons
+  GetDlgItem $0 $HWNDPARENT 1
+  SendMessage $0 ${WM_SETTEXT} 0 "STR:$(finishPageButton)"
+  GetDlgItem $0 $HWNDPARENT 3
+  EnableWindow $0 0
+  GetDlgItem $0 $HWNDPARENT 2
+  EnableWindow $0 0
+!macroend
+
+; The reinstall page's two options, placed the way the options on the other
+; pages are: flush with the text above them, right below it, as wide as the
+; page and 12u high. The bundler indents them 30u, leaves 26u between them and
+; the text, and makes them 8u high, which cuts an option that wraps in half.
+; Called like ${NSD_CreateRadioButton} (x y width height text). Only the
+; bundler's two rows are mapped; a row this does not know fails the build, so
+; a bundler change to the page gets ported rather than drawn unchecked.
+!macro ReinstallPageOption x y width height text
+  !if "${y}" == "50u"
+    nsDialogs::CreateControl ${__NSD_RadioButton_CLASS} ${__NSD_RadioButton_STYLE} ${__NSD_RadioButton_EXSTYLE} 0 30u 100% 12u "${text}"
+  !else if "${y}" == "70u"
+    nsDialogs::CreateControl ${__NSD_RadioButton_CLASS} ${__NSD_RadioButton_STYLE} ${__NSD_RadioButton_EXSTYLE} 0 45u 100% 12u "${text}"
+  !else
+    !error "pages\reinstall.nsh places an option at ${y}: map that row in ReinstallPageOption"
+  !endif
+!macroend
+
 ; 3. Custom page to ask user if he wants to reinstall/uninstall
 ;    only if a previous installation was detected
 ;
-;    The page is the bundler's own pages\reinstall.nsh, and its message is its
-;    one label. For the length of the include ${NSD_CreateLabel} creates a
-;    read-only text field instead (CreateReadOnlyText above); the define is
-;    expanded where the page's function is compiled, so nothing after the
-;    include sees the change.
+;    The page is the bundler's own pages\reinstall.nsh. For the length of the
+;    include, ${NSD_CreateLabel} creates a read-only text field instead
+;    (CreateReadOnlyText above), since the page's message is its one label,
+;    and ${NSD_CreateRadioButton} places its options (ReinstallPageOption
+;    above). The defines are expanded where the page's function is compiled,
+;    so nothing after the include sees the change.
 !define NSD_CreateLabel_OF_NSDIALOGS "${NSD_CreateLabel}"
 !undef NSD_CreateLabel
 !define NSD_CreateLabel "${CreateReadOnlyText}"
+!define NSD_CreateRadioButton_OF_NSDIALOGS "${NSD_CreateRadioButton}"
+!undef NSD_CreateRadioButton
+!define NSD_CreateRadioButton "!insertmacro ReinstallPageOption"
 !include "pages\reinstall.nsh"
 !undef NSD_CreateLabel
 !define NSD_CreateLabel "${NSD_CreateLabel_OF_NSDIALOGS}"
 !undef NSD_CreateLabel_OF_NSDIALOGS
+!undef NSD_CreateRadioButton
+!define NSD_CreateRadioButton "${NSD_CreateRadioButton_OF_NSDIALOGS}"
+!undef NSD_CreateRadioButton_OF_NSDIALOGS
 Page custom PageReinstall PageLeaveReinstall
 
 ; 3a. Privacy page: what the application sends over the network, and whether it
@@ -356,6 +392,20 @@ Function PagePrivacy
     ${NSD_Check} $PrivacyPageCheckbox
   ${EndIf}
 
+  ; Back leads to the reinstall page, which shows only while an installation
+  ; is there: never on a first install, and no longer once the installation it
+  ; showed has just been uninstalled from it. With no page to go back to, NSIS
+  ; closes the installer without a word, so Back is hidden then, the way NSIS
+  ; hides it on a first page. $ReinstallDialog is set only once that page has
+  ; shown, and the key is the one the page looks for.
+  ReadRegStr $1 SHCTX "${UNINSTKEY}" ""
+  ReadRegStr $2 SHCTX "${UNINSTKEY}" "UninstallString"
+  ${If} $ReinstallDialog == ""
+  ${OrIf} "$1$2" == ""
+    GetDlgItem $1 $HWNDPARENT 3
+    ShowWindow $1 ${SW_HIDE}
+  ${EndIf}
+
   ; The checkbox is the decision the page exists for, so focus starts there.
   ${NSD_SetFocus} $PrivacyPageCheckbox
   nsDialogs::Show
@@ -388,31 +438,69 @@ FunctionEnd
 
 ; 6. Finish page
 ;
-; Auto jump from the progress page straight to the finish page once the
-; install completes, so end users don't see a redundant "Completed" log
-; screen followed by a separate finish screen. (Tauri's default template
-; sets MUI_FINISHPAGE_NOAUTOCLOSE to keep the install log visible for
-; debugging; we trade that away for a cleaner single finish screen.)
-; Show run app after installation.
-!define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_FUNCTION RunMainBinary
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
-!define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishPageShow
-; Allow hooks to `!undef` or redefine the finish page defines above
-!ifmacrodef NSIS_HOOK_PREFINISHPAGE
-  !insertmacro NSIS_HOOK_PREFINISHPAGE
-!endif
-!insertmacro MUI_PAGE_FINISH
+; A page of our own in the frame of every other page, the title and subtitle
+; in the header and the page below them, in place of MUI's finish page: its
+; full-height side picture made it the one page that looked like another
+; program's, and the uninstaller ends on a page of this frame (un.PageFinish).
+; The installation page goes on to it by itself (SetAutoClose in Section
+; Install), so there is no "Completed" log screen before it, and Back and
+; Cancel are off, as they were on MUI's page: nothing is left to undo.
+;
+; The page says one sentence, as a label, and focus starts on Run. NVDA reads
+; the labels on a page as its description before the focused control, so it
+; says that the program is installed and then the checkbox; the longer texts
+; of the other pages are read-only fields for that reason (CreateReadOnlyText).
+; Passive mode skips the page; Tauri's template hooks the MUI page with
+; NSIS_HOOK_PREFINISHPAGE, which this one has no use for.
+Var FinishPageRunCheckbox
+Page custom PageFinish PageLeaveFinish
+Function PageFinish
+  Call SkipIfPassive
+
+  !insertmacro MUI_HEADER_TEXT "$(MUI_TEXT_FINISH_TITLE)" "$(MUI_TEXT_FINISH_SUBTITLE)"
+  nsDialogs::Create 1018
+  Pop $0
+  ${IfThen} $(^RTL) = 1 ${|} nsDialogs::SetRTL $(^RTL) ${|}
+
+  ${NSD_CreateLabel} 0 0 100% 12u "$(finishPageText)"
+  Pop $0
+
+  ${NSD_CreateCheckbox} 0 18u 100% 12u "$(finishPageRun)"
+  Pop $FinishPageRunCheckbox
+  ${NSD_Check} $FinishPageRunCheckbox
+
+  !insertmacro FinishPageButtons
+  ${NSD_SetFocus} $FinishPageRunCheckbox
+  nsDialogs::Show
+FunctionEnd
+Function PageLeaveFinish
+  ${NSD_GetState} $FinishPageRunCheckbox $0
+  ${If} $0 = ${BST_CHECKED}
+    Call RunMainBinary
+  ${EndIf}
+FunctionEnd
 
 Function RunMainBinary
   nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""
 FunctionEnd
 
-; The finish page's text moves from its label into a read-only field
-; (CreateReadOnlyText), so NVDA names the Run checkbox after the title alone.
-; The field takes the label's rectangle and its place in the tab order, so
-; Shift+Tab from the checkbox reaches it. The title stays a label.
-Function FinishPageShow
+; Uninstaller Pages
+; 1. Confirm uninstall page
+!include "pages\uninstall-confirm.nsh"
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW un.ConfirmPageShow
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE un.ConfirmLeave
+!define MUI_PAGE_CUSTOMFUNCTION_PRE un.SkipIfPassive
+!insertmacro MUI_UNPAGE_CONFIRM
+
+; The confirm page's text moves from its label into a read-only field, as on
+; the installer's pages (CreateReadOnlyText), so NVDA names the Uninstall
+; button focus starts on without reading the paragraph first. MUI builds this
+; page from a dialog resource, not with nsDialogs, so the field is made with
+; CreateWindowEx, the way pages\uninstall-confirm.nsh adds its checkbox: on the
+; label's rectangle, in its font, and right after it in z-order, which is the
+; tab order. un.ConfirmShow adds that checkbox first.
+Function un.ConfirmPageShow
+  Call un.ConfirmShow
   Push $0
   Push $1
   Push $2
@@ -421,20 +509,19 @@ Function FinishPageShow
   Push $5
   ; The label's rectangle in the page's client coordinates: left, top, width, height
   System::Call '*(i, i, i, i) p .r0'
-  System::Call 'user32::GetWindowRect(p $mui.FinishPage.Text, p r0)'
-  System::Call 'user32::MapWindowPoints(p 0, p $mui.FinishPage, p r0, i 2)'
+  System::Call 'user32::GetWindowRect(p $mui.UnConfirmPage.Text, p r0)'
+  System::Call 'user32::MapWindowPoints(p 0, p $mui.UnConfirmPage, p r0, i 2)'
   System::Call '*$0(i .r1, i .r2, i .r3, i .r4)'
   System::Free $0
   IntOp $3 $3 - $1
   IntOp $4 $4 - $2
-  ${NSD_GetText} $mui.FinishPage.Text $5
-  ${CreateReadOnlyText} $1 $2 $3 $4 "$5"
-  Pop $0
-  SetCtlColors $0 "${MUI_TEXTCOLOR}" "${MUI_BGCOLOR}"
-  ShowWindow $mui.FinishPage.Text ${SW_HIDE}
-  ; Right after the label in z-order, which is the tab order:
+  ${NSD_GetText} $mui.UnConfirmPage.Text $5
+  System::Call 'user32::CreateWindowExW(i 0, w "EDIT", w r5, i ${DEFAULT_STYLES}|${WS_TABSTOP}|${ES_MULTILINE}|${ES_READONLY}|${ES_AUTOVSCROLL}, i r1, i r2, i r3, i r4, p $mui.UnConfirmPage, p 0, p 0, p 0) p .r0'
+  SendMessage $mui.UnConfirmPage.Text ${WM_GETFONT} 0 0 $5
+  SendMessage $0 ${WM_SETFONT} $5 1
+  ShowWindow $mui.UnConfirmPage.Text ${SW_HIDE}
   ; SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
-  System::Call 'user32::SetWindowPos(p r0, p $mui.FinishPage.Text, i 0, i 0, i 0, i 0, i 0x13)'
+  System::Call 'user32::SetWindowPos(p r0, p $mui.UnConfirmPage.Text, i 0, i 0, i 0, i 0, i 0x13)'
   Pop $5
   Pop $4
   Pop $3
@@ -443,16 +530,34 @@ Function FinishPageShow
   Pop $0
 FunctionEnd
 
-; Uninstaller Pages
-; 1. Confirm uninstall page
-!include "pages\uninstall-confirm.nsh"
-!define MUI_PAGE_CUSTOMFUNCTION_SHOW un.ConfirmShow
-!define MUI_PAGE_CUSTOMFUNCTION_LEAVE un.ConfirmLeave
-!define MUI_PAGE_CUSTOMFUNCTION_PRE un.SkipIfPassive
-!insertmacro MUI_UNPAGE_CONFIRM
-
 ; 2. Uninstalling Page
 !insertmacro MUI_UNPAGE_INSTFILES
+
+; 3. Finish page, in the frame of the installer's (PageFinish): one sentence
+; as a label and the Finish button, which has focus. The uninstalling page
+; goes on to it by itself (SetAutoClose in Section Uninstall), so it replaces
+; the "Completed" log screen the uninstaller used to stop on. Skipped in
+; passive mode and when an update runs the uninstaller, which ask nothing.
+UninstPage custom un.PageFinish
+Function un.PageFinish
+  ${If} $PassiveMode = 1
+  ${OrIf} $UpdateMode = 1
+    Abort
+  ${EndIf}
+
+  !insertmacro MUI_HEADER_TEXT "$(MUI_UNTEXT_FINISH_TITLE)" "$(MUI_UNTEXT_FINISH_SUBTITLE)"
+  nsDialogs::Create 1018
+  Pop $0
+  ${IfThen} $(^RTL) = 1 ${|} nsDialogs::SetRTL $(^RTL) ${|}
+
+  ${NSD_CreateLabel} 0 0 100% 12u "$(unFinishPageText)"
+  Pop $0
+
+  !insertmacro FinishPageButtons
+  GetDlgItem $0 $HWNDPARENT 1
+  ${NSD_SetFocus} $0
+  nsDialogs::Show
+FunctionEnd
 
 ;Languages
 ; PageReinstall reads the misspelled `choowHowToInstall` as a fallback, and makensis warns
@@ -478,6 +583,12 @@ LangString privacyPageText ${LANG_ENGLISH} "${PRODUCTNAME} keeps your mail, cont
 LangString privacyPolicyLink ${LANG_ENGLISH} "Read the full privacy policy"
 LangString privacyPolicyUrl ${LANG_ENGLISH} "https://voxrox.org/en/privacy/"
 LangString updateStartupCheck ${LANG_ENGLISH} "Check for updates when the application starts"
+; The finish pages' strings (PageFinish, un.PageFinish); their headers are
+; MUI's own, the ones its installing and uninstalling pages end with.
+LangString finishPageText ${LANG_ENGLISH} "${PRODUCTNAME} has been installed on your computer."
+LangString finishPageRun ${LANG_ENGLISH} "&Run ${PRODUCTNAME}"
+LangString finishPageButton ${LANG_ENGLISH} "&Finish"
+LangString unFinishPageText ${LANG_ENGLISH} "${PRODUCTNAME} has been uninstalled from your computer."
 
 Function .onInit
   ${GetOptions} $CMDLINE "/P" $PassiveMode
@@ -693,10 +804,9 @@ Section Install
     !insertmacro NSIS_HOOK_POSTINSTALL
   !endif
 
-  ; Auto close this page for passive mode
-  ${If} $PassiveMode = 1
-    SetAutoClose true
-  ${EndIf}
+  ; Go on from this page by itself: to the finish page, or in passive mode,
+  ; which skips that page, out of the installer
+  SetAutoClose true
 SectionEnd
 
 ; Arguments passed with the `/ARGS` flag,
@@ -878,11 +988,9 @@ Section Uninstall
     !insertmacro NSIS_HOOK_POSTUNINSTALL
   !endif
 
-  ; Auto close if passive mode or updating
-  ${If} $PassiveMode = 1
-  ${OrIf} $UpdateMode = 1
-    SetAutoClose true
-  ${EndIf}
+  ; Go on from this page by itself: to the finish page, or in passive mode and
+  ; when updating, which skip that page, out of the uninstaller
+  SetAutoClose true
 SectionEnd
 
 !if "${INSTALLMODE}" == "both"
