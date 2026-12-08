@@ -129,6 +129,16 @@ const archiveMember = (page: Page, stableId: string) =>
 const anyArchiveRow = (page: Page, stableId: string) =>
 	conversationGrid(page).locator(`[role="row"][data-stable-id="${stableId}"]`);
 
+/** The ids of the messages a DELETE request goes out for, in the order sent. */
+function recordDeletedMessages(page: Page): string[] {
+	const ids: string[] = [];
+	page.on('request', (request) => {
+		const match = /\/api\/v1\/messages\/([^/?]+)$/.exec(request.url());
+		if (request.method() === 'DELETE' && match) ids.push(decodeURIComponent(match[1]));
+	});
+	return ids;
+}
+
 test.describe('Rozbalení konverzace', () => {
 	test('kliknutí na šipku rozbalí a sbalí členy vlákna', async ({ page }) => {
 		await openApp(page, `/mail/${accountId}/ARCHIVE`);
@@ -1221,6 +1231,95 @@ test.describe('Otevřená zpráva v seskupeném režimu', () => {
 		await page.keyboard.press('Escape');
 
 		await page.waitForURL(`**/mail/${accountId}/ARCHIVE`);
+		await expect(archiveRow(page, 'arch-03')).toBeVisible();
+	});
+
+	/*
+	 * Delete on a row, with a message open in the reading pane and focus on
+	 * another row. The row used to leave the key alone, so it fell through to
+	 * the open-message handler and deleted the open message instead (#1093). It
+	 * now takes what the row menu's delete takes, through the same path. The
+	 * pane is on the right so the list stays beside the open message; with the
+	 * default, off, the message takes the list's place.
+	 */
+	test('Delete na řádku konverzace v koši smaže celé vlákno po potvrzení, ne otevřenou zprávu', async ({
+		page
+	}) => {
+		await setPrefs(page, { readingPane: 'right' });
+		await setMockFlags(page, { trashThreadMember: true });
+		const deleted = recordDeletedMessages(page);
+		await openGroupedMessage(page, 'TRASH', 'trash-01');
+
+		const thread = conversationGrid(page).locator(
+			'[role="row"][data-row-kind="conversation"][data-stable-id="trash-plan-02"]'
+		);
+		await thread.press('Delete');
+
+		// The trash asks first, counting both trashed members, as the row menu does.
+		const dialog = page.getByRole('dialog', { name: 'Trvalé smazání' });
+		await expect(dialog.getByText('Trvale smazat 2 zprávy z koše?')).toBeVisible();
+		await dialog.getByRole('button', { name: 'Smazat trvale' }).click();
+
+		await expect(thread).toHaveCount(0);
+		await expect(
+			page.getByRole('status').filter({ hasText: 'Smazány 2 zprávy z konverzace: Re: Plán vydání' })
+		).toBeVisible();
+		expect([...deleted].sort()).toEqual(['trash-plan-01', 'trash-plan-02']);
+		// The open message stays open, and the reading cursor lands on the row
+		// after the deleted one, as it does after the row menu's delete.
+		expect(new URL(page.url()).pathname).toBe(`/mail/${accountId}/TRASH/trash-01`);
+		await expect(
+			conversationGrid(page).locator(
+				'[role="row"][data-stable-id="trash-01"] [data-cell-target][data-col="3"]:focus'
+			)
+		).toHaveCount(1);
+	});
+
+	test('Delete na členském řádku smaže jen tu zprávu, ne otevřenou', async ({ page }) => {
+		await setPrefs(page, { readingPane: 'right' });
+		const deleted = recordDeletedMessages(page);
+		await openArchiveMessage(page);
+
+		// The toggle hands the reading cursor to the oldest member, on its sender
+		// cell; the key goes out only once it is there.
+		await archiveRow(page, 'arch-03').locator('[data-expand-toggle]').click();
+		const member = archiveMember(page, 'arch-01');
+		await waitForFocus(member.locator('[data-cell-target][data-col="4"]'));
+		await page.keyboard.press('Delete');
+
+		// The request first: deleting the open arch-03 instead reloads the thread
+		// and takes arch-01's row away too, so the row alone proves nothing.
+		await expect.poll(() => deleted).toEqual(['arch-01']);
+		await expect(member).toHaveCount(0);
+		await expect(
+			page.getByRole('status').filter({ hasText: 'Zpráva smazána: Plán vydání' })
+		).toBeVisible();
+		expect(deleted).toEqual(['arch-01']);
+		expect(new URL(page.url()).pathname).toBe(`/mail/${accountId}/ARCHIVE/arch-03`);
+		await expect(conversationGrid(page).locator('[data-cell-target]:focus')).toHaveCount(1);
+	});
+});
+
+test.describe('Delete v seskupeném režimu', () => {
+	test('Delete na členu z jiné složky smaže jen ten člen', async ({ page }) => {
+		/*
+		 * A member from another folder has no row menu, but Backspace and Ctrl+Q /
+		 * Ctrl+U act on it, and so does Delete: the one message, never the rest of
+		 * the thread in the folder in view.
+		 */
+		await setMockFlags(page, { inboxThreadMember: true });
+		const deleted = recordDeletedMessages(page);
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+
+		await archiveRow(page, 'arch-03').locator('[data-expand-toggle]').click();
+		// Settled on the oldest member first, where the toggle sends the cursor,
+		// so that move cannot land between the focus and the key below.
+		await waitForFocus(archiveMember(page, 'arch-01').locator('[data-cell-target][data-col="4"]'));
+		const inboxMember = archiveMember(page, 'inbox-plan-01');
+		await inboxMember.press('Delete');
+
+		await expect(inboxMember).toHaveCount(0);
+		expect(deleted).toEqual(['inbox-plan-01']);
 		await expect(archiveRow(page, 'arch-03')).toBeVisible();
 	});
 });

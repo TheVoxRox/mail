@@ -366,6 +366,70 @@ test.describe('Search', () => {
 		expect(searchesAfterKey).toBe(0);
 	});
 
+	/*
+	 * Delete and Backspace on a result, as in the message list (#1093). The
+	 * shortcuts page listed both for search results long before the grid took
+	 * either, and a key that does nothing there says nothing either.
+	 */
+	test('Delete na výsledku ho smaže a fokus přejde na sousední řádek', async ({ page }) => {
+		const deleted: string[] = [];
+		page.on('request', (r) => {
+			const match = /\/api\/v1\/messages\/([^/?]+)$/.exec(r.url());
+			if (r.method() === 'DELETE' && match) deleted.push(match[1]);
+		});
+		await openApp(page, '/search/1?q=zpráva');
+
+		const rows = rowsOf(searchResultsGrid(page));
+		const firstId = await rows.nth(0).getAttribute('data-stable-id');
+		const secondId = await rows.nth(1).getAttribute('data-stable-id');
+		if (!firstId || !secondId) throw new Error('Výsledky hledání neobsahují data-stable-id.');
+
+		await rows.nth(0).locator('[data-col="1"]').press('Delete');
+
+		await expect(page.locator(`[role="row"][data-stable-id="${firstId}"]`)).toHaveCount(0);
+		await expect(
+			page.locator(`[role="row"][data-stable-id="${secondId}"] [data-col="1"]`)
+		).toBeFocused();
+		expect(deleted).toEqual([firstId]);
+	});
+
+	test('Backspace na výsledku ho přesune do archivu a fokus zůstane na jeho řádku', async ({
+		page
+	}) => {
+		const moves: { stableId: string; body: unknown }[] = [];
+		page.on('request', (r) => {
+			const match = /\/api\/v1\/messages\/([^/]+)\/move$/.exec(r.url());
+			if (r.method() === 'POST' && match) {
+				moves.push({ stableId: match[1], body: r.postDataJSON() });
+			}
+		});
+		await openApp(page, '/search/1?q=zpráva');
+
+		const row = searchResultsGrid(page).locator('[role="row"][data-stable-id="msg-04"]');
+		await expect(row).toBeVisible();
+		const subject = row.locator('[data-col="1"]');
+		await subject.press('Backspace');
+
+		// Still a match from the Archive folder: the row stays, says where it is
+		// now, and gets focus back after the search that showed it there.
+		await expect(row.locator('[data-col="4"]')).toHaveText('Archiv');
+		await expect(subject).toBeFocused();
+		expect(moves).toEqual([{ stableId: 'msg-04', body: { folderRef: 'ARCHIVE' } }]);
+	});
+
+	test('hvězdička z řádkového menu výsledku vrátí fokus na jeho řádek', async ({ page }) => {
+		// The menu searches again after the star as after a delete, and that
+		// unmounts the grid with the trigger focus was on. The row is still a
+		// match, so focus goes back to it rather than to <body>.
+		await openApp(page, '/search/1?q=zpráva');
+
+		const row = searchResultsGrid(page).locator('[role="row"][data-stable-id="msg-04"]');
+		await row.locator('[data-col="5"]').click();
+		await page.getByRole('menuitem', { name: 'Označit hvězdičkou' }).click();
+
+		await expect(row.locator('[data-col="1"]')).toBeFocused();
+	});
+
 	test('smazání otevřeného výsledku zůstane v hledání a vrátí fokus do gridu', async ({ page }) => {
 		// The optimistic pipeline closes the detail itself when the open message
 		// is removed. On the mail route that means navigating to the folder; from
