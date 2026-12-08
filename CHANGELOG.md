@@ -188,6 +188,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   names, and the template now fails to compile on a variable that is read but
   never declared, so a message cannot show a variable's name. The license lists
   and the notice follow the tree (#1089).
+- With NVDA, the installer's pages name the control that has focus first.
+  NVDA reads every label on a page as the page's description before the
+  focused control, so on the "already installed" page the message came before
+  the option, on the privacy page both paragraphs before the update check box,
+  and on the finish page the title and two sentences before Run. The text on
+  those three pages is now a read-only field that looks the same, is left out
+  of that description, and is read with Shift+Tab and the arrow keys, like a
+  license text. The finish page keeps its title as a label (#1091).
 
 ### Repo
 

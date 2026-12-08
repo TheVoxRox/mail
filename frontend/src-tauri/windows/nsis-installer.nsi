@@ -278,9 +278,33 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
   !insertmacro MULTIUSER_PAGE_INSTALLMODE
 !endif
 
+; Text a page shows to be read, put where NVDA does not read it unasked. NVDA
+; announces a page as a "property page" whose description is every label on
+; it, and speaks that description before the control that has focus. Heard
+; with NVDA, the reinstall page read its message before the option focus starts
+; on, the privacy page both of its paragraphs before the checkbox, and the
+; finish page its title and two sentences before Run, so the one decision on
+; each page came last. A read-only multi-line field is left out of that
+; description, looks like the label it replaces, and is read on demand with
+; Shift+Tab and the arrow keys, the way a license text is. Called like
+; ${NSD_CreateLabel}: x y width height text, and pushes the field's handle.
+!define CreateReadOnlyText "nsDialogs::CreateControl EDIT ${DEFAULT_STYLES}|${WS_TABSTOP}|${ES_MULTILINE}|${ES_READONLY}|${ES_AUTOVSCROLL} 0"
+
 ; 3. Custom page to ask user if he wants to reinstall/uninstall
 ;    only if a previous installation was detected
+;
+;    The page is the bundler's own pages\reinstall.nsh, and its message is its
+;    one label. For the length of the include ${NSD_CreateLabel} creates a
+;    read-only text field instead (CreateReadOnlyText above); the define is
+;    expanded where the page's function is compiled, so nothing after the
+;    include sees the change.
+!define NSD_CreateLabel_OF_NSDIALOGS "${NSD_CreateLabel}"
+!undef NSD_CreateLabel
+!define NSD_CreateLabel "${CreateReadOnlyText}"
 !include "pages\reinstall.nsh"
+!undef NSD_CreateLabel
+!define NSD_CreateLabel "${NSD_CreateLabel_OF_NSDIALOGS}"
+!undef NSD_CreateLabel_OF_NSDIALOGS
 Page custom PageReinstall PageLeaveReinstall
 
 ; 3a. Privacy page: what the application sends over the network, and whether it
@@ -316,7 +340,10 @@ Function PagePrivacy
   Pop $0
   ${IfThen} $(^RTL) = 1 ${|} nsDialogs::SetRTL $(^RTL) ${|}
 
-  ${NSD_CreateLabel} 0 0 100% 84u "$(privacyPageText)"
+  ; The text is a read-only multi-line field, not a label (CreateReadOnlyText).
+  ; It comes first in the tab order, so Shift+Tab from the checkbox reaches the
+  ; link and then the text.
+  ${CreateReadOnlyText} 0 0 100% 84u "$(privacyPageText)"
   Pop $0
 
   ${NSD_CreateLink} 0 90u 100% 12u "$(privacyPolicyLink)"
@@ -329,8 +356,7 @@ Function PagePrivacy
     ${NSD_Check} $PrivacyPageCheckbox
   ${EndIf}
 
-  ; The checkbox is the decision the page exists for, so focus starts there and
-  ; a screen reader announces it together with the page.
+  ; The checkbox is the decision the page exists for, so focus starts there.
   ${NSD_SetFocus} $PrivacyPageCheckbox
   nsDialogs::Show
 FunctionEnd
@@ -371,6 +397,7 @@ FunctionEnd
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION RunMainBinary
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishPageShow
 ; Allow hooks to `!undef` or redefine the finish page defines above
 !ifmacrodef NSIS_HOOK_PREFINISHPAGE
   !insertmacro NSIS_HOOK_PREFINISHPAGE
@@ -379,6 +406,41 @@ FunctionEnd
 
 Function RunMainBinary
   nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""
+FunctionEnd
+
+; The finish page's text moves from its label into a read-only field
+; (CreateReadOnlyText), so NVDA names the Run checkbox after the title alone.
+; The field takes the label's rectangle and its place in the tab order, so
+; Shift+Tab from the checkbox reaches it. The title stays a label.
+Function FinishPageShow
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  ; The label's rectangle in the page's client coordinates: left, top, width, height
+  System::Call '*(i, i, i, i) p .r0'
+  System::Call 'user32::GetWindowRect(p $mui.FinishPage.Text, p r0)'
+  System::Call 'user32::MapWindowPoints(p 0, p $mui.FinishPage, p r0, i 2)'
+  System::Call '*$0(i .r1, i .r2, i .r3, i .r4)'
+  System::Free $0
+  IntOp $3 $3 - $1
+  IntOp $4 $4 - $2
+  ${NSD_GetText} $mui.FinishPage.Text $5
+  ${CreateReadOnlyText} $1 $2 $3 $4 "$5"
+  Pop $0
+  SetCtlColors $0 "${MUI_TEXTCOLOR}" "${MUI_BGCOLOR}"
+  ShowWindow $mui.FinishPage.Text ${SW_HIDE}
+  ; Right after the label in z-order, which is the tab order:
+  ; SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+  System::Call 'user32::SetWindowPos(p r0, p $mui.FinishPage.Text, i 0, i 0, i 0, i 0, i 0x13)'
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
 FunctionEnd
 
 ; Uninstaller Pages
