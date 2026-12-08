@@ -258,7 +258,23 @@ export interface MailDetailResponse {
 	references: string;
 	hasAttachments: boolean;
 	attachments: AttachmentResponse[];
+	/**
+	 * How the message is signed or encrypted, read by the backend from its MIME
+	 * structure. The app verifies no signature and decrypts nothing: the header
+	 * says a signed message is signed (its signature is not among the
+	 * attachments), and the content endpoint answers an encrypted one with a
+	 * sentence in place of the body.
+	 */
+	protection: MessageProtection;
 }
+
+export type MessageProtection =
+	| 'NONE'
+	| 'SMIME_SIGNED'
+	| 'OPENPGP_SIGNED'
+	| 'SMIME_ENCRYPTED'
+	| 'OPENPGP_ENCRYPTED'
+	| 'SMIME_OPAQUE';
 
 export interface MailContentResponse {
 	content: string;

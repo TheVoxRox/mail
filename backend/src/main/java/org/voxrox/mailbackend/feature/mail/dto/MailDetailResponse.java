@@ -25,5 +25,8 @@ public record MailDetailResponse(
         @Nullable String inReplyTo, @Nullable String references, boolean hasAttachments,
         List<AttachmentResponse> attachments,
         @Schema(nullable = true, description = "Conversation identifier shared by every message of the same thread. "
-                + "Null only until the threading backfill has processed the message.") @Nullable String threadId) {
+                + "Null only until the threading backfill has processed the message.") @Nullable String threadId,
+        @Schema(description = "How the message is signed or encrypted, read from its MIME structure. The app verifies "
+                + "no signature and decrypts nothing: a signed message's signature is left out of attachments, and "
+                + "the content endpoint answers an encrypted one with a sentence saying it cannot be shown.") MessageProtection protection) {
 }

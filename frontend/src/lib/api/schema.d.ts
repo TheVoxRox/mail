@@ -1330,6 +1330,17 @@ export interface components {
 			hasAttachments?: boolean;
 			inReplyTo?: string;
 			messageId?: string;
+			/**
+			 * @description How the message is signed or encrypted, read from its MIME structure. The app verifies no signature and decrypts nothing: a signed message's signature is left out of attachments, and the content endpoint answers an encrypted one with a sentence saying it cannot be shown.
+			 * @enum {string}
+			 */
+			protection?:
+				| 'NONE'
+				| 'SMIME_SIGNED'
+				| 'OPENPGP_SIGNED'
+				| 'SMIME_ENCRYPTED'
+				| 'OPENPGP_ENCRYPTED'
+				| 'SMIME_OPAQUE';
 			/** Format: date-time */
 			receivedAt?: string;
 			/** @description Only ever present on the user's own draft/sent copies; received mail never carries the header. */

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
 	import { page } from '$app/state';
-	import type { ContactResponse, MailDetailResponse } from '#lib/types.js';
+	import type { ContactResponse, MailDetailResponse, MessageProtection } from '#lib/types.js';
 	import { _, appLocale } from '#lib/i18n/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Surface } from '#lib/components/ui/surface/index.js';
@@ -81,6 +81,20 @@
 	 * the component functional outside the mail route (e.g. in an isolated
 	 * story / dev preview) without throwing.
 	 */
+	/*
+	 * A signed message says so, and says that the signature goes unchecked: the
+	 * app verifies none, so it can vouch neither for who signed nor for the text
+	 * being unchanged since. A sentence of its own after the date rather than a
+	 * mark by the sender, which would read as the app vouching for the sender.
+	 * Encrypted messages are not named here: the content endpoint puts their
+	 * sentence where the body would be, which is where the reader lands.
+	 */
+	const SIGNED_NOTICES: Partial<Record<MessageProtection, string>> = {
+		SMIME_SIGNED: 'detail.signedSmime',
+		OPENPGP_SIGNED: 'detail.signedOpenpgp'
+	};
+	const signedNotice = $derived(SIGNED_NOTICES[detail.protection]);
+
 	const heading: MessageHeadingContext = getContext<MessageHeadingContext>(
 		MESSAGE_HEADING_CONTEXT_KEY
 	) ?? { level: 2, showBackButton: true };
@@ -161,6 +175,9 @@
 				<span class="mr-1.5 font-medium text-foreground">{$_('detail.date')}</span>
 				{formatFullDateTime(detail.receivedAt, $appLocale ?? 'cs')}
 			</p>
+			{#if signedNotice}
+				<p>{$_(signedNotice)}</p>
+			{/if}
 		</div>
 	</Surface>
 </div>

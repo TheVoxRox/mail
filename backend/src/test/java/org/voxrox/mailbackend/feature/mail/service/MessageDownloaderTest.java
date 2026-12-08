@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
@@ -37,10 +38,12 @@ import org.voxrox.mailbackend.core.config.MailClientProperties;
 import org.voxrox.mailbackend.core.config.mail.SyncProperties;
 import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.contact.service.CorrespondentService;
+import org.voxrox.mailbackend.feature.mail.dto.MessageProtection;
 import org.voxrox.mailbackend.feature.mail.entity.FolderSyncStateEntity;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageStableId;
+import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 
@@ -69,6 +72,8 @@ class MessageDownloaderTest {
     @Mock
     private PendingServerMoveRepository pendingMoves;
     @Mock
+    private MessageProtectionRepository protections;
+    @Mock
     private Folder folder;
     @Mock
     private UIDFolder uidFolder;
@@ -80,7 +85,7 @@ class MessageDownloaderTest {
     @BeforeEach
     void setUp() {
         downloader = new MessageDownloader(messageRepository, messageFetcher, syncStateService, transactionTemplate,
-                mailProps, messageMapper, threadingService, correspondentService, pendingMoves);
+                mailProps, messageMapper, threadingService, correspondentService, pendingMoves, protections);
 
         account = new AccountEntity();
         account.setId(ACCOUNT_ID);
@@ -373,6 +378,45 @@ class MessageDownloaderTest {
             // Only the not-yet-persisted message is inserted — no (account, folder, uid)
             // unique-constraint failure, no aborted batch.
             verify(messageRepository).saveAll(List.of(e2));
+        }
+    }
+
+    @Nested
+    @DisplayName("protection of a stored message")
+    class ProtectionOfAStoredMessage {
+
+        @Test
+        @DisplayName("Records the protection of each newly stored signed or encrypted message, and only of those")
+        void recordsProtectionOfNewlyStoredMessages() throws Exception {
+            syncState.setLastKnownUid(950L);
+            Message m1 = mock(Message.class);
+            Message m2 = mock(Message.class);
+            Message m3 = mock(Message.class);
+            when(uidFolder.getUIDNext()).thenReturn(1003L);
+            when(uidFolder.getMessagesByUID(951L, 1002L)).thenReturn(new Message[]{m1, m2, m3});
+            when(uidFolder.getUID(m3)).thenReturn(1002L);
+            // 1000 is signed but already stored by a concurrent sync, 1001 is signed and
+            // new, 1002 is neither.
+            FetchedMessage dto1 = fetchedMessage(1000L, MessageProtection.SMIME_SIGNED);
+            FetchedMessage dto2 = fetchedMessage(1001L, MessageProtection.OPENPGP_SIGNED);
+            FetchedMessage dto3 = fetchedMessage(1002L);
+            when(messageFetcher.fetchBatch(any(), eq(uidFolder), eq(FOLDER))).thenReturn(List.of(dto1, dto2, dto3));
+            MessageEntity e1 = entityWithUid(1000L);
+            MessageEntity e2 = entityWithUid(1001L);
+            MessageEntity e3 = entityWithUid(1002L);
+            e2.setId(72L);
+            e3.setId(73L);
+            when(messageMapper.toEntity(dto1, account, FOLDER, syncState.getUidValidity())).thenReturn(e1);
+            when(messageMapper.toEntity(dto2, account, FOLDER, syncState.getUidValidity())).thenReturn(e2);
+            when(messageMapper.toEntity(dto3, account, FOLDER, syncState.getUidValidity())).thenReturn(e3);
+            when(messageRepository.findExistingUids(ACCOUNT_ID, FOLDER, List.of(1000L, 1001L, 1002L)))
+                    .thenReturn(List.of(1000L));
+            when(messageRepository.saveAll(List.of(e2, e3))).thenReturn(List.of(e2, e3));
+
+            downloader.syncNewMessages(context());
+
+            verify(protections).upsert(72L, "OPENPGP_SIGNED");
+            verifyNoMoreInteractions(protections);
         }
     }
 
@@ -744,7 +788,11 @@ class MessageDownloaderTest {
     }
 
     private static FetchedMessage fetchedMessage(long uid) {
+        return fetchedMessage(uid, MessageProtection.NONE);
+    }
+
+    private static FetchedMessage fetchedMessage(long uid, MessageProtection protection) {
         return new FetchedMessage(uid, "Subject", "from@example.com", "to@example.com", null, null,
-                LocalDateTime.of(2026, 1, 1, 10, 0), false, false, false, null, null, null, List.of());
+                LocalDateTime.of(2026, 1, 1, 10, 0), false, false, false, null, null, null, List.of(), protection);
     }
 }

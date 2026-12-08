@@ -5,12 +5,13 @@ import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 import org.voxrox.mailbackend.feature.mail.dto.AttachmentResponse;
+import org.voxrox.mailbackend.feature.mail.dto.MessageProtection;
 
 /**
- * What the sync knows about a message before it is persisted: headers, flags
- * and attachment metadata, never the body, which is fetched on first open.
- * {@link MessageFetcher} produces it from IMAP and
- * {@link DraftPersistenceService} from a draft it has just appended;
+ * What the sync knows about a message before it is persisted: headers, flags,
+ * attachment metadata and how the message is signed or encrypted, never the
+ * body, which is fetched on first open. {@link MessageFetcher} produces it from
+ * IMAP and {@link DraftPersistenceService} from a draft it has just appended;
  * {@code MessageMapper.toEntity} turns it into a row. It is never serialized —
  * the REST shape of a stored message is {@code MailDetailResponse}.
  * <p>
@@ -22,7 +23,7 @@ import org.voxrox.mailbackend.feature.mail.dto.AttachmentResponse;
 public record FetchedMessage(long uid, @Nullable String subject, @Nullable String sender, @Nullable String recipientsTo,
         @Nullable String recipientsCc, @Nullable String recipientsBcc, LocalDateTime receivedAt, boolean seen,
         boolean flagged, boolean answered, @Nullable String messageId, @Nullable String inReplyTo,
-        @Nullable String references, List<AttachmentResponse> attachments) {
+        @Nullable String references, List<AttachmentResponse> attachments, MessageProtection protection) {
 
     public boolean hasAttachments() {
         return !attachments.isEmpty();

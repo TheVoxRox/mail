@@ -17,6 +17,7 @@ import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.mail.dto.AttachmentResponse;
 import org.voxrox.mailbackend.feature.mail.dto.MailDetailResponse;
 import org.voxrox.mailbackend.feature.mail.dto.MailSummaryResponse;
+import org.voxrox.mailbackend.feature.mail.dto.MessageProtection;
 import org.voxrox.mailbackend.feature.mail.entity.AttachmentEntity;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.service.FetchedMessage;
@@ -67,7 +68,8 @@ class MessageMapperTest {
                 "bcc@example.com", RECEIVED_AT, true, // seen
                 false, // flagged
                 true, // answered
-                "<msg-001@example.com>", "<reply-to@example.com>", "<ref1@example.com> <ref2@example.com>", List.of()); // attachments
+                "<msg-001@example.com>", "<reply-to@example.com>", "<ref1@example.com> <ref2@example.com>", List.of(), // attachments
+                MessageProtection.NONE);
     }
 
     private FetchedMessage createFetchedWithAttachments() {
@@ -75,7 +77,8 @@ class MessageMapperTest {
                 new AttachmentResponse("1.2", "image.png", "image/png", 2048));
 
         return new FetchedMessage(42L, "Message with attachment", "sender@example.com", "recipient@example.com", null,
-                null, RECEIVED_AT, false, true, false, "<msg-002@example.com>", null, null, attachments);
+                null, RECEIVED_AT, false, true, false, "<msg-002@example.com>", null, null, attachments,
+                MessageProtection.NONE);
     }
 
     private MessageEntity createEntity() {
@@ -224,7 +227,7 @@ class MessageMapperTest {
             var entity = createEntity();
 
             // Act
-            MailDetailResponse result = mapper.toDto(entity);
+            MailDetailResponse result = mapper.toDto(entity, MessageProtection.NONE);
 
             // Assert
             assertThat(result.stableId()).isEqualTo("abc123def456");
@@ -242,6 +245,7 @@ class MessageMapperTest {
             assertThat(result.references()).isEqualTo("<ref1@example.com> <ref2@example.com>");
             assertThat(result.hasAttachments()).isFalse();
             assertThat(result.attachments()).isEmpty();
+            assertThat(result.protection()).isEqualTo(MessageProtection.NONE);
         }
 
         @Test
@@ -252,7 +256,7 @@ class MessageMapperTest {
             entity.setSender(null);
             LocaleContextHolder.setLocale(Locale.ENGLISH);
 
-            MailDetailResponse result = mapper.toDto(entity);
+            MailDetailResponse result = mapper.toDto(entity, MessageProtection.NONE);
 
             assertThat(result.subject()).isEqualTo("(No subject)");
             assertThat(result.sender()).isEqualTo("[Unknown sender]");
@@ -265,7 +269,7 @@ class MessageMapperTest {
             var entity = createEntityWithAttachments();
 
             // Act
-            MailDetailResponse result = mapper.toDto(entity);
+            MailDetailResponse result = mapper.toDto(entity, MessageProtection.NONE);
 
             // Assert
             assertThat(result.hasAttachments()).isTrue();

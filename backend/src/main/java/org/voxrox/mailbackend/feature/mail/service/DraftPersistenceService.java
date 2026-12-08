@@ -18,6 +18,7 @@ import org.voxrox.mailbackend.feature.mail.dto.AttachmentResponse;
 import org.voxrox.mailbackend.feature.mail.dto.DraftRequest;
 import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
 import org.voxrox.mailbackend.feature.mail.dto.MailRequest;
+import org.voxrox.mailbackend.feature.mail.dto.MessageProtection;
 import org.voxrox.mailbackend.feature.mail.entity.DraftRecipientsEntity;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
@@ -576,7 +577,7 @@ public class DraftPersistenceService {
                     : account.getEmail();
             FetchedMessage appended = new FetchedMessage(uid, request.subject(), sender, request.to(), request.cc(),
                     request.bcc(), LocalDateTime.now(), false, false, false, identity.messageId(), request.inReplyTo(),
-                    request.references(), attachments);
+                    request.references(), attachments, MessageProtection.NONE);
             MessageEntity entity = messageMapper.toEntity(appended, account, identity.draftsFolder(), uidValidity);
             if (!identity.stableId().equals(entity.getStableId())) {
                 // Never expected — both sides derive from the same Message-ID. Guards

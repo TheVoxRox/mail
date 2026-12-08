@@ -38,6 +38,7 @@ import org.voxrox.mailbackend.feature.account.service.AccountService;
 import org.voxrox.mailbackend.feature.mail.dto.*;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
+import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 
 /**
@@ -75,6 +76,8 @@ class MailFacadeTest {
     private RemoteImageAllowlistService remoteImageAllowlistService;
     @Mock
     private ConversationViewService conversationViewService;
+    @Mock
+    private MessageProtectionRepository protectionRepository;
 
     /*
      * Real (not mocked) so the wrapped write actually runs: withDbWriteRetry
@@ -420,11 +423,12 @@ class MailFacadeTest {
     class GetEmailDetail {
 
         @Test
-        @DisplayName("Returns the mapped detail without fetching the body")
+        @DisplayName("Returns the mapped detail, with the stored protection, without fetching the body")
         void shouldReturnDetailWithoutFetchingBody() {
             when(messageRepository.findByStableIdWithAttachments(STABLE_ID)).thenReturn(Optional.of(entity));
+            when(protectionRepository.kindOf(MESSAGE_ID)).thenReturn(MessageProtection.SMIME_SIGNED);
             MailDetailResponse expectedDetail = dummyDetailResponse();
-            when(mapper.toDto(entity)).thenReturn(expectedDetail);
+            when(mapper.toDto(entity, MessageProtection.SMIME_SIGNED)).thenReturn(expectedDetail);
 
             MailDetailResponse result = mailFacade.getEmailDetailByStableId(STABLE_ID);
 
@@ -1011,6 +1015,6 @@ class MailFacadeTest {
     private MailDetailResponse dummyDetailResponse() {
         return new MailDetailResponse(STABLE_ID, FOLDER_INBOX, "Test subject", "Alice <alice@example.com>", null, null,
                 null, LocalDateTime.of(2026, 1, 15, 10, 0), false, false, false, null, null, null, false, List.of(),
-                null);
+                null, MessageProtection.NONE);
     }
 }

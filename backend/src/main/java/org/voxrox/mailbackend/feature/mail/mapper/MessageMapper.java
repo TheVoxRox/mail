@@ -10,6 +10,7 @@ import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.mail.dto.AttachmentResponse;
 import org.voxrox.mailbackend.feature.mail.dto.MailDetailResponse;
 import org.voxrox.mailbackend.feature.mail.dto.MailSummaryResponse;
+import org.voxrox.mailbackend.feature.mail.dto.MessageProtection;
 import org.voxrox.mailbackend.feature.mail.entity.AttachmentEntity;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.service.FetchedMessage;
@@ -73,13 +74,14 @@ public class MessageMapper {
         return entity;
     }
 
-    public MailDetailResponse toDto(MessageEntity entity) {
+    public MailDetailResponse toDto(MessageEntity entity, MessageProtection protection) {
         return new MailDetailResponse(entity.getStableId(), entity.getFolderName(), displaySubject(entity.getSubject()),
                 displaySender(entity.getSender()), entity.getRecipientsTo(), entity.getRecipientsCc(),
                 entity.getRecipientsBcc(), entity.getReceivedAt(), entity.isSeen(), entity.isFlagged(),
                 entity.isAnswered(), entity.getMessageId(), entity.getInReplyTo(), entity.getReferences(),
                 entity.isHasAttachments(),
-                entity.getAttachments().stream().map(AttachmentResponse::fromEntity).toList(), entity.getThreadId());
+                entity.getAttachments().stream().map(AttachmentResponse::fromEntity).toList(), entity.getThreadId(),
+                protection);
     }
 
     /**

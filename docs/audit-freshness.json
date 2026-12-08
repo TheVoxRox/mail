@@ -50,23 +50,34 @@
   ],
   "docs/API_SURFACE_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/exception": "757d2f5390939ade09a04d4dea57cdac6e2ffbb3"
+      "backend/src/main/java/org/voxrox/mailbackend/exception": "757d2f5390939ade09a04d4dea57cdac6e2ffbb3",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "6a86701ff041808c9c3630f635a8d668e60f48a6"
     },
     "acknowledgements": [
       {
         "date": "2026-12-07",
         "note": "#1078 follow-up, recorded as 1.38 by its author: ErrorCode alone moved under exception, gaining FOLDER_BEING_EMPTIED for the 409 MailFacade.executeMove now answers when the source folder is being emptied, with the fixed text of error.folder.beingEmptied and no argument. No endpoint, parameter, bound, handler or text built from an exception moves. Waits for an independent pass. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-08",
+        "note": "Signed and encrypted mail labelled (feat/signed-mail-label), by its author: under dto, MailDetailResponse gains one response field, protection, an enum of six constants (MessageProtection, new in the same package) that the sync reads from the message's MIME structure and stores in message_protection (V4); the OpenAPI snapshot carries it. No endpoint, parameter, request field, bound, validation rule, error path or text built from an exception moves, and the detail is still read from the local database alone. Waits for an independent pass. Verdict unchanged."
       }
     ]
   },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "a305b6cd713b94b8059dbcb017ebe869678b147b"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "740897ce31c4d07686c0ec15f4593126abd4f2d1",
+      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "3601021396efad37224af23add0d84c2a6479310",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/mapper/MessageMapper.java": "536d55a559bf555f83f3a160ca75f539625cf7ed"
     },
     "acknowledgements": [
       {
         "date": "2026-12-07",
         "note": "#1078 follow-up, recorded as 2.3 by its author (section 4m): the two items the pass of 2.2 recorded, fixed. FolderEmptyingGuard is one lock around the record of a move out of a folder (MailFacade.executeMove) and the mark emptyFolder sets before its replay and first share, so a move is either seen by every share or refused with a 409; a second emptying of the folder is refused; the mark goes in a finally. EmptyingProgress bounds the shares: removed UIDs only rise, a spared one excepted, and the total stays within the first selection's count, both checked before a share's STORE. Every changed line under service was read; no fetch, parse, persistence, TLS or sign-in bound moves. Waits for an independent pass. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-08",
+        "note": "Signed and encrypted mail labelled (feat/signed-mail-label), by its author: MessageFetcher reads MimePartExtractor.protectionOf from the BODYSTRUCTURE the FetchProfile already fetches (the top-level Content-Type, cached by Angus, and for multipart/signed the type of its second part), no IMAP command and no body byte added, failing soft into the envelope-only stub as the attachment walk does; MessageDownloader writes a message_protection row (V4) per stored signed or encrypted message in the batch transaction; MailContentService answers a stored encrypted kind without IMAP, otherwise reads the kind from the server copy before the bounded body read and records it best-effort, as markBodyOversize does; MessageMapper.toDto takes the kind. No timeout, lock, lane, retry, bound or TLS line moves. Waits for an independent pass. Verdict unchanged."
       }
     ]
   },
@@ -83,12 +94,18 @@
   },
   "docs/CONTENT_RENDERING_AUDIT.md": {
     "reviewedTrees": {
-      "frontend/src/lib/components/message-detail": "8c55e291c8564a56c55b95f2a2798faffec44aae"
+      "frontend/src/lib/components/message-detail": "bcdfa94df91386a47e1ad7d39c1eb0c80e986cdb",
+      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "3601021396efad37224af23add0d84c2a6479310",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "9c5bf2b353260bf6250bd3751f6f0fe30f7fc3f1"
     },
     "acknowledgements": [
       {
         "date": "2026-11-30",
         "note": "#1055: two controls under message-detail. The remote-images 'Always allow' button goes from disabled to aria-disabled while its request runs, and Button refuses a press meanwhile, so the per-sender trust is still written once per press and only by the user's press. The Move trigger stays aria-disabled during a move and its menu refuses to open, where the trigger used to be disabled. No sanitizer, iframe sandbox, CSP, remote-image blocking, link handling or srcdoc line moves; every changed line was read. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-08",
+        "note": "Signed and encrypted mail labelled (feat/signed-mail-label), recorded as 2.4 by its author: MimePartExtractor.protectionOf reads Content-Type headers only and leaves the signature part of a multipart/signed out of the attachment metadata; MailContentService serves a localized sentence through escapePlainText in place of the body of an encrypted message, never persisted, never quoted, which corrects section 1's claim that the oversize placeholder is the only body served without persistence; MessageHeaderCard shows a signed message's sentence as i18n text, no markup. No sanitizer, iframe sandbox, CSP, remote-image blocking, link handling or srcdoc line moves. Waits for an independent pass. Verdict unchanged."
       }
     ]
   },

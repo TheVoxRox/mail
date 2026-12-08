@@ -8,10 +8,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.voxrox.mailbackend.core.config.MailClientProperties;
 import org.voxrox.mailbackend.feature.contact.service.CorrespondentService;
+import org.voxrox.mailbackend.feature.mail.dto.MessageProtection;
 import org.voxrox.mailbackend.feature.mail.entity.FolderSyncStateEntity;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageStableId;
+import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 import org.voxrox.mailbackend.util.LogCategory;
@@ -47,12 +49,14 @@ public class MessageDownloader {
     private final ThreadingService threadingService;
     private final CorrespondentService correspondentService;
     private final PendingServerMoveRepository pendingMoves;
+    private final MessageProtectionRepository protections;
 
     public MessageDownloader(MessageRepository messageRepository, MessageFetcher messageFetcher,
             SyncStateService syncStateService, TransactionTemplate transactionTemplate, MailClientProperties mailProps,
             MessageMapper messageMapper, ThreadingService threadingService, CorrespondentService correspondentService,
-            PendingServerMoveRepository pendingMoves) {
+            PendingServerMoveRepository pendingMoves, MessageProtectionRepository protections) {
         this.pendingMoves = pendingMoves;
+        this.protections = protections;
         this.messageRepository = messageRepository;
         this.messageFetcher = messageFetcher;
         this.syncStateService = syncStateService;
@@ -381,6 +385,7 @@ public class MessageDownloader {
                 for (MessageEntity entity : saved) {
                     threadingService.assignThread(entity, ctx.account());
                 }
+                saveProtections(downloaded, saved);
                 /*
                  * Correspondent harvesting rides the same batch, and deliberately only over
                  * `saved` — dropAlreadyPersisted has already removed the rows this folder
@@ -414,6 +419,32 @@ public class MessageDownloader {
                 syncStateService.updateLastKnownUid(ctx.syncState().getId(), highestUid);
             }
         });
+    }
+
+    /**
+     * Records how each newly stored message is signed or encrypted, in the batch's
+     * transaction so a rolled-back batch leaves no row for a message it did not
+     * store. Matched by UID, which is unique within the folder's batch and which
+     * neither filter nor {@link #disambiguateStableIds} changes. Most batches have
+     * nothing to record: a row exists only for a message that is signed or
+     * encrypted.
+     */
+    private void saveProtections(List<FetchedMessage> downloaded, List<MessageEntity> saved) {
+        Map<Long, MessageProtection> byUid = new HashMap<>();
+        for (FetchedMessage message : downloaded) {
+            if (message.protection() != MessageProtection.NONE) {
+                byUid.put(message.uid(), message.protection());
+            }
+        }
+        if (byUid.isEmpty()) {
+            return;
+        }
+        for (MessageEntity entity : saved) {
+            MessageProtection protection = byUid.get(entity.getUid());
+            if (protection != null) {
+                protections.upsert(entity.getId(), protection.name());
+            }
+        }
     }
 
     /**

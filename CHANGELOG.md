@@ -19,8 +19,29 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+### Backend
+
+- A message signed with S/MIME or OpenPGP no longer lists its signature
+  (`smime.p7s`, `OpenPGP_signature.asc`) as an attachment, and no longer
+  carries the paperclip when nothing else is attached. The signature was a
+  file nobody could use, and it is what mail from a Czech authority or company
+  signed with a qualified certificate carries. The app still verifies no signature
+  (docs/DECISIONS.md, "Signed mail is labelled, not verified"). The message
+  detail says how a message is signed or encrypted, from a new
+  `message_protection` table (V4); signed messages already stored are
+  recognized by the signature attachment they kept, and lose it (#1098).
+- An encrypted message (S/MIME or OpenPGP) opens with a sentence where its
+  body would be, saying the app cannot open encrypted messages and where to
+  read it, instead of an empty body. Its encrypted part stays an attachment,
+  so it can be saved and opened in a program that holds the key. The sentence
+  is never quoted into a reply or forward (#1098).
+
 ### Frontend
 
+- A signed message says so in its header, after the date: "This message is
+  digitally signed (S/MIME). The app does not verify the signature." The
+  second sentence is the point: without it the line would read as the app
+  vouching for the sender, which it cannot do (#1098).
 - In the conversation view, Delete on a list row deletes that row, as it does
   in the flat list (#1093). Until now the row left the key to the open
   message's shortcut, so with a message open in the reading pane and focus
@@ -50,6 +71,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   updater, the reworked installer's first such hand-over outside the smoke,
   with `V3__Pending_server_writes` applied after its pre-migration backup
   (#1096).
+- The content-rendering audit 2.4 records the sentence served for an encrypted
+  message as a second body that is never persisted, and the drift of
+  signed-mail labelling is acknowledged in the content-rendering, IMAP/SMTP and
+  API-surface audits; each waits for an independent pass (#1098).
 
 ## [0.2.2-beta.2] - 2026-12-08
 
