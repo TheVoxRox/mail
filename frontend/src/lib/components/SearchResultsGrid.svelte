@@ -3,7 +3,7 @@
 	import { folders } from '#lib/stores/folders.js';
 	import { folderLabelByRef } from '#lib/mail/folderLabel.js';
 	import { messageStatusLabel } from '#lib/mail/messageStatus.js';
-	import { markMessagesSeen } from '#lib/mail/mailbox.js';
+	import { archiveMessage, deleteMessages, markMessagesSeen } from '#lib/mail/mailbox.js';
 	import { readStateShortcut } from '#lib/shortcuts/globalShortcuts.js';
 	import { markSearchResultSeenLocally } from '#lib/stores/search.js';
 	import MessageRowActionsMenu from '#lib/components/MessageRowActionsMenu.svelte';
@@ -37,13 +37,15 @@
 		onSelect: (message: MailSummaryResponse) => void;
 		/**
 		 * Re-run the search after a row action mutated a result
-		 * (move/delete/flag/seen). Carries the row it was invoked on so the
-		 * caller can hand focus to a neighbour if that row is now gone.
+		 * (move/delete/flag/seen, from the row menu or Delete/Backspace). Carries
+		 * the row it was invoked on so the caller can hand focus back to it, or
+		 * to a neighbour if that row is now gone.
 		 */
 		onAfterAction: (message: MailSummaryResponse) => void;
 		/**
 		 * Row to put focus back on once the grid renders — the result whose
-		 * detail was just closed, or the neighbour of a row an action removed.
+		 * detail was just closed, the row an action left in place, or the
+		 * neighbour of a row an action removed.
 		 * The grid unmounts both while the detail shows and while the search
 		 * reloads, so a roving position cannot survive inside it.
 		 */
@@ -106,12 +108,46 @@
 			if (!event.repeat) void markResultSeen(message.stableId, seen);
 			return;
 		}
+		// Plain Delete and Backspace, as in the message list: Delete takes what the
+		// row menu's delete takes, Backspace moves the result to the Archive
+		// folder. A modified one falls through to the navigation below, which has
+		// no use for it. Repeat dropped: each searches again, and a held key would
+		// act on whichever result the cursor lands on next.
+		const unmodified = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+		if (event.key === 'Delete' && unmodified) {
+			event.preventDefault();
+			if (!event.repeat) void actOnResult(message, () => deleteMessages([message.stableId]));
+			return;
+		}
+		if (event.key === 'Backspace' && unmodified) {
+			event.preventDefault();
+			if (!event.repeat) {
+				void actOnResult(message, () => archiveMessage(message.stableId, message.folderName));
+			}
+			return;
+		}
 		grid.navigate(event, rowIndex, results.content.length);
 	}
 
 	async function markResultSeen(stableId: string, seen: boolean): Promise<void> {
 		const result = await markMessagesSeen([stableId], seen);
 		if (result.succeeded > 0) markSearchResultSeenLocally(stableId, seen);
+	}
+
+	/**
+	 * Delete or Backspace on a result, then the search again, as after the row
+	 * menu's delete and move: the screen shows where the result went, and puts
+	 * focus on the neighbour when it is gone or back on it when it is still a
+	 * match. Not when nothing moved — a cancelled trash confirmation, nowhere to
+	 * archive to, a failed request — since searching again unmounts the grid and
+	 * would only take the cursor off a row that has not changed.
+	 */
+	async function actOnResult(
+		message: MailSummaryResponse,
+		action: () => Promise<{ succeeded: number } | undefined>
+	): Promise<void> {
+		const result = await action();
+		if (result && result.succeeded > 0) onAfterAction(message);
 	}
 
 	/**
@@ -147,8 +183,8 @@
 	}
 
 	/*
-	 * Coming back from a result's detail, or from a row action that removed a
-	 * row: the grid mounts fresh, so focus would start over at the first row
+	 * Coming back from a result's detail, or from a row action and the search
+	 * after it: the grid mounts fresh, so focus would start over at the first row
 	 * (or fall to <body>). Deferred a frame so the move lands after the page
 	 * finished swapping the detail out.
 	 */

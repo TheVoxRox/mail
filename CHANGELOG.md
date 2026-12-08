@@ -19,6 +19,26 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+### Frontend
+
+- In the conversation view, Delete on a list row deletes that row, as it does
+  in the flat list (#1093). Until now the row left the key to the open
+  message's shortcut, so with a message open in the reading pane and focus
+  moved to another row, Delete deleted the open message instead, and with none
+  open it did nothing. A conversation row deletes what its row menu's Delete
+  does, the conversation's messages in the folder in view, and a thread row its
+  one message, with the same confirmation in the trash, the same announcement
+  and focus on the next row afterwards. A held key deletes one row, not one per
+  repeat.
+- Delete and Backspace work on a row of the search results too, as Settings ›
+  Keyboard shortcuts has long said they do (#1093): Delete deletes the result,
+  as its row menu does, and Backspace moves it to the Archive folder. Focus goes
+  back to the row afterwards when the result is still a match, and to the next
+  one when it is gone. Until now neither key did anything there and said
+  nothing. A star, read state or move from the row menu of a result that stays
+  in the results now keeps focus on the row too, where searching again used to
+  drop it.
+
 ### Repo
 
 - The `v0.2.2-beta.2` release decision: §9 of the 2026-12-08 sheet, with no

@@ -989,6 +989,29 @@
 	}
 
 	/**
+	 * Delete on a row. It takes what the row menu's delete takes — the whole
+	 * conversation in this folder, or the one member — through the same path, so
+	 * the trash confirmation, the announcement and the focus afterwards are the
+	 * menu's. Claimed from the open-message handler, which would delete the open
+	 * message instead of the row in focus (#1093). A member from another folder
+	 * has no menu, but deleting it reaches nothing beyond that one message, so it
+	 * goes too, as archiveRow takes it — under its own folder's role rather than
+	 * the view's, so the trash confirmation answers for the folder the message
+	 * is in (the actions cell explains why that matters). Auto-repeat is dropped
+	 * by the caller, as for Backspace.
+	 */
+	function deleteRow(row: VisibleRow): void {
+		const folderName = row.kind === 'conversation' ? currentFolderName : row.message.folderName;
+		void runRowAction(row, (ids, ctx) =>
+			deleteConversationMembers(ids, {
+				...ctx,
+				folderName,
+				folderRole: folderRoleByRef.get(folderName)
+			})
+		);
+	}
+
+	/**
 	 * Backspace on a row, Outlook's archive. It takes what the row menu's move
 	 * takes — the whole conversation in this folder, or the one member — and
 	 * claims the key from the open-message handler, which would archive only the
@@ -1054,13 +1077,15 @@
 			openRow(row);
 			return;
 		}
-		if (
-			event.key === 'Backspace' &&
-			!event.ctrlKey &&
-			!event.metaKey &&
-			!event.altKey &&
-			!event.shiftKey
-		) {
+		// Plain Delete and Backspace only, as in the flat list: a modified one falls
+		// through to the navigation below, which has no use for it.
+		const unmodified = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+		if (event.key === 'Delete' && unmodified) {
+			event.preventDefault();
+			if (!event.repeat) deleteRow(row);
+			return;
+		}
+		if (event.key === 'Backspace' && unmodified) {
 			event.preventDefault();
 			if (!event.repeat) archiveRow(row);
 			return;

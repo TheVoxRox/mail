@@ -222,9 +222,16 @@
 		const pending = pendingRowRemoval;
 		if (!pending) return;
 		pendingRowRemoval = null;
-		// The row survived (flag / mark read) — the menu already returned focus
-		// to its own trigger, which is still mounted.
-		if ($searchState.page.content.some((row) => row.stableId === pending.stableId)) return;
+		/*
+		 * The row survived: a star, a read state, or a move to a folder the search
+		 * still covers, as Backspace's move to the Archive folder is. Searching
+		 * again unmounted the grid all the same, so focus goes back to the row
+		 * instead of staying on <body>.
+		 */
+		if ($searchState.page.content.some((row) => row.stableId === pending.stableId)) {
+			restoreFocusStableId = pending.stableId;
+			return;
+		}
 		if (pending.neighbour) {
 			restoreFocusStableId = pending.neighbour;
 			return;
