@@ -13,6 +13,7 @@
 	import { toErrorMessage } from '#lib/api/errors.js';
 	import { saveBlobAsFile } from '#lib/download.js';
 	import { initErrorReporting } from '#lib/errorReporting.js';
+	import { takeLandingClaim } from '#lib/landingFocus.js';
 	import { sessionState } from '#lib/stores/session.js';
 	import { accountsState } from '#lib/stores/accounts.js';
 	import { backendSidecarState } from '#lib/backend/sidecar.js';
@@ -282,6 +283,8 @@
 	 * input.
 	 */
 	function focusLandingIfUnclaimed() {
+		// A page that focuses once its data is in said so while it rendered.
+		if (takeLandingClaim()) return;
 		const active = document.activeElement;
 		const isDefaultFocus =
 			!active || active === document.body || active === document.documentElement;

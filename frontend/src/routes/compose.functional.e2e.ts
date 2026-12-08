@@ -1633,4 +1633,90 @@ test.describe('Koncept, jehož text aplikace neumí ukázat', () => {
 			)
 		).toBeVisible();
 	});
+
+	/*
+	 * Heard with NVDA. The composer drew its form while the draft loaded and the
+	 * layout focused the form's heading; the notice then threw the form away,
+	 * focus fell to the body, and NVDA said "unknown" before the notice's
+	 * heading. Drawing no form while loading let the layout land on <main>
+	 * instead, which NVDA read whole, notice and all, before the heading. The
+	 * content answers late here, so the layout's landing surely comes first.
+	 */
+	test('k oznámení vede fokus rovnou na jeho nadpis', async ({ page }) => {
+		await slowContentWithFocusTrail(page);
+		await openApp(page, '/mail/1/DRAFTS');
+		await page.getByText('Zašifrovaný koncept').click();
+
+		// While it loads, the composer says so and offers nothing to edit or send.
+		// Counted at once: a retrying assertion would pass once the notice is in.
+		await expect(
+			page.getByRole('status').filter({ hasText: 'Načítám rozepsanou zprávu…' })
+		).toBeVisible();
+		expect(await page.getByRole('button', { name: 'Odeslat' }).count()).toBe(0);
+
+		await expect(
+			page.getByRole('heading', { level: 1, name: 'Koncept nejde upravit' })
+		).toBeFocused();
+		expect(await focusTrail(page)).toEqual(['H1']);
+	});
+
+	/*
+	 * The same landing for a draft that does open: drawn only once it has
+	 * loaded, it must not leave the layout to land on <main>, which NVDA would
+	 * read whole with the form in it.
+	 */
+	test('běžný koncept vede fokus rovnou do textu zprávy', async ({ page }) => {
+		await slowContentWithFocusTrail(page);
+		await openApp(page, '/mail/1/DRAFTS');
+		await page.getByText('Rozepsaný koncept', { exact: true }).click();
+
+		await expect(page.getByRole('textbox', { name: 'Text zprávy' })).toBeFocused();
+		expect(await focusTrail(page)).toEqual(['TEXTAREA#compose-body']);
+	});
 });
+
+/** What `slowContentWithFocusTrail` records: every element focused on the compose route. */
+interface FocusTrailWindow {
+	__focusTrail?: Element[];
+}
+
+/**
+ * Delays every message content response by 400 ms, so a draft's prefill comes
+ * after the layout's landing focus, and records each element focused on the
+ * compose route. An init script, so call it before `openApp`.
+ */
+async function slowContentWithFocusTrail(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const trail: Element[] = [];
+		(window as FocusTrailWindow).__focusTrail = trail;
+		document.addEventListener(
+			'focusin',
+			(event) => {
+				if (location.pathname === '/compose') trail.push(event.target as Element);
+			},
+			true
+		);
+		const fetch = window.fetch.bind(window);
+		window.fetch = async (input, init) => {
+			const url = input instanceof Request ? input.url : String(input);
+			if (url.includes('/content')) await new Promise((resolve) => setTimeout(resolve, 400));
+			return fetch(input, init);
+		};
+	});
+}
+
+/**
+ * The compose route's focus trail as `TAG#id`, the body (where SvelteKit puts
+ * focus on every navigation) left out, and an element since removed marked
+ * "(removed)": focus that sat on it fell to the body when it went.
+ */
+async function focusTrail(page: Page): Promise<string[]> {
+	return page.evaluate(() =>
+		((window as FocusTrailWindow).__focusTrail ?? [])
+			.filter((element) => element !== document.body)
+			.map(
+				(element) =>
+					`${element.tagName}${element.id ? `#${element.id}` : ''}${element.isConnected ? '' : ' (removed)'}`
+			)
+	);
+}

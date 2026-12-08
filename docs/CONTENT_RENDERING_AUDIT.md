@@ -2,7 +2,7 @@
 
 |                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Version**        | 2.6                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Version**        | 2.7                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **Date**           | 2026-12-08                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **Applies to**     | VoxRox Mail v0.2.2-beta.2 (`91fd131c`), which under `Code paths` lacks only #1098: it has neither the sentence of §1 in place of an encrypted message's body nor the signature left out of the attachments, its header card says nothing of a signature, and F6 does not arise in it; every other claim holds for it. V0.2.0 (`d49c12b`) also lacks the underline on the header card's address link (#929), one renamed lambda parameter in `MailContentService` (#942), the Move button as an item of the message toolbar (#948) and the busy controls kept focusable (#1058) |
 | **Audited commit** | `0b141e4d`, the squash commit of #1098 on `main` (2.5, re-verified 2026-12-08, clearing two acknowledgements; 2.3–2.4 anchor `8bef11c`, re-verified 2026-11-18; 2.1–2.2 anchor `246b2ba`, re-verified 2026-10-25; 2.0 anchor `c0ff3b0`, re-verified 2026-09-21; 1.9 anchor `0c1b61b`; 1.7-1.8 anchor `d558098`; 1.4-1.6 anchor `cad05cb`, recorded pre-squash as `5799e8b`; 1.0–1.3 baseline: `d55b753` / `fc71cb4`)                                                                                                                                                           |
@@ -464,7 +464,16 @@ it.
   unit and e2e cases fail with the prefill's check
   switched off, and the six service cases and the facade case with the flag
   forced false, run and seen. The notice is in the per-screen a11y sweep
-  (`Koncept, který nejde upravit`). Not yet heard with a screen reader.
+  (`Koncept, který nejde upravit`).
+- **Heard with NVDA (2.7)** by the maintainer on 2026-12-08, in the dev app,
+  on a draft of their own marked encrypted in its database. The first listen
+  heard "unknown" before the heading: the composer drew its form while the
+  draft loaded, the layout focused the form's heading, and the notice threw it
+  away. #1102 draws no form until a `?draft=` has loaded and lets the composer
+  place focus itself (`claimLandingFocus`, `lib/landingFocus.ts`), and the
+  second listen heard the heading straight after the link, then both
+  paragraphs. Two `compose.functional.e2e.ts` cases hold the focus trail, for
+  this draft and for one that opens, and fail without either half of #1102.
 
 ### Note — backend `cid:` allowance — **RESOLVED by the F2 fix**
 
@@ -597,6 +606,12 @@ bridge restores working links without changing the sandbox.
 
 ## 7. Change log
 
+- **2.7** (2026-12-08) — F6's notice **heard with NVDA** by the maintainer.
+  The first listen found focus dropped on the way to it, fixed by #1102: the
+  composer draws no form until a reopened draft has loaded and places focus
+  itself. Recorded in F6. No code under `Code paths` changed; the anchor stays
+  `0b141e4d`, and F6 still waits for its independent pass. Verdict unchanged:
+  **PASS**.
 - **2.6** (2026-12-08) — **F6 fixed** (#1100), by the session that wrote the
   fix and so **waiting for an independent pass**. The content endpoint marks
   the sentence it serves in place of a body it cannot show (`bodyWithheld` on
