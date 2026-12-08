@@ -2,8 +2,8 @@
 
 |                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Version**        | 2.3                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| **Date**           | 2026-11-18                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **Version**        | 2.4                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **Date**           | 2026-12-08                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | **Applies to**     | VoxRox Mail V0.2.0 (`d49c12b`), which under `Code paths` lacks only the underline on the header card's address link (#929), one renamed lambda parameter in `MailContentService` (#942) and the Move button as an item of the message toolbar (#948)                                                                                                                                                                                                                                    |
 | **Audited commit** | `8bef11c`, the squash commit of #948 on `main` (2.3, re-verified 2026-11-18, clearing six acknowledgements; 2.1–2.2 anchor `246b2ba`, re-verified 2026-10-25; 2.0 anchor `c0ff3b0`, re-verified 2026-09-21; 1.9 anchor `0c1b61b`; 1.7-1.8 anchor `d558098`; 1.4-1.6 anchor `cad05cb`, recorded pre-squash as `5799e8b`; 1.0–1.3 baseline: `d55b753` / `fc71cb4`)                                                                                                                        |
 | **Code paths**     | `backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java`, `backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/RemoteImageAllowlistService.java`, `frontend/src/lib/mail/content-sanitizer.ts`, `frontend/src/lib/mail/mailFrame.ts`, `frontend/src/lib/components/message-detail` |
@@ -67,10 +67,12 @@ IMAP raw body
    `<div class="mail-content-wrapper">`. **Fail-closed**: any parser/sanitizer
    exception returns a "content blocked" placeholder, never raw HTML. Invoked
    from [MailContentService.getOrFetchMessageContent](../backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java)
-   and persisted, so the stored body is already sanitized. The one body served
-   _without_ persistence is the B1-1 oversize placeholder — a first-party
-   localized string routed through the same `escapePlainText` wrapper, never
-   attacker-controlled (see [IMAP_SMTP_AUDIT.md](IMAP_SMTP_AUDIT.md) §4).
+   and persisted, so the stored body is already sanitized. Two bodies are
+   served _without_ persistence, both first-party localized strings routed
+   through the same `escapePlainText` wrapper, never attacker-controlled: the
+   B1-1 oversize placeholder (see [IMAP_SMTP_AUDIT.md](IMAP_SMTP_AUDIT.md) §4)
+   and, since 2.4, the sentence in place of the body of a message encrypted in
+   S/MIME or OpenPGP, which the app cannot open (`MessageProtection.hidesContent`).
 
 2. **Frontend — stricter re-sanitize.** [content-sanitizer.ts](../frontend/src/lib/mail/content-sanitizer.ts):
    independent tag/attribute allow-list; unknown tags are unwrapped (children
@@ -478,6 +480,27 @@ bridge restores working links without changing the sandbox.
 
 ## 7. Change log
 
+- **2.4** (2026-12-08) — **a second body served without persistence: the
+  sentence of an encrypted message** (§1). `MimePartExtractor.protectionOf`
+  reads from the Content-Type of the top-level part, and for
+  `multipart/signed` of its second part, whether a message is signed or
+  encrypted in S/MIME or OpenPGP; it reads no part's bytes and verifies or
+  decrypts nothing (docs/DECISIONS.md, "Signed mail is labelled, not
+  verified"). For an encrypted message, or S/MIME the app cannot open,
+  `MailContentService` serves a localized sentence
+  (`mail.message.bodyEncryptedSmime`, `mail.message.bodyEncryptedOpenpgp`,
+  `mail.message.bodyOpaqueSmime`) through `escapePlainText`, never persisted,
+  never quoted, and without IMAP once the sync stored the protection; before
+  this the body was empty. The signature part of a `multipart/signed` is left
+  out of the attachment metadata, so it is not listed and gives no paperclip.
+  The header card shows a signed message's sentence as text
+  from the i18n bundle, no markup. Nothing the sender controls reaches a sink
+  that it did not reach before: the sanitizer, the frame's sandbox and CSP,
+  the remote-image blocking and the link handling are untouched.
+  `MimePartExtractorProtectionTest` and `MailContentServiceTest` cover it.
+  **Written by the author of the change**, so the anchor stays at 2.3's and
+  the drift is acknowledged in `docs/audit-freshness.json` until a pass
+  re-verifies it. Verdict unchanged: **PASS**.
 - **2.3** (2026-11-18) — re-verified against `8bef11c`, the squash commit of
   #948, every claim, by a session that wrote none of the delta it read,
   clearing the six acknowledgements recorded since 2026-10-27, two short of

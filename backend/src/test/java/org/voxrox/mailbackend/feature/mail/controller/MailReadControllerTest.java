@@ -49,6 +49,7 @@ import org.voxrox.mailbackend.feature.mail.dto.ConversationSummaryResponse;
 import org.voxrox.mailbackend.feature.mail.dto.MailContentResponse;
 import org.voxrox.mailbackend.feature.mail.dto.MailDetailResponse;
 import org.voxrox.mailbackend.feature.mail.dto.MailSummaryResponse;
+import org.voxrox.mailbackend.feature.mail.dto.MessageProtection;
 import org.voxrox.mailbackend.feature.mail.dto.ThreadResponse;
 import org.voxrox.mailbackend.feature.mail.service.MailFacade;
 
@@ -217,12 +218,14 @@ class MailReadControllerTest {
     @DisplayName("GET detail → 200")
     void detailOk() throws Exception {
         MailDetailResponse dto = new MailDetailResponse("abc123", "INBOX", "subj", "from@x.cz", "to@x.cz", null, null,
-                LocalDateTime.of(2026, 1, 1, 10, 0), true, false, false, "<msgid>", null, null, false, List.of(), null);
+                LocalDateTime.of(2026, 1, 1, 10, 0), true, false, false, "<msgid>", null, null, false, List.of(), null,
+                MessageProtection.SMIME_SIGNED);
         when(mailFacade.getEmailDetailByStableId("abc123")).thenReturn(dto);
 
         mockMvc.perform(get("/api/v1/messages/abc123")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.stableId").value("abc123")).andExpect(jsonPath("$.subject").value("subj"))
-                .andExpect(jsonPath("$.folderName").value("INBOX")).andExpect(jsonPath("$.uid").doesNotExist());
+                .andExpect(jsonPath("$.folderName").value("INBOX")).andExpect(jsonPath("$.uid").doesNotExist())
+                .andExpect(jsonPath("$.protection").value("SMIME_SIGNED"));
     }
 
     @Test

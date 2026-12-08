@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.voxrox.mailbackend.feature.mail.dto.AttachmentResponse;
+import org.voxrox.mailbackend.feature.mail.dto.MessageProtection;
 import org.voxrox.mailbackend.util.LogCategory;
 import org.voxrox.mailbackend.util.MimePartExtractor;
 
@@ -104,8 +105,10 @@ public class MessageFetcher {
         // appears in the list. Opening it retries the body fetch through the content
         // endpoint, which reports its own failure (see MailContentService).
         List<AttachmentResponse> attachments;
+        MessageProtection protection;
         try {
             attachments = MimePartExtractor.extractAttachmentMetadata(message, "");
+            protection = MimePartExtractor.protectionOf(message);
         } catch (MessagingException | IOException | RuntimeException e) {
             // RuntimeException too: a malformed BODYSTRUCTURE can surface as an
             // unchecked JavaMail error (e.g. getContent() not returning a Multipart),
@@ -115,6 +118,7 @@ public class MessageFetcher {
                             + "Persisting envelope-only stub; body and attachments unavailable until next sync.",
                     LogCategory.IMAP, uid, folderName, e.getMessage());
             attachments = List.of();
+            protection = MessageProtection.NONE;
         }
 
         // Threading headers (In-Reply-To, References, Message-ID) are pre-fetched by
@@ -145,7 +149,7 @@ public class MessageFetcher {
         }
 
         return new FetchedMessage(uid, safeSubject, sender, to, cc, bcc, receivedAt, seen, flagged, answered, messageId,
-                inReplyTo, references, attachments);
+                inReplyTo, references, attachments, protection);
     }
 
     private @Nullable String joinAddresses(@Nullable Address[] addresses) {

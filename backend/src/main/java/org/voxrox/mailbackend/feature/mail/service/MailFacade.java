@@ -20,6 +20,7 @@ import org.voxrox.mailbackend.feature.account.service.AccountService;
 import org.voxrox.mailbackend.feature.mail.dto.*;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
+import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.util.AuditLog;
 import org.voxrox.mailbackend.util.LogCategory;
@@ -47,13 +48,15 @@ public class MailFacade {
     private final ConversationViewService conversationViewService;
     private final RetryTemplate dbWriteRetryTemplate;
     private final FolderEmptyingGuard emptyingGuard;
+    private final MessageProtectionRepository protectionRepository;
 
     public MailFacade(MessageRepository messageRepository, MessageMapper mapper, MailSyncService mailSyncService,
             MailContentService mailContentService, ImapActionService imapActionService,
             ImapFolderService imapFolderService, AttachmentService attachmentService, AccountService accountService,
             MessageService messageService, MailDraftService mailDraftService, FolderCountCache folderCountCache,
             RemoteImageAllowlistService remoteImageAllowlistService, ConversationViewService conversationViewService,
-            @Qualifier("dbWriteRetryTemplate") RetryTemplate dbWriteRetryTemplate, FolderEmptyingGuard emptyingGuard) {
+            @Qualifier("dbWriteRetryTemplate") RetryTemplate dbWriteRetryTemplate, FolderEmptyingGuard emptyingGuard,
+            MessageProtectionRepository protectionRepository) {
         this.messageRepository = messageRepository;
         this.mapper = mapper;
         this.mailSyncService = mailSyncService;
@@ -69,6 +72,7 @@ public class MailFacade {
         this.conversationViewService = conversationViewService;
         this.dbWriteRetryTemplate = dbWriteRetryTemplate;
         this.emptyingGuard = emptyingGuard;
+        this.protectionRepository = protectionRepository;
     }
 
     /*
@@ -274,7 +278,7 @@ public class MailFacade {
          */
         MessageEntity entity = messageRepository.findByStableIdWithAttachments(stableId).orElseThrow(
                 () -> new ResourceNotFoundException("Message not found: " + stableId, "error.message.notFound"));
-        return mapper.toDto(entity);
+        return mapper.toDto(entity, protectionRepository.kindOf(entity.getId()));
     }
 
     /**

@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,7 +32,9 @@ import org.voxrox.mailbackend.exception.MailOperationException;
 import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
+import org.voxrox.mailbackend.feature.mail.dto.MessageProtection;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
+import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
 
@@ -72,6 +75,9 @@ class MailContentServiceTest {
     @Mock
     private MessageSource messageSource;
 
+    @Mock
+    private MessageProtectionRepository protectionRepository;
+
     /** Behind a real crash guard, which reads and writes the account through it. */
     @Mock
     private AccountRepository accountRepository;
@@ -81,7 +87,9 @@ class MailContentServiceTest {
     @BeforeEach
     void setUp() {
         service = new MailContentService(folderExecutor, messageRepository, contentPersister, messageSource,
-                new SyncCrashGuard(accountRepository, new MockEnvironment()));
+                new SyncCrashGuard(accountRepository, new MockEnvironment()), protectionRepository);
+        // Most messages are neither signed nor encrypted: no row, so NONE.
+        lenient().when(protectionRepository.kindOf(anyLong())).thenReturn(MessageProtection.NONE);
     }
 
     // ---- helpers ----
@@ -190,7 +198,7 @@ class MailContentServiceTest {
                 // executeReadOnly return the sanitized body directly — we verify the logic
                 // around the cache-miss path, not MIME parsing.
                 when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq(FOLDER_NAME), any()))
-                        .thenReturn(new MailContentService.FetchedBody(FETCHED_CONTENT, false));
+                        .thenReturn(new MailContentService.FetchedBody(FETCHED_CONTENT, false, MessageProtection.NONE));
                 when(contentPersister.updateLocalCache(MESSAGE_ID, FETCHED_CONTENT)).thenReturn(FETCHED_CONTENT);
 
                 // Act
@@ -210,7 +218,7 @@ class MailContentServiceTest {
                 when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(entity));
 
                 when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq(FOLDER_NAME), any()))
-                        .thenReturn(new MailContentService.FetchedBody(FETCHED_CONTENT, false));
+                        .thenReturn(new MailContentService.FetchedBody(FETCHED_CONTENT, false, MessageProtection.NONE));
                 when(contentPersister.updateLocalCache(MESSAGE_ID, FETCHED_CONTENT)).thenReturn(FETCHED_CONTENT);
 
                 // Act
@@ -277,7 +285,7 @@ class MailContentServiceTest {
                 MessageEntity entity = createMessageEntity(null);
                 when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(entity));
                 when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq(FOLDER_NAME), any()))
-                        .thenReturn(new MailContentService.FetchedBody("", true));
+                        .thenReturn(new MailContentService.FetchedBody("", true, MessageProtection.NONE));
                 stubPlaceholderMessage();
 
                 String result = service.getOrFetchMessageContent(MESSAGE_ID);
@@ -309,7 +317,7 @@ class MailContentServiceTest {
                 MessageEntity entity = createMessageEntity(null);
                 when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(entity));
                 when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq(FOLDER_NAME), any()))
-                        .thenReturn(new MailContentService.FetchedBody("", true));
+                        .thenReturn(new MailContentService.FetchedBody("", true, MessageProtection.NONE));
                 doThrow(new RuntimeException("db locked")).when(contentPersister).markBodyOversize(MESSAGE_ID);
                 stubPlaceholderMessage();
 
@@ -338,13 +346,107 @@ class MailContentServiceTest {
                 MessageEntity entity = createMessageEntity(null);
                 when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(entity));
                 when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq(FOLDER_NAME), any()))
-                        .thenReturn(new MailContentService.FetchedBody("", true));
+                        .thenReturn(new MailContentService.FetchedBody("", true, MessageProtection.NONE));
 
                 String result = service.getOrFetchQuotableContent(MESSAGE_ID);
 
                 assertThat(result).isEmpty();
                 verify(contentPersister).markBodyOversize(MESSAGE_ID);
                 verify(contentPersister, never()).updateLocalCache(anyLong(), anyString());
+            }
+        }
+
+        @Nested
+        @DisplayName("Signed or encrypted message (S/MIME, OpenPGP)")
+        class ProtectedMessage {
+
+            private static final String SMIME_TEXT = "This message is encrypted (S/MIME).";
+            private static final String OPENPGP_TEXT = "This message is encrypted (OpenPGP).";
+
+            @Test
+            @DisplayName("A stored encrypted protection serves its sentence without IMAP, and caches nothing")
+            void storedEncryptionShortCircuitsImap() {
+                when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(createMessageEntity(null)));
+                when(protectionRepository.kindOf(MESSAGE_ID)).thenReturn(MessageProtection.SMIME_ENCRYPTED);
+                when(messageSource.getMessage(eq("mail.message.bodyEncryptedSmime"), any(), any(Locale.class)))
+                        .thenReturn(SMIME_TEXT);
+
+                String result = service.getOrFetchMessageContent(MESSAGE_ID);
+
+                // The sentence goes through the same wrapper as a real body.
+                assertThat(result).contains(SMIME_TEXT).contains("mail-content-wrapper");
+                verify(folderExecutor, never()).executeReadOnly(anyLong(), any(), anyString(), any());
+                verify(contentPersister, never()).updateLocalCache(anyLong(), anyString());
+            }
+
+            @Test
+            @DisplayName("Encryption found on the server serves its sentence and records the protection")
+            void encryptionFoundOnFetchIsRecorded() {
+                when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(createMessageEntity(null)));
+                when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq(FOLDER_NAME), any()))
+                        .thenReturn(new MailContentService.FetchedBody("", false, MessageProtection.OPENPGP_ENCRYPTED));
+                when(messageSource.getMessage(eq("mail.message.bodyEncryptedOpenpgp"), any(), any(Locale.class)))
+                        .thenReturn(OPENPGP_TEXT);
+
+                String result = service.getOrFetchMessageContent(MESSAGE_ID);
+
+                assertThat(result).contains(OPENPGP_TEXT);
+                verify(protectionRepository).upsert(MESSAGE_ID, "OPENPGP_ENCRYPTED");
+                verify(contentPersister, never()).updateLocalCache(anyLong(), anyString());
+            }
+
+            @Test
+            @DisplayName("A signature found on the server is recorded, and the body is cached as usual")
+            void signatureFoundOnFetchIsRecordedAndBodyCached() {
+                when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(createMessageEntity(null)));
+                when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq(FOLDER_NAME), any()))
+                        .thenReturn(new MailContentService.FetchedBody(FETCHED_CONTENT, false,
+                                MessageProtection.SMIME_SIGNED));
+                when(contentPersister.updateLocalCache(MESSAGE_ID, FETCHED_CONTENT)).thenReturn(FETCHED_CONTENT);
+
+                String result = service.getOrFetchMessageContent(MESSAGE_ID);
+
+                assertThat(result).isEqualTo(FETCHED_CONTENT);
+                verify(protectionRepository).upsert(MESSAGE_ID, "SMIME_SIGNED");
+            }
+
+            @Test
+            @DisplayName("A protection already stored is not written again")
+            void storedProtectionIsNotRewritten() {
+                when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(createMessageEntity(null)));
+                when(protectionRepository.kindOf(MESSAGE_ID)).thenReturn(MessageProtection.SMIME_SIGNED);
+                when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq(FOLDER_NAME), any()))
+                        .thenReturn(new MailContentService.FetchedBody(FETCHED_CONTENT, false,
+                                MessageProtection.SMIME_SIGNED));
+                when(contentPersister.updateLocalCache(MESSAGE_ID, FETCHED_CONTENT)).thenReturn(FETCHED_CONTENT);
+
+                service.getOrFetchMessageContent(MESSAGE_ID);
+
+                verify(protectionRepository, never()).upsert(anyLong(), anyString());
+            }
+
+            @Test
+            @DisplayName("A failed record still serves the sentence (the record is an optimization)")
+            void failedRecordStillServesSentence() {
+                when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(createMessageEntity(null)));
+                when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq(FOLDER_NAME), any()))
+                        .thenReturn(new MailContentService.FetchedBody("", false, MessageProtection.SMIME_OPAQUE));
+                doThrow(new RuntimeException("db locked")).when(protectionRepository).upsert(MESSAGE_ID,
+                        "SMIME_OPAQUE");
+                when(messageSource.getMessage(eq("mail.message.bodyOpaqueSmime"), any(), any(Locale.class)))
+                        .thenReturn(SMIME_TEXT);
+
+                assertThat(service.getOrFetchMessageContent(MESSAGE_ID)).contains(SMIME_TEXT);
+            }
+
+            @Test
+            @DisplayName("Quotable content of an encrypted message is empty, never the sentence")
+            void quotableContentIsEmptyForEncryptedMessage() {
+                when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(createMessageEntity(null)));
+                when(protectionRepository.kindOf(MESSAGE_ID)).thenReturn(MessageProtection.SMIME_ENCRYPTED);
+
+                assertThat(service.getOrFetchQuotableContent(MESSAGE_ID)).isEmpty();
+                verify(folderExecutor, never()).executeReadOnly(anyLong(), any(), anyString(), any());
             }
         }
     }

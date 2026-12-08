@@ -124,7 +124,10 @@ function makeDetail(summary: MailSummaryResponse): MailDetailResponse {
 		inReplyTo: '',
 		references: '',
 		hasAttachments: summary.hasAttachments,
-		attachments
+		attachments,
+		// The first message is signed, as a document from an authority usually is,
+		// so every screen that opens it shows the signature line.
+		protection: summary.stableId === 'msg-01' ? 'SMIME_SIGNED' : 'NONE'
 	};
 }
 

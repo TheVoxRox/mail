@@ -11,7 +11,9 @@ import org.springframework.stereotype.Service;
 import org.voxrox.mailbackend.exception.ErrorCode;
 import org.voxrox.mailbackend.exception.MailOperationException;
 import org.voxrox.mailbackend.exception.ResourceNotFoundException;
+import org.voxrox.mailbackend.feature.mail.dto.MessageProtection;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
+import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
 import org.voxrox.mailbackend.util.HtmlSanitizer;
@@ -29,24 +31,30 @@ public class MailContentService {
     private final MessageContentPersister contentPersister;
     private final MessageSource messageSource;
     private final SyncCrashGuard crashGuard;
+    private final MessageProtectionRepository protectionRepository;
 
     public MailContentService(ImapFolderExecutor folderExecutor, MessageRepository messageRepository,
-            MessageContentPersister contentPersister, MessageSource messageSource, SyncCrashGuard crashGuard) {
+            MessageContentPersister contentPersister, MessageSource messageSource, SyncCrashGuard crashGuard,
+            MessageProtectionRepository protectionRepository) {
         this.folderExecutor = folderExecutor;
         this.messageRepository = messageRepository;
         this.contentPersister = contentPersister;
         this.messageSource = messageSource;
         this.crashGuard = crashGuard;
+        this.protectionRepository = protectionRepository;
     }
 
     /**
      * IMAP fetch result. {@code html} is the sanitized body; {@code oversize} marks
      * a body over the extractor's byte cap (audit B1-1), in which case {@code html}
      * is empty and the caller serves {@link #oversizePlaceholder()}.
-     * Package-private for tests.
+     * {@code protection} is how the message on the server is signed or encrypted;
+     * when it {@linkplain MessageProtection#hidesContent() hides the content},
+     * {@code html} is empty and the caller serves
+     * {@link #protectedPlaceholder(MessageProtection)}. Package-private for tests.
      */
-    record FetchedBody(String html, boolean oversize) {
-        private static final FetchedBody OVERSIZE = new FetchedBody("", true);
+    record FetchedBody(String html, boolean oversize, MessageProtection protection) {
+        private static final FetchedBody OVERSIZE = new FetchedBody("", true, MessageProtection.NONE);
     }
 
     /**
@@ -64,7 +72,10 @@ public class MailContentService {
      * </ul>
      * A body over the extractor's byte cap (audit B1-1) is not an error: the method
      * returns a localized placeholder and persists {@code bodyOversize} so later
-     * opens skip IMAP entirely.
+     * opens skip IMAP entirely. Neither is a message encrypted in S/MIME or
+     * OpenPGP, whose content the app cannot show
+     * ({@link MessageProtection#hidesContent()}): the method returns a localized
+     * sentence saying so, without IMAP once the message's protection is stored.
      */
     public String getOrFetchMessageContent(Long messageInternalId) {
         return getOrFetch(messageInternalId, true);
@@ -72,15 +83,16 @@ public class MailContentService {
 
     /**
      * Body for quoting into a reply/forward draft. Identical to
-     * {@link #getOrFetchMessageContent} except an oversized body (B1-1) quotes as
-     * an empty string — quoting the "message too large" placeholder would send that
-     * sentence to the recipient as if it were the original text.
+     * {@link #getOrFetchMessageContent} except a body that cannot be shown,
+     * oversized (B1-1) or encrypted, quotes as an empty string — quoting the
+     * placeholder would send that sentence to the recipient as if it were the
+     * original text.
      */
     public String getOrFetchQuotableContent(Long messageInternalId) {
         return getOrFetch(messageInternalId, false);
     }
 
-    private String getOrFetch(Long messageInternalId, boolean placeholderWhenOversize) {
+    private String getOrFetch(Long messageInternalId, boolean withPlaceholders) {
         MessageEntity messageEntity = messageRepository.findById(messageInternalId)
                 .orElseThrow(() -> new ResourceNotFoundException("Message id=" + messageInternalId + " not found.",
                         "error.message.notFound"));
@@ -88,12 +100,22 @@ public class MailContentService {
         if (messageEntity.isBodyOversize()) {
             // B1-1: the body blew the extractor's byte cap on an earlier open.
             // Answer without touching IMAP again.
-            return placeholderWhenOversize ? oversizePlaceholder() : "";
+            return withPlaceholders ? oversizePlaceholder() : "";
         }
 
         String content = messageEntity.getContent();
         if (content != null && !content.isBlank()) {
             return content;
+        }
+
+        /*
+         * An encrypted message has no body the app can show, and the sync recorded that
+         * when it stored the message (V4), so the sentence needs no IMAP. Read only
+         * past the cache: a body cached above is never one of these.
+         */
+        MessageProtection stored = protectionRepository.kindOf(messageInternalId);
+        if (stored.hidesContent()) {
+            return withPlaceholders ? protectedPlaceholder(stored) : "";
         }
 
         Long accountId = messageEntity.getAccount().getId();
@@ -127,6 +149,10 @@ public class MailContentService {
                         return null; // signal to outer code: the message is no longer on the server
                     }
                     try {
+                        MessageProtection protection = MimePartExtractor.protectionOf(message);
+                        if (protection.hidesContent()) {
+                            return new FetchedBody("", false, protection);
+                        }
                         MimePartExtractor.ExtractedBody body = MimePartExtractor.extractBody(message);
                         if (body.oversize()) {
                             return FetchedBody.OVERSIZE;
@@ -135,7 +161,7 @@ public class MailContentService {
                             // A genuine text/plain body is escaped and wrapped, never parsed
                             // as HTML, so literal <...> sequences (code snippets, a<b and c>d)
                             // render verbatim instead of being dropped as bogus tags (F3).
-                            return new FetchedBody(HtmlSanitizer.escapePlainText(body.text()), false);
+                            return new FetchedBody(HtmlSanitizer.escapePlainText(body.text()), false, protection);
                         }
                         String rawText = body.text();
                         // Only walk the MIME tree when the body actually references a cid:
@@ -145,7 +171,7 @@ public class MailContentService {
                         Map<String, String> inlineImages = referencedCids.isEmpty()
                                 ? Map.of()
                                 : MimePartExtractor.collectInlineImages(message, referencedCids);
-                        return new FetchedBody(HtmlSanitizer.sanitize(rawText, inlineImages), false);
+                        return new FetchedBody(HtmlSanitizer.sanitize(rawText, inlineImages), false, protection);
                     } catch (IOException | RuntimeException e) {
                         // RuntimeException too: a malformed MIME structure can throw an
                         // unchecked JavaMail error. Wrap it so the caller gets a typed
@@ -173,7 +199,14 @@ public class MailContentService {
                 log.warn("{} Could not persist the oversize flag for id={}: {}", LogCategory.SYNC, messageInternalId,
                         e.getMessage());
             }
-            return placeholderWhenOversize ? oversizePlaceholder() : "";
+            return withPlaceholders ? oversizePlaceholder() : "";
+        }
+
+        if (fetched.protection() != MessageProtection.NONE && fetched.protection() != stored) {
+            recordProtection(messageInternalId, fetched.protection());
+        }
+        if (fetched.protection().hidesContent()) {
+            return withPlaceholders ? protectedPlaceholder(fetched.protection()) : "";
         }
 
         log.debug("{} Fetched and sanitized in {} ms", LogCategory.SYNC, System.currentTimeMillis() - startTime);
@@ -191,6 +224,38 @@ public class MailContentService {
     private String oversizePlaceholder() {
         String text = messageSource.getMessage("mail.message.bodyTooLarge", new Object[0],
                 LocaleContextHolder.getLocale());
+        return HtmlSanitizer.escapePlainText(text);
+    }
+
+    /**
+     * Records the protection the server's copy showed, for a message the sync
+     * stored before V4 recorded protections, or whose signature V4 could not tell
+     * from its stored rows. Later opens of an encrypted message then skip IMAP, and
+     * the detail of a signed one says it is signed. A failure only costs that: it
+     * must not turn the body into a 500.
+     */
+    private void recordProtection(Long messageInternalId, MessageProtection protection) {
+        try {
+            protectionRepository.upsert(messageInternalId, protection.name());
+        } catch (RuntimeException e) {
+            log.warn("{} Could not record the protection of id={}: {}", LogCategory.SYNC, messageInternalId,
+                    e.getMessage());
+        }
+    }
+
+    /**
+     * Localized sentence in place of a body the app cannot show because the message
+     * is encrypted (or wrapped in S/MIME the app cannot open), rendered and kept
+     * out of the database like {@link #oversizePlaceholder()}. Literal keys, one
+     * per protection, so a key search finds each.
+     */
+    private String protectedPlaceholder(MessageProtection protection) {
+        String key = switch (protection) {
+            case OPENPGP_ENCRYPTED -> "mail.message.bodyEncryptedOpenpgp";
+            case SMIME_OPAQUE -> "mail.message.bodyOpaqueSmime";
+            default -> "mail.message.bodyEncryptedSmime";
+        };
+        String text = messageSource.getMessage(key, new Object[0], LocaleContextHolder.getLocale());
         return HtmlSanitizer.escapePlainText(text);
     }
 }

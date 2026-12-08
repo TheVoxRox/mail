@@ -215,6 +215,8 @@
 		"to": "Komu:",
 		"cc": "Kopie:",
 		"date": "Datum:",
+		"signedSmime": "Zpráva je elektronicky podepsaná (S/MIME). Aplikace podpis neověřuje.",
+		"signedOpenpgp": "Zpráva je elektronicky podepsaná (OpenPGP). Aplikace podpis neověřuje.",
 		"addToContacts": "Přidat do kontaktů",
 		"addToContactsFor": "Přidat do kontaktů, {email}",
 		"editContact": "Upravit kontakt",

@@ -1051,6 +1051,48 @@ an `OutgoingMimeMessage`, whose `Message-ID` is a random UUID under
 **Revisit when** a server refuses `EHLO [127.0.0.1]`, or a user asks that a
 sent message not name the application.
 
+### Signed mail is labelled, not verified
+
+_Decided 2026-12-08_ by the maintainer, after weighing OpenPGP and S/MIME
+support for the app.
+
+A message signed or encrypted in S/MIME or OpenPGP is recognized from its MIME
+structure and said to be so; the app verifies no signature and decrypts
+nothing. A signed message reads as before, with a sentence in its header that
+it is signed and that the app does not verify the signature, and its signature
+(`smime.p7s`, `OpenPGP_signature.asc`) is no longer listed as an attachment or
+counted for the paperclip. An encrypted one shows a sentence where the body
+would be, saying that the app cannot open it; its encrypted part stays an
+attachment, so it can be saved and opened elsewhere.
+`MimePartExtractor.protectionOf` reads the kind, the sync stores it in
+`message_protection` (V4) and `MailDetailResponse.protection` carries it.
+
+- Labelled rather than left alone: the signature showed as a file nobody could
+  use, with a paperclip on a message that had nothing attached, and an
+  encrypted message as an empty one. S/MIME matters here more than OpenPGP:
+  Czech authorities and companies sign mail with qualified certificates
+  (PostSignum, I.CA).
+- Not verified: a verdict worth showing needs the certificate chain checked
+  against trust anchors and revocation checked online (OCSP or CRL), which is
+  a new connection out of the app and a change to `PRIVACY.md`, plus a new
+  security boundary with its own audit, and a state like "valid signature, key
+  not trusted" that a screen reader must be able to say plainly. The sentence
+  therefore says the signature is not checked, and sits after the date rather
+  than by the sender, where it would read as a vouch for who sent it.
+- Not decrypted: search would either miss an encrypted message or store its
+  decrypted text in a database that is not encrypted at rest ("The mail
+  database is not encrypted at rest"), autosaved drafts would go to the server
+  in clear unless they were encrypted too, and finding keys (WKD, keyservers)
+  is egress of its own. The users the app is for rarely receive encrypted mail;
+  those who do mostly have Thunderbird.
+- Only the top level counts as signed. A signed message forwarded as an
+  attachment, or a signed part a mailing list wrapped with its footer, does not
+  label the message, though a signature part is left out of the attachments at
+  any depth.
+
+**Revisit when** someone asks for signatures to be verified (S/MIME first:
+the qualified certificates above), or for encrypted mail to be readable.
+
 ## Release process
 
 ### The release runbook holds steps; the reasons for them live here

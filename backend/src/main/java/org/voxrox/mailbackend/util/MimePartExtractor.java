@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.voxrox.mailbackend.feature.mail.dto.AttachmentResponse;
+import org.voxrox.mailbackend.feature.mail.dto.MessageProtection;
 
 public final class MimePartExtractor {
     private static final Logger log = LoggerFactory.getLogger(MimePartExtractor.class);
@@ -295,6 +296,77 @@ public final class MimePartExtractor {
         }
     }
 
+    /**
+     * How the message is wrapped in S/MIME or OpenPGP, from the Content-Type of its
+     * top-level part and, for {@code multipart/signed}, of the signature part.
+     * Reads the structure the sync already fetches (BODYSTRUCTURE), never a part's
+     * bytes, and verifies or decrypts nothing.
+     * <p>
+     * Only the top level counts. A signed message forwarded as an attachment, or a
+     * signed part a mailing list wrapped together with its footer, does not make
+     * the message signed; its signature part is still left out of the attachments
+     * (see {@link #isSignaturePart}).
+     * <p>
+     * A signed message is told by its signature part rather than by the
+     * {@code protocol} parameter, so the label and the signature left out of the
+     * attachments always go together: a {@code multipart/signed} whose second part
+     * is of no known signature type is {@link MessageProtection#NONE} and lists
+     * that part as before.
+     */
+    public static MessageProtection protectionOf(Part message) throws MessagingException, IOException {
+        String contentType = message.getContentType();
+        if (contentType == null) {
+            return MessageProtection.NONE;
+        }
+        ContentType type;
+        try {
+            type = new ContentType(contentType);
+        } catch (ParseException e) {
+            return MessageProtection.NONE;
+        }
+        String baseType = type.getBaseType().toLowerCase(Locale.ROOT);
+        return switch (baseType) {
+            case "multipart/signed" -> message.getContent() instanceof Multipart multipart && multipart.getCount() == 2
+                    ? signatureProtection(multipart.getBodyPart(1))
+                    : MessageProtection.NONE;
+            case "multipart/encrypted" -> "application/pgp-encrypted".equalsIgnoreCase(type.getParameter("protocol"))
+                    ? MessageProtection.OPENPGP_ENCRYPTED
+                    : MessageProtection.NONE;
+            case "application/pkcs7-mime", "application/x-pkcs7-mime" -> {
+                String smimeType = type.getParameter("smime-type");
+                yield smimeType != null && (smimeType.equalsIgnoreCase("enveloped-data")
+                        || smimeType.equalsIgnoreCase("authEnveloped-data"))
+                                ? MessageProtection.SMIME_ENCRYPTED
+                                : MessageProtection.SMIME_OPAQUE;
+            }
+            default -> MessageProtection.NONE;
+        };
+    }
+
+    private static MessageProtection signatureProtection(Part signature) throws MessagingException {
+        if (signature.isMimeType("application/pkcs7-signature")
+                || signature.isMimeType("application/x-pkcs7-signature")) {
+            return MessageProtection.SMIME_SIGNED;
+        }
+        if (signature.isMimeType("application/pgp-signature")) {
+            return MessageProtection.OPENPGP_SIGNED;
+        }
+        return MessageProtection.NONE;
+    }
+
+    /**
+     * The signature of a {@code multipart/signed}: its second and last part, of an
+     * S/MIME or OpenPGP signature type (RFC 1847, section 2.1). It is not a file
+     * the sender attached but the signature over the first part, which the app does
+     * not verify, so it is not listed as an attachment, at whatever depth it sits,
+     * and {@link #protectionOf} labels the message instead. Before this a signed
+     * message carried a paperclip and an {@code smime.p7s} nobody could use.
+     */
+    private static boolean isSignaturePart(Part parent, Multipart multipart, int index) throws MessagingException {
+        return index == 1 && multipart.getCount() == 2 && parent.isMimeType("multipart/signed")
+                && signatureProtection(multipart.getBodyPart(index)) != MessageProtection.NONE;
+    }
+
     public static List<AttachmentResponse> extractAttachmentMetadata(Part part, String currentPath)
             throws MessagingException, IOException {
         return extractAttachmentMetadataInternal(part, currentPath, 0);
@@ -316,6 +388,9 @@ public final class MimePartExtractor {
                 BodyPart bodyPart = multipart.getBodyPart(i);
                 String nextPath = currentPath.isEmpty() ? String.valueOf(i + 1) : currentPath + "." + (i + 1);
 
+                if (isSignaturePart(part, multipart, i)) {
+                    continue;
+                }
                 if (isAttachment(bodyPart)) {
                     attachments.add(mapToAttachmentResponse(bodyPart, nextPath));
                 }
@@ -384,6 +459,9 @@ public final class MimePartExtractor {
             }
             for (int i = 0; i < multipart.getCount(); i++) {
                 BodyPart bodyPart = multipart.getBodyPart(i);
+                if (isSignaturePart(part, multipart, i)) {
+                    continue;
+                }
                 if (isAttachment(bodyPart)) {
                     return true;
                 }
