@@ -429,6 +429,73 @@ every section.
 The skeleton of a new sheet is in [RELEASE_PROCESS.md](../docs/RELEASE_PROCESS.md)
 "Templates", next to the commands that fill its object id table.
 
+### Candidate 2026-12-08 — tag `v0.2.2-beta.2` (see the object ids below)
+
+```text
+Platform:  Windows 11 Pro x64, the laptop (§0–§2)
+Tester:    machine half automated; §3–§9 are the maintainer's
+```
+
+| path                         | object id      |
+| ---------------------------- | -------------- |
+| `backend/src`                | `dc8e42a12beb` |
+| `backend/pom.xml`            | `8f44d1d4f67c` |
+| `backend/scripts`            | `01e462f97b09` |
+| `frontend/src`               | `820af41b54c7` |
+| `frontend/src-tauri`         | `556e82f68be4` |
+| `frontend/package.json`      | `2afb11cc8cdc` |
+| `frontend/package-lock.json` | `306f99a29b72` |
+
+- [x] **§0 Version** — `npm run bump:version 0.2.2-beta.2` and `npm run check:versions` OK on all seven files.
+- [x] **§1 Backend build** — `clean verify` on the tree this cut tags, the version already bumped: 0 failures and 0 errors on surefire and failsafe; the two skips are `MailSyncQresyncDovecotIT` and `FlagWriteOutageDovecotIT` without Docker, which CI runs. SpotBugs reports no bug instance. `mail-backend-0.2.2-beta.2.jar` produced. Sidecar packaged by `npm run sidecar:rebuild:windows` with the OAuth values from `backend/.env`: the application jar and 106 libraries in `lib\`, as in 0.2.2-beta.1, "All 3 OAuth client values baked into the launcher; no placeholder", all 10 JVM options present in the launcher, "A copy of the image outside target\ started to ready and exited", and the packaged sidecar smoke passed, the delete inside the trash included. `regen:licenses:all` after `npm ci`, before this section, changed only the `Generated:` line of `NOTICE.txt`. The run without a system JDK is taken on the installed candidate.
+- [x] **§2 Frontend automation** — on the same tree: `generate:api` (no drift in `schema.d.ts`), `check:i18n`, `build`, `test:unit`, and `test:e2e`, the functional project and then the a11y suite, all passed with no flake and no re-run. Playwright 1.65.1 ran on Chromium revision 1255, the one CI installs.
+- [ ] **§3 Fresh install**
+- [ ] **§3a Installer behaviour**
+- [ ] **§3b Updater**
+- [ ] **§4 Account flows**
+- [ ] **§5 Mail workflows**
+- [ ] **§6 Sidecar lifecycle**
+- [ ] **§7 Diagnostics**
+- [ ] **§8 Long run**
+- [ ] **§9**
+
+Findings:
+
+- **`regen:licenses:all` after `npm ci` changed only the `Generated:` line of
+  `NOTICE.txt`**, which is not committed: the inventories and the notice match
+  the tree.
+- **This cut takes everything merged since `v0.2.2-beta.1` (`69e928f`):** #1063
+  to #1091. What ships: a flag change, a move and a delete that wait until the
+  mail server carries them out, across a restart, with the first migration
+  since V2, `V3__Pending_server_writes` (#1063, #1066, #1070, #1071); a folder
+  closed without expunging what another client marked deleted (#1067); the
+  sync and a `MOVE` on the account's own connection (#1072); a delete in the
+  trash that the AOT sidecar no longer fails (#1073); no `UID EXPUNGE` for a
+  message Seznam expunged on `STORE` (#1075); Empty Trash and Empty Spam, with
+  a move out of a folder being emptied refused (#1078, #1087); Ctrl+Q and
+  Ctrl+U on a list row (#1074); opaque toasts (#1080); serde_json 1.0.157 for
+  RUSTSEC-2026-0649 and -0650 (#1085), zip 9.9.0 (#1081) and tailwind-variants
+  4.1.0 (#1079); Tauri 2.13.0 with the installer on the bundler's 2.13.0
+  template (#1089), and the installer's pages reworked for NVDA (#1091). The
+  rest is audits, gates, CI and development tooling.
+- **The version stays a patch, 0.2.2-beta.2, by the maintainer's choice of
+  2026-12-08**, the second beta of the 0.2.2 cycle that 0.2.2-beta.1 opened.
+  Emptying a folder (#1078) and Ctrl+Q and Ctrl+U on a row (#1074) are
+  features, as #1014, #1018 and #1019 were on the 2026-11-30 sheet.
+- **The tag freezes `V3__Pending_server_writes`.** No tag carries it yet, so it
+  is free to change until this one exists; after it, a change to the waiting
+  tables is a `V4` (`check:migrations`).
+- **The installer is the change with the least run behind it as an update.**
+  #1089 ran the reworked installer by hand over an installed 0.2.2-beta.1, and
+  #1091 heard every page with NVDA on an isolated build; no updater has yet
+  handed over to it. Before publishing, Release Candidate Smoke's update job,
+  from 0.2.1 over its running installation, is the only run of it as an
+  update.
+- **#1074 found a defect older than this release:** in the conversation view,
+  Delete on a list row deletes the message open in the reading pane instead of
+  the row's, since the row does not claim the key. It is a known issue of this
+  beta.
+
 ### Candidate 2026-11-30 — tag `v0.2.2-beta.1` (see the object ids below)
 
 ```text
