@@ -68,6 +68,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   nothing is saved, sent or deleted from it. It can still be deleted from the
   Drafts list (docs/DECISIONS.md, "A draft whose text the app cannot show is
   not opened for editing").
+- A draft opened from the Drafts folder takes focus once it has loaded: in
+  its text, or for a draft that cannot be edited on the notice's heading.
+  Until then the composer only says it is loading, with no form to edit or
+  send (#1102). Heard with NVDA: the composer drew an empty form while the
+  draft loaded and its heading took focus, and for a draft that cannot be
+  edited the notice then threw the form away, so NVDA said "unknown" before
+  the notice. Landing on the page instead read the whole notice before its
+  heading.
 
 ### Repo
 
@@ -96,6 +104,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   gains `bodyWithheld`, so the OpenAPI snapshot and the mock backend follow,
   with an opt-in encrypted draft (`withheldDraft`) the composer's e2e and a11y
   cases open (#1100).
+- The content-rendering audit 2.7 records F6's notice heard with NVDA by the
+  maintainer and the focus fix it led to; F6 still waits for its independent
+  pass (#1102).
 
 ## [0.2.2-beta.2] - 2026-12-08
 

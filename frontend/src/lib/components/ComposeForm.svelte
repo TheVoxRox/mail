@@ -29,6 +29,7 @@
 		type ComposePrefill,
 		type WithheldDraft
 	} from '#lib/compose/prefill.js';
+	import { claimLandingFocus } from '#lib/landingFocus.js';
 	import {
 		appendSignature,
 		autoSignature,
@@ -75,6 +76,17 @@
 	 */
 	let withheldDraft = $state<WithheldDraft | null>(null);
 	let withheldHeading = $state<HTMLHeadingElement | null>(null);
+	/*
+	 * A `?draft=` draws no form until its prefill has answered, since it may be
+	 * one that opens none, and it places focus itself once it has: on the
+	 * notice's heading, or in the body like any reopened draft, also after a
+	 * failed load. A form drawn first had its heading focused by the layout,
+	 * and throwing it away for the notice dropped focus to the body: NVDA said
+	 * "unknown" before the notice's heading. Nor may the layout land on <main>
+	 * meanwhile, which NVDA reads whole once the content is in it.
+	 */
+	const opensDraft = page.url.searchParams.has('draft');
+	if (opensDraft) claimLandingFocus();
 	let autofocusTo = $state(true);
 	let recipientErrorMessage = $state('');
 	let ccErrorMessage = $state('');
@@ -628,7 +640,8 @@
 	A draft the app cannot show opens no form (content-rendering audit, F6):
 	every field, save and send is what would have replaced the draft on the
 	server. The heading takes focus, so it is read first; the server's own
-	sentence comes after it and says what kind of draft this is.
+	sentence comes after it and says what kind of draft this is. Until a
+	draft's prefill answers, only its loading status shows (see `opensDraft`).
 -->
 {#if withheldDraft}
 	<div class="flex flex-1 flex-col">
@@ -641,6 +654,10 @@
 			<p>{$_('compose.withheldDraft.explanation')}</p>
 			<p>{withheldDraft.reason}</p>
 		</div>
+	</div>
+{:else if opensDraft && !prefillDone}
+	<div class="flex flex-1 items-center justify-center p-4" role="status">
+		<p class="text-sm text-muted-foreground">{$_('compose.prefillLoading')}</p>
 	</div>
 {:else}
 	<form
