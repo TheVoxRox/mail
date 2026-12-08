@@ -1,15 +1,15 @@
 # VoxRox Mail — Content Rendering Security Audit
 
-|                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Version**        | 2.4                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| **Date**           | 2026-12-08                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| **Applies to**     | VoxRox Mail V0.2.0 (`d49c12b`), which under `Code paths` lacks only the underline on the header card's address link (#929), one renamed lambda parameter in `MailContentService` (#942) and the Move button as an item of the message toolbar (#948)                                                                                                                                                                                                                                    |
-| **Audited commit** | `8bef11c`, the squash commit of #948 on `main` (2.3, re-verified 2026-11-18, clearing six acknowledgements; 2.1–2.2 anchor `246b2ba`, re-verified 2026-10-25; 2.0 anchor `c0ff3b0`, re-verified 2026-09-21; 1.9 anchor `0c1b61b`; 1.7-1.8 anchor `d558098`; 1.4-1.6 anchor `cad05cb`, recorded pre-squash as `5799e8b`; 1.0–1.3 baseline: `d55b753` / `fc71cb4`)                                                                                                                        |
-| **Code paths**     | `backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java`, `backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/RemoteImageAllowlistService.java`, `frontend/src/lib/mail/content-sanitizer.ts`, `frontend/src/lib/mail/mailFrame.ts`, `frontend/src/lib/components/message-detail` |
-| **Auditor**        | 2.3 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read, #804 to #948; 2.1 likewise by Claude Opus 5.5, #555 to #745; the revisions before 2.1 did not record their auditor                                                                                                                                                                                                                                                                                  |
-| **Subsystem**      | Untrusted email HTML rendering — Boundary 4 of [SECURITY_THREAT_MODEL.md](../SECURITY_THREAT_MODEL.md)                                                                                                                                                                                                                                                                                                                                                                                  |
-| **Verdict**        | **Security: PASS** (no exploitable finding). F1 (dead links), F2 (embedded images + remote-image opt-in), F3 (plain-text fidelity), F4 (URLs in plain-text bodies were not links) and F5 (a link into the message opened the app's own URL) all **fixed**.                                                                                                                                                                                                                              |
+|                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Version**        | 2.5                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Date**           | 2026-12-08                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **Applies to**     | VoxRox Mail v0.2.2-beta.2 (`91fd131c`), which under `Code paths` lacks only #1098: it has neither the sentence of §1 in place of an encrypted message's body nor the signature left out of the attachments, its header card says nothing of a signature, and F6 does not arise in it; every other claim holds for it. V0.2.0 (`d49c12b`) also lacks the underline on the header card's address link (#929), one renamed lambda parameter in `MailContentService` (#942), the Move button as an item of the message toolbar (#948) and the busy controls kept focusable (#1058) |
+| **Audited commit** | `0b141e4d`, the squash commit of #1098 on `main` (2.5, re-verified 2026-12-08, clearing two acknowledgements; 2.3–2.4 anchor `8bef11c`, re-verified 2026-11-18; 2.1–2.2 anchor `246b2ba`, re-verified 2026-10-25; 2.0 anchor `c0ff3b0`, re-verified 2026-09-21; 1.9 anchor `0c1b61b`; 1.7-1.8 anchor `d558098`; 1.4-1.6 anchor `cad05cb`, recorded pre-squash as `5799e8b`; 1.0–1.3 baseline: `d55b753` / `fc71cb4`)                                                                                                                                                           |
+| **Code paths**     | `backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java`, `backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/RemoteImageAllowlistService.java`, `frontend/src/lib/mail/content-sanitizer.ts`, `frontend/src/lib/mail/mailFrame.ts`, `frontend/src/lib/components/message-detail`                                                                                        |
+| **Auditor**        | 2.5 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read, #1058 and #1098; 2.3 likewise by Claude Opus 5.5, #804 to #948; 2.1 likewise by Claude Opus 5.5, #555 to #745; the revisions before 2.1 did not record their auditor                                                                                                                                                                                                                                                                                                                       |
+| **Subsystem**      | Untrusted email HTML rendering — Boundary 4 of [SECURITY_THREAT_MODEL.md](../SECURITY_THREAT_MODEL.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| **Verdict**        | **Security: PASS** (no exploitable finding). F1 (dead links), F2 (embedded images + remote-image opt-in), F3 (plain-text fidelity), F4 (URLs in plain-text bodies were not links) and F5 (a link into the message opened the app's own URL) all **fixed**. F6 (functional: a draft reopened for editing takes the sentence of a body the app cannot show) **recorded, not fixed**.                                                                                                                                                                                             |
 
 Per-subsystem release audit of the path **"raw IMAP body → rendered to the
 user"**. Every email is 100% attacker-controlled input, so this is the
@@ -17,6 +17,36 @@ highest-value untrusted-input boundary in the product. Method: static
 data-flow trace across backend and frontend, enumeration of every consumer
 and DOM injection sink, plus an empirical browser-engine check of the mail
 body sandbox (see §5).
+
+**Method (2.5).** The whole delta since `8bef11c`
+(`git diff 8bef11c 0b141e4d -- <Code paths>`) read as one change rather than
+as the two acknowledgements it had been recorded in: the remote-image trust
+button and the Move trigger kept focusable while their work runs (#1058, from
+#1055), and signed and encrypted mail labelled (#1098, the subject of 2.4).
+Every changed line was read, and what it reaches outside `Code paths` was
+followed to its end rather than taken from the notes: `MessageProtection`,
+`MessageProtectionRepository` and the V4 migration; both callers of
+`MailContentService.getOrFetch` in `MailFacade`; the three consumers of the
+content endpoint in the frontend, the reading pane, its plain-text view and the
+draft prefill of `compose/prefill.ts`; `Button`'s refusal of a press while
+`aria-disabled`; and Angus 2.0.5's `IMAPMessage.getDataHandler`, read from the
+bytecode, for what `protectionOf` asks of the server. `HtmlSanitizer`,
+`RemoteImageAllowlistService`, `content-sanitizer.ts` and `mailFrame.ts` are
+byte-identical to `8bef11c`, and so is `stores/textSize.ts`, so the script hash
+and the three style hashes 2.3 recomputed stand. The §2 checklist was re-run
+with the commands of §4. The pass was held to the rule of
+[AUDIT_GUIDE.md](AUDIT_GUIDE.md) §5, stated before it began: a claim false at
+the audited commit, or a finding that reaches confidentiality or integrity,
+blocks the record; an availability finding within the boundary, or an
+observation on code the delta did not touch, is recorded and not chased; one
+pass over the delta, not the whole boundary. Dynamic, on the audited commit
+with the test correction of 2.5: the backend command of §4 with
+`MimePartExtractorProtectionTest`, `MailContentServiceTest`,
+`MessageProtectionMigrationTest`, `MessageFetcherTest` and
+`MessageDownloaderTest`, every case of which passed; and `MailContentService`
+with each of its four quotable guards switched off, against which the three
+quotable cases of the audited commit passed and the four of 2.5 failed, run and
+seen. Nothing was built into an app or probed in a browser.
 
 **Method (2.3).** Every file under `Code paths` read in full against the
 audited commit, and the whole delta since the previous anchor
@@ -73,6 +103,11 @@ IMAP raw body
    B1-1 oversize placeholder (see [IMAP_SMTP_AUDIT.md](IMAP_SMTP_AUDIT.md) §4)
    and, since 2.4, the sentence in place of the body of a message encrypted in
    S/MIME or OpenPGP, which the app cannot open (`MessageProtection.hidesContent`).
+   What the sender controls is which of the three sentences is served, through
+   the Content-Type headers `protectionOf` reads; no header value is rendered.
+   The service persists neither body, and reply and forward quote neither
+   (§2). A draft reopened for editing does take one into the composer (F6,
+   added at 2.5).
 
 2. **Frontend — stricter re-sanitize.** [content-sanitizer.ts](../frontend/src/lib/mail/content-sanitizer.ts):
    independent tag/attribute allow-list; unknown tags are unwrapped (children
@@ -138,6 +173,24 @@ IMAP raw body
 - [x] **Compose path is plain-text** — reply/forward/draft flatten the body via
       `mailHtmlToPlainText` / backend `MailDraftService.htmlToPlainText`
       (Jsoup `Safelist.none()`) into the plain-text composer, never HTML.
+      Reply and forward take the original through `getOrFetchQuotableContent`,
+      which answers an empty body for a message over the byte cap or
+      encrypted, never its sentence. **Corrected in 2.5**: the three
+      `MailContentServiceTest` cases this rested on could not fail. The
+      mocked message source answered `null`, the sentence rendered as `""`,
+      and each case passed with its guard switched off (run and seen). They
+      now stub the sentence, a fourth covers an encryption found on the
+      server, and each of the four fails with its guard switched off. A draft
+      reopened for editing is not quoted but prefilled from the content
+      endpoint, and so takes the sentence (F6).
+- [x] **The signed sentence vouches for nothing** (since 2.4) — `protection`
+      is read from Content-Type headers the sender writes, so any sender can
+      have a message labelled signed. The header card's sentence says the app
+      does not verify the signature, sits after the date rather than by the
+      sender, and is i18n text interpolated as text (`{$_(signedNotice)}`):
+      no markup, and nothing of the message's own
+      ([DECISIONS.md](DECISIONS.md), "Signed mail is labelled, not
+      verified").
 - [x] **Tracking pixels** — no remote image loads by default: a live remote
       `src` is dropped at **both** layers (an `https` URL survives only as the
       inert `data-voxrox-remote-src` attribute) and the frame CSP stays
@@ -349,6 +402,38 @@ nothing explained.
   still open, and the window-origin fallback. Watched to fail against the
   pre-fix function before being kept.
 
+### F6 — Low (functional): a draft reopened for editing takes the sentence of a body the app cannot show — **RECORDED 2026-12-08, NOT FIXED**
+
+Found by the pass of 2.5. Opening a message of the Drafts folder in the
+composer (`?draft=`) fills its body from the content endpoint
+(`compose/prefill.ts`, flattened by `mailHtmlToPlainText`), not from the
+quotable path reply and forward use. For a draft whose server copy is
+encrypted in S/MIME or OpenPGP, which a client that stores drafts encrypted
+leaves there, that endpoint answers since #1098 with the sentence saying the
+app cannot open the message, and the composer opens with that sentence as the
+draft's body. The B1-1 oversize sentence has reached the composer the same way
+since 2026-07-10, for a draft whose text is over 8 MiB. Untouched, the draft is
+sent as the server's copy and the sentence goes nowhere (B1-5,
+[IMAP_SMTP_AUDIT.md](IMAP_SMTP_AUDIT.md) §4e). Edited, an autosave stores the
+sentence as the body of the new revision, which replaces the encrypted draft
+on the server, and a send carries it to the recipients unless the user deletes
+it.
+
+- **Read, not run:** the prefill, the content endpoint and the autosave were
+  traced; no encrypted draft was opened in the app.
+- **Why functional, not a finding:** the sentence is first-party text in the
+  user's own language, in plain sight in the composer before anything is saved
+  or sent, and the draft is the user's own, written by another client of
+  theirs. A hostile server that plants an encrypted draft controls the draft
+  already, and gains nothing from the sentence. The encrypted body was never
+  readable here: before #1098 the same draft opened with an empty body, and an
+  edited save replaced it the same way.
+- **Accepted** under the rule of the pass, as an observation on code the delta
+  did not touch (`prefill.ts`). **Upgrade path:** prefill a reopened draft
+  through `getOrFetchQuotableContent`, which answers an empty body for both
+  sentences, and say in the composer why the body is empty; or refuse to reopen
+  for editing a draft whose `protection` hides its content. Tracked in #1100.
+
 ### Note — backend `cid:` allowance — **RESOLVED by the F2 fix**
 
 `Safelist … .addProtocols("img", "src", "cid", "data")` in HtmlSanitizer keeps
@@ -480,6 +565,41 @@ bridge restores working links without changing the sandbox.
 
 ## 7. Change log
 
+- **2.5** (2026-12-08) — re-verified against `0b141e4d`, the squash commit of
+  #1098, by a session that wrote none of the delta it read, clearing the two
+  acknowledgements recorded since 2026-11-30. The delta since `8bef11c` was
+  read as one change (#1058, #1098; the method paragraph names what it
+  followed outside `Code paths`), held to the rule of
+  [AUDIT_GUIDE.md](AUDIT_GUIDE.md) §5 stated before the pass. **No security
+  finding.** 2.4's claims hold: `protectionOf` reads Content-Type headers
+  only, which select one of three first-party sentences and are never
+  rendered; for a `multipart/signed` it asks for the content the sync's
+  attachment walk already builds from the structure, which costs no command
+  (Angus's `getDataHandler`, read from the bytecode); the sentence goes
+  through `escapePlainText` and is never persisted by the service; and the
+  header card's signed sentence is i18n text interpolated as text. #1058
+  changes no sink: the trust button is `aria-disabled` while its request
+  runs, and `Button` refuses a press then, so the per-sender trust is still
+  written once per press and only by a press. The §2 checklist, re-run:
+  `{@html}` still 0; the sink sweep returns vitest files only, each assigning
+  a first-party literal; `sanitizeMailHtml` still consumed only by
+  `mailFrame.ts`; `mailHtmlToPlainText` still only the plain-text view and
+  the compose prefill; the safelist and the four caps unchanged; the frame and
+  its hashes byte-identical. **One claim was false at the audited commit and
+  is corrected** (§2): "never quoted" rested on three `MailContentServiceTest`
+  cases, the two of B1-1 and the one of 2.4, that passed with their guards
+  switched off, because the mocked message source answered `null` and the
+  sentence rendered as `""`; the cases now stub the sentence, a fourth covers
+  an encryption found on the server, and all four fail with the guards
+  switched off, run and seen. The behaviour itself was right. Made more
+  precise: §1 says what the sender chooses and that neither body is quoted.
+  **Recorded, not chased: F6** (Low, functional), a draft reopened for
+  editing opens with the sentence as its body, encrypted since #1098 and over
+  the cap since B1-1, with its upgrade path. `MailFacade`'s javadoc, which
+  named the oversize sentence as the content endpoint's one substitution, now
+  names both and the draft prefill. A signed message's label is the sender's
+  claim, which §2 now states with why it vouches for nothing. No STRIDE row
+  moves. Verdict unchanged (**PASS**). Threat model 3.76.
 - **2.4** (2026-12-08) — **a second body served without persistence: the
   sentence of an encrypted message** (§1). `MimePartExtractor.protectionOf`
   reads from the Content-Type of the top-level part, and for

@@ -454,9 +454,11 @@ public class MailFacade {
      * exception propagates — the caller (controller) lets it fall through to
      * {@code GlobalExceptionHandler}, which returns a ProblemDetail with
      * {@code errorCode}. No error-fallback strings in the {@code content} field;
-     * the one deliberate substitution is the B1-1 oversize placeholder, which
-     * {@link MailContentService} serves as the canonical content of a body over the
-     * byte cap.
+     * the two deliberate substitutions are the sentences {@link MailContentService}
+     * serves as the canonical content of a body it cannot show: one over the byte
+     * cap (B1-1), and one of a message encrypted in S/MIME or OpenPGP. Reopening a
+     * draft for editing takes this content too, so a draft of either kind opens
+     * with its sentence as the body (content-rendering audit, F6).
      */
     public MailContentResponse getMessageContentOnly(String stableId) {
         MessageEntity entity = messageService.getByStableId(stableId).orElseThrow(
