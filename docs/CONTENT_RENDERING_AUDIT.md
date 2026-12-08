@@ -432,7 +432,7 @@ it.
   did not touch (`prefill.ts`). **Upgrade path:** prefill a reopened draft
   through `getOrFetchQuotableContent`, which answers an empty body for both
   sentences, and say in the composer why the body is empty; or refuse to reopen
-  for editing a draft whose `protection` hides its content.
+  for editing a draft whose `protection` hides its content. Tracked in #1100.
 
 ### Note — backend `cid:` allowance — **RESOLVED by the F2 fix**
 
