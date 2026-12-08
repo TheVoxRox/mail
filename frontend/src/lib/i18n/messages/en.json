@@ -253,6 +253,10 @@
 	"compose": {
 		"heading": "New message",
 		"pageTitle": "Mail – New message",
+		"withheldDraft": {
+			"heading": "This draft cannot be edited",
+			"explanation": "The app cannot show this draft's text, so it does not open it for editing: saving would overwrite the draft on the server. It stays on the server unchanged."
+		},
 		"insertSignature": "Insert signature",
 		"signatureInserted": "Signature inserted",
 		"discard": "Discard",

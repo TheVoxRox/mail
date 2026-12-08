@@ -1093,6 +1093,33 @@ attachment, so it can be saved and opened elsewhere.
 **Revisit when** someone asks for signatures to be verified (S/MIME first:
 the qualified certificates above), or for encrypted mail to be readable.
 
+### A draft whose text the app cannot show is not opened for editing
+
+_Decided 2026-12-08_ by the maintainer, on the fix proposed for #1100
+(content-rendering audit F6).
+
+A message of the Drafts folder opens in the composer. When the app cannot show
+its text, because the draft is encrypted (as a client that stores drafts
+encrypted, Thunderbird among them, leaves it) or its text is over the 8 MiB
+cap, the composer opens no form. It says that the draft cannot be edited here
+and stays on the server unchanged, and gives the server's sentence on why. The
+content endpoint marks that sentence `bodyWithheld`, and the composer reads
+the flag, never the text.
+
+- Not opened with the sentence as its body, as it was: the first autosave
+  replaced the draft on the server with the app's sentence, and a send carried
+  it to the recipients.
+- Not opened with an empty body and a notice either, the other path #1100
+  offered: the first edit's autosave replaces the draft just the same, now with
+  nothing, so an encrypted draft its author meant to finish in the client that
+  wrote it is gone, and so is a text the app never read. Whatever the app writes
+  over a draft must be something it has read.
+- Deleting the draft stays where it is, in the Drafts list.
+
+**Revisit when** the app can decrypt a draft or read a body over the cap
+("Signed mail is labelled, not verified"); a draft it can then show opens as
+any other.
+
 ## Release process
 
 ### The release runbook holds steps; the reasons for them live here

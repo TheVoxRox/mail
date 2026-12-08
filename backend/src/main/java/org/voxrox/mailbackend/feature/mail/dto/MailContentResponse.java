@@ -9,6 +9,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param content
  *            sanitized display HTML (remote https images carried inertly in
  *            {@code data-voxrox-remote-src}, never a live {@code src}).
+ * @param bodyWithheld
+ *            {@code true} when {@code content} is not the message's body but
+ *            the app's own localized sentence in its place: the body is over
+ *            the byte cap (audit B1-1) or the message is encrypted. A reader
+ *            shows the sentence where the body would be; a draft reopened for
+ *            editing must not take it as the draft's text (content-rendering
+ *            audit, F6).
  * @param senderEmail
  *            the bare sender address, used as the key when the user chooses to
  *            always trust this sender's remote images.
@@ -26,6 +33,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  *            stays the user's call.
  */
 public record MailContentResponse(String content,
+
+        @Schema(description = "True when content is the app's localized sentence in place of a body it cannot show (over the size cap, or encrypted), not the message's text.", example = "false") boolean bodyWithheld,
 
         @Schema(description = "Bare sender email, used as the allow-list key for the remote-image opt-in.", example = "newsletter@example.com") String senderEmail,
 

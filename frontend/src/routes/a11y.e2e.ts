@@ -130,6 +130,19 @@ const routes: ReadonlyArray<{
 				.and(page.locator(':enabled'))
 	},
 	{
+		// A draft whose text the app cannot show opens a notice in place of the
+		// form (content-rendering audit, F6), a state of the composer no other
+		// screen reaches.
+		path: '/compose?draft=draft-encrypted',
+		name: 'Koncept, který nejde upravit',
+		ready: (page, locale) =>
+			page.getByRole('heading', {
+				level: 1,
+				name: say(locale, 'Koncept nejde upravit', 'This draft cannot be edited')
+			}),
+		flags: { withheldDraft: true }
+	},
+	{
 		path: '/contacts',
 		name: 'Kontakty bez účtu',
 		ready: (page, locale) => contactGrid(page, locale).getByRole('row').nth(1),

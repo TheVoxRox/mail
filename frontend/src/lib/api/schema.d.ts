@@ -1304,6 +1304,11 @@ export interface components {
 			unreadCount?: number;
 		};
 		MailContentResponse: {
+			/**
+			 * @description True when content is the app's localized sentence in place of a body it cannot show (over the size cap, or encrypted), not the message's text.
+			 * @example false
+			 */
+			bodyWithheld?: boolean;
 			content?: string;
 			/**
 			 * @description Whether the client may offer to trust the sender for remote images. False for a message in a Junk folder, where the allow-list is not applied.

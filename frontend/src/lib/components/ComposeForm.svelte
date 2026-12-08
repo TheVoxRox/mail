@@ -23,7 +23,12 @@
 		shouldFocusComposeBody,
 		targetHref
 	} from '#lib/components/compose/controller.js';
-	import { loadComposePrefill } from '#lib/compose/prefill.js';
+	import {
+		isWithheldDraft,
+		loadComposePrefill,
+		type ComposePrefill,
+		type WithheldDraft
+	} from '#lib/compose/prefill.js';
 	import {
 		appendSignature,
 		autoSignature,
@@ -62,6 +67,14 @@
 	let errorMessage = $state('');
 	let busy = $state(false);
 	let prefillDone = $state(false);
+	/*
+	 * A `?draft=` whose text the app cannot show (content-rendering audit, F6).
+	 * The composer then never starts on it: no compose session, and `prefillDone`
+	 * stays false, which every save, send, discard and leave path checks first.
+	 * The draft on the server is left exactly as it was.
+	 */
+	let withheldDraft = $state<WithheldDraft | null>(null);
+	let withheldHeading = $state<HTMLHeadingElement | null>(null);
 	let autofocusTo = $state(true);
 	let recipientErrorMessage = $state('');
 	let ccErrorMessage = $state('');
@@ -166,7 +179,7 @@
 		});
 	}
 
-	function applyPrefill(prefill: Awaited<ReturnType<typeof loadComposePrefill>>) {
+	function applyPrefill(prefill: ComposePrefill | null) {
 		const values = mapComposePrefill(prefill);
 		if (!values) return;
 		to = values.to;
@@ -199,6 +212,10 @@
 		autofocusTo = !focusBodyAfterPrefill;
 		try {
 			const prefill = await loadComposePrefill(searchParams);
+			if (isWithheldDraft(prefill)) {
+				withheldDraft = prefill;
+				return;
+			}
 			applyPrefill(prefill);
 			if (signatureManagedForKind(kind)) {
 				// Append the From account's signature to new messages / mailto, but only
@@ -213,17 +230,24 @@
 		} catch (err) {
 			errorMessage = toErrorMessage(err);
 		} finally {
-			composeSession.begin({
-				accountId: fromAccountId,
-				draft: prefillIsOnlyCopy ? emptyComposeDraft() : currentDraft(),
-				draftStableId: continuedDraftId,
-				isSuspended: () => busy,
-				continuesNewestSave
-			});
-			prefillDone = true;
-			if (focusBodyAfterPrefill) {
+			if (withheldDraft) {
+				// The form, and the heading the layout may have focused in it, are
+				// gone; the notice's heading takes focus so it is what is read.
 				await tick();
-				bodyTextarea?.focus();
+				withheldHeading?.focus();
+			} else {
+				composeSession.begin({
+					accountId: fromAccountId,
+					draft: prefillIsOnlyCopy ? emptyComposeDraft() : currentDraft(),
+					draftStableId: continuedDraftId,
+					isSuspended: () => busy,
+					continuesNewestSave
+				});
+				prefillDone = true;
+				if (focusBodyAfterPrefill) {
+					await tick();
+					bodyTextarea?.focus();
+				}
 			}
 		}
 	});
@@ -600,75 +624,94 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<form
-	bind:this={formElement}
-	novalidate
-	onsubmit={(e) => {
-		e.preventDefault();
-		void handleSend();
-	}}
-	class="flex flex-1 flex-col"
->
-	<ComposeActionsBar
-		{autosaving}
-		{autoSavedAt}
-		{autosaveError}
-		{autosaveBlocked}
-		{busy}
-		{prefillDone}
-		{busyAction}
-		{canInsertSignature}
-		onInsertSignature={handleInsertSignature}
-		onDiscard={handleDiscard}
-		onSaveDraft={handleSaveDraft}
-	/>
+<!--
+	A draft the app cannot show opens no form (content-rendering audit, F6):
+	every field, save and send is what would have replaced the draft on the
+	server. The heading takes focus, so it is read first; the server's own
+	sentence comes after it and says what kind of draft this is.
+-->
+{#if withheldDraft}
+	<div class="flex flex-1 flex-col">
+		<div class="border-b border-border p-4">
+			<h1 bind:this={withheldHeading} tabindex="-1" class="text-lg font-semibold">
+				{$_('compose.withheldDraft.heading')}
+			</h1>
+		</div>
+		<div class="flex flex-col gap-3 p-4 text-sm text-foreground">
+			<p>{$_('compose.withheldDraft.explanation')}</p>
+			<p>{withheldDraft.reason}</p>
+		</div>
+	</div>
+{:else}
+	<form
+		bind:this={formElement}
+		novalidate
+		onsubmit={(e) => {
+			e.preventDefault();
+			void handleSend();
+		}}
+		class="flex flex-1 flex-col"
+	>
+		<ComposeActionsBar
+			{autosaving}
+			{autoSavedAt}
+			{autosaveError}
+			{autosaveBlocked}
+			{busy}
+			{prefillDone}
+			{busyAction}
+			{canInsertSignature}
+			onInsertSignature={handleInsertSignature}
+			onDiscard={handleDiscard}
+			onSaveDraft={handleSaveDraft}
+		/>
 
-	<RecipientFields
-		bind:to
-		bind:cc
-		bind:bcc
-		bind:subject
-		bind:fromAccountId
-		accounts={availableAccounts}
-		disabled={!prefillDone || busy}
-		toError={recipientErrorMessage}
-		toErrorId={recipientErrorId}
-		ccError={ccErrorMessage}
-		{ccErrorId}
-		bccError={bccErrorMessage}
-		{bccErrorId}
-		subjectError={subjectErrorMessage}
-		{subjectErrorId}
-		{autofocusTo}
-	/>
+		<RecipientFields
+			bind:to
+			bind:cc
+			bind:bcc
+			bind:subject
+			bind:fromAccountId
+			accounts={availableAccounts}
+			disabled={!prefillDone || busy}
+			toError={recipientErrorMessage}
+			toErrorId={recipientErrorId}
+			ccError={ccErrorMessage}
+			{ccErrorId}
+			bccError={bccErrorMessage}
+			{bccErrorId}
+			subjectError={subjectErrorMessage}
+			{subjectErrorId}
+			{autofocusTo}
+		/>
 
-	<AttachmentPicker
-		bind:attachments
-		bind:reading={attachmentReading}
-		disabled={!prefillDone || busy}
-		dropSurface={formElement}
-		onSelectStart={() => (errorMessage = '')}
-		onError={(message) => (errorMessage = message)}
-	/>
+		<AttachmentPicker
+			bind:attachments
+			bind:reading={attachmentReading}
+			disabled={!prefillDone || busy}
+			dropSurface={formElement}
+			onSelectStart={() => (errorMessage = '')}
+			onError={(message) => (errorMessage = message)}
+		/>
 
-	<div class="flex flex-1 flex-col p-4">
-		{#if !prefillDone}
-			<div class="flex flex-1 items-center justify-center" role="status">
-				<p class="text-sm text-muted-foreground">{$_('compose.prefillLoading')}</p>
-			</div>
-		{:else}
-			<label for="compose-body" class="sr-only">{$_('compose.bodyLabel')}</label>
-			<textarea
-				id="compose-body"
-				bind:this={bodyTextarea}
-				bind:value={body}
-				disabled={busy}
-				aria-describedby="compose-body-hint"
-				class={cn(
-					'-mx-2.5 flex-1 resize-none border-0 bg-transparent px-2.5 py-2 text-sm leading-relaxed text-foreground disabled:cursor-not-allowed disabled:opacity-50',
-					focusRingInset
-				)}></textarea>
-			<!--
+		<div class="flex flex-1 flex-col p-4">
+			{#if !prefillDone}
+				<div class="flex flex-1 items-center justify-center" role="status">
+					<p class="text-sm text-muted-foreground">{$_('compose.prefillLoading')}</p>
+				</div>
+			{:else}
+				<label for="compose-body" class="sr-only">{$_('compose.bodyLabel')}</label>
+				<textarea
+					id="compose-body"
+					bind:this={bodyTextarea}
+					bind:value={body}
+					disabled={busy}
+					aria-describedby="compose-body-hint"
+					class={cn(
+						'-mx-2.5 flex-1 resize-none border-0 bg-transparent px-2.5 py-2 text-sm leading-relaxed text-foreground disabled:cursor-not-allowed disabled:opacity-50',
+						focusRingInset
+					)}></textarea>
+				<!--
 				The editor stays a plain textarea; Markdown is interpreted by the backend
 				on send, so nothing in the composer ever shows the formatting. That makes
 				this hint the only way to discover the feature, hence aria-describedby
@@ -677,21 +720,22 @@
 				paragraph is aria-hidden for the same reason as a Field hint: announced
 				with the body, it was read again as the next line in browse mode.
 			-->
-			<p id="compose-body-hint" aria-hidden="true" class="pt-2 text-xs text-muted-foreground">
-				{$_('compose.markdownHint')}
-			</p>
-		{/if}
-	</div>
-
-	{#if errorMessage}
-		<div
-			role="alert"
-			class="border-t border-destructive/30 bg-destructive/10 px-4 py-2 text-sm text-destructive-foreground"
-		>
-			{errorMessage}
+				<p id="compose-body-hint" aria-hidden="true" class="pt-2 text-xs text-muted-foreground">
+					{$_('compose.markdownHint')}
+				</p>
+			{/if}
 		</div>
-	{/if}
-</form>
+
+		{#if errorMessage}
+			<div
+				role="alert"
+				class="border-t border-destructive/30 bg-destructive/10 px-4 py-2 text-sm text-destructive-foreground"
+			>
+				{errorMessage}
+			</div>
+		{/if}
+	</form>
+{/if}
 
 <UnsavedChangesDialog
 	open={confirmLeaveOpen}

@@ -456,14 +456,16 @@ public class MailFacade {
      * {@code errorCode}. No error-fallback strings in the {@code content} field;
      * the two deliberate substitutions are the sentences {@link MailContentService}
      * serves as the canonical content of a body it cannot show: one over the byte
-     * cap (B1-1), and one of a message encrypted in S/MIME or OpenPGP. Reopening a
-     * draft for editing takes this content too, so a draft of either kind opens
-     * with its sentence as the body (content-rendering audit, F6).
+     * cap (B1-1), and one of a message encrypted in S/MIME or OpenPGP. Either one
+     * comes with {@code bodyWithheld} set, which is how the composer knows not to
+     * open such a draft for editing: it would take the sentence as the draft's
+     * body, and the first save would replace the draft on the server with it
+     * (content-rendering audit, F6).
      */
     public MailContentResponse getMessageContentOnly(String stableId) {
         MessageEntity entity = messageService.getByStableId(stableId).orElseThrow(
                 () -> new ResourceNotFoundException("Message not found: " + stableId, "error.message.notFound"));
-        String content = mailContentService.getOrFetchMessageContent(entity.getId());
+        MailContentService.ShownContent content = mailContentService.getOrFetchMessageContent(entity.getId());
         // Metadata for the remote-image opt-in (audit F2): the bare sender is the
         // allow-list key, and whether it is already trusted lets the client auto-load.
         // Not in junk: the key is the spoofable From, and a message forged in a
@@ -475,7 +477,7 @@ public class MailFacade {
         boolean trustOffered = !imapFolderService.isRecordedWithRole(accountId, entity.getFolderName(),
                 FolderRole.JUNK);
         boolean allowed = trustOffered && remoteImageAllowlistService.isAllowed(accountId, senderEmail);
-        return new MailContentResponse(content, senderEmail, allowed, trustOffered);
+        return new MailContentResponse(content.html(), content.bodyWithheld(), senderEmail, allowed, trustOffered);
     }
 
     /**

@@ -977,6 +977,11 @@
       },
       "MailContentResponse" : {
         "properties" : {
+          "bodyWithheld" : {
+            "description" : "True when content is the app's localized sentence in place of a body it cannot show (over the size cap, or encrypted), not the message's text.",
+            "example" : false,
+            "type" : "boolean"
+          },
           "content" : {
             "type" : "string"
           },
