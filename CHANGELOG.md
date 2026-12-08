@@ -188,6 +188,31 @@ Entries before 2026-09-17 predate that split and are left as written.
   names, and the template now fails to compile on a variable that is read but
   never declared, so a message cannot show a variable's name. The license lists
   and the notice follow the tree (#1089).
+- With NVDA, the installer's and the uninstaller's pages name the control that
+  has focus first. NVDA reads every label on a page as the page's description
+  before the focused control, so on the "already installed" page the message
+  came before the option, on the privacy page both paragraphs before the update
+  check box, and on the finish page the title and two sentences before Run. The
+  text of those pages and of the uninstaller's confirmation page is now a
+  read-only field that looks the same, is left out of that description, and is
+  read with Shift+Tab and the arrow keys, like a license text. The
+  confirmation page read the whole window before its Uninstall button, the
+  copyright line twice among it, and now starts on "Delete the application
+  data", unticked, as the installer's pages start on their choice; Enter still
+  uninstalls. The installer's finish page says that the program is installed
+  and then Run; the uninstaller's names only its Finish button (#1091).
+- Every page of the installer and the uninstaller has the same frame, the title
+  in the header and the page below it. The finish page was MUI's, with a
+  full-height picture that was NSIS's own rather than the app's, and the
+  uninstaller stopped on its log with the progress bar short of full; both now
+  end on a page of that frame that says the program was installed or removed.
+  The options on the "already installed" page sit under its text like the
+  options of the other pages instead of indented, and are tall enough for a
+  line that wraps, which cut the Czech downgrade option in half; that option is
+  shorter now too. Back on the privacy page closed the installer without a word
+  when there was no page to go back to, on a first install or after the
+  previous version was uninstalled from the installer, and is hidden then
+  (#1091).
 
 ### Repo
 
