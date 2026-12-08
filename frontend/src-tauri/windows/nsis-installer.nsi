@@ -286,8 +286,10 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 ; finish page its title and two sentences before Run, so the one decision on
 ; each page came last. A read-only multi-line field is left out of that
 ; description, looks like the label it replaces, and is read on demand with
-; Shift+Tab and the arrow keys, the way a license text is. Called like
-; ${NSD_CreateLabel}: x y width height text, and pushes the field's handle.
+; Shift+Tab and the arrow keys, the way a license text is. Enter does nothing
+; in it: a multi-line field hands Enter to its parent, the page, and not to
+; the default button. Called like ${NSD_CreateLabel}: x y width height text,
+; and pushes the field's handle.
 !define CreateReadOnlyText "nsDialogs::CreateControl EDIT ${DEFAULT_STYLES}|${WS_TABSTOP}|${ES_MULTILINE}|${ES_READONLY}|${ES_AUTOVSCROLL} 0"
 
 ; The buttons of the installer's and the uninstaller's finish page (PageFinish,
@@ -492,13 +494,18 @@ FunctionEnd
 !define MUI_PAGE_CUSTOMFUNCTION_PRE un.SkipIfPassive
 !insertmacro MUI_UNPAGE_CONFIRM
 
-; The confirm page's text moves from its label into a read-only field, as on
-; the installer's pages (CreateReadOnlyText), so NVDA names the Uninstall
-; button focus starts on without reading the paragraph first. MUI builds this
+; The confirm page reads like the installer's pages with NVDA. Its text moves
+; from its label into a read-only field (CreateReadOnlyText). MUI builds this
 ; page from a dialog resource, not with nsDialogs, so the field is made with
 ; CreateWindowEx, the way pages\uninstall-confirm.nsh adds its checkbox: on the
 ; label's rectangle, in its font, and right after it in z-order, which is the
-; tab order. un.ConfirmShow adds that checkbox first.
+; tab order. The label is destroyed rather than hidden: a hidden label still
+; named the field, and NVDA read the text twice. Focus starts on the "Delete
+; the application data" checkbox, inside the page, as on the installer's
+; pages: from the Uninstall button, outside it, NVDA read the whole window
+; first, the branding line twice, the header and the folder (heard
+; 2026-12-08). Enter still uninstalls, without deleting the data unless the
+; box was ticked. un.ConfirmShow adds that checkbox first.
 Function un.ConfirmPageShow
   Call un.ConfirmShow
   Push $0
@@ -519,9 +526,10 @@ Function un.ConfirmPageShow
   System::Call 'user32::CreateWindowExW(i 0, w "EDIT", w r5, i ${DEFAULT_STYLES}|${WS_TABSTOP}|${ES_MULTILINE}|${ES_READONLY}|${ES_AUTOVSCROLL}, i r1, i r2, i r3, i r4, p $mui.UnConfirmPage, p 0, p 0, p 0) p .r0'
   SendMessage $mui.UnConfirmPage.Text ${WM_GETFONT} 0 0 $5
   SendMessage $0 ${WM_SETFONT} $5 1
-  ShowWindow $mui.UnConfirmPage.Text ${SW_HIDE}
   ; SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
   System::Call 'user32::SetWindowPos(p r0, p $mui.UnConfirmPage.Text, i 0, i 0, i 0, i 0, i 0x13)'
+  System::Call 'user32::DestroyWindow(p $mui.UnConfirmPage.Text)'
+  SendMessage $HWNDPARENT ${WM_NEXTDLGCTL} $DeleteAppDataCheckbox 1
   Pop $5
   Pop $4
   Pop $3
@@ -538,6 +546,13 @@ FunctionEnd
 ; goes on to it by itself (SetAutoClose in Section Uninstall), so it replaces
 ; the "Completed" log screen the uninstaller used to stop on. Skipped in
 ; passive mode and when an update runs the uninstaller, which ask nothing.
+;
+; With focus on Finish, outside the page, NVDA says only the button; the page
+; has no control of its own to start on. Heard 2026-12-08, a field holding the
+; sentence did no better: a single-line one is read as the page's description
+; and again as the field, and a multi-line one keeps Enter from reaching
+; Finish, since it hands Enter to its own parent, the page. The maintainer
+; chose the button.
 UninstPage custom un.PageFinish
 Function un.PageFinish
   ${If} $PassiveMode = 1

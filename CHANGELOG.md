@@ -195,8 +195,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   check box, and on the finish page the title and two sentences before Run. The
   text of those pages and of the uninstaller's confirmation page is now a
   read-only field that looks the same, is left out of that description, and is
-  read with Shift+Tab and the arrow keys, like a license text. The finish pages
-  say one sentence, which NVDA reads before Run or Finish (#1091).
+  read with Shift+Tab and the arrow keys, like a license text. The
+  confirmation page read the whole window before its Uninstall button, the
+  copyright line twice among it, and now starts on "Delete the application
+  data", unticked, as the installer's pages start on their choice; Enter still
+  uninstalls. The installer's finish page says that the program is installed
+  and then Run; the uninstaller's names only its Finish button (#1091).
 - Every page of the installer and the uninstaller has the same frame, the title
   in the header and the page below it. The finish page was MUI's, with a
   full-height picture that was NSIS's own rather than the app's, and the
