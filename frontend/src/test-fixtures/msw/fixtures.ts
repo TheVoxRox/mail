@@ -20,7 +20,14 @@ import type {
 	ThreadResponse
 } from '#lib/types.js';
 
-export type StoredMailContent = Pick<MailContentResponse, 'content' | 'senderEmail'>;
+export type StoredMailContent = Pick<MailContentResponse, 'content' | 'senderEmail'> & {
+	/**
+	 * The backend's sentence in place of a body it cannot show, per language.
+	 * Set, the content endpoint answers it in the request's language with
+	 * `bodyWithheld`, as `MailContentService` serves an encrypted message.
+	 */
+	withheld?: Record<'cs' | 'en', string>;
+};
 
 export interface E2EFixtureState {
 	accounts: AccountResponse[];
@@ -683,6 +690,44 @@ export function seedInboxThreadMember(): E2EFixtureState {
 		received
 	];
 	fixtureState.messageDetails[received.stableId] = makeDetail(received);
+	return fixtureState;
+}
+
+/**
+ * Opt-in seed (`mail.e2e.withheldDraft`): a draft another client stored
+ * encrypted in S/MIME, as Thunderbird can. The content endpoint answers it as
+ * the backend does, with the sentence of `mail.message.bodyEncryptedSmime` in
+ * place of the body and `bodyWithheld` set, and the composer must not open it
+ * for editing (content-rendering audit, F6).
+ *
+ * Kept opt-in rather than added to `draftMessages`: the Drafts list is counted
+ * and walked by other tests, and every screen scan would carry the extra row.
+ */
+export function seedWithheldDraft(): E2EFixtureState {
+	const draft: MailSummaryResponse = {
+		...makeSummary(45),
+		stableId: 'draft-encrypted',
+		folderName: 'DRAFTS',
+		subject: 'Zašifrovaný koncept',
+		seen: true,
+		hasAttachments: false
+	};
+	fixtureState.messagesByFolder[folderKey(1, 'DRAFTS')] = [
+		...getFolderMessages(1, 'DRAFTS'),
+		draft
+	];
+	fixtureState.messageDetails[draft.stableId] = {
+		...makeDetail(draft),
+		protection: 'SMIME_ENCRYPTED'
+	};
+	fixtureState.messageContents[draft.stableId] = {
+		content: '',
+		senderEmail: 'tester@example.com',
+		withheld: {
+			cs: 'Zpráva je zašifrovaná (S/MIME) a aplikace šifrované zprávy otevřít neumí. Přečtěte ji v programu, ve kterém máte svůj certifikát.',
+			en: 'This message is encrypted (S/MIME), and the app cannot open encrypted messages. Read it in a program that holds your certificate.'
+		}
+	};
 	return fixtureState;
 }
 

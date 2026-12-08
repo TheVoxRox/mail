@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
-import { loadComposePrefill } from './prefill.js';
+import { isWithheldDraft, loadComposePrefill } from './prefill.js';
 import type { ComposeDraft } from './request.js';
 import type { NewestDraftSave } from './session.js';
 
@@ -10,10 +10,11 @@ vi.mock('#lib/api/mailRead.js', () => ({
 	downloadAttachment: vi.fn()
 }));
 
-import { getMessageContent, getMessageDetail } from '#lib/api/mailRead.js';
+import { downloadAttachment, getMessageContent, getMessageDetail } from '#lib/api/mailRead.js';
 
 const getMessageDetailMock = getMessageDetail as Mock;
 const getMessageContentMock = getMessageContent as Mock;
+const downloadAttachmentMock = downloadAttachment as Mock;
 
 function params(query: string): URLSearchParams {
 	return new URLSearchParams(query);
@@ -27,6 +28,7 @@ describe('loadComposePrefill for ?draft=', () => {
 	beforeEach(() => {
 		getMessageDetailMock.mockReset();
 		getMessageContentMock.mockReset();
+		downloadAttachmentMock.mockReset();
 	});
 
 	it('opens the server copy of a draft no save of this session has replaced', async () => {
@@ -39,7 +41,7 @@ describe('loadComposePrefill for ?draft=', () => {
 			references: '',
 			attachments: []
 		});
-		getMessageContentMock.mockResolvedValue({ content: 'Server body' });
+		getMessageContentMock.mockResolvedValue({ content: 'Server body', bodyWithheld: false });
 		const noNewerSave = session(null);
 
 		const prefill = await loadComposePrefill(params('draft=draft-42'), noNewerSave);
@@ -94,5 +96,40 @@ describe('loadComposePrefill for ?draft=', () => {
 		});
 		expect(getMessageDetailMock).not.toHaveBeenCalled();
 		expect(getMessageContentMock).not.toHaveBeenCalled();
+	});
+
+	/*
+	 * Content-rendering audit, F6: the content endpoint answers a draft whose
+	 * text the app cannot show (encrypted, or over the size cap) with its own
+	 * sentence. Opened, the sentence was the body, and the first save replaced
+	 * the draft on the server with it.
+	 */
+	it('does not open a draft whose text the content endpoint withheld', async () => {
+		getMessageDetailMock.mockResolvedValue({
+			subject: 'Encrypted draft',
+			recipientsTo: 'jana@example.com',
+			recipientsCc: '',
+			recipientsBcc: '',
+			inReplyTo: '',
+			references: '',
+			attachments: [
+				{
+					partPath: '1',
+					fileName: 'smime.p7m',
+					contentType: 'application/pkcs7-mime',
+					size: 4096
+				}
+			]
+		});
+		getMessageContentMock.mockResolvedValue({
+			content: 'This message is encrypted (S/MIME).',
+			bodyWithheld: true
+		});
+
+		const prefill = await loadComposePrefill(params('draft=draft-42'), session(null));
+
+		expect(prefill).toEqual({ withheld: true, reason: 'This message is encrypted (S/MIME).' });
+		expect(isWithheldDraft(prefill)).toBe(true);
+		expect(downloadAttachmentMock).not.toHaveBeenCalled();
 	});
 });

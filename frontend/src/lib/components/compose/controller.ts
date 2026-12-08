@@ -1,8 +1,6 @@
-import type { loadComposePrefill } from '#lib/compose/prefill.js';
+import type { ComposePrefill } from '#lib/compose/prefill.js';
 import type { ComposeAttachment } from '#lib/compose/request.js';
 import type { AccountResponse } from '#lib/types.js';
-
-export type ComposePrefill = Awaited<ReturnType<typeof loadComposePrefill>>;
 
 type ComposePrefillValues = {
 	to: string;
@@ -28,7 +26,7 @@ type ComposeShortcutHandlers = {
 	onAddAttachment: () => void;
 };
 
-export function mapComposePrefill(prefill: ComposePrefill): ComposePrefillValues | null {
+export function mapComposePrefill(prefill: ComposePrefill | null): ComposePrefillValues | null {
 	if (!prefill) return null;
 
 	return {

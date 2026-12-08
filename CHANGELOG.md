@@ -59,6 +59,15 @@ Entries before 2026-09-17 predate that split and are left as written.
   nothing. A star, read state or move from the row menu of a result that stays
   in the results now keeps focus on the row too, where searching again used to
   drop it.
+- A draft the app cannot show, one another client stored encrypted (as
+  Thunderbird can) or one whose text is over 8 MB, no longer opens for editing
+  with the app's own sentence as its body (#1100). The first save then replaced
+  the draft on the server with that sentence, and a send carried it to the
+  recipients. Such a draft now opens a notice in place of the form, saying it
+  cannot be edited here and stays on the server unchanged, with the reason;
+  nothing is saved, sent or deleted from it. It can still be deleted from the
+  Drafts list (docs/DECISIONS.md, "A draft whose text the app cannot show is
+  not opened for editing").
 
 ### Repo
 
@@ -81,6 +90,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   `MailContentServiceTest` cases behind "a placeholder is never quoted" unable
   to fail, and fixes them, and records F6: a draft reopened for editing opens
   with the sentence of a body the app cannot show (#1099).
+- The content-rendering audit 2.6 records F6 fixed, waiting for an
+  independent pass, and the drift of the fix is acknowledged in the
+  content-rendering, IMAP/SMTP and API-surface audits. The content response
+  gains `bodyWithheld`, so the OpenAPI snapshot and the mock backend follow,
+  with an opt-in encrypted draft (`withheldDraft`) the composer's e2e and a11y
+  cases open (#1100).
 
 ## [0.2.2-beta.2] - 2026-12-08
 

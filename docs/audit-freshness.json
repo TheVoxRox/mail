@@ -48,6 +48,28 @@
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
   ],
+  "docs/API_SURFACE_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "62ea27d6c04c9a86609a066570dfd6d0a1e59e72"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-08",
+        "note": "The fix of #1100 (content-rendering F6): MailContentResponse alone moved under feature/mail/dto, gaining bodyWithheld, true when content is the app's own sentence in place of a body it cannot show (over the size cap, or encrypted). A field added to a response the caller already receives, as remoteImageTrustOffered was (#889); no endpoint, request field, validation rule, authentication rule or error path is added or changed. Every changed line was read. Verdict unchanged."
+      }
+    ]
+  },
+  "docs/CONTENT_RENDERING_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "907a7f52a9b668cef20196d0f2cb351809b77fa4"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-08",
+        "note": "The fix of #1100, recorded in the audit as 2.6 (F6 fixed, waiting for an independent pass). getOrFetchMessageContent returns its html as a ShownContent whose bodyWithheld is set on the two returns that serve a sentence in place of the body, the oversize one of B1-1 and the encrypted one of 2.4, and on no other. The html of every path is the string it was, built the same way; the quotable path returns the same strings; nothing new is persisted, sanitized, rendered or capped. Every changed line was read. Verdict unchanged."
+      }
+    ]
+  },
   "docs/CRYPTO_STORAGE_AUDIT.md": {
     "reviewedTrees": {
       "backend/src/main/java/org/voxrox/mailbackend/core/init": "3a662cc7b24259c517a45651cdedca497bf9b628"
@@ -56,6 +78,17 @@
       {
         "date": "2026-11-23",
         "note": "#997: HandshakeService alone moved under core/init. The app_started audit event's dbSchemaChecksum, the newest applied migration's checksum, becomes dbSchemaChecksums, the version and recorded checksum of every applied migration (V1:<n>,V2:<none>), still non-secret integers from flyway_schema_history, the property 1.1 recorded for the field. Every changed line was read. No key material, KDF, salt, AAD, DPAPI call, crypto.bin handling or storage guard is touched; the API key generation and session.json are unchanged. Verdict unchanged."
+      }
+    ]
+  },
+  "docs/IMAP_SMTP_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "9bdc8f87b0a0925e5c33d6973ecbef07814739b3"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-08",
+        "note": "The fix of #1100 (content-rendering F6): MailContentService and MailFacade alone moved under feature/mail/service. The content method returns its html with a flag saying whether it is the sentence served in place of the body (over the cap, or encrypted), and getMessageContentOnly passes the flag into the response. The IMAP fetch, its lane and crash guard, the oversize flag and the protection record run as before, in the same order and on the same paths; no command, bound, charge, lock or persisted row moves. Every changed line was read. Verdict unchanged."
       }
     ]
   },

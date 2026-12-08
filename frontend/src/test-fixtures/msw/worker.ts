@@ -41,7 +41,8 @@ import {
 	seedInboxThreadMember,
 	seedOAuthAccount,
 	seedSeznamAccount,
-	seedTrashThreadMembers
+	seedTrashThreadMembers,
+	seedWithheldDraft
 } from './fixtures.js';
 import type { SessionPayload } from '#lib/api/session.js';
 
@@ -78,6 +79,9 @@ function applyFixtureFlags(): void {
 	}
 	if (window.localStorage.getItem('mail.e2e.inboxThreadMember') === '1') {
 		seedInboxThreadMember();
+	}
+	if (window.localStorage.getItem('mail.e2e.withheldDraft') === '1') {
+		seedWithheldDraft();
 	}
 	const oauthAccountRequiresReauth =
 		window.localStorage.getItem('mail.e2e.oauthAccountRequiresReauth') === '1';

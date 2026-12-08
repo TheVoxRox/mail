@@ -37,6 +37,7 @@ import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
+import org.voxrox.mailbackend.feature.mail.service.MailContentService.ShownContent;
 
 /**
  * Unit tests for {@link MailContentService}.
@@ -126,10 +127,10 @@ class MailContentServiceTest {
                 when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(entity));
 
                 // Act
-                String result = service.getOrFetchMessageContent(MESSAGE_ID);
+                ShownContent result = service.getOrFetchMessageContent(MESSAGE_ID);
 
                 // Assert: returns directly from DB, IMAP not called
-                assertThat(result).isEqualTo(CACHED_CONTENT);
+                assertThat(result).isEqualTo(new ShownContent(CACHED_CONTENT, false));
                 verify(folderExecutor, never()).executeReadOnly(anyLong(), any(), anyString(), any());
                 verify(contentPersister, never()).updateLocalCache(anyLong(), anyString());
             }
@@ -161,7 +162,8 @@ class MailContentServiceTest {
                 when(messageRepository.findById(MESSAGE_ID))
                         .thenReturn(Optional.of(createMessageEntity(CACHED_CONTENT)));
 
-                assertThat(service.getOrFetchMessageContent(MESSAGE_ID)).isEqualTo(CACHED_CONTENT);
+                assertThat(service.getOrFetchMessageContent(MESSAGE_ID))
+                        .isEqualTo(new ShownContent(CACHED_CONTENT, false));
                 verify(accountRepository, never()).isSyncPaused(anyLong());
             }
 
@@ -202,10 +204,10 @@ class MailContentServiceTest {
                 when(contentPersister.updateLocalCache(MESSAGE_ID, FETCHED_CONTENT)).thenReturn(FETCHED_CONTENT);
 
                 // Act
-                String result = service.getOrFetchMessageContent(MESSAGE_ID);
+                ShownContent result = service.getOrFetchMessageContent(MESSAGE_ID);
 
                 // Assert
-                assertThat(result).isEqualTo(FETCHED_CONTENT);
+                assertThat(result).isEqualTo(new ShownContent(FETCHED_CONTENT, false));
                 verify(folderExecutor).executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq(FOLDER_NAME), any());
                 verify(contentPersister).updateLocalCache(MESSAGE_ID, FETCHED_CONTENT);
             }
@@ -222,10 +224,10 @@ class MailContentServiceTest {
                 when(contentPersister.updateLocalCache(MESSAGE_ID, FETCHED_CONTENT)).thenReturn(FETCHED_CONTENT);
 
                 // Act
-                String result = service.getOrFetchMessageContent(MESSAGE_ID);
+                ShownContent result = service.getOrFetchMessageContent(MESSAGE_ID);
 
                 // Assert: blank content did not pass the fast path -> IMAP is called
-                assertThat(result).isEqualTo(FETCHED_CONTENT);
+                assertThat(result).isEqualTo(new ShownContent(FETCHED_CONTENT, false));
                 verify(folderExecutor).executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq(FOLDER_NAME), any());
                 verify(contentPersister).updateLocalCache(MESSAGE_ID, FETCHED_CONTENT);
             }
@@ -288,10 +290,11 @@ class MailContentServiceTest {
                         .thenReturn(new MailContentService.FetchedBody("", true, MessageProtection.NONE));
                 stubPlaceholderMessage();
 
-                String result = service.getOrFetchMessageContent(MESSAGE_ID);
+                ShownContent result = service.getOrFetchMessageContent(MESSAGE_ID);
 
                 // The placeholder goes through the same wrapper as a real body.
-                assertThat(result).contains(PLACEHOLDER_TEXT).contains("mail-content-wrapper");
+                assertThat(result.html()).contains(PLACEHOLDER_TEXT).contains("mail-content-wrapper");
+                assertThat(result.bodyWithheld()).isTrue();
                 verify(contentPersister).markBodyOversize(MESSAGE_ID);
                 verify(contentPersister, never()).updateLocalCache(anyLong(), anyString());
             }
@@ -304,9 +307,10 @@ class MailContentServiceTest {
                 when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(entity));
                 stubPlaceholderMessage();
 
-                String result = service.getOrFetchMessageContent(MESSAGE_ID);
+                ShownContent result = service.getOrFetchMessageContent(MESSAGE_ID);
 
-                assertThat(result).contains(PLACEHOLDER_TEXT);
+                assertThat(result.html()).contains(PLACEHOLDER_TEXT);
+                assertThat(result.bodyWithheld()).isTrue();
                 verify(folderExecutor, never()).executeReadOnly(anyLong(), any(), anyString(), any());
                 verify(contentPersister, never()).updateLocalCache(anyLong(), anyString());
             }
@@ -321,9 +325,10 @@ class MailContentServiceTest {
                 doThrow(new RuntimeException("db locked")).when(contentPersister).markBodyOversize(MESSAGE_ID);
                 stubPlaceholderMessage();
 
-                String result = service.getOrFetchMessageContent(MESSAGE_ID);
+                ShownContent result = service.getOrFetchMessageContent(MESSAGE_ID);
 
-                assertThat(result).contains(PLACEHOLDER_TEXT);
+                assertThat(result.html()).contains(PLACEHOLDER_TEXT);
+                assertThat(result.bodyWithheld()).isTrue();
                 verify(contentPersister, never()).updateLocalCache(anyLong(), anyString());
             }
 
@@ -377,10 +382,11 @@ class MailContentServiceTest {
                 when(messageSource.getMessage(eq("mail.message.bodyEncryptedSmime"), any(), any(Locale.class)))
                         .thenReturn(SMIME_TEXT);
 
-                String result = service.getOrFetchMessageContent(MESSAGE_ID);
+                ShownContent result = service.getOrFetchMessageContent(MESSAGE_ID);
 
                 // The sentence goes through the same wrapper as a real body.
-                assertThat(result).contains(SMIME_TEXT).contains("mail-content-wrapper");
+                assertThat(result.html()).contains(SMIME_TEXT).contains("mail-content-wrapper");
+                assertThat(result.bodyWithheld()).isTrue();
                 verify(folderExecutor, never()).executeReadOnly(anyLong(), any(), anyString(), any());
                 verify(contentPersister, never()).updateLocalCache(anyLong(), anyString());
             }
@@ -394,9 +400,10 @@ class MailContentServiceTest {
                 when(messageSource.getMessage(eq("mail.message.bodyEncryptedOpenpgp"), any(), any(Locale.class)))
                         .thenReturn(OPENPGP_TEXT);
 
-                String result = service.getOrFetchMessageContent(MESSAGE_ID);
+                ShownContent result = service.getOrFetchMessageContent(MESSAGE_ID);
 
-                assertThat(result).contains(OPENPGP_TEXT);
+                assertThat(result.html()).contains(OPENPGP_TEXT);
+                assertThat(result.bodyWithheld()).isTrue();
                 verify(protectionRepository).upsert(MESSAGE_ID, "OPENPGP_ENCRYPTED");
                 verify(contentPersister, never()).updateLocalCache(anyLong(), anyString());
             }
@@ -410,9 +417,9 @@ class MailContentServiceTest {
                                 MessageProtection.SMIME_SIGNED));
                 when(contentPersister.updateLocalCache(MESSAGE_ID, FETCHED_CONTENT)).thenReturn(FETCHED_CONTENT);
 
-                String result = service.getOrFetchMessageContent(MESSAGE_ID);
+                ShownContent result = service.getOrFetchMessageContent(MESSAGE_ID);
 
-                assertThat(result).isEqualTo(FETCHED_CONTENT);
+                assertThat(result).isEqualTo(new ShownContent(FETCHED_CONTENT, false));
                 verify(protectionRepository).upsert(MESSAGE_ID, "SMIME_SIGNED");
             }
 
@@ -442,7 +449,10 @@ class MailContentServiceTest {
                 when(messageSource.getMessage(eq("mail.message.bodyOpaqueSmime"), any(), any(Locale.class)))
                         .thenReturn(SMIME_TEXT);
 
-                assertThat(service.getOrFetchMessageContent(MESSAGE_ID)).contains(SMIME_TEXT);
+                ShownContent result = service.getOrFetchMessageContent(MESSAGE_ID);
+
+                assertThat(result.html()).contains(SMIME_TEXT);
+                assertThat(result.bodyWithheld()).isTrue();
             }
 
             @Test

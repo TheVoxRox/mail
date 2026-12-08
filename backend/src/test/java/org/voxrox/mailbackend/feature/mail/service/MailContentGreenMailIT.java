@@ -165,10 +165,11 @@ class MailContentGreenMailIT {
         deliverAndSync(message);
         MessageEntity entity = messageBySubject(subject);
 
-        String content = mailContentService.getOrFetchMessageContent(entity.getId());
+        MailContentService.ShownContent shown = mailContentService.getOrFetchMessageContent(entity.getId());
 
-        // The placeholder is served through the standard plain-text wrapper…
-        assertThat(content).isEqualTo(expectedPlaceholder());
+        // The placeholder is served through the standard plain-text wrapper, marked
+        // as standing in for the body (F6: a reopened draft must not take it)…
+        assertThat(shown).isEqualTo(new MailContentService.ShownContent(expectedPlaceholder(), true));
         // …and nothing of the hostile body is ever persisted, only the flag.
         MessageEntity reloaded = messageRepository.findById(entity.getId()).orElseThrow();
         assertThat(reloaded.isBodyOversize()).isTrue();
@@ -178,7 +179,8 @@ class MailContentGreenMailIT {
         // open must still answer from the flag alone — any IMAP fetch would
         // now fail with "no longer exists on the server".
         deleteOnServer(subject);
-        assertThat(mailContentService.getOrFetchMessageContent(entity.getId())).isEqualTo(expectedPlaceholder());
+        assertThat(mailContentService.getOrFetchMessageContent(entity.getId()))
+                .isEqualTo(new MailContentService.ShownContent(expectedPlaceholder(), true));
     }
 
     @Test
@@ -199,7 +201,7 @@ class MailContentGreenMailIT {
         deliverAndSync(message);
         MessageEntity entity = messageBySubject(subject);
 
-        String content = mailContentService.getOrFetchMessageContent(entity.getId());
+        String content = mailContentService.getOrFetchMessageContent(entity.getId()).html();
 
         assertThat(content).contains("plain survives");
         MessageEntity reloaded = messageRepository.findById(entity.getId()).orElseThrow();
@@ -233,7 +235,7 @@ class MailContentGreenMailIT {
         message.setContent(alternative);
         deliverAndSync(message);
 
-        String content = mailContentService.getOrFetchMessageContent(messageBySubject(subject).getId());
+        String content = mailContentService.getOrFetchMessageContent(messageBySubject(subject).getId()).html();
 
         // The rich (related) alternative wins over the plain sibling. The cid
         // image itself cannot be asserted here — GreenMail's partial-fetch
@@ -254,7 +256,7 @@ class MailContentGreenMailIT {
         message.setContent(singlePartMixed(body));
         deliverAndSync(message);
 
-        String content = mailContentService.getOrFetchMessageContent(messageBySubject(subject).getId());
+        String content = mailContentService.getOrFetchMessageContent(messageBySubject(subject).getId()).html();
 
         assertThat(content).contains(czech);
     }
@@ -271,7 +273,7 @@ class MailContentGreenMailIT {
                 new ByteArrayInputStream(raw.getBytes(StandardCharsets.UTF_8)));
         deliverAndSync(message);
 
-        String content = mailContentService.getOrFetchMessageContent(messageBySubject(subject).getId());
+        String content = mailContentService.getOrFetchMessageContent(messageBySubject(subject).getId()).html();
 
         assertThat(content).contains("héllo from a strange charset");
     }

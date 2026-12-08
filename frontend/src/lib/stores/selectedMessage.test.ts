@@ -139,6 +139,7 @@ describe('selectMessage', () => {
 describe('forgetContentFromSender', () => {
 	const from = (senderEmail: string, allowed: boolean): MailContentResponse => ({
 		content: '<p>body</p>',
+		bodyWithheld: false,
 		senderEmail,
 		remoteImagesAllowedForSender: allowed,
 		remoteImageTrustOffered: true

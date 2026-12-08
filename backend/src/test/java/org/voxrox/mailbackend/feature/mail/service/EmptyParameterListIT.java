@@ -107,7 +107,7 @@ class EmptyParameterListIT {
         SERVER.answerFetchOf("BODYSTRUCTURE", STRUCTURE);
         SERVER.answerFetchOf("[1]", "* 1 FETCH (BODY[1]<0> {" + HTML.length() + "}\r\n" + HTML + ")");
 
-        String content = mailContentService.getOrFetchMessageContent(storedMessage().getId());
+        String content = mailContentService.getOrFetchMessageContent(storedMessage().getId()).html();
 
         assertThat(content).contains("Invoice attached");
     }

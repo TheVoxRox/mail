@@ -134,6 +134,8 @@ export interface MockFlags {
 	customAccount?: boolean;
 	/** Adds a password account on the Seznam provider, id 5 (`jana@seznam.cz`). */
 	seznamAccount?: boolean;
+	/** Adds `draft-encrypted` to Drafts: an S/MIME draft whose body the content endpoint withholds. */
+	withheldDraft?: boolean;
 	readinessDelayMs?: number;
 	readinessFailures?: number;
 	sessionDelayMs?: number;

@@ -1,5 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { expectNoFindings, insetOutlineContrast, openApp, setPrefs, wcagScan } from './e2e-helpers';
+import {
+	expectNoFindings,
+	insetOutlineContrast,
+	openApp,
+	setMockFlags,
+	setPrefs,
+	wcagScan
+} from './e2e-helpers';
 
 test.beforeEach(async ({ page }) => {
 	await setPrefs(page, { locale: 'cs', readingPane: 'right' });
@@ -1549,5 +1556,77 @@ test.describe('Návrhy adres – viditelnost zvýrazněného návrhu', () => {
 			.evaluateAll((options) => options.map((option) => getComputedStyle(option).outlineWidth));
 		expect(others.length).toBeGreaterThan(0);
 		expect([...new Set(others)]).toEqual(['0px']);
+	});
+});
+
+/*
+ * A draft whose text the app cannot show, here one another client stored
+ * encrypted in S/MIME, opens a notice in place of the form (content-rendering
+ * audit, F6). Opened as a form it took the backend's sentence in place of its
+ * body as the body, and the first save replaced the encrypted draft on the
+ * server with that sentence.
+ */
+test.describe('Koncept, jehož text aplikace neumí ukázat', () => {
+	test.beforeEach(async ({ page }) => {
+		await setMockFlags(page, { withheldDraft: true });
+	});
+
+	/** Every request that would save, send or delete a draft, or fetch its attachments. */
+	function recordDraftWrites(page: Page): string[] {
+		const writes: string[] = [];
+		const write = /\/drafts|\/send|\/api\/v1\/messages\/[^/?]+$/;
+		page.on('request', (request) => {
+			const url = request.url();
+			const changes = request.method() !== 'GET' && write.test(url);
+			if (changes || url.includes('/attachments/')) writes.push(`${request.method()} ${url}`);
+		});
+		return writes;
+	}
+
+	test('z Rozepsaných otevře místo editoru oznámení a koncept na serveru nechá', async ({
+		page
+	}) => {
+		const writes = recordDraftWrites(page);
+		await openApp(page, '/mail/1/DRAFTS');
+		await page.getByText('Zašifrovaný koncept').click();
+		await page.waitForURL('**/compose?draft=draft-encrypted');
+
+		await expect(
+			page.getByRole('heading', { level: 1, name: 'Koncept nejde upravit' })
+		).toBeFocused();
+		await expect(
+			page.getByText(
+				'Text tohoto konceptu aplikace zobrazit neumí, a tak ho k úpravě neotevře: uložení by koncept na serveru přepsalo. Na serveru zůstává beze změny.'
+			)
+		).toBeVisible();
+		await expect(
+			page.getByText(
+				'Zpráva je zašifrovaná (S/MIME) a aplikace šifrované zprávy otevřít neumí. Přečtěte ji v programu, ve kterém máte svůj certifikát.'
+			)
+		).toBeVisible();
+		// No field to take the sentence as the body, and nothing to save or send it.
+		await expect(page.getByRole('textbox', { name: 'Text zprávy' })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Odeslat' })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Uložit koncept' })).toHaveCount(0);
+
+		// Leaving asks nothing, since nothing was written, and the draft is still there.
+		await page.getByRole('link', { name: 'Rozepsané' }).click();
+		await page.waitForURL('**/mail/1/DRAFTS');
+		await expect(page.getByText('Zašifrovaný koncept')).toBeVisible();
+		expect(writes).toEqual([]);
+	});
+
+	test('in English the notice and the reason are English', async ({ page }) => {
+		await setPrefs(page, { locale: 'en' });
+		await openApp(page, '/compose?draft=draft-encrypted');
+
+		await expect(
+			page.getByRole('heading', { level: 1, name: 'This draft cannot be edited' })
+		).toBeFocused();
+		await expect(
+			page.getByText(
+				'This message is encrypted (S/MIME), and the app cannot open encrypted messages. Read it in a program that holds your certificate.'
+			)
+		).toBeVisible();
 	});
 });

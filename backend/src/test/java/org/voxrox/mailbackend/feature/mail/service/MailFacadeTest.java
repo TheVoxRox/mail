@@ -655,15 +655,37 @@ class MailFacadeTest {
     @DisplayName("getMessageContentOnly")
     class GetMessageContentOnly {
 
+        private static final MailContentService.ShownContent BODY = new MailContentService.ShownContent("<p>Body</p>",
+                false);
+
         @Test
         @DisplayName("Returns the message content with no fallback")
         void shouldReturnContentResponse() {
             when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
-            when(mailContentService.getOrFetchMessageContent(MESSAGE_ID)).thenReturn("<p>Body</p>");
+            when(mailContentService.getOrFetchMessageContent(MESSAGE_ID)).thenReturn(BODY);
 
             MailContentResponse result = mailFacade.getMessageContentOnly(STABLE_ID);
 
             assertThat(result.content()).isEqualTo("<p>Body</p>");
+            assertThat(result.bodyWithheld()).isFalse();
+        }
+
+        /*
+         * F6: the composer tells a draft it must not open for editing by this flag
+         * alone. Lost on the way out, an encrypted or oversize draft opens with the
+         * sentence as its body again.
+         */
+        @Test
+        @DisplayName("A sentence in place of a body it cannot show comes out marked as withheld")
+        void shouldMarkAWithheldBody() {
+            when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
+            when(mailContentService.getOrFetchMessageContent(MESSAGE_ID))
+                    .thenReturn(new MailContentService.ShownContent("<p>This message is encrypted.</p>", true));
+
+            MailContentResponse result = mailFacade.getMessageContentOnly(STABLE_ID);
+
+            assertThat(result.content()).isEqualTo("<p>This message is encrypted.</p>");
+            assertThat(result.bodyWithheld()).isTrue();
         }
 
         @Test
@@ -690,7 +712,7 @@ class MailFacadeTest {
         @DisplayName("A trusted sender's message outside junk loads its remote images and may extend the list")
         void shouldApplyTheAllowListOutsideJunk() {
             when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
-            when(mailContentService.getOrFetchMessageContent(MESSAGE_ID)).thenReturn("<p>Body</p>");
+            when(mailContentService.getOrFetchMessageContent(MESSAGE_ID)).thenReturn(BODY);
             when(remoteImageAllowlistService.isAllowed(ACCOUNT_ID, "alice@example.com")).thenReturn(true);
 
             MailContentResponse result = mailFacade.getMessageContentOnly(STABLE_ID);
@@ -710,7 +732,7 @@ class MailFacadeTest {
         void shouldNotApplyTheAllowListInJunk() {
             entity.setFolderName(FOLDER_JUNK);
             when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
-            when(mailContentService.getOrFetchMessageContent(MESSAGE_ID)).thenReturn("<p>Body</p>");
+            when(mailContentService.getOrFetchMessageContent(MESSAGE_ID)).thenReturn(BODY);
             when(imapFolderService.isRecordedWithRole(ACCOUNT_ID, FOLDER_JUNK, FolderRole.JUNK)).thenReturn(true);
             lenient().when(remoteImageAllowlistService.isAllowed(ACCOUNT_ID, "alice@example.com")).thenReturn(true);
 

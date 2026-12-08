@@ -253,6 +253,10 @@
 	"compose": {
 		"heading": "Nová zpráva",
 		"pageTitle": "Pošta – Nová zpráva",
+		"withheldDraft": {
+			"heading": "Koncept nejde upravit",
+			"explanation": "Text tohoto konceptu aplikace zobrazit neumí, a tak ho k úpravě neotevře: uložení by koncept na serveru přepsalo. Na serveru zůstává beze změny."
+		},
 		"insertSignature": "Vložit podpis",
 		"signatureInserted": "Podpis vložen",
 		"discard": "Zahodit",

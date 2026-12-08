@@ -2,14 +2,14 @@
 
 |                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Version**        | 2.5                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Version**        | 2.6                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **Date**           | 2026-12-08                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **Applies to**     | VoxRox Mail v0.2.2-beta.2 (`91fd131c`), which under `Code paths` lacks only #1098: it has neither the sentence of §1 in place of an encrypted message's body nor the signature left out of the attachments, its header card says nothing of a signature, and F6 does not arise in it; every other claim holds for it. V0.2.0 (`d49c12b`) also lacks the underline on the header card's address link (#929), one renamed lambda parameter in `MailContentService` (#942), the Move button as an item of the message toolbar (#948) and the busy controls kept focusable (#1058) |
 | **Audited commit** | `0b141e4d`, the squash commit of #1098 on `main` (2.5, re-verified 2026-12-08, clearing two acknowledgements; 2.3–2.4 anchor `8bef11c`, re-verified 2026-11-18; 2.1–2.2 anchor `246b2ba`, re-verified 2026-10-25; 2.0 anchor `c0ff3b0`, re-verified 2026-09-21; 1.9 anchor `0c1b61b`; 1.7-1.8 anchor `d558098`; 1.4-1.6 anchor `cad05cb`, recorded pre-squash as `5799e8b`; 1.0–1.3 baseline: `d55b753` / `fc71cb4`)                                                                                                                                                           |
 | **Code paths**     | `backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java`, `backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/RemoteImageAllowlistService.java`, `frontend/src/lib/mail/content-sanitizer.ts`, `frontend/src/lib/mail/mailFrame.ts`, `frontend/src/lib/components/message-detail`                                                                                        |
 | **Auditor**        | 2.5 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read, #1058 and #1098; 2.3 likewise by Claude Opus 5.5, #804 to #948; 2.1 likewise by Claude Opus 5.5, #555 to #745; the revisions before 2.1 did not record their auditor                                                                                                                                                                                                                                                                                                                       |
 | **Subsystem**      | Untrusted email HTML rendering — Boundary 4 of [SECURITY_THREAT_MODEL.md](../SECURITY_THREAT_MODEL.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| **Verdict**        | **Security: PASS** (no exploitable finding). F1 (dead links), F2 (embedded images + remote-image opt-in), F3 (plain-text fidelity), F4 (URLs in plain-text bodies were not links) and F5 (a link into the message opened the app's own URL) all **fixed**. F6 (functional: a draft reopened for editing takes the sentence of a body the app cannot show) **recorded, not fixed**.                                                                                                                                                                                             |
+| **Verdict**        | **Security: PASS** (no exploitable finding). F1 (dead links), F2 (embedded images + remote-image opt-in), F3 (plain-text fidelity), F4 (URLs in plain-text bodies were not links) and F5 (a link into the message opened the app's own URL) all **fixed**. F6 (functional: a draft reopened for editing took the sentence of a body the app cannot show) **fixed at 2.6, waiting for an independent pass**.                                                                                                                                                                    |
 
 Per-subsystem release audit of the path **"raw IMAP body → rendered to the
 user"**. Every email is 100% attacker-controlled input, so this is the
@@ -106,8 +106,9 @@ IMAP raw body
    What the sender controls is which of the three sentences is served, through
    the Content-Type headers `protectionOf` reads; no header value is rendered.
    The service persists neither body, and reply and forward quote neither
-   (§2). A draft reopened for editing does take one into the composer (F6,
-   added at 2.5).
+   (§2). Either one comes out of the content endpoint marked `bodyWithheld`,
+   and a draft reopened for editing whose body is one is not opened at all
+   (F6, fixed at 2.6); before that it took the sentence into the composer.
 
 2. **Frontend — stricter re-sanitize.** [content-sanitizer.ts](../frontend/src/lib/mail/content-sanitizer.ts):
    independent tag/attribute allow-list; unknown tags are unwrapped (children
@@ -182,7 +183,8 @@ IMAP raw body
       now stub the sentence, a fourth covers an encryption found on the
       server, and each of the four fails with its guard switched off. A draft
       reopened for editing is not quoted but prefilled from the content
-      endpoint, and so takes the sentence (F6).
+      endpoint, so it took the sentence (F6); since 2.6 the endpoint marks the
+      sentence `bodyWithheld` and the composer opens no form for such a draft.
 - [x] **The signed sentence vouches for nothing** (since 2.4) — `protection`
       is read from Content-Type headers the sender writes, so any sender can
       have a message labelled signed. The header card's sentence says the app
@@ -402,7 +404,7 @@ nothing explained.
   still open, and the window-origin fallback. Watched to fail against the
   pre-fix function before being kept.
 
-### F6 — Low (functional): a draft reopened for editing takes the sentence of a body the app cannot show — **RECORDED 2026-12-08, NOT FIXED**
+### F6 — Low (functional): a draft reopened for editing took the sentence of a body the app cannot show — **FIXED 2026-12-08, waiting for an independent pass**
 
 Found by the pass of 2.5. Opening a message of the Drafts folder in the
 composer (`?draft=`) fills its body from the content endpoint
@@ -433,6 +435,36 @@ it.
   through `getOrFetchQuotableContent`, which answers an empty body for both
   sentences, and say in the composer why the body is empty; or refuse to reopen
   for editing a draft whose `protection` hides its content. Tracked in #1100.
+- **Fix (2.6), by the session that wrote it:** the second path, for both
+  sentences. The first was set aside because it opens the form: the first
+  edit's autosave replaces the draft on the server with an empty body, which
+  loses an encrypted draft its author meant to finish in the client that wrote
+  it, or a text the app never read, and an encrypted draft's payload would come
+  along as an attachment of the send. `MailContentService.getOrFetchMessageContent`
+  returns a `ShownContent`, whose `bodyWithheld` is set on the two returns that
+  serve a sentence and on no other, and `MailContentResponse` carries it. The
+  flag, not the text, tells the composer: `loadComposePrefill` answers a
+  `?draft=` whose content is withheld with a `WithheldDraft` before it fetches
+  the attachments, and `ComposeForm` then starts no compose session and leaves
+  `prefillDone` false, which every save, send, discard and leave path checks
+  first. In place of the form it shows a heading that takes focus, a sentence
+  saying the draft stays on the server unchanged, and the server's sentence,
+  flattened to text by `mailHtmlToPlainText` and interpolated as text. The
+  oversize case needs nothing more on the detail: the flag comes with the
+  content of the first open, before the oversize flag is stored.
+- **Regression cover:** `MailContentServiceTest` asserts the flag on all six
+  sentence-serving cases and its absence on the bodies; `MailFacadeTest`
+  (`shouldMarkAWithheldBody`), `MailReadControllerTest` and
+  `MailContentGreenMailIT` (the oversize case over the wire) carry it out;
+  `prefill.test.ts` holds that the attachments are not fetched, and two
+  `compose.functional.e2e.ts` cases open an S/MIME draft, from Drafts in Czech
+  and by its address in English: the composer opens no form, the notice's
+  heading has focus, and the first case sends no request that saves, sends or
+  deletes the draft or fetches its attachments, before or after leaving. The
+  unit and e2e cases fail with the prefill's check
+  switched off, and the six service cases and the facade case with the flag
+  forced false, run and seen. The notice is in the per-screen a11y sweep
+  (`Koncept, který nejde upravit`). Not yet heard with a screen reader.
 
 ### Note — backend `cid:` allowance — **RESOLVED by the F2 fix**
 
@@ -565,6 +597,18 @@ bridge restores working links without changing the sandbox.
 
 ## 7. Change log
 
+- **2.6** (2026-12-08) — **F6 fixed** (#1100), by the session that wrote the
+  fix and so **waiting for an independent pass**. The content endpoint marks
+  the sentence it serves in place of a body it cannot show (`bodyWithheld` on
+  `MailContentResponse`, from `MailContentService`'s `ShownContent`), and the
+  composer opens no form for a reopened draft whose body is one: it says the
+  draft cannot be edited here and stays on the server unchanged, and starts no
+  session that could save, send or discard it. The first upgrade path of 2.5,
+  an empty body, was set aside because its first autosave would replace the
+  draft it cannot show. The cases that fail without the fix are named in F6,
+  run and seen. §1 and the compose row of §2 follow. The anchor stays
+  `0b141e4d`; the drift under `Code paths`, `MailContentService` alone, is
+  acknowledged in the ledger as one record. Verdict unchanged: **PASS**.
 - **2.5** (2026-12-08) — re-verified against `0b141e4d`, the squash commit of
   #1098, by a session that wrote none of the delta it read, clearing the two
   acknowledgements recorded since 2026-11-30. The delta since `8bef11c` was

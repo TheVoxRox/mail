@@ -1052,10 +1052,21 @@ function messageRoutes(
 	if (segments[2] === 'forward' && method === 'GET') return HttpResponse.json(forwardFor(stableId));
 	if (segments[2] === 'content' && method === 'GET') {
 		const stored = fixtureState.messageContents[stableId];
+		if (stored?.withheld) {
+			// The sentence in the request's language, through the plain-text wrapper
+			// of HtmlSanitizer.escapePlainText, as MailContentService serves it.
+			const language = request.headers.get('Accept-Language') === 'en' ? 'en' : 'cs';
+			return HttpResponse.json({
+				content: `<div class='mail-content-wrapper' style='all: revert;'><pre>${stored.withheld[language]}</pre></div>`,
+				bodyWithheld: true,
+				senderEmail: stored.senderEmail,
+				...remoteImageFlagsFor(detail, stored.senderEmail)
+			});
+		}
 		return HttpResponse.json(
 			stored
-				? { ...stored, ...remoteImageFlagsFor(detail, stored.senderEmail) }
-				: { content: plainBodyFor(detail) }
+				? { ...stored, bodyWithheld: false, ...remoteImageFlagsFor(detail, stored.senderEmail) }
+				: { content: plainBodyFor(detail), bodyWithheld: false }
 		);
 	}
 	if (segments[2] === 'attachments' && method === 'GET') {

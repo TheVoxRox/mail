@@ -58,6 +58,24 @@ public class MailContentService {
     }
 
     /**
+     * What the content endpoint serves for a message: its sanitized body, or, when
+     * {@code bodyWithheld} is set, the localized sentence that stands in for a body
+     * the app cannot show, one over the byte cap (audit B1-1) or one of an
+     * encrypted message ({@link MessageProtection#hidesContent()}). The flag lets a
+     * caller tell the two apart without reading the text: a draft reopened for
+     * editing must not take the sentence as its body (content-rendering audit, F6).
+     */
+    public record ShownContent(String html, boolean bodyWithheld) {
+        private static ShownContent body(String html) {
+            return new ShownContent(html, false);
+        }
+
+        private static ShownContent withheld(String sentence) {
+            return new ShownContent(sentence, true);
+        }
+    }
+
+    /**
      * Main entry point for retrieving message content. If it is not in the DB,
      * fetches it from IMAP.
      * <p>
@@ -76,8 +94,9 @@ public class MailContentService {
      * OpenPGP, whose content the app cannot show
      * ({@link MessageProtection#hidesContent()}): the method returns a localized
      * sentence saying so, without IMAP once the message's protection is stored.
+     * Either sentence comes back with {@link ShownContent#bodyWithheld()} set.
      */
-    public String getOrFetchMessageContent(Long messageInternalId) {
+    public ShownContent getOrFetchMessageContent(Long messageInternalId) {
         return getOrFetch(messageInternalId, true);
     }
 
@@ -89,10 +108,10 @@ public class MailContentService {
      * original text.
      */
     public String getOrFetchQuotableContent(Long messageInternalId) {
-        return getOrFetch(messageInternalId, false);
+        return getOrFetch(messageInternalId, false).html();
     }
 
-    private String getOrFetch(Long messageInternalId, boolean withPlaceholders) {
+    private ShownContent getOrFetch(Long messageInternalId, boolean withPlaceholders) {
         MessageEntity messageEntity = messageRepository.findById(messageInternalId)
                 .orElseThrow(() -> new ResourceNotFoundException("Message id=" + messageInternalId + " not found.",
                         "error.message.notFound"));
@@ -100,12 +119,12 @@ public class MailContentService {
         if (messageEntity.isBodyOversize()) {
             // B1-1: the body blew the extractor's byte cap on an earlier open.
             // Answer without touching IMAP again.
-            return withPlaceholders ? oversizePlaceholder() : "";
+            return ShownContent.withheld(withPlaceholders ? oversizePlaceholder() : "");
         }
 
         String content = messageEntity.getContent();
         if (content != null && !content.isBlank()) {
-            return content;
+            return ShownContent.body(content);
         }
 
         /*
@@ -115,7 +134,7 @@ public class MailContentService {
          */
         MessageProtection stored = protectionRepository.kindOf(messageInternalId);
         if (stored.hidesContent()) {
-            return withPlaceholders ? protectedPlaceholder(stored) : "";
+            return ShownContent.withheld(withPlaceholders ? protectedPlaceholder(stored) : "");
         }
 
         Long accountId = messageEntity.getAccount().getId();
@@ -199,19 +218,19 @@ public class MailContentService {
                 log.warn("{} Could not persist the oversize flag for id={}: {}", LogCategory.SYNC, messageInternalId,
                         e.getMessage());
             }
-            return withPlaceholders ? oversizePlaceholder() : "";
+            return ShownContent.withheld(withPlaceholders ? oversizePlaceholder() : "");
         }
 
         if (fetched.protection() != MessageProtection.NONE && fetched.protection() != stored) {
             recordProtection(messageInternalId, fetched.protection());
         }
         if (fetched.protection().hidesContent()) {
-            return withPlaceholders ? protectedPlaceholder(fetched.protection()) : "";
+            return ShownContent.withheld(withPlaceholders ? protectedPlaceholder(fetched.protection()) : "");
         }
 
         log.debug("{} Fetched and sanitized in {} ms", LogCategory.SYNC, System.currentTimeMillis() - startTime);
 
-        return contentPersister.updateLocalCache(messageInternalId, fetched.html());
+        return ShownContent.body(contentPersister.updateLocalCache(messageInternalId, fetched.html()));
     }
 
     /**
