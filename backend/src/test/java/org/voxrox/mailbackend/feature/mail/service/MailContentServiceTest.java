@@ -333,6 +333,10 @@ class MailContentServiceTest {
                 MessageEntity entity = createMessageEntity(null);
                 entity.setBodyOversize(true);
                 when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(entity));
+                // Lenient: the quotable path must not ask for the placeholder at all. Without
+                // the stub the mock's null renders as "", and the assertion could not fail.
+                lenient().when(messageSource.getMessage(eq("mail.message.bodyTooLarge"), any(), any(Locale.class)))
+                        .thenReturn(PLACEHOLDER_TEXT);
 
                 String result = service.getOrFetchQuotableContent(MESSAGE_ID);
 
@@ -347,6 +351,8 @@ class MailContentServiceTest {
                 when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(entity));
                 when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq(FOLDER_NAME), any()))
                         .thenReturn(new MailContentService.FetchedBody("", true, MessageProtection.NONE));
+                lenient().when(messageSource.getMessage(eq("mail.message.bodyTooLarge"), any(), any(Locale.class)))
+                        .thenReturn(PLACEHOLDER_TEXT);
 
                 String result = service.getOrFetchQuotableContent(MESSAGE_ID);
 
@@ -444,9 +450,28 @@ class MailContentServiceTest {
             void quotableContentIsEmptyForEncryptedMessage() {
                 when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(createMessageEntity(null)));
                 when(protectionRepository.kindOf(MESSAGE_ID)).thenReturn(MessageProtection.SMIME_ENCRYPTED);
+                // Lenient, as for the oversize placeholder: without it the sentence renders
+                // as "" and the assertion could not fail.
+                lenient()
+                        .when(messageSource.getMessage(eq("mail.message.bodyEncryptedSmime"), any(), any(Locale.class)))
+                        .thenReturn(SMIME_TEXT);
 
                 assertThat(service.getOrFetchQuotableContent(MESSAGE_ID)).isEmpty();
                 verify(folderExecutor, never()).executeReadOnly(anyLong(), any(), anyString(), any());
+            }
+
+            @Test
+            @DisplayName("Quotable content is empty when the encryption is found on the server, never the sentence")
+            void quotableContentIsEmptyWhenEncryptionFoundOnFetch() {
+                when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(createMessageEntity(null)));
+                when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq(FOLDER_NAME), any()))
+                        .thenReturn(new MailContentService.FetchedBody("", false, MessageProtection.OPENPGP_ENCRYPTED));
+                lenient().when(
+                        messageSource.getMessage(eq("mail.message.bodyEncryptedOpenpgp"), any(), any(Locale.class)))
+                        .thenReturn(OPENPGP_TEXT);
+
+                assertThat(service.getOrFetchQuotableContent(MESSAGE_ID)).isEmpty();
+                verify(protectionRepository).upsert(MESSAGE_ID, "OPENPGP_ENCRYPTED");
             }
         }
     }

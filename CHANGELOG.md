@@ -75,6 +75,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   message as a second body that is never persisted, and the drift of
   signed-mail labelling is acknowledged in the content-rendering, IMAP/SMTP and
   API-surface audits; each waits for an independent pass (#1098).
+- The independent pass over signed-mail labelling and the emptying fixes
+  re-verifies the content-rendering (2.5), IMAP/SMTP (2.4) and API-surface
+  (1.39) audits against `0b141e4d`, clearing six acknowledgements. It found the
+  `MailContentServiceTest` cases behind "a placeholder is never quoted" unable
+  to fail, and fixes them, and records F6: a draft reopened for editing opens
+  with the sentence of a body the app cannot show (#1099).
 
 ## [0.2.2-beta.2] - 2026-12-08
 
