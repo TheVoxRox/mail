@@ -32,11 +32,11 @@
  * (inventories + SBOMs + this notice). Either way the SBOMs must be fresh
  * first — this script reads them, it does not build them.
  *
- * Output: `frontend/src-tauri/resources/NOTICE.txt` (overwritten), and beside
- * it `frontend/src-tauri/notice-inputs.json`, the digests of the three license
- * inventories as they stood when the notice was rendered. `npm run check:notice`
- * compares those with the committed inventories, so regenerating an inventory
- * without rendering the notice again fails `npm run check`. Commit both files.
+ * Output: `frontend/src-tauri/resources/NOTICE.txt` (overwritten).
+ * `npm run check:notice` compares its components with the three committed
+ * license inventories, name and version, so regenerating an inventory without
+ * rendering the notice again fails `npm run check`, and so does a notice that
+ * lists what an inventory does not.
  */
 
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
@@ -44,12 +44,6 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { packagedArtifacts } from '../../backend/scripts/lib/packaged-artifacts.mjs';
 import { builtCrates } from '../src-tauri/scripts/lib/built-crates.mjs';
-import {
-	NOTICE_INVENTORIES,
-	NOTICE_RECORD,
-	inventoryDigest,
-	renderNoticeRecord
-} from './lib/notice-inputs.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..', '..');
@@ -105,10 +99,34 @@ function componentLicense(component) {
 
 const frontendDir = path.resolve(repoRoot, 'frontend');
 
-function npmAuthor(packageName) {
+/** The value of a CycloneDX property on a component, or undefined. */
+function componentProperty(component, name) {
+	return component.properties?.find((p) => p.name === name)?.value;
+}
+
+/**
+ * The name a reader looks an npm package up by. cyclonedx-npm splits a scoped
+ * name into `group` and `name`, so `@tauri-apps/api` arrives as group
+ * `@tauri-apps` and name `api`. Printed without the scope, `@emnapi/core` and
+ * `@floating-ui/core` were both `core`.
+ */
+function npmPackageName(component) {
+	return component.group ? `${component.group}/${component.name}` : component.name;
+}
+
+/*
+ * Read from the directory cyclonedx-npm says the component is installed in.
+ * Looking it up by name read `node_modules/api` for `@tauri-apps/api`, which
+ * does not exist, and the top-level copy for a package nested at another
+ * version.
+ */
+function npmAuthor(component) {
+	const installedAt =
+		componentProperty(component, 'cdx:npm:package:path') ??
+		path.join('node_modules', npmPackageName(component));
 	try {
 		const pkg = JSON.parse(
-			readFileSync(path.join(frontendDir, 'node_modules', packageName, 'package.json'), 'utf8')
+			readFileSync(path.join(frontendDir, installedAt, 'package.json'), 'utf8')
 		);
 		if (typeof pkg.author === 'string' && pkg.author.trim()) return pkg.author.trim();
 		if (pkg.author && typeof pkg.author === 'object' && pkg.author.name) {
@@ -124,8 +142,8 @@ function npmAuthor(packageName) {
 			return pkg.maintainers[0].name;
 		}
 	} catch {
-		// node_modules tree may be hoisted; the package is not at the
-		// top-level path. Caller falls back to repo URL.
+		// No package.json where the SBOM says, as for an SBOM older than
+		// node_modules. Caller falls back to the repo URL.
 	}
 	return '';
 }
@@ -135,7 +153,7 @@ function componentCopyright(component, ecosystem) {
 	if (component.author) return component.author;
 	if (component.publisher) return component.publisher;
 	if (ecosystem === 'npm') {
-		const author = npmAuthor(component.name);
+		const author = npmAuthor(component);
 		if (author) return author;
 		const repo = component.externalReferences?.find((r) => r.type === 'vcs')?.url;
 		return repo
@@ -224,6 +242,16 @@ function builtCargoComponents(bom) {
  * started installing Tailwind's WebAssembly runtime inside
  * `@tailwindcss/oxide-wasm32-wasi`. A package nested at one version in two
  * places is one component, as it is one entry in the inventory.
+ *
+ * What the walk leaves out is what cyclonedx-npm marks extraneous: installed,
+ * yet required by nothing the app installs, so nothing built from the tree can
+ * load it. npm ci installs what an optional dependency it skipped asked for:
+ * when this was written, the WebAssembly runtime (`@napi-rs/wasm-runtime` and
+ * the `@emnapi` packages it needs) of oxc-resolver's wasm32 build,
+ * which no machine that builds the app installs. license-checker's
+ * `--production`, which builds frontend/THIRD_PARTY_LICENSES.md, drops
+ * extraneous packages by the same rule; the notice listed them. The SBOM
+ * keeps them for the scanners, as the Maven and Cargo ones keep theirs.
  */
 function installedNpmComponents(bom) {
 	const seen = new Set();
@@ -231,7 +259,8 @@ function installedNpmComponents(bom) {
 	const visit = (components) => {
 		for (const c of components ?? []) {
 			const key = `${c.group ?? ''}/${c.name}@${c.version}`;
-			if (!seen.has(key)) {
+			const extraneous = componentProperty(c, 'cdx:npm:package:extraneous') === 'true';
+			if (!extraneous && !seen.has(key)) {
 				seen.add(key);
 				installed.push(c);
 			}
@@ -266,7 +295,7 @@ for (const src of sbomSources) {
 		const license = componentLicense(c);
 		if (!byLicense.has(license)) byLicense.set(license, []);
 		byLicense.get(license).push({
-			name: c.name,
+			name: src.ecosystem === 'npm' ? npmPackageName(c) : c.name,
 			version: c.version,
 			copyright: componentCopyright(c, src.ecosystem),
 			repo: componentRepo(c),
@@ -344,23 +373,8 @@ const sections = sortedLicenses.map((lic) => renderLicenseGroup(lic, byLicense.g
 mkdirSync(outDir, { recursive: true });
 writeFileSync(outFile, [...header, ...sections].join('\n'), 'utf8');
 
-/*
- * Which inventories this notice was rendered alongside, for
- * `npm run check:notice` (scripts/check-notice-inputs.mjs). Written in the
- * same run as the notice and nowhere else, so the record can only move when
- * the notice is rendered again.
- */
-const digests = Object.fromEntries(
-	NOTICE_INVENTORIES.map((file) => [
-		file,
-		inventoryDigest(readFileSync(path.join(repoRoot, file), 'utf8'))
-	])
-);
-writeFileSync(path.join(repoRoot, NOTICE_RECORD), renderNoticeRecord(digests), 'utf8');
-
 const sizeKb = (Buffer.byteLength(readFileSync(outFile)) / 1024).toFixed(1);
 console.log(
 	`Wrote ${path.relative(repoRoot, outFile)} (${sizeKb} KB) — ` +
-		`${totalComponents} components across ${sortedLicenses.length} license groups — ` +
-		`and ${NOTICE_RECORD}.`
+		`${totalComponents} components across ${sortedLicenses.length} license groups.`
 );

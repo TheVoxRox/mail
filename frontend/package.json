@@ -35,7 +35,7 @@
 		"check:java-imports": "node scripts/check-unused-java-imports.mjs",
 		"check:java-callers": "node scripts/check-java-callers.mjs",
 		"check:repackage-excludes": "node scripts/check-repackage-excludes.mjs",
-		"check:notice": "node scripts/check-notice-inputs.mjs",
+		"check:notice": "node scripts/check-notice.mjs",
 		"check:tauri-versions": "node scripts/check-tauri-versions.mjs",
 		"check:test-claims": "node scripts/check-test-claims.mjs",
 		"check:e2e-focus": "node scripts/check-e2e-focus.mjs",

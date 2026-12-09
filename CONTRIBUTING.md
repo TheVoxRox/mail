@@ -441,7 +441,6 @@ Many files in the repo are auto-generated — do not hand-edit them.
 | `backend/THIRD_PARTY_LICENSES.md`                  | `node backend/scripts/regen-third-party-licenses.mjs`                               |
 | `frontend/src-tauri/THIRD_PARTY_LICENSES.md`       | `node frontend/src-tauri/scripts/regen-third-party-licenses.mjs`                    |
 | `frontend/src-tauri/resources/NOTICE.txt`          | `npm run regen:sbom:all && npm run regen:notice` (from `frontend/`)                 |
-| `frontend/src-tauri/notice-inputs.json`            | written by `npm run regen:notice`, with `NOTICE.txt`                                |
 
 One-shot release regen of everything above — the three license
 inventories, the three CycloneDX SBOMs, and the bundled `NOTICE.txt`
@@ -452,8 +451,8 @@ if it is missing.
 
 Regenerating an inventory means rendering the notice too, in the same
 PR. `npm run check:notice`, part of `npm run check`, compares the
-committed inventories with the digests `regen:notice` recorded in
-`notice-inputs.json` and fails while the notice is behind them.
+components of the committed notice with those of the three inventories, by
+name and version, and fails while they differ.
 
 ## Maintaining Dependencies
 
@@ -497,9 +496,9 @@ commit of yours on its own branch before it merges, the _record commit_:
    `npm run regen:sbom:all && npm run regen:notice`. The notice reads all three
    SBOMs and the packaged backend jar, so it needs `mvn -DskipTests package` in
    `backend/` and `cargo` on the PATH whichever ecosystem moved. Commit
-   `NOTICE.txt` and `notice-inputs.json` with the inventory. Five dependency
-   pull requests in a row once regenerated an inventory and not the notice
-   (#890); `npm run check:notice` now fails while the notice is behind.
+   `NOTICE.txt` with the inventory. Five dependency pull requests in a row
+   once regenerated an inventory and not the notice (#890);
+   `npm run check:notice` now fails while the two name different components.
 
 4. **Read what the new versions change for this app**, in the release notes of
    the parts it uses. Some bumps owe more than reading:
