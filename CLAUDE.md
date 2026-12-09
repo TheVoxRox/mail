@@ -192,15 +192,16 @@ someone a rework at least once. For the human-facing versions see
     to the patch: the CLI writes its includes beside the template at build
     time. A CLI bump therefore owes the bundler's template diff between the two
     tags, ported or found empty; the failure prints the comparison link.
-  - `check:notice` — the bundled `NOTICE.txt` may not fall behind the three
-    license inventories. It is rendered from SBOMs, the built jar,
-    `cargo tree` and `node_modules`, none committed, so `regen:notice` records
-    a digest of each inventory's component list in
-    `frontend/src-tauri/notice-inputs.json` and the gate recomputes them. On a
-    failure render the notice again and commit both files; never paste a
-    digest into the record, which would vouch for a notice nobody rendered.
-    Five dependency PRs in a row regenerated an inventory and not the notice
-    before it existed (#890). It cannot see an inventory nobody regenerated.
+  - `check:notice` — the bundled `NOTICE.txt` names the same components as
+    the three license inventories, by name and version per ecosystem. The
+    notice is rendered from SBOMs, the built jar, `cargo tree` and
+    `node_modules`, none committed, so the gate cannot render it; it compares
+    the committed files. On a failure render the notice again; if a fresh
+    render still differs, the notice generator and the inventory's disagree
+    about what ships, and the fix is in one of them, never in either file by
+    hand. Licences are not compared: each tool spells them its own way. Five
+    dependency PRs in a row regenerated an inventory and not the notice before
+    the gate existed (#890). It cannot see an inventory nobody regenerated.
   - `check:test-claims` — a test may not repeat its neighbour, and may not be
     switched off in silence. Two tests in **one file** with identical bodies
     assert the same thing under two names (#307: a refactor removed the

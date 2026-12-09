@@ -77,6 +77,19 @@ Entries before 2026-09-17 predate that split and are left as written.
   the notice. Landing on the page instead read the whole notice before its
   heading.
 
+### Tauri / Release
+
+- The `NOTICE.txt` the installer carries, shown in Settings, names an npm
+  package by its full name, `@tauri-apps/api` rather than `api`: without the
+  scope, `@emnapi/core` and `@floating-ui/core` were both `core`. Each such
+  package is credited to its own author; looked up by the bare name,
+  `@tailwindcss/vite` was credited to the author of `vite`, and
+  `@tauri-apps/api` to nobody. The notice also drops the copies of
+  `@emnapi/core`, `@emnapi/runtime` and `@emnapi/wasi-threads` that npm
+  installs for oxc-resolver's WebAssembly build, which no machine that builds
+  the app installs, so nothing loads them; the frontend's license list never
+  named them (#1103).
+
 ### Repo
 
 - The `v0.2.2-beta.2` release decision: §9 of the 2026-12-08 sheet, with no
@@ -107,6 +120,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The content-rendering audit 2.7 records F6's notice heard with NVDA by the
   maintainer and the focus fix it led to; F6 still waits for its independent
   pass (#1102).
+- `npm run check:notice` compares the components of `NOTICE.txt` with those
+  of the three license inventories, by name and version, instead of a digest
+  of each inventory recorded when the notice was rendered, and
+  `frontend/src-tauri/notice-inputs.json` goes. The digest caught an inventory
+  regenerated without the notice, and missed the two disagreeing, which the
+  npm part of the notice did twice (#923, #1103).
 
 ## [0.2.2-beta.2] - 2026-12-08
 
