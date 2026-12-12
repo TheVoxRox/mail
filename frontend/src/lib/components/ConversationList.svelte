@@ -235,16 +235,18 @@
 		getContext<EffectiveReadingPaneContext>(EFFECTIVE_READING_PANE_CONTEXT_KEY) ??
 		({ pane: 'off' } satisfies EffectiveReadingPaneContext);
 
+	type MemberRow = {
+		kind: 'member';
+		threadId: string;
+		message: MailSummaryResponse;
+	};
+
 	type VisibleRow =
 		| {
 				kind: 'conversation';
 				conversation: ConversationSummaryResponse;
 		  }
-		| {
-				kind: 'member';
-				threadId: string;
-				message: MailSummaryResponse;
-		  };
+		| MemberRow;
 
 	/*
 	 * Flattened parent + expanded-children list the roving grid navigates over.
@@ -738,10 +740,10 @@
 	 *
 	 * Rows are addressed by `rowKey`, not by stableId: the representative fills
 	 * both a parent row and a child row of its expanded thread, so a stableId
-	 * alone would be ambiguous here. `index` is the last resort for a row that
-	 * never comes back.
+	 * alone would be ambiguous here. `fallbacks` are tried in order for a row
+	 * that does not come back, and `index` is the last resort.
 	 */
-	type RowFocusAnchor = { preferred: string; fallback: string | null; index: number; col: number };
+	type RowFocusAnchor = { preferred: string; fallbacks: string[]; index: number; col: number };
 	let pendingRowFocus = $state<RowFocusAnchor | null>(null);
 	// The anchor of the row action still running, for `heldFocus`: the restore
 	// above is asked for only once the action is done, and the re-render that
@@ -762,26 +764,42 @@
 	}
 
 	/**
-	 * The acted-on row first — a toggle keeps it — and a neighbour as the
-	 * fallback for the actions that remove it. The neighbour deliberately skips
-	 * the rest of the same thread: deleting a conversation takes its member rows
-	 * with it, so the row right below is usually just as gone.
+	 * The acted-on row first — a toggle keeps it — and the rows to fall back on
+	 * for the actions that remove it, nearest first.
+	 *
+	 * A conversation row's delete or move takes its member rows with it, so its
+	 * fallbacks skip the rest of the thread: the row right below is usually just
+	 * as gone. A member row's takes that one message, and the rest of the thread
+	 * stays, so focus goes on in the thread first, as the flat list goes on to
+	 * the next row: the next message, else the one before. Each of them is also
+	 * looked for as a conversation row of its own, the row it gets when the
+	 * thread is left with one message and is no longer expandable. Only then the
+	 * rows around the thread. Skipping the thread for a member too sent focus
+	 * past the messages left in it, heard with NVDA in the listen of #1104.
 	 */
 	function focusAnchorFor(row: VisibleRow): RowFocusAnchor {
 		const rows = visibleRows;
 		const key = rowKey(row);
 		const index = rows.findIndex((candidate) => rowKey(candidate) === key);
 		const threadId = rowThreadId(row);
-		const survivor = (candidate: VisibleRow): boolean => rowThreadId(candidate) !== threadId;
-		const after = rows.slice(index + 1).find(survivor);
-		const before = [...rows.slice(0, Math.max(0, index))].reverse().find(survivor);
-		const neighbour = after ?? before ?? null;
-		return {
-			preferred: key,
-			fallback: neighbour ? rowKey(neighbour) : null,
-			index: Math.max(0, index),
-			col: grid.col
-		};
+		const after = rows.slice(index + 1);
+		const before = rows.slice(0, Math.max(0, index)).reverse();
+		const fallbacks: string[] = [];
+		if (row.kind === 'member') {
+			const siblings = [...after, ...before].filter(
+				(candidate): candidate is MemberRow =>
+					candidate.kind === 'member' && candidate.threadId === row.threadId
+			);
+			fallbacks.push(
+				...siblings.map(rowKey),
+				...siblings.map((sibling) => conversationRowKey(sibling.message.stableId))
+			);
+		}
+		const outsideThread = (candidate: VisibleRow): boolean => rowThreadId(candidate) !== threadId;
+		for (const neighbour of [after.find(outsideThread), before.find(outsideThread)]) {
+			if (neighbour) fallbacks.push(rowKey(neighbour));
+		}
+		return { preferred: key, fallbacks, index: Math.max(0, index), col: grid.col };
 	}
 
 	$effect(() => {
@@ -831,8 +849,10 @@
 	): { index: number; col: number } {
 		let index = rows.findIndex((row) => rowKey(row) === anchor.preferred);
 		if (index >= 0) return { index, col: anchor.col };
-		const fallback = anchor.fallback;
-		index = fallback ? rows.findIndex((row) => rowKey(row) === fallback) : -1;
+		for (const fallback of anchor.fallbacks) {
+			index = rows.findIndex((row) => rowKey(row) === fallback);
+			if (index >= 0) break;
+		}
 		if (index < 0) index = Math.min(anchor.index, rows.length - 1);
 		return { index, col: readingAnchorCol(rows[index].kind) };
 	}
@@ -1137,8 +1157,13 @@
 	 */
 	function rowKey(row: VisibleRow): string {
 		return row.kind === 'conversation'
-			? `conversation:${row.conversation.latest.stableId}`
+			? conversationRowKey(row.conversation.latest.stableId)
 			: `member:${row.threadId}:${row.message.stableId}`;
+	}
+
+	/** The key of the conversation row `stableId` represents. */
+	function conversationRowKey(stableId: string): string {
+		return `conversation:${stableId}`;
 	}
 
 	/** Deliberate open of the row — a conversation opens on its representative. */

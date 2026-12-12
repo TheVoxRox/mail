@@ -101,6 +101,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   two losses in the flat list: the cell focus was on, and the ticked messages,
   which a sync used to clear. New mail arriving above the focused row moves
   its Tab stop along with it, in the flat list and the conversation view.
+- In the conversation view, Delete on a message inside an expanded thread puts
+  focus on the next message of that thread, or on the one before when it was
+  the last, as the flat list goes on to the next row. Focus went past the rest
+  of the thread to the row below it, by the rule for a conversation row, whose
+  delete takes its messages along: heard with NVDA in the listen of #1104. A
+  thread left with one message has focus on that message's row.
 
 ### Tauri / Release
 

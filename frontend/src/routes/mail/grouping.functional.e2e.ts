@@ -1250,10 +1250,9 @@ test.describe('Fokus během znovunačtení seznamu konverzací', () => {
 		await startOn(page, archiveMember(page, 'arch-02').locator(senderCell));
 		await page.keyboard.press('Delete');
 
-		// The thread is all ARCHIVE lists, so there is no row outside it to take
-		// and focus stays at the deleted member's place, now the next member's.
-		// The member row goes only once the thread's refetch lands, after the
-		// action itself has settled.
+		// Focus goes on to the next message of the thread. The member row goes
+		// only once the thread's refetch lands, after the action itself has
+		// settled.
 		await expect(anyArchiveRow(page, 'arch-02')).toHaveCount(0);
 		await expect(archiveMember(page, 'arch-03').locator(senderCell)).toBeFocused();
 		expect(await framesFocusWasOutside(page)).toEqual([]);
@@ -1285,6 +1284,73 @@ test.describe('Fokus během znovunačtení seznamu konverzací', () => {
 		expect(deleted).toEqual(['arch-02']);
 		await expect(page.getByText('nepodařilo smazat')).toHaveCount(0);
 		expect(await framesFocusWasOutside(page)).toEqual([]);
+	});
+});
+
+/*
+ * Delete on a message of an expanded thread takes that one message, and the
+ * rest of the thread stays. Focus went past all of it to the row below the
+ * thread, by the rule meant for a conversation row, whose delete takes its
+ * members along (heard with NVDA on 2026-12-12, in the listen of #1104). It
+ * goes on in the thread, as in Outlook and in the flat list.
+ */
+test.describe('Fokus po smazání zprávy rozbaleného vlákna', () => {
+	const memberRow = (page: Page, stableId: string) =>
+		conversationGrid(page).locator(
+			`[role="row"][data-row-kind="member"][data-stable-id="${stableId}"]`
+		);
+	const subjectCell = '[data-cell-target][data-col="3"]';
+	const senderCell = '[data-cell-target][data-col="4"]';
+
+	test('Delete na zprávě vlákna předá fokus další zprávě téhož vlákna', async ({ page }) => {
+		// In the Inbox the seeded reply makes "Re: Plán vydání" a thread of four
+		// (arch-01, arch-02, inbox-plan-01, arch-03), between msg-17 and msg-18.
+		// arch-02 is neither the root the mock names the thread after nor the
+		// Inbox's own copy, whose delete would take the thread out of the folder.
+		await setMockFlags(page, { inboxThreadMember: true });
+		await openApp(page, `/mail/${accountId}/INBOX`);
+
+		const grid = conversationGrid(page);
+		await grid
+			.locator('[role="row"][data-row-kind="conversation"][data-stable-id="inbox-plan-01"]')
+			.locator('[data-expand-toggle]')
+			.click();
+		const cell = memberRow(page, 'arch-02').locator(senderCell);
+		await cell.focus();
+		await waitForFocus(cell);
+		await page.keyboard.press('Delete');
+
+		await expect(grid.locator('[role="row"][data-stable-id="arch-02"]')).toHaveCount(0);
+		await expect(memberRow(page, 'inbox-plan-01').locator(senderCell)).toBeFocused();
+	});
+
+	test('Delete na předposlední zprávě vlákna předá fokus zbylé zprávě, ne řádku pod vláknem', async ({
+		page
+	}) => {
+		// A thread of two in the trash: deleting one leaves a single message, and
+		// the thread's member rows go with its expansion. Focus belongs on the row
+		// that message now has, not on the next conversation in the trash.
+		await setMockFlags(page, { trashThreadMember: true });
+		await openApp(page, `/mail/${accountId}/TRASH`);
+
+		const grid = conversationGrid(page);
+		await grid
+			.locator('[role="row"][data-row-kind="conversation"][data-stable-id="trash-plan-02"]')
+			.locator('[data-expand-toggle]')
+			.click();
+		const cell = memberRow(page, 'trash-plan-02').locator(senderCell);
+		await cell.focus();
+		await waitForFocus(cell);
+		await page.keyboard.press('Delete');
+		const dialog = page.getByRole('dialog', { name: 'Trvalé smazání' });
+		await dialog.getByRole('button', { name: 'Smazat trvale' }).click();
+
+		await expect(grid.locator('[role="row"][data-stable-id="trash-plan-02"]')).toHaveCount(0);
+		await expect(
+			grid
+				.locator('[role="row"][data-row-kind="conversation"][data-stable-id="trash-plan-01"]')
+				.locator(subjectCell)
+		).toBeFocused();
 	});
 });
 
