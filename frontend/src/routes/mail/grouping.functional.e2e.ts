@@ -1115,6 +1115,46 @@ test.describe('Fokus po řádkové akci v seskupeném režimu', () => {
 		await expect(archiveMember(page, 'arch-01').locator('[data-cell-target]:focus')).toHaveCount(1);
 		await expect(page.locator('[data-cell-target]:focus')).toHaveAttribute('data-col', '6');
 	});
+
+	test('Ctrl+U na členském řádku nechá fokus na tom řádku, i když jsou pod vláknem další řádky', async ({
+		page
+	}) => {
+		// #1107. The reload after the action refetches the expanded thread's
+		// members, so for a moment the member row is not there. In ARCHIVE, where
+		// the star test above runs, the thread is all the folder lists, so the
+		// restore had no other row to take and waited for the members. In TRASH
+		// the default trash rows sit below the thread, and the restore took the
+		// first of them instead; the next key then acted on that other message.
+		// MSW answering at once still leaves that gap, so no delayed fetch is
+		// needed to open it.
+		await setMockFlags(page, { trashThreadMember: true });
+		const writes = recordSeenWrites(page);
+		await openApp(page, `/mail/${accountId}/TRASH`);
+
+		const grid = conversationGrid(page);
+		const parent = grid.locator(
+			'[role="row"][data-row-kind="conversation"][data-stable-id="trash-plan-02"]'
+		);
+		await expect(parent).toBeVisible();
+		await parent.locator('[data-expand-toggle]').click();
+		const member = grid.locator(
+			'[role="row"][data-row-kind="member"][data-stable-id="trash-plan-01"]'
+		);
+		await expect(member).toBeVisible();
+		await member.press('Control+u');
+
+		await expect(
+			page.getByRole('status').filter({ hasText: 'Označena 1 zpráva jako nepřečtená.' })
+		).toBeVisible();
+		await expect(member.locator('[data-cell-target]:focus')).toHaveCount(1);
+
+		// The next key reaches the same message, not the row after the thread.
+		await page.keyboard.press('Control+q');
+		await expect(
+			page.getByRole('status').filter({ hasText: 'Označena 1 zpráva jako přečtená.' })
+		).toBeVisible();
+		expect(writes).toEqual(['trash-plan-01=false', 'trash-plan-01=true']);
+	});
 });
 
 /*
