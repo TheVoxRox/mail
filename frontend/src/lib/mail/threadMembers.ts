@@ -16,6 +16,10 @@
  *  - **Invalidation by page identity.** Every load returns a fresh page object,
  *    so a changed reference means the folder was refetched (sync_completed, a
  *    bulk action) and the cached members may no longer match the row's badge.
+ *    The members an expanded thread showed stay on screen until the refetch
+ *    replaces them (`membersOf`), while `loaded` reports nothing for the round
+ *    trip: a row that unmounts takes focus with it, and every row action
+ *    reloads the view (#1104).
  *
  * The invariant that ties them together: an expanded thread always has a members
  * entry. `expand` enforces it rather than trusting call sites — a fetch whose
@@ -39,7 +43,8 @@ export interface ThreadMemberContext {
 /**
  * What `syncToView` did:
  *  - `switched` — a different folder or page; expansion and members both dropped.
- *  - `reloaded` — the same view refetched; members dropped, expansion kept.
+ *  - `reloaded` — the same view refetched; members dropped, expansion kept, and
+ *    what the expanded threads showed still shown until their refetch lands.
  *  - `unchanged` — nothing to do.
  */
 export type ViewTransition = 'switched' | 'reloaded' | 'unchanged';
@@ -61,7 +66,10 @@ export interface ThreadMemberCache {
 	readonly loadingCount: number;
 	/** The members loaded for a thread, or undefined while it has none cached. */
 	loaded(threadId: string | null): MailSummaryResponse[] | undefined;
-	/** The members this view shows under a thread — the loaded list, or empty. */
+	/**
+	 * The members this view shows under a thread: the loaded list, else what the
+	 * thread showed before a same-view reload until its refetch lands, else empty.
+	 */
 	membersOf(threadId: string | null): MailSummaryResponse[];
 	isExpanded(threadId: string | null): boolean;
 	isLoading(threadId: string | null): boolean;
@@ -95,6 +103,9 @@ export function createThreadMemberCache({
 }: ThreadMemberCacheOptions): ThreadMemberCache {
 	const expanded = new SvelteSet<string>();
 	const members = new SvelteMap<string, MailSummaryResponse[]>();
+	// What an expanded thread showed when a same-view reload dropped its
+	// members, kept on screen until the refetch writes the new list.
+	const shownUntilRefetched = new SvelteMap<string, MailSummaryResponse[]>();
 	const loadingThreads = new SvelteSet<string>();
 	// Plain Map: nothing renders from it, and a reactive read here would make
 	// every caller's effect depend on a value that only coordinates fetches.
@@ -131,7 +142,10 @@ export function createThreadMemberCache({
 			try {
 				const fetched = await fetchMembers(view, threadId);
 				const messages = [...fetched];
-				if (token === generation) members.set(threadId, messages);
+				if (token === generation) {
+					members.set(threadId, messages);
+					shownUntilRefetched.delete(threadId);
+				}
 				return messages;
 			} catch (error) {
 				onLoadError(error);
@@ -168,29 +182,41 @@ export function createThreadMemberCache({
 		loadingThreads.clear();
 	}
 
+	/** Collapses a thread, and drops what it showed until a refetch, which nothing will now replace. */
+	function dropExpansion(threadId: string): void {
+		expanded.delete(threadId);
+		shownUntilRefetched.delete(threadId);
+	}
+
 	return {
 		get loadingCount() {
 			return loadingThreads.size;
 		},
 		loaded: (threadId) => (threadId == null ? undefined : members.get(threadId)),
-		membersOf: (threadId) => (threadId == null ? undefined : members.get(threadId)) ?? [],
+		membersOf: (threadId) =>
+			(threadId == null
+				? undefined
+				: (members.get(threadId) ?? shownUntilRefetched.get(threadId))) ?? [],
 		isExpanded: (threadId) => threadId != null && expanded.has(threadId),
 		isLoading: (threadId) => threadId != null && loadingThreads.has(threadId),
 		load,
 		expand,
-		collapse(threadId) {
-			expanded.delete(threadId);
-		},
+		collapse: dropExpansion,
 		syncToView(nextViewKey, page) {
 			if (nextViewKey !== viewKey) {
 				viewKey = nextViewKey;
 				cachedPage = page;
 				invalidateMembers();
 				expanded.clear();
+				shownUntilRefetched.clear();
 				return 'switched';
 			}
 			if (page !== cachedPage) {
 				cachedPage = page;
+				for (const threadId of expanded) {
+					const shown = members.get(threadId) ?? shownUntilRefetched.get(threadId);
+					if (shown) shownUntilRefetched.set(threadId, shown);
+				}
 				invalidateMembers();
 				return 'reloaded';
 			}
@@ -200,7 +226,7 @@ export function createThreadMemberCache({
 			await Promise.all(
 				[...expanded].map(async (threadId) => {
 					if (!stillExpandable(threadId)) {
-						expanded.delete(threadId);
+						dropExpansion(threadId);
 						return;
 					}
 					/*
@@ -211,7 +237,7 @@ export function createThreadMemberCache({
 					 * the very invariant `expand` exists to hold, bypassed by the one
 					 * caller that never goes through it.
 					 */
-					if (!(await load(threadId)) || !expand(threadId)) expanded.delete(threadId);
+					if (!(await load(threadId)) || !expand(threadId)) dropExpansion(threadId);
 				})
 			);
 		}

@@ -85,6 +85,22 @@ Entries before 2026-09-17 predate that split and are left as written.
   marked the message below the thread unread. Focus now waits for the
   thread's messages and lands on the row the action was on, or on its
   neighbour when the action took the message away.
+- After a key on a row of the conversation view (Ctrl+Q, Ctrl+U, Delete,
+  Backspace) or of the search results (Delete, Backspace), focus stays in the
+  list throughout, and a screen reader reads only the action's announcement
+  and the row (#1104). Heard with NVDA: focus fell to the page while the list
+  reloaded and came back a moment later, so NVDA read the window title,
+  "hlavní oblast" and the table again before the row, on every key. A list
+  now reloads in place and keeps its rows on screen until the new ones arrive,
+  an expanded thread keeps its messages until they are fetched again, and when
+  the action takes its row away or the reload moves it, focus goes straight to
+  the row it belongs on. A second key pressed before the list has settled is
+  dropped, as it was when the list went away, rather than acting again on the
+  message the first one took away. The same in-place reload ends the
+  "Načítám…" that replaced the folder for a moment on every sync, and with it
+  two losses in the flat list: the cell focus was on, and the ticked messages,
+  which a sync used to clear. New mail arriving above the focused row moves
+  its Tab stop along with it, in the flat list and the conversation view.
 
 ### Tauri / Release
 

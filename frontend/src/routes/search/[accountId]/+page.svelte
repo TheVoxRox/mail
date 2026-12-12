@@ -194,9 +194,9 @@
 	 * A row action can remove the row it was invoked from (delete, move) — its
 	 * menu trigger unmounts with it and focus drops to <body>. The mail list
 	 * gets its restore from `messagesState`, which knows nothing about search
-	 * results, so this screen tracks the neighbour itself. It has to live here
-	 * rather than in the grid: the reload takes the search state through
-	 * `loading`, which unmounts the grid and with it any state it held.
+	 * results, so this screen tracks the neighbour itself, next to the search it
+	 * runs again. The grid keeps focus inside it meanwhile (`heldFocus` in
+	 * SearchResultsGrid); this says where it ends up.
 	 */
 	let pendingRowRemoval: { stableId: string; neighbour: string | null } | null = null;
 
@@ -218,15 +218,17 @@
 	}
 
 	$effect(() => {
-		if ($searchState.status !== 'ready') return;
+		// The new results, not the previous ones still up while the search runs.
+		if ($searchState.status !== 'ready' || $searchState.refreshing) return;
 		const pending = pendingRowRemoval;
 		if (!pending) return;
 		pendingRowRemoval = null;
 		/*
 		 * The row survived: a star, a read state, or a move to a folder the search
-		 * still covers, as Backspace's move to the Archive folder is. Searching
-		 * again unmounted the grid all the same, so focus goes back to the row
-		 * instead of staying on <body>.
+		 * still covers, as Backspace's move to the Archive folder is. Focus stays
+		 * on it: searching again can move it in the order, which costs it focus,
+		 * and the grid has usually put it back already (`heldFocus`), so this
+		 * names the row for a restore that then moves nothing.
 		 */
 		if ($searchState.page.content.some((row) => row.stableId === pending.stableId)) {
 			restoreFocusStableId = pending.stableId;
@@ -333,6 +335,7 @@
 				onAfterAction={handleAfterRowAction}
 				{restoreFocusStableId}
 				onFocusRestored={() => (restoreFocusStableId = null)}
+				refreshing={$searchState.status === 'ready' && $searchState.refreshing === true}
 			/>
 
 			<Pagination

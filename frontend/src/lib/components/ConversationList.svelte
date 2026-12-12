@@ -75,7 +75,7 @@
 		FolderResponse,
 		MailSummaryResponse
 	} from '#lib/types.js';
-	import { getContext, tick } from 'svelte';
+	import { getContext, tick, untrack } from 'svelte';
 	import { get } from 'svelte/store';
 
 	// Conversation treegrid — one top-level row per thread (its newest message in
@@ -729,12 +729,12 @@
 	/**
 	 * Where focus goes once a row action settles, captured before it runs.
 	 *
-	 * Every row action costs the focused element: a delete or move takes the row
-	 * away, and even a star or read toggle unmounts the member rows for a moment,
-	 * because the reload clears the member cache before refetching the expanded
-	 * threads. Without this the menu trigger dies under the cursor and focus
-	 * falls to `<body>` — the same hole the flat list closes with
-	 * `listFocusRestore` (see the restore effect in MessageList.svelte).
+	 * A delete or move takes the acted-on row away, and the cell or menu trigger
+	 * focus was on goes with it — the same hole the flat list closes with
+	 * `listFocusRestore` (see the restore effect in MessageList.svelte). A star
+	 * or read toggle keeps the row, and the restore lands back on it. Where the
+	 * re-render itself takes focus, `heldFocus` below has already put it where
+	 * this restore lands, so the restore then moves nothing.
 	 *
 	 * Rows are addressed by `rowKey`, not by stableId: the representative fills
 	 * both a parent row and a child row of its expanded thread, so a stableId
@@ -743,6 +743,19 @@
 	 */
 	type RowFocusAnchor = { preferred: string; fallback: string | null; index: number; col: number };
 	let pendingRowFocus = $state<RowFocusAnchor | null>(null);
+	// The anchor of the row action still running, for `heldFocus`: the restore
+	// above is asked for only once the action is done, and the re-render that
+	// removes the row comes before that.
+	let runningActionAnchor: RowFocusAnchor | null = null;
+
+	/**
+	 * Whether the rows on screen are the ones the last reload brought. The
+	 * restores land only then: during a reload the previous page stays up, and
+	 * the row they would pick may be about to go.
+	 */
+	function settledPage(): boolean {
+		return $conversationsState.status === 'ready' && !$conversationsState.refreshing;
+	}
 
 	function rowThreadId(row: VisibleRow): string | null {
 		return row.kind === 'conversation' ? row.conversation.threadId : row.threadId;
@@ -773,7 +786,7 @@
 
 	$effect(() => {
 		const anchor = pendingRowFocus;
-		if (!anchor || $conversationsState.status !== 'ready' || !gridElement) return;
+		if (!anchor || !settledPage() || !gridElement) return;
 		const rows = visibleRows;
 		if (rows.length === 0) {
 			// The grid itself is gone; the empty state takes focus instead (below).
@@ -781,40 +794,92 @@
 			return;
 		}
 		/*
-		 * The reload behind every row action clears the member cache and
-		 * refetches the expanded threads, so until that lands a member row is
-		 * missing that is about to come back. Looking now found the fallback
-		 * instead — the row after the thread — and the next key acted on that
-		 * other message (#1107). Wait, as the store-driven restore below does: a
-		 * row that is still there is found once the members are back, and the
-		 * neighbour is then taken from rows that no longer move.
+		 * The reload behind every row action refetches the expanded threads, and
+		 * until that lands the rows under them are the ones from before the
+		 * action: a member the action took away is still listed. Looking now
+		 * found it, or took the fallback while the member rows were not there at
+		 * all, and the next key acted on another message (#1107). Wait, as the
+		 * store-driven restore below does, so the row is taken from rows that no
+		 * longer move.
 		 */
 		if (memberCache.loadingCount > 0) return;
 
-		let index = rows.findIndex((row) => rowKey(row) === anchor.preferred);
-		// Landing back on the same row keeps the column the user was in — it is
-		// the same message, so the menu trigger still names it. Any other row is
-		// approached through its reading anchor: the actions column would announce
-		// a *different* message's menu and the select column a checkbox that says
-		// nothing about what just happened. Same rule as the flat list's restore
-		// effect.
-		const landedOnSameRow = index >= 0;
-		if (index < 0) {
-			const fallback = anchor.fallback;
-			index = fallback ? rows.findIndex((row) => rowKey(row) === fallback) : -1;
-		}
-		if (index < 0) index = Math.min(anchor.index, rows.length - 1);
-
-		const target = index;
-		// Resolved from the row actually landed on, not from the row that was
-		// asked for: which column is the anchor depends on the kind of row, and a
-		// fallback can be a conversation where the lost row was a member.
-		const col = landedOnSameRow ? anchor.col : readingAnchorCol(rows[target].kind);
+		const { index, col } = rowFocusTarget(anchor, rows);
 		const frame = requestAnimationFrame(() => {
-			grid.moveTo(target, col);
+			grid.moveTo(index, col);
 			pendingRowFocus = null;
 		});
 		return () => cancelAnimationFrame(frame);
+	});
+
+	/**
+	 * The row an anchor lands on among `rows`, and in which column.
+	 *
+	 * Landing back on the same row keeps the column the user was in — it is the
+	 * same message, so the menu trigger still names it. Any other row is
+	 * approached through its reading anchor: the actions column would announce a
+	 * *different* message's menu and the select column a checkbox that says
+	 * nothing about what just happened. Same rule as the flat list's restore
+	 * effect. The column is resolved from the row actually landed on, not from
+	 * the row that was asked for: which column is the anchor depends on the kind
+	 * of row, and a fallback can be a conversation where the lost row was a
+	 * member.
+	 */
+	function rowFocusTarget(
+		anchor: RowFocusAnchor,
+		rows: VisibleRow[]
+	): { index: number; col: number } {
+		let index = rows.findIndex((row) => rowKey(row) === anchor.preferred);
+		if (index >= 0) return { index, col: anchor.col };
+		const fallback = anchor.fallback;
+		index = fallback ? rows.findIndex((row) => rowKey(row) === fallback) : -1;
+		if (index < 0) index = Math.min(anchor.index, rows.length - 1);
+		return { index, col: readingAnchorCol(rows[index].kind) };
+	}
+
+	/*
+	 * Focus that a re-render of the rows takes out of the grid goes back in the
+	 * same flush, before a frame is drawn (#1104). Two things take it: a row that
+	 * moves is detached and put back, which costs it focus, and a row that goes
+	 * takes focus with it. Focus then sits on <body> until a restore, and a
+	 * screen reader told of it reads the page, the main region and the grid
+	 * again before the row, on every row action. A moved row is focused again
+	 * as it was. A removed row is the acted-on row of a running or settling row
+	 * action, and focus goes where that action's restore will put it, so the
+	 * restore then finds it there and moves nothing; a row that went for any
+	 * other reason, such as a sync, is left to the existing restores. Focus
+	 * that stayed has the roving position follow it, for rows that moved under
+	 * it without taking it (`followFocus`).
+	 */
+	let heldFocus: { key: string; col: number } | null = null;
+
+	$effect.pre(() => {
+		void visibleRows;
+		heldFocus = null;
+		const active = document.activeElement;
+		if (!gridElement || !(active instanceof HTMLElement) || !gridElement.contains(active)) return;
+		const key = active.closest('[role="row"]')?.getAttribute('data-row-key');
+		if (key) heldFocus = { key, col: untrack(() => grid.col) };
+	});
+
+	$effect(() => {
+		const rows = visibleRows;
+		const held = heldFocus;
+		heldFocus = null;
+		if (!held || !gridElement) return;
+		if (gridElement.contains(document.activeElement)) {
+			grid.followFocus();
+			return;
+		}
+		const index = rows.findIndex((row) => rowKey(row) === held.key);
+		if (index >= 0) {
+			grid.focusNow(index, held.col);
+			return;
+		}
+		const anchor = untrack(() => runningActionAnchor ?? pendingRowFocus);
+		if (!anchor || anchor.preferred !== held.key || rows.length === 0) return;
+		const target = rowFocusTarget(anchor, rows);
+		grid.focusNow(target.index, target.col);
 	});
 
 	/**
@@ -852,7 +917,7 @@
 	 */
 	$effect(() => {
 		const restore = $listFocusRestore;
-		if (!restore || $conversationsState.status !== 'ready' || !gridElement) return;
+		if (!restore || !settledPage() || !gridElement) return;
 		const rows = visibleRows;
 		if (rows.length === 0) return; // The empty-state effect below answers instead.
 		// An expanded thread's members are still refetching; landing now would
@@ -900,9 +965,18 @@
 		action: (memberIds: string[], ctx: ConversationBulkContext) => Promise<boolean>
 	): Promise<void> {
 		if (rowActionBusy || bulkAction || $conversationsState.status !== 'ready') return;
+		/*
+		 * Nor before the previous action's list has settled. Until its expanded
+		 * threads are fetched again they show the messages from before it, a
+		 * deleted one included, with focus on it: a second Delete sent the same
+		 * delete again and reported a failure (#1104). The key is dropped, as it
+		 * was when the list went away for the reload.
+		 */
+		if (pendingRowFocus) return;
 		rowActionBusy = true;
 		bulkError = null;
 		const anchor = focusAnchorFor(row);
+		runningActionAnchor = anchor;
 		try {
 			/*
 			 * A conversation row stands for every member in this folder — the set its
@@ -942,6 +1016,7 @@
 			bulkError = toErrorMessage(err);
 			pendingRowFocus = anchor;
 		} finally {
+			runningActionAnchor = null;
 			rowActionBusy = false;
 		}
 	}
@@ -1386,6 +1461,7 @@
 						role="row"
 						tabindex="-1"
 						data-row-index={rowIndex}
+						data-row-key={rowKey(row)}
 						data-stable-id={message.stableId}
 						data-row-kind={isConversation ? 'conversation' : 'member'}
 						aria-level={isConversation ? 1 : 2}

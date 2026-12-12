@@ -6,6 +6,16 @@
  * if another `load(ctx)` is invoked, the previous run's result is
  * discarded so the UI never shows "stale" data after a fast context
  * switch.
+ *
+ * A `reload` of a ready list keeps the page it has until the new one
+ * arrives, instead of passing through `loading` (#1104). Every list renders
+ * its rows only while `ready`, so `loading` takes the grid out of the page,
+ * and the cell focus was in goes with it: a screen reader then hears focus
+ * fall to the document and come back. Showing the previous page of the same
+ * view for one round trip is not stale in the sense above, because nothing
+ * else could be on screen for that view meanwhile. `refreshing` marks that
+ * round trip, for whatever has to wait for the page the reload brings, as a
+ * focus restore does: the rows it would land on may be about to change.
  */
 import { writable, get, type Writable } from 'svelte/store';
 import { toError } from '#lib/api/errors.js';
@@ -14,13 +24,17 @@ import type { PagedResponse } from '#lib/types.js';
 export type PagedListState<TContext, TItem> =
 	| { status: 'idle' }
 	| { status: 'loading'; context: TContext }
-	| { status: 'ready'; context: TContext; page: PagedResponse<TItem> }
+	| { status: 'ready'; context: TContext; page: PagedResponse<TItem>; refreshing?: true }
 	| { status: 'error'; context: TContext; error: Error };
 
 interface PagedListStore<TContext, TItem> {
 	state: Writable<PagedListState<TContext, TItem>>;
 	load(context: TContext): Promise<void>;
-	/** Reloads the current context (no-op in idle state). */
+	/**
+	 * Reloads the current context (no-op in idle state). A ready list stays
+	 * ready, on its current page and `refreshing`, until the new page replaces
+	 * it.
+	 */
 	reload(): Promise<void> | void;
 	/**
 	 * Atomic mutation of the `ready` page — for optimistic content changes
@@ -38,6 +52,11 @@ export function createPagedListStore<TContext, TItem>(
 	async function load(context: TContext): Promise<void> {
 		const current = ++token;
 		state.set({ status: 'loading', context });
+		await fetchInto(context, current);
+	}
+
+	/** Fetches `context` and stores what it answers, unless a newer fetch started since `current`. */
+	async function fetchInto(context: TContext, current: number): Promise<void> {
 		try {
 			const page = await loader(context);
 			if (current !== token) return;
@@ -52,7 +71,10 @@ export function createPagedListStore<TContext, TItem>(
 	function reload(): Promise<void> | void {
 		const snapshot = get(state);
 		if (snapshot.status === 'idle') return;
-		return load(snapshot.context);
+		if (snapshot.status !== 'ready') return load(snapshot.context);
+		const current = ++token;
+		state.set({ ...snapshot, refreshing: true });
+		return fetchInto(snapshot.context, current);
 	}
 
 	function mutateReadyPage(mutator: (page: PagedResponse<TItem>) => PagedResponse<TItem>): void {

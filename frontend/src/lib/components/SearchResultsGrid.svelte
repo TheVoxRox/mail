@@ -46,12 +46,19 @@
 		 * Row to put focus back on once the grid renders — the result whose
 		 * detail was just closed, the row an action left in place, or the
 		 * neighbour of a row an action removed.
-		 * The grid unmounts both while the detail shows and while the search
-		 * reloads, so a roving position cannot survive inside it.
+		 * The grid unmounts while the detail shows, so a roving position cannot
+		 * survive inside it. A search again keeps it mounted, and `heldFocus`
+		 * below has usually put focus on that row already.
 		 */
 		restoreFocusStableId?: string | null;
 		/** Fired once the restore above was attempted, so the caller can clear it. */
 		onFocusRestored?: () => void;
+		/**
+		 * The search is running again and these are the results from before it.
+		 * A row action waits for the new ones: a result the last action took away
+		 * is still listed until then.
+		 */
+		refreshing?: boolean;
 	}
 
 	let {
@@ -60,7 +67,8 @@
 		onSelect,
 		onAfterAction,
 		restoreFocusStableId = null,
-		onFocusRestored
+		onFocusRestored,
+		refreshing = false
 	}: Props = $props();
 
 	/*
@@ -100,12 +108,11 @@
 		}
 		// Ctrl+Q / Ctrl+U mark the result read or unread, as in the message list.
 		// The row takes its new state in place rather than through a search again,
-		// which would unmount the grid under the focus the key was pressed from.
-		// Repeat dropped: one held key, one request.
+		// since it is still a match. Repeat dropped: one held key, one request.
 		const seen = readStateShortcut(event);
 		if (seen !== null) {
 			event.preventDefault();
-			if (!event.repeat) void markResultSeen(message.stableId, seen);
+			if (!event.repeat && !rowActionsHeld()) void markResultSeen(message.stableId, seen);
 			return;
 		}
 		// Plain Delete and Backspace, as in the message list: Delete takes what the
@@ -116,12 +123,14 @@
 		const unmodified = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
 		if (event.key === 'Delete' && unmodified) {
 			event.preventDefault();
-			if (!event.repeat) void actOnResult(message, () => deleteMessages([message.stableId]));
+			if (!event.repeat && !rowActionsHeld()) {
+				void actOnResult(message, () => deleteMessages([message.stableId]));
+			}
 			return;
 		}
 		if (event.key === 'Backspace' && unmodified) {
 			event.preventDefault();
-			if (!event.repeat) {
+			if (!event.repeat && !rowActionsHeld()) {
 				void actOnResult(message, () => archiveMessage(message.stableId, message.folderName));
 			}
 			return;
@@ -134,20 +143,37 @@
 		if (result.succeeded > 0) markSearchResultSeenLocally(stableId, seen);
 	}
 
+	/*
+	 * While a key's action runs, and while the search after it runs again, a
+	 * second key is dropped (#1104). The results on screen are the ones from
+	 * before the action until the new ones arrive, so a second Delete found the
+	 * deleted result still focused and sent its delete again. The key was lost
+	 * the same way before, when the grid left the page for the search.
+	 */
+	let acting = false;
+
+	function rowActionsHeld(): boolean {
+		return acting || refreshing;
+	}
+
 	/**
 	 * Delete or Backspace on a result, then the search again, as after the row
 	 * menu's delete and move: the screen shows where the result went, and puts
 	 * focus on the neighbour when it is gone or back on it when it is still a
 	 * match. Not when nothing moved — a cancelled trash confirmation, nowhere to
-	 * archive to, a failed request — since searching again unmounts the grid and
-	 * would only take the cursor off a row that has not changed.
+	 * archive to, a failed request — since there is nothing new to show.
 	 */
 	async function actOnResult(
 		message: MailSummaryResponse,
 		action: () => Promise<{ succeeded: number } | undefined>
 	): Promise<void> {
-		const result = await action();
-		if (result && result.succeeded > 0) onAfterAction(message);
+		acting = true;
+		try {
+			const result = await action();
+			if (result && result.succeeded > 0) onAfterAction(message);
+		} finally {
+			acting = false;
+		}
 	}
 
 	/**
@@ -183,10 +209,10 @@
 	}
 
 	/*
-	 * Coming back from a result's detail, or from a row action and the search
-	 * after it: the grid mounts fresh, so focus would start over at the first row
-	 * (or fall to <body>). Deferred a frame so the move lands after the page
-	 * finished swapping the detail out.
+	 * Coming back from a result's detail, the grid mounts fresh, so focus would
+	 * start over at the first row (or fall to <body>); after a row action and the
+	 * search after it, focus goes to the row the page names. Deferred a frame so
+	 * the move lands after the page finished swapping the detail out.
 	 */
 	$effect(() => {
 		const stableId = restoreFocusStableId;
@@ -194,6 +220,46 @@
 		requestAnimationFrame(() => {
 			if (focusRowSubject(stableId)) onFocusRestored?.();
 		});
+	});
+
+	/*
+	 * Focus that the search again takes out of the grid goes back in the same
+	 * flush, before a frame is drawn (#1104). A result that moved to another
+	 * place in the order is detached and put back, which costs it focus, and a
+	 * result that is no longer a match takes focus with it. Focus then sat on
+	 * <body> until the restore above, and a screen reader told of it read the
+	 * page, the main region and the grid again before the row. It goes where
+	 * that restore puts it, so the restore then moves nothing: the same result,
+	 * or the one after it that is still listed, else the one before, on its
+	 * subject.
+	 */
+	let heldFocus: { stableId: string; order: string[] } | null = null;
+
+	$effect.pre(() => {
+		void results;
+		heldFocus = null;
+		const active = document.activeElement;
+		if (!gridElement || !(active instanceof HTMLElement) || !gridElement.contains(active)) return;
+		const stableId = active.closest('[role="row"]')?.getAttribute('data-stable-id');
+		if (!stableId) return;
+		const order = [...gridElement.querySelectorAll('[role="row"][data-stable-id]')].map(
+			(row) => row.getAttribute('data-stable-id') ?? ''
+		);
+		heldFocus = { stableId, order };
+	});
+
+	$effect(() => {
+		const listed = results.content.map((message) => message.stableId);
+		const held = heldFocus;
+		heldFocus = null;
+		if (!held || !gridElement || gridElement.contains(document.activeElement)) return;
+		const at = held.order.indexOf(held.stableId);
+		const target = [
+			held.stableId,
+			...held.order.slice(at + 1),
+			...held.order.slice(0, Math.max(0, at)).reverse()
+		].find((stableId) => listed.includes(stableId));
+		if (target) focusRowSubject(target);
 	});
 </script>
 

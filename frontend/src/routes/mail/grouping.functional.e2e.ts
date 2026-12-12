@@ -2,13 +2,18 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
 	bodyFrame,
 	conversationGrid,
+	framesFocusWasOutside,
+	holdNextFetch,
 	messageGrid,
 	openApp,
 	recordSeenWrites,
+	rowsFocusEntered,
 	rowsOf,
+	sampleFocusEveryFrame,
 	setMockFlags,
 	setPrefs,
-	waitForFocus
+	waitForFocus,
+	watchFocusWithin
 } from '../e2e-helpers';
 
 const accountId = 1;
@@ -1154,6 +1159,132 @@ test.describe('Fokus po řádkové akci v seskupeném režimu', () => {
 			page.getByRole('status').filter({ hasText: 'Označena 1 zpráva jako přečtená.' })
 		).toBeVisible();
 		expect(writes).toEqual(['trash-plan-01=false', 'trash-plan-01=true']);
+	});
+});
+
+/*
+ * #1104. Every row action reloads the list, and an expanded thread refetches
+ * its members after it. Focus has to stay in the grid and on its row all
+ * along: a screen reader told that it left reads the document, the main
+ * region and the grid again before the row, and one told of a detour reads
+ * the row it passed. Sampled once a frame, because a focused element that
+ * unmounts sends no event at all.
+ */
+test.describe('Fokus během znovunačtení seznamu konverzací', () => {
+	const grid = '[role="treegrid"]';
+	// The reading anchors: a conversation's subject, a member's sender.
+	const subjectCell = '[data-cell-target][data-col="3"]';
+	const senderCell = '[data-cell-target][data-col="4"]';
+
+	/** Focuses `cell` the way the arrow keys leave it, and starts watching from there. */
+	async function startOn(page: Page, cell: Locator): Promise<void> {
+		await cell.focus();
+		await waitForFocus(cell);
+		await watchFocusWithin(page, grid);
+	}
+
+	test('Ctrl+U na řádku konverzace nechá fokus v jeho buňce', async ({ page }) => {
+		await sampleFocusEveryFrame(page);
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+
+		const cell = archiveRow(page, 'arch-03').locator(subjectCell);
+		await startOn(page, cell);
+		await page.keyboard.press('Control+u');
+
+		await expect(
+			page.getByRole('status').filter({ hasText: 'Označeny 3 zprávy jako nepřečtené.' })
+		).toBeVisible();
+		await expect(cell).toBeFocused();
+		expect(await framesFocusWasOutside(page)).toEqual([]);
+		expect(await rowsFocusEntered(page)).toEqual(['conversation arch-03']);
+	});
+
+	test('Ctrl+U na zprávě rozbaleného vlákna nechá fokus v její buňce', async ({ page }) => {
+		await sampleFocusEveryFrame(page);
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+
+		await archiveRow(page, 'arch-03').locator('[data-expand-toggle]').click();
+		const member = archiveMember(page, 'arch-02');
+		const cell = member.locator(senderCell);
+		await startOn(page, cell);
+		await page.keyboard.press('Control+u');
+
+		await expect(
+			page.getByRole('status').filter({ hasText: 'Označena 1 zpráva jako nepřečtená.' })
+		).toBeVisible();
+		await expect(member.getByText('Nepřečtená.', { exact: true })).toBeAttached();
+		await expect(cell).toBeFocused();
+		expect(await framesFocusWasOutside(page)).toEqual([]);
+		expect(await rowsFocusEntered(page)).toEqual(['member arch-02']);
+	});
+
+	test('Delete na řádku konverzace předá fokus rovnou sousedovi', async ({ page }) => {
+		await sampleFocusEveryFrame(page);
+		await openApp(page, `/mail/${accountId}/${encodeURIComponent(folderName)}`);
+
+		const rows = rowsOf(conversationGrid(page));
+		const firstId = await rows.nth(0).getAttribute('data-stable-id');
+		const secondId = await rows.nth(1).getAttribute('data-stable-id');
+		if (!firstId || !secondId) throw new Error('Fixture musí mít aspoň dva řádky.');
+		await startOn(page, rows.nth(0).locator(subjectCell));
+		await page.keyboard.press('Delete');
+
+		await expect(anyArchiveRow(page, firstId)).toHaveCount(0);
+		await expect(archiveRow(page, secondId).locator(subjectCell)).toBeFocused();
+		expect(await framesFocusWasOutside(page)).toEqual([]);
+		expect(await rowsFocusEntered(page)).toEqual([
+			`conversation ${firstId}`,
+			`conversation ${secondId}`
+		]);
+	});
+
+	test('Delete na zprávě rozbaleného vlákna předá fokus rovnou jiné zprávě vlákna', async ({
+		page
+	}) => {
+		await sampleFocusEveryFrame(page);
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+
+		// The middle member: the mock names a thread after its first message, so
+		// deleting arch-01 would hand the thread a new id and collapse it.
+		await archiveRow(page, 'arch-03').locator('[data-expand-toggle]').click();
+		await startOn(page, archiveMember(page, 'arch-02').locator(senderCell));
+		await page.keyboard.press('Delete');
+
+		// The thread is all ARCHIVE lists, so there is no row outside it to take
+		// and focus stays at the deleted member's place, now the next member's.
+		// The member row goes only once the thread's refetch lands, after the
+		// action itself has settled.
+		await expect(anyArchiveRow(page, 'arch-02')).toHaveCount(0);
+		await expect(archiveMember(page, 'arch-03').locator(senderCell)).toBeFocused();
+		expect(await framesFocusWasOutside(page)).toEqual([]);
+		expect(await rowsFocusEntered(page)).toEqual(['member arch-02', 'member arch-03']);
+	});
+
+	test('druhé Delete, než se vlákno znovu načte, nesmaže smazanou zprávu znovu', async ({
+		page
+	}) => {
+		// Until the thread is fetched again it shows its messages from before the
+		// first Delete, the deleted one included and focused. The second key used
+		// to send the same delete again and report that it failed.
+		const deleted = recordDeletedMessages(page);
+		await sampleFocusEveryFrame(page);
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+
+		await archiveRow(page, 'arch-03').locator('[data-expand-toggle]').click();
+		const cell = archiveMember(page, 'arch-02').locator(senderCell);
+		await startOn(page, cell);
+		const refetch = await holdNextFetch(page, '/threads/');
+		await page.keyboard.press('Delete');
+		await refetch.started();
+		await expect(cell).toBeFocused();
+		await page.keyboard.press('Delete');
+		await refetch.release();
+
+		await expect(anyArchiveRow(page, 'arch-02')).toHaveCount(0);
+		await expect(archiveMember(page, 'arch-03').locator(senderCell)).toBeFocused();
+		expect(deleted).toEqual(['arch-02']);
+		await expect(page.getByText('nepodařilo smazat')).toHaveCount(0);
+		expect(await framesFocusWasOutside(page)).toEqual([]);
 	});
 });
 

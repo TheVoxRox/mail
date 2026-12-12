@@ -69,6 +69,128 @@ export async function expectAnnouncedOnce(page: Page, text: string): Promise<voi
 	expect(await copies.count(), `"${text}" in the live region`).toBe(1);
 }
 
+/** What `sampleFocusEveryFrame` keeps on the page. */
+interface FocusSampleWindow {
+	__focusSamples?: {
+		within: string | null;
+		outside: string[];
+		rows: string[];
+		enter(element: Element | null): void;
+	};
+}
+
+/**
+ * Samples where focus is once per animation frame and keeps every sample in
+ * which it was outside the element `watchFocusWithin` names, and the row of
+ * every element focus enters inside it. A focused element that unmounts sends
+ * no event: focus falls to `<body>` in silence and comes back with the next
+ * restore, and a screen reader that is told of the gap reads the document,
+ * the main region and the grid again before the row (#1104). Only sampling
+ * sees that. A detour through another row is heard too, as that row. An init
+ * script, so call it before `openApp`.
+ */
+export async function sampleFocusEveryFrame(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const samples: NonNullable<FocusSampleWindow['__focusSamples']> = {
+			within: null,
+			outside: [],
+			rows: [],
+			enter(element) {
+				const scope = samples.within ? document.querySelector(samples.within) : null;
+				const row = element?.closest('[role="row"]');
+				if (!scope || !row || !scope.contains(row)) return;
+				const kind = row.getAttribute('data-row-kind');
+				const name = `${kind ? `${kind} ` : ''}${row.getAttribute('data-stable-id') ?? '?'}`;
+				if (samples.rows.at(-1) !== name) samples.rows.push(name);
+			}
+		};
+		(window as FocusSampleWindow).__focusSamples = samples;
+		const sample = (): void => {
+			if (samples.within) {
+				const active = document.activeElement;
+				const scope = document.querySelector(samples.within);
+				if (!scope || !active || !scope.contains(active)) {
+					const role = active?.getAttribute('role');
+					const where = `${active?.tagName ?? 'nothing'}${role ? `[role=${role}]` : ''}`;
+					samples.outside.push(scope ? where : `${where} (the list is gone)`);
+				}
+			}
+			requestAnimationFrame(sample);
+		};
+		requestAnimationFrame(sample);
+		document.addEventListener('focusin', (event) => samples.enter(event.target as Element), true);
+	});
+}
+
+/** Starts watching focus against `selector`, from the row it is in now. */
+export async function watchFocusWithin(page: Page, selector: string): Promise<void> {
+	await page.evaluate((within) => {
+		const samples = (window as FocusSampleWindow).__focusSamples;
+		if (!samples) throw new Error('sampleFocusEveryFrame was not installed before openApp');
+		samples.within = within;
+		samples.outside = [];
+		samples.rows = [];
+		samples.enter(document.activeElement);
+	}, selector);
+}
+
+/** Where focus was in each frame it spent outside since `watchFocusWithin`. */
+export async function framesFocusWasOutside(page: Page): Promise<string[]> {
+	return page.evaluate(() => [...((window as FocusSampleWindow).__focusSamples?.outside ?? [])]);
+}
+
+/** What `holdNextFetch` keeps on the page. */
+interface HeldFetchWindow {
+	__heldFetch?: { started: boolean; release: () => void };
+}
+
+/**
+ * Holds the next `fetch` whose URL contains `pathPart` until `release`, and
+ * lets every other one through. For a test that acts inside a round trip, such
+ * as a list showing its rows from before an action until the reload after it
+ * lands: a delay only hopes to land in that window, a hold is in it. Patches
+ * `window.fetch`, which is what the app calls and `page.route` does not see
+ * under MSW.
+ */
+export async function holdNextFetch(
+	page: Page,
+	pathPart: string
+): Promise<{ started(): Promise<void>; release(): Promise<void> }> {
+	await page.evaluate((part) => {
+		const original = window.fetch;
+		let release = (): void => {};
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		const held = { started: false, release: () => release() };
+		(window as HeldFetchWindow).__heldFetch = held;
+		window.fetch = async (...args) => {
+			const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+			if (!url.includes(part)) return original(...args);
+			window.fetch = original;
+			held.started = true;
+			await gate;
+			return original(...args);
+		};
+	}, pathPart);
+	return {
+		started: async () => {
+			await page.waitForFunction(() => (window as HeldFetchWindow).__heldFetch?.started === true);
+		},
+		release: async () => {
+			await page.evaluate(() => (window as HeldFetchWindow).__heldFetch?.release());
+		}
+	};
+}
+
+/**
+ * The rows focus was in since `watchFocusWithin`, in order and starting with
+ * the one it was in then; a row entered again straight after itself counts
+ * once, so focus put back on its own row adds nothing. Each is named by
+ * `data-row-kind` where the grid sets it, then `data-stable-id`.
+ */
+export async function rowsFocusEntered(page: Page): Promise<string[]> {
+	return page.evaluate(() => [...((window as FocusSampleWindow).__focusSamples?.rows ?? [])]);
+}
+
 /**
  * Go to `path` and wait for the shell — what all but two navigations in the
  * suite do, and what the two exceptions deliberately do not: the boot specs

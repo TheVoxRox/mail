@@ -17,7 +17,7 @@
  * each list gates it on its own store state. Both look like duplication and
  * are not.
  */
-import { tick } from 'svelte';
+import { tick, untrack } from 'svelte';
 import { computeNextCell, focusGridCell, ROW_NAV_PAGE_STEP } from './rowNavigation.js';
 
 /** What a cell must carry to be reachable by the roving position. */
@@ -79,6 +79,16 @@ export interface RovingGrid {
 	navigate(event: KeyboardEvent, rowIndex: number, rowCount: number): boolean;
 	/** Pulls the position back inside a page that shrank. */
 	clampRow(rowCount: number): void;
+	/**
+	 * Records the position from the cell DOM focus is in, when that is in the
+	 * grid. For a re-render that moved the focused row without taking focus
+	 * from it, as new mail above it does: the keys already navigate from the
+	 * row they are pressed on, but the one `tabindex="0"` stayed on the old
+	 * index, so Tab out and back in landed on another message. Reads the
+	 * position untracked, so an effect calling it does not rerun on its own
+	 * write.
+	 */
+	followFocus(): void;
 }
 
 interface RovingGridOptions {
@@ -150,6 +160,18 @@ export function createRovingGrid({ element, initialCol, maxCol }: RovingGridOpti
 		},
 		clampRow(rowCount) {
 			if (row >= rowCount) row = Math.max(0, rowCount - 1);
+		},
+		followFocus() {
+			const root = element();
+			const active = document.activeElement;
+			if (!root || !active || !root.contains(active)) return;
+			const cell = active.closest('[data-cell-target]');
+			const rowElement = active.closest('[data-row-index]');
+			if (!cell || !rowElement || !root.contains(rowElement)) return;
+			const rowIndex = Number(rowElement.getAttribute('data-row-index'));
+			const cellCol = Number(cell.getAttribute('data-col'));
+			if (!Number.isInteger(rowIndex) || !Number.isInteger(cellCol)) return;
+			if (untrack(() => row !== rowIndex || col !== cellCol)) track(rowIndex, cellCol);
 		}
 	};
 }

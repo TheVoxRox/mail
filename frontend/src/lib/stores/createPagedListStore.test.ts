@@ -137,6 +137,128 @@ describe('createPagedListStore', () => {
 		}
 	});
 
+	it('reload keeps a ready page on screen until the new one arrives', async () => {
+		// #1104: `loading` takes every list's grid out of the page, and focus with it.
+		const second = deferred<PagedResponse<Item>>();
+		let call = 0;
+		const store = createPagedListStore<Ctx, Item>(() => {
+			call++;
+			return call === 1 ? Promise.resolve(makePage([{ stableId: 'old' }])) : second.promise;
+		});
+		await store.load({ id: 1 });
+		const before = get(store.state);
+		if (before.status !== 'ready') throw new Error('not ready');
+
+		const pending = store.reload();
+		const during = get(store.state);
+		expect(during).toEqual({ ...before, refreshing: true });
+		if (during.status === 'ready') expect(during.page).toBe(before.page);
+
+		second.resolve(makePage([{ stableId: 'new' }]));
+		await pending;
+		const snap = get(store.state);
+		expect(snap.status).toBe('ready');
+		if (snap.status === 'ready') {
+			expect(snap.page.content[0].stableId).toBe('new');
+			expect(snap.refreshing).toBeUndefined();
+		}
+	});
+
+	it('keeps refreshing through an optimistic change made during a reload', async () => {
+		const second = deferred<PagedResponse<Item>>();
+		let call = 0;
+		const store = createPagedListStore<Ctx, Item>(() => {
+			call++;
+			return call === 1
+				? Promise.resolve(makePage([{ stableId: 'a', seen: false }]))
+				: second.promise;
+		});
+		await store.load({ id: 1 });
+		const pending = store.reload();
+		store.mutateReadyPage((page) => ({
+			...page,
+			content: page.content.map((i) => ({ ...i, seen: true }))
+		}));
+		const snap = get(store.state);
+		expect(snap.status === 'ready' && snap.refreshing).toBe(true);
+		second.resolve(makePage([{ stableId: 'a', seen: true }]));
+		await pending;
+	});
+
+	it('a second reload during the first answers with its own page', async () => {
+		const answers = [deferred<PagedResponse<Item>>(), deferred<PagedResponse<Item>>()];
+		let call = 0;
+		const store = createPagedListStore<Ctx, Item>(() => {
+			call++;
+			return call === 1
+				? Promise.resolve(makePage([{ stableId: 'old' }]))
+				: answers[call - 2].promise;
+		});
+		await store.load({ id: 1 });
+		const first = store.reload();
+		const second = store.reload();
+		answers[0].resolve(makePage([{ stableId: 'first' }]));
+		await first;
+		let snap = get(store.state);
+		expect(snap.status === 'ready' && snap.refreshing).toBe(true);
+		answers[1].resolve(makePage([{ stableId: 'second' }]));
+		await second;
+		snap = get(store.state);
+		expect(snap.status === 'ready' && snap.page.content[0].stableId).toBe('second');
+		expect(snap.status === 'ready' && snap.refreshing).toBeUndefined();
+	});
+
+	it('a load started during a reload wins over it', async () => {
+		const reloaded = deferred<PagedResponse<Item>>();
+		let call = 0;
+		const store = createPagedListStore<Ctx, Item>((ctx) => {
+			call++;
+			if (call === 2) return reloaded.promise;
+			return Promise.resolve(makePage([{ stableId: `page-${ctx.id}` }]));
+		});
+		await store.load({ id: 1 });
+		const pending = store.reload();
+		await store.load({ id: 2 });
+
+		reloaded.resolve(makePage([{ stableId: 'reloaded-1' }]));
+		await pending;
+		const snap = get(store.state);
+		expect(snap.status).toBe('ready');
+		if (snap.status === 'ready') {
+			expect(snap.context).toEqual({ id: 2 });
+			expect(snap.page.content[0].stableId).toBe('page-2');
+		}
+	});
+
+	it('a reload that fails leaves the ready page for the error', async () => {
+		let call = 0;
+		const store = createPagedListStore<Ctx, Item>(async () => {
+			call++;
+			if (call === 2) throw new Error('offline');
+			return makePage([{ stableId: 'a' }]);
+		});
+		await store.load({ id: 1 });
+		await store.reload();
+		const snap = get(store.state);
+		expect(snap.status).toBe('error');
+		if (snap.status === 'error') expect(snap.error.message).toBe('offline');
+	});
+
+	it('reload of a list that is not ready yet loads it again', async () => {
+		let fail = true;
+		const store = createPagedListStore<Ctx, Item>(async () => {
+			if (fail) throw new Error('first');
+			return makePage([{ stableId: 'a' }]);
+		});
+		await store.load({ id: 1 });
+		fail = false;
+		const states: string[] = [];
+		const unsubscribe = store.state.subscribe((s) => states.push(s.status));
+		await store.reload();
+		unsubscribe();
+		expect(states).toEqual(['error', 'loading', 'ready']);
+	});
+
 	it('reload is a no-op in idle state', () => {
 		const store = createPagedListStore<Ctx, Item>(async () => makePage([]));
 		expect(store.reload()).toBeUndefined();
