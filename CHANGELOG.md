@@ -76,6 +76,15 @@ Entries before 2026-09-17 predate that split and are left as written.
   edited the notice then threw the form away, so NVDA said "unknown" before
   the notice. Landing on the page instead read the whole notice before its
   heading.
+- In the conversation view, an action on a message inside an expanded thread
+  (Ctrl+Q, Ctrl+U or an action from its row menu) keeps focus on that
+  message's row (#1107). The list reloads after the action and fetches the
+  thread's messages again, and until they were back focus went to a row
+  outside the thread, so the next key acted on another message: heard with
+  NVDA, Ctrl+Q marked the thread's message read and the Ctrl+U after it
+  marked the message below the thread unread. Focus now waits for the
+  thread's messages and lands on the row the action was on, or on its
+  neighbour when the action took the message away.
 
 ### Tauri / Release
 

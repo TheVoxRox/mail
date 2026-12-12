@@ -780,6 +780,16 @@
 			pendingRowFocus = null;
 			return;
 		}
+		/*
+		 * The reload behind every row action clears the member cache and
+		 * refetches the expanded threads, so until that lands a member row is
+		 * missing that is about to come back. Looking now found the fallback
+		 * instead — the row after the thread — and the next key acted on that
+		 * other message (#1107). Wait, as the store-driven restore below does: a
+		 * row that is still there is found once the members are back, and the
+		 * neighbour is then taken from rows that no longer move.
+		 */
+		if (memberCache.loadingCount > 0) return;
 
 		let index = rows.findIndex((row) => rowKey(row) === anchor.preferred);
 		// Landing back on the same row keeps the column the user was in — it is
@@ -793,12 +803,7 @@
 			const fallback = anchor.fallback;
 			index = fallback ? rows.findIndex((row) => rowKey(row) === fallback) : -1;
 		}
-		if (index < 0) {
-			// An expanded thread's members are refetching after the reload — wait
-			// for them rather than grabbing some unrelated row.
-			if (memberCache.loadingCount > 0) return;
-			index = Math.min(anchor.index, rows.length - 1);
-		}
+		if (index < 0) index = Math.min(anchor.index, rows.length - 1);
 
 		const target = index;
 		// Resolved from the row actually landed on, not from the row that was
