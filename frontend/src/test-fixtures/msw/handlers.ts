@@ -6,6 +6,7 @@ import {
 	forwardFor,
 	getFolderMessages,
 	listPage,
+	moveMessageToFolder,
 	plainBodyFor,
 	remoteImageFlagsFor,
 	removeMessageEverywhere,
@@ -1090,21 +1091,11 @@ function messageRoutes(
 			);
 			if (!sourceEntry) return problem(404, 'Zpráva nenalezena.', 'MESSAGE_NOT_FOUND');
 
-			const [sourceKey, sourceMessages] = sourceEntry;
+			const [sourceKey] = sourceEntry;
 			const accountId = Number(sourceKey.split(':')[0]);
 			const sourceFolder = sourceKey.slice(`${accountId}:`.length);
-			const summary = sourceMessages.find((message) => message.stableId === stableId);
-			if (!summary) return problem(404, 'Zpráva nenalezena.', 'MESSAGE_NOT_FOUND');
-
-			replaceFolderMessages(
-				accountId,
-				sourceFolder,
-				sourceMessages.filter((message) => message.stableId !== stableId)
-			);
-			replaceFolderMessages(accountId, folderRef, [
-				{ ...summary, folderName: folderRef },
-				...getFolderMessages(accountId, folderRef)
-			]);
+			// Under the id the target folder gives it, as the backend does.
+			moveMessageToFolder(accountId, sourceFolder, stableId, folderRef);
 			return accepted();
 		});
 	}

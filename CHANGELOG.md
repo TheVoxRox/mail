@@ -157,6 +157,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   `frontend/src-tauri/notice-inputs.json` goes. The digest caught an inventory
   regenerated without the notice, and missed the two disagreeing, which the
   npm part of the notice did twice (#923, #1103).
+- The e2e mock moves a message as the backend does, under the id its new
+  folder gives it, since the backend's `stableId` is per folder. Keeping the id
+  let a search result keep its row and focus through Backspace, which the app
+  never does, as the NVDA listen of #1104 showed; that test, two others and
+  two comments are corrected (#1112).
 
 ## [0.2.2-beta.2] - 2026-12-08
 

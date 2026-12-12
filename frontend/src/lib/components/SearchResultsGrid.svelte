@@ -158,10 +158,12 @@
 
 	/**
 	 * Delete or Backspace on a result, then the search again, as after the row
-	 * menu's delete and move: the screen shows where the result went, and puts
-	 * focus on the neighbour when it is gone or back on it when it is still a
-	 * match. Not when nothing moved — a cancelled trash confirmation, nowhere to
-	 * archive to, a failed request — since there is nothing new to show.
+	 * menu's delete and move: the screen shows the result gone and puts focus on
+	 * its neighbour. Gone after Backspace too, though the Archive may still
+	 * match: the backend's stableId is per folder, so the message lists there
+	 * again only once that folder has synced, and under a new id. Not when
+	 * nothing moved — a cancelled trash confirmation, nowhere to archive to, a
+	 * failed request — since there is nothing new to show.
 	 */
 	async function actOnResult(
 		message: MailSummaryResponse,
