@@ -1,13 +1,18 @@
 import { expect, test } from '@playwright/test';
 import {
 	bodyFrame,
+	framesFocusWasOutside,
+	holdNextFetch,
+	rowsFocusEntered,
 	openApp,
 	recordSeenWrites,
 	rowsOf,
+	sampleFocusEveryFrame,
 	searchResultsGrid,
 	setMockFlags,
 	setPrefs,
-	waitForFocus
+	waitForFocus,
+	watchFocusWithin
 } from './e2e-helpers';
 
 test.beforeEach(async ({ page }) => {
@@ -371,7 +376,44 @@ test.describe('Search', () => {
 	 * shortcuts page listed both for search results long before the grid took
 	 * either, and a key that does nothing there says nothing either.
 	 */
+	/*
+	 * Both keys search again, and focus has to stay in the grid and on its row
+	 * all the while (#1104): a screen reader told that it left reads the page,
+	 * the main region and the grid again before the row, and one told of a
+	 * detour reads the row it passed.
+	 */
 	test('Delete na výsledku ho smaže a fokus přejde na sousední řádek', async ({ page }) => {
+		const deleted: string[] = [];
+		page.on('request', (r) => {
+			const match = /\/api\/v1\/messages\/([^/?]+)$/.exec(r.url());
+			if (r.method() === 'DELETE' && match) deleted.push(match[1]);
+		});
+		await sampleFocusEveryFrame(page);
+		await openApp(page, '/search/1?q=zpráva');
+
+		const rows = rowsOf(searchResultsGrid(page));
+		const firstId = await rows.nth(0).getAttribute('data-stable-id');
+		const secondId = await rows.nth(1).getAttribute('data-stable-id');
+		if (!firstId || !secondId) throw new Error('Výsledky hledání neobsahují data-stable-id.');
+
+		const subject = rows.nth(0).locator('[data-col="1"]');
+		await subject.focus();
+		await waitForFocus(subject);
+		await watchFocusWithin(page, '[role="grid"]');
+		await page.keyboard.press('Delete');
+
+		await expect(page.locator(`[role="row"][data-stable-id="${firstId}"]`)).toHaveCount(0);
+		await expect(
+			page.locator(`[role="row"][data-stable-id="${secondId}"] [data-col="1"]`)
+		).toBeFocused();
+		expect(deleted).toEqual([firstId]);
+		expect(await framesFocusWasOutside(page)).toEqual([]);
+		expect(await rowsFocusEntered(page)).toEqual([firstId, secondId]);
+	});
+
+	test('druhé Delete, než hledání znovu doběhne, nesmaže výsledek znovu', async ({ page }) => {
+		// The results from before the first Delete stay up until the search run
+		// again answers, the deleted one included and focused (#1104).
 		const deleted: string[] = [];
 		page.on('request', (r) => {
 			const match = /\/api\/v1\/messages\/([^/?]+)$/.exec(r.url());
@@ -383,8 +425,15 @@ test.describe('Search', () => {
 		const firstId = await rows.nth(0).getAttribute('data-stable-id');
 		const secondId = await rows.nth(1).getAttribute('data-stable-id');
 		if (!firstId || !secondId) throw new Error('Výsledky hledání neobsahují data-stable-id.');
-
-		await rows.nth(0).locator('[data-col="1"]').press('Delete');
+		const subject = rows.nth(0).locator('[data-col="1"]');
+		await subject.focus();
+		await waitForFocus(subject);
+		const search = await holdNextFetch(page, '/search?');
+		await page.keyboard.press('Delete');
+		await search.started();
+		await expect(subject).toBeFocused();
+		await page.keyboard.press('Delete');
+		await search.release();
 
 		await expect(page.locator(`[role="row"][data-stable-id="${firstId}"]`)).toHaveCount(0);
 		await expect(
@@ -403,18 +452,24 @@ test.describe('Search', () => {
 				moves.push({ stableId: match[1], body: r.postDataJSON() });
 			}
 		});
+		await sampleFocusEveryFrame(page);
 		await openApp(page, '/search/1?q=zpráva');
 
 		const row = searchResultsGrid(page).locator('[role="row"][data-stable-id="msg-04"]');
 		await expect(row).toBeVisible();
 		const subject = row.locator('[data-col="1"]');
-		await subject.press('Backspace');
+		await subject.focus();
+		await waitForFocus(subject);
+		await watchFocusWithin(page, '[role="grid"]');
+		await page.keyboard.press('Backspace');
 
 		// Still a match from the Archive folder: the row stays, says where it is
-		// now, and gets focus back after the search that showed it there.
+		// now, and keeps focus through the search that showed it there.
 		await expect(row.locator('[data-col="4"]')).toHaveText('Archiv');
 		await expect(subject).toBeFocused();
 		expect(moves).toEqual([{ stableId: 'msg-04', body: { folderRef: 'ARCHIVE' } }]);
+		expect(await framesFocusWasOutside(page)).toEqual([]);
+		expect(await rowsFocusEntered(page)).toEqual(['msg-04']);
 	});
 
 	test('hvězdička z řádkového menu výsledku vrátí fokus na jeho řádek', async ({ page }) => {

@@ -1,10 +1,55 @@
-import { expect, test } from '@playwright/test';
-import { openApp, setMockFlags, setPrefs } from './e2e-helpers';
+import { expect, test, type Page } from '@playwright/test';
+import {
+	conversationGrid,
+	framesFocusWasOutside,
+	messageGrid,
+	openApp,
+	rowsFocusEntered,
+	rowsOf,
+	sampleFocusEveryFrame,
+	setMockFlags,
+	setPrefs,
+	waitForFocus,
+	watchFocusWithin
+} from './e2e-helpers';
 
 test.beforeEach(async ({ page }) => {
 	await setPrefs(page, { locale: 'cs', readingPane: 'right' });
 	await setMockFlags(page, { e2e: true });
 });
+
+/**
+ * Has the next response from a listing endpoint whose URL contains `pathPart`
+ * lead with two new messages, `new-1` and `new-2`, as a sync that brought new
+ * mail answers. The mock adds no mail of its own on `sync_completed`.
+ */
+async function newMailOnTopOfNextListing(page: Page, pathPart: string): Promise<void> {
+	await page.evaluate((part) => {
+		const original = window.fetch;
+		window.fetch = async (...args) => {
+			const response = await original(...args);
+			const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+			if (!url.includes(part)) return response;
+			window.fetch = original;
+			const body = await response.json();
+			const first = body.content[0];
+			const arrived = (n: number) =>
+				first.latest
+					? {
+							...first,
+							threadId: `new-${n}`,
+							messageCount: 1,
+							latest: { ...first.latest, stableId: `new-${n}`, subject: `New ${n}` }
+						}
+					: { ...first, stableId: `new-${n}`, subject: `New ${n}` };
+			body.content = [arrived(1), arrived(2), ...body.content];
+			return new Response(JSON.stringify(body), {
+				status: 200,
+				headers: { 'content-type': 'application/json' }
+			});
+		};
+	}, pathPart);
+}
 
 test.describe('Sync notifications', () => {
 	test('zobrazí toast a aktualizuje unread badge po sync_completed eventu', async ({ page }) => {
@@ -58,6 +103,100 @@ test.describe('Sync notifications', () => {
 		await expect(notifications.getByText('4 nové zprávy, Pracovní účet, Doručené')).toBeVisible();
 		await expect(inbox.getByText('7')).toBeVisible();
 	});
+
+	test('sync_completed obnoví seznam na místě: zaškrtnutí i fokus zůstanou', async ({ page }) => {
+		// #1104: the reload behind every sync used to take the list off the page
+		// for a round trip ("Načítám…"), and the ticked messages and the cell focus
+		// was on with it.
+		await sampleFocusEveryFrame(page);
+		await openApp(page, '/mail/1/INBOX');
+
+		const rows = rowsOf(messageGrid(page));
+		const ticked = rows.nth(1).locator('input[type="checkbox"]');
+		await ticked.check();
+		const cell = rows.nth(0).locator('[data-cell-target][data-col="2"]');
+		await cell.focus();
+		await waitForFocus(cell);
+		await watchFocusWithin(page, '[role="grid"]');
+
+		await page.waitForFunction(() => typeof window.__MAIL_MSW__?.pushSyncCompleted === 'function');
+		const reloaded = page.evaluate(
+			() =>
+				new Promise<void>((resolve) => {
+					const original = window.fetch;
+					window.fetch = async (...args) => {
+						const response = await original(...args);
+						const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+						if (url.includes('/messages/account/1/folder?')) {
+							window.fetch = original;
+							resolve();
+						}
+						return response;
+					};
+				})
+		);
+		await page.evaluate(() => {
+			window.__MAIL_MSW__?.pushSyncCompleted({
+				accountId: 1,
+				folderName: 'INBOX',
+				newMessagesCount: 0
+			});
+		});
+		await reloaded;
+
+		await expect(page.getByRole('status').filter({ hasText: 'Načítám' })).toHaveCount(0);
+		await expect(ticked).toBeChecked();
+		await expect(cell).toBeFocused();
+		expect(await framesFocusWasOutside(page)).toEqual([]);
+		expect((await rowsFocusEntered(page)).length).toBe(1);
+	});
+
+	for (const view of [
+		{ name: 'seznamu zpráv', grouping: 'flat', subjectCol: 2, listing: '/folder?' },
+		{
+			name: 'seznamu konverzací',
+			grouping: 'grouped',
+			subjectCol: 3,
+			listing: '/folder/conversations?'
+		}
+	] as const) {
+		test(`nová pošta nad fokusem v ${view.name} přesune s řádkem i jeho zarážku tabulátoru`, async ({
+			page
+		}) => {
+			// #1104: the grid stays on the page through the reload, so the row
+			// focus is on moves down under it. The keys navigate from the row they
+			// are pressed on, but the one tabindex="0" stayed at the old index, and
+			// Tab out and back in landed on another message.
+			await setPrefs(page, { locale: 'cs', readingPane: 'right', messageGrouping: view.grouping });
+			await openApp(page, '/mail/1/INBOX');
+
+			const grid = view.grouping === 'flat' ? messageGrid(page) : conversationGrid(page);
+			const row = rowsOf(grid).nth(1);
+			const id = await row.getAttribute('data-stable-id');
+			const cell = grid.locator(
+				`[role="row"][data-stable-id="${id}"] [data-cell-target][data-col="${view.subjectCol}"]`
+			);
+			await cell.focus();
+			await waitForFocus(cell);
+
+			await newMailOnTopOfNextListing(page, view.listing);
+			await page.waitForFunction(
+				() => typeof window.__MAIL_MSW__?.pushSyncCompleted === 'function'
+			);
+			await page.evaluate(() => {
+				window.__MAIL_MSW__?.pushSyncCompleted({
+					accountId: 1,
+					folderName: 'INBOX',
+					newMessagesCount: 2
+				});
+			});
+
+			await expect(grid.locator('[role="row"][data-stable-id="new-1"]')).toHaveCount(1);
+			await expect(cell).toBeFocused();
+			await expect(cell).toHaveAttribute('tabindex', '0');
+			await expect(grid.locator('[data-cell-target][tabindex="0"]')).toHaveCount(1);
+		});
+	}
 
 	test('tlačítko Synchronizovat ohlásí zahájení do live regionu', async ({ page }) => {
 		await openApp(page, '/mail/1/INBOX');

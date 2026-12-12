@@ -229,6 +229,57 @@ describe('createThreadMemberCache', () => {
 			expect(cache.loaded('t1')).toBeUndefined();
 		});
 
+		it('keeps showing an expanded thread across a reload until its refetch lands', async () => {
+			// #1104: the rows under the thread would otherwise unmount for a round
+			// trip after every row action, and a focused one takes focus with it.
+			const { cache, pending } = harness();
+			openView(cache, {});
+			const first = cache.load('t1');
+			pending('t1').resolve([message('a'), message('b')]);
+			await first;
+			cache.expand('t1');
+			cache.syncToView('1:INBOX:0', {});
+			const refreshed = cache.refreshExpanded(() => true);
+			expect(cache.membersOf('t1').map((m) => m.stableId)).toEqual(['a', 'b']);
+			pending('t1').resolve([message('b')]);
+			await refreshed;
+			expect(cache.membersOf('t1').map((m) => m.stableId)).toEqual(['b']);
+		});
+
+		it('keeps showing the same members across a second reload before the refetch lands', async () => {
+			const { cache, pending } = harness();
+			openView(cache, {});
+			const first = cache.load('t1');
+			pending('t1').resolve([message('a')]);
+			await first;
+			cache.expand('t1');
+			cache.syncToView('1:INBOX:0', {});
+			cache.syncToView('1:INBOX:0', {});
+			expect(cache.membersOf('t1').map((m) => m.stableId)).toEqual(['a']);
+		});
+
+		it('shows nothing of a collapsed thread after a reload', async () => {
+			const { cache, pending } = harness();
+			openView(cache, {});
+			const first = cache.load('t1');
+			pending('t1').resolve([message('a')]);
+			await first;
+			cache.syncToView('1:INBOX:0', {});
+			expect(cache.membersOf('t1')).toEqual([]);
+		});
+
+		it('drops what a thread showed on a folder or page switch', async () => {
+			const { cache, pending } = harness();
+			openView(cache, {});
+			const first = cache.load('t1');
+			pending('t1').resolve([message('a')]);
+			await first;
+			cache.expand('t1');
+			cache.syncToView('1:INBOX:0', {});
+			cache.syncToView('1:INBOX:1', {});
+			expect(cache.membersOf('t1')).toEqual([]);
+		});
+
 		it('does not let a fetch started before a reload write into the new generation', async () => {
 			const { cache, pending } = harness();
 			openView(cache, {});
@@ -330,6 +381,7 @@ describe('createThreadMemberCache', () => {
 			pending('t1').reject(new Error('offline'));
 			await refreshed;
 			expect(cache.isExpanded('t1')).toBe(false);
+			expect(cache.membersOf('t1')).toEqual([]);
 		});
 
 		it('collapses a thread whose refetch resolved into a generation that moved on', async () => {

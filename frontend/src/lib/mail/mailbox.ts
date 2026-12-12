@@ -272,10 +272,10 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 	 * gone, or with counts and a representative that had moved on. It refetches
 	 * instead, exactly as the grouped view's own actions do.
 	 *
-	 * Deliberately not awaited: the store goes to `loading` at once, which is
-	 * what the list's restore below waits on, and holding the open message on
-	 * screen for a round trip would be a worse answer than a list that redraws
-	 * a moment later.
+	 * Deliberately not awaited: the store marks itself `refreshing` at once,
+	 * which is what the list's restore below waits on, and holding the open
+	 * message on screen for a round trip would be a worse answer than a list
+	 * that redraws a moment later.
 	 */
 	if (result.succeeded > 0 && groupedListingIsShowing()) {
 		void reloadCurrentConversationsPage();

@@ -334,7 +334,9 @@
 
 	$effect(() => {
 		const restore = $listFocusRestore;
-		if (!restore || $messagesState.status !== 'ready') return;
+		// Not during a reload either: the previous page stays up for it, and the
+		// row this would land on may be about to go.
+		if (!restore || $messagesState.status !== 'ready' || $messagesState.refreshing) return;
 
 		/*
 		 * The mutation took the last row with it: the grid is gone and the
@@ -388,6 +390,14 @@
 	$effect(() => {
 		if ($messagesState.status !== 'ready') return;
 		grid.clampRow($messagesState.page.content.length);
+	});
+
+	// A reload keeps the grid on the page (#1104), so new mail above the focused
+	// row moves it without taking focus; the roving position follows it.
+	$effect(() => {
+		if ($messagesState.status !== 'ready') return;
+		void $messagesState.page.content;
+		grid.followFocus();
 	});
 
 	$effect(() => {
