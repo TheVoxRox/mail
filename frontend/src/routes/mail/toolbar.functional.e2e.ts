@@ -110,12 +110,13 @@ test.describe('Mail toolbar', () => {
 		).toHaveCount(0);
 		expect(moveBodies).toEqual([{ folderRef: 'ARCHIVE' }]);
 
+		// In the Archive the message is a row of its own, under the id that folder
+		// gives it: the backend's stableId is per folder (MessageStableId).
 		await page.getByRole('link', { name: 'Archiv' }).click();
 		await page.waitForURL(`**/mail/${fixture.accountId}/ARCHIVE`);
-		await expect(
-			page.locator(`[role="row"][data-stable-id="${fixture.moveStableId}"]`)
-		).toBeVisible();
-		await expect(page.getByText('Testovací zpráva 2')).toBeVisible();
+		const archived = page.locator('[role="row"]').filter({ hasText: /Testovací zpráva 2(?!\d)/ });
+		await expect(archived).toBeVisible();
+		await expect(archived).not.toHaveAttribute('data-stable-id', fixture.moveStableId);
 	});
 
 	test('přesun do spamu přes nabídku Přesunout pošle JUNK na move endpoint', async ({ page }) => {

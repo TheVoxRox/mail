@@ -442,9 +442,17 @@ test.describe('Search', () => {
 		expect(deleted).toEqual([firstId]);
 	});
 
-	test('Backspace na výsledku ho přesune do archivu a fokus zůstane na jeho řádku', async ({
+	test('Backspace na výsledku ho přesune do archivu a fokus přejde na sousední řádek', async ({
 		page
 	}) => {
+		/*
+		 * The moved message does not keep its row. The backend's stableId is per
+		 * folder (MessageStableId): a move drops the local row, and the Archive
+		 * lists the message again under a new id once it has synced. So focus goes
+		 * on as after Delete, as NVDA read it in the listen of #1104. The mock used
+		 * to keep the id, and this test had focus stay on a row the app never
+		 * keeps.
+		 */
 		const moves: { stableId: string; body: unknown }[] = [];
 		page.on('request', (r) => {
 			const match = /\/api\/v1\/messages\/([^/]+)\/move$/.exec(r.url());
@@ -457,19 +465,24 @@ test.describe('Search', () => {
 
 		const row = searchResultsGrid(page).locator('[role="row"][data-stable-id="msg-04"]');
 		await expect(row).toBeVisible();
+		const ids = await rowsOf(searchResultsGrid(page)).evaluateAll((rows) =>
+			rows.map((r) => r.getAttribute('data-stable-id'))
+		);
+		const nextId = ids[ids.indexOf('msg-04') + 1];
+		if (!nextId) throw new Error('Za msg-04 není ve výsledcích další řádek.');
 		const subject = row.locator('[data-col="1"]');
 		await subject.focus();
 		await waitForFocus(subject);
 		await watchFocusWithin(page, '[role="grid"]');
 		await page.keyboard.press('Backspace');
 
-		// Still a match from the Archive folder: the row stays, says where it is
-		// now, and keeps focus through the search that showed it there.
-		await expect(row.locator('[data-col="4"]')).toHaveText('Archiv');
-		await expect(subject).toBeFocused();
+		await expect(row).toHaveCount(0);
+		await expect(
+			page.locator(`[role="row"][data-stable-id="${nextId}"] [data-col="1"]`)
+		).toBeFocused();
 		expect(moves).toEqual([{ stableId: 'msg-04', body: { folderRef: 'ARCHIVE' } }]);
 		expect(await framesFocusWasOutside(page)).toEqual([]);
-		expect(await rowsFocusEntered(page)).toEqual(['msg-04']);
+		expect(await rowsFocusEntered(page)).toEqual(['msg-04', nextId]);
 	});
 
 	test('hvězdička z řádkového menu výsledku vrátí fokus na jeho řádek', async ({ page }) => {

@@ -224,11 +224,13 @@
 		if (!pending) return;
 		pendingRowRemoval = null;
 		/*
-		 * The row survived: a star, a read state, or a move to a folder the search
-		 * still covers, as Backspace's move to the Archive folder is. Focus stays
-		 * on it: searching again can move it in the order, which costs it focus,
-		 * and the grid has usually put it back already (`heldFocus`), so this
-		 * names the row for a restore that then moves nothing.
+		 * The row survived: a star or a read state. Focus stays on it: searching
+		 * again can move it in the order, which costs it focus, and the grid has
+		 * usually put it back already (`heldFocus`), so this names the row for a
+		 * restore that then moves nothing. A move never keeps the row, not even to
+		 * a folder the search covers, as Backspace's Archive is: the backend's
+		 * stableId is per folder (`MessageStableId`), so the message comes back,
+		 * once that folder has synced, as a new row under a new id.
 		 */
 		if ($searchState.page.content.some((row) => row.stableId === pending.stableId)) {
 			restoreFocusStableId = pending.stableId;

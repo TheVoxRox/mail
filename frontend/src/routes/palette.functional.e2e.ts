@@ -496,11 +496,12 @@ test.describe('Command palette', () => {
 			page.locator(`[role="row"][data-stable-id="${fixture.moveStableId}"]`)
 		).toHaveCount(0);
 
+		// Under the id the Archive gives it: the backend's stableId is per folder.
 		await page.getByRole('link', { name: 'Archiv' }).click();
 		await page.waitForURL(`**/mail/${fixture.accountId}/ARCHIVE`);
-		await expect(
-			page.locator(`[role="row"][data-stable-id="${fixture.moveStableId}"]`)
-		).toBeVisible();
+		const archived = page.locator('[role="row"]').filter({ hasText: /Testovací zpráva 3(?!\d)/ });
+		await expect(archived).toBeVisible();
+		await expect(archived).not.toHaveAttribute('data-stable-id', fixture.moveStableId);
 	});
 });
 

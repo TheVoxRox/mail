@@ -608,6 +608,7 @@ export let fixtureState: E2EFixtureState = createInitialState();
 
 export function resetFixtures(): E2EFixtureState {
 	draftSequence = 100;
+	homeFolderOfId = new Map();
 	fixtureState = createInitialState();
 	return fixtureState;
 }
@@ -951,7 +952,7 @@ export function conversationsOf(
 			 */
 			const root = [...members].sort((a, b) => a.receivedAt.localeCompare(b.receivedAt))[0];
 			return {
-				threadId: `thread-${(root ?? latest).stableId}`,
+				threadId: `thread-${seededIdOf((root ?? latest).stableId)}`,
 				latest,
 				messageCount: members.length,
 				// Folder-scoped on purpose, like the backend: marking read from this
@@ -1039,7 +1040,8 @@ function survivesCollapse(
 
 /**
  * Reconstructs a thread for the {@code /threads/{threadId}} mock. Fixture thread
- * ids are `thread-${root.stableId}` (see {@link conversationsOf}), so this finds
+ * ids are `thread-${seededIdOf(root.stableId)}` (see {@link conversationsOf}),
+ * so a move, which changes the root's id, keeps the thread's. This finds
  * that message, then collects the ones sharing its normalized subject, ascending
  * by receivedAt (the threadPosition proxy). Returns null when the id resolves to
  * no message (404) — which is also what a deleted root gives, as the backend
@@ -1059,7 +1061,7 @@ export function threadOf(
 ): ThreadResponse | null {
 	const rootId = threadId.replace(/^thread-/, '');
 	const all = accountMessages(accountId);
-	const anchor = all.find((message) => message.stableId === rootId);
+	const anchor = all.find((message) => seededIdOf(message.stableId) === rootId);
 	if (!anchor) return null;
 	const subjectKey = normalizeSubject(anchor.subject);
 	const inThread = (message: MailSummaryResponse) =>
@@ -1072,7 +1074,7 @@ export function threadOf(
 	const members = pool.filter(inThread).sort(byReceivedAt);
 	return {
 		threadId,
-		rootMessageId: root ? `<${root.stableId}@example.com>` : null,
+		rootMessageId: root ? `<${seededIdOf(root.stableId)}@example.com>` : null,
 		participantsTotal: members.length,
 		// Folder-scoped when scoped, like the backend — it mirrors the row's
 		// unreadCount, which counts only what marking read from that row reaches.
@@ -1363,6 +1365,79 @@ export function removeMessageEverywhere(stableId: string): void {
 	}
 	delete fixtureState.messageDetails[stableId];
 	delete fixtureState.messageContents[stableId];
+}
+
+/**
+ * The folder each moved message's seeded id belongs to, by that id. Fixture ids
+ * name no folder, so the first move of a message records the folder it was
+ * seeded in, and moving it back there gives the seeded id again.
+ */
+let homeFolderOfId = new Map<string, string>();
+
+/** The id a message was seeded under, before any move gave it another. */
+function seededIdOf(stableId: string): string {
+	return stableId.split('~')[0];
+}
+
+/**
+ * Moves a message to another folder of its account, under the id the target
+ * folder gives it. Nothing happens when the message is not in `sourceFolder`.
+ *
+ * The backend derives a message's stableId from its account, its folder and
+ * its Message-ID (`MessageStableId`), so a moved message is a new row under a
+ * new id, and anything still holding the old one holds a message that is gone.
+ * A mock that kept the id let a search result survive Backspace with focus on
+ * it, which the app never does: heard with NVDA in the listen of #1104. The
+ * backend also drops the local row at once and lists the message again only
+ * once the target folder syncs. The mock skips that wait and lists it at once.
+ */
+export function moveMessageToFolder(
+	accountId: number,
+	sourceFolder: string,
+	stableId: string,
+	targetFolder: string
+): void {
+	const sourceMessages = getFolderMessages(accountId, sourceFolder);
+	const summary = sourceMessages.find((message) => message.stableId === stableId);
+	if (!summary) return;
+
+	const seededId = seededIdOf(stableId);
+	const home = homeFolderOfId.get(seededId) ?? sourceFolder;
+	homeFolderOfId.set(seededId, home);
+	const movedId =
+		targetFolder === home
+			? seededId
+			: `${seededId}~${targetFolder.replace(/[^A-Za-z0-9]/g, '').toLowerCase()}`;
+
+	replaceFolderMessages(
+		accountId,
+		sourceFolder,
+		sourceMessages.filter((message) => message.stableId !== stableId)
+	);
+	replaceFolderMessages(accountId, targetFolder, [
+		{ ...summary, stableId: movedId, folderName: targetFolder },
+		...getFolderMessages(accountId, targetFolder)
+	]);
+
+	const detail = fixtureState.messageDetails[stableId];
+	if (detail) {
+		fixtureState.messageDetails[movedId] = {
+			...detail,
+			stableId: movedId,
+			folderName: targetFolder
+		};
+		delete fixtureState.messageDetails[stableId];
+	}
+	const content = fixtureState.messageContents[stableId];
+	if (content) {
+		fixtureState.messageContents[movedId] = content;
+		delete fixtureState.messageContents[stableId];
+	}
+	for (const [key, blob] of Object.entries(fixtureState.attachments)) {
+		if (!key.startsWith(`${stableId}:`)) continue;
+		fixtureState.attachments[`${movedId}${key.slice(stableId.length)}`] = blob;
+		delete fixtureState.attachments[key];
+	}
 }
 
 export function replyFor(stableId: string, all: boolean): MailRequest {
