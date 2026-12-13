@@ -1,4 +1,6 @@
 import { setMessageFlag } from '#lib/api/mailAction.js';
+import { groupedListingIsShowing } from '#lib/mail/currentListing.js';
+import { reloadCurrentConversationsPage } from '#lib/stores/conversations.js';
 import { markSeenLocally } from '#lib/stores/messages.js';
 import {
 	invalidateMessage,
@@ -84,6 +86,16 @@ export async function markMessageSeen(stableId: string): Promise<void> {
 		markSeenLocally(stableId, true);
 		patchSelectedMessageDetail(stableId, { seen: true });
 		invalidateMessage(stableId);
+		/*
+		 * The flat list is patched in place above. The conversation list has no
+		 * patch (see groupedListingIsShowing): a conversation row counts its
+		 * unread members, and only the backend knows which of them this folder's
+		 * row counted. Its row kept counting a message read this way as unread
+		 * until the next sync event (#1108), so it refetches, as after the grouped
+		 * view's own actions. The listing is local data on the backend, with no
+		 * sync behind it, and is not awaited: the pane already shows the message.
+		 */
+		if (groupedListingIsShowing()) void reloadCurrentConversationsPage();
 		return;
 	}
 

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('#lib/api/mailAction.js', () => ({
 	setMessageFlag: vi.fn().mockResolvedValue(undefined)
@@ -6,6 +6,14 @@ vi.mock('#lib/api/mailAction.js', () => ({
 
 vi.mock('#lib/stores/messages.js', () => ({
 	markSeenLocally: vi.fn()
+}));
+
+vi.mock('#lib/mail/currentListing.js', () => ({
+	groupedListingIsShowing: vi.fn().mockReturnValue(false)
+}));
+
+vi.mock('#lib/stores/conversations.js', () => ({
+	reloadCurrentConversationsPage: vi.fn()
 }));
 
 vi.mock('#lib/stores/selectedMessage.js', () => ({
@@ -21,6 +29,8 @@ import {
 	type MessageSeenTracker
 } from './message-seen.js';
 import { setMessageFlag } from '#lib/api/mailAction.js';
+import { groupedListingIsShowing } from '#lib/mail/currentListing.js';
+import { reloadCurrentConversationsPage } from '#lib/stores/conversations.js';
 import { markSeenLocally } from '#lib/stores/messages.js';
 import {
 	invalidateMessage,
@@ -137,6 +147,12 @@ describe('shouldMarkSelectedMessageSeen', () => {
 });
 
 describe('markMessageSeen', () => {
+	afterEach(() => {
+		// The flat list is the default view; a test that shows the grouped one
+		// says so itself.
+		vi.mocked(groupedListingIsShowing).mockReturnValue(false);
+	});
+
 	beforeEach(() => {
 		// What the user asked for lives until the selection moves, so each test
 		// starts from a fresh open of the message rather than from the last one's
@@ -154,6 +170,19 @@ describe('markMessageSeen', () => {
 		expect(markSeenLocally).toHaveBeenCalledWith('msg-42', true);
 		expect(patchSelectedMessageDetail).toHaveBeenCalledWith('msg-42', { seen: true });
 		expect(invalidateMessage).toHaveBeenCalledWith('msg-42');
+		// The flat list is the one showing here, and it is patched in place.
+		expect(reloadCurrentConversationsPage).not.toHaveBeenCalled();
+	});
+
+	it('refetches the conversation list when that is the one showing', async () => {
+		// A conversation row counts its unread members, and the grouped list has
+		// no local patch for that count; it kept counting the message as unread
+		// until the next sync event (#1108).
+		vi.mocked(groupedListingIsShowing).mockReturnValue(true);
+
+		await markMessageSeen('msg-42');
+
+		expect(reloadCurrentConversationsPage).toHaveBeenCalledOnce();
 	});
 
 	it('yields to a user who asked for unread while it was in flight', async () => {
@@ -181,6 +210,23 @@ describe('markMessageSeen', () => {
 			['msg-42', 'seen', false]
 		]);
 		expect(invalidateMessage).toHaveBeenCalledWith('msg-42');
+	});
+
+	it('leaves the conversation list to the user who asked for unread', async () => {
+		// Their own mark-as-unread refetched the list already, and a refetch here
+		// would only redraw what it drew.
+		vi.mocked(groupedListingIsShowing).mockReturnValue(true);
+		let finish = () => {};
+		vi.mocked(setMessageFlag).mockImplementationOnce(
+			() => new Promise<void>((resolve) => (finish = resolve))
+		);
+		const inFlight = markMessageSeen('msg-42');
+
+		overruleAutoMarkSeen('msg-42', false);
+		finish();
+		await inFlight;
+
+		expect(reloadCurrentConversationsPage).not.toHaveBeenCalled();
 	});
 
 	it('marks read as usual when the user asked for read as well', async () => {
