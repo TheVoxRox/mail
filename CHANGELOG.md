@@ -123,6 +123,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   an expanded thread. The flat list showed the change at once, while the
   conversation row kept its unread count until the next sync, so a thread read
   through message by message still announced itself unread (#1108).
+- A message that another client (webmail, a phone) marked unread after it had
+  been opened read in the app is marked read again when it is opened. The app
+  answered the second open from the copy it kept from the first, which still
+  said read, so the message stayed unread on the server and in the list for as
+  long as the app ran. The kept copy is still what shows at once; the app asks
+  the backend again behind it and takes any change (#1114).
 
 ### Tauri / Release
 
