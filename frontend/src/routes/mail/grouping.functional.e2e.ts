@@ -359,8 +359,10 @@ test.describe('Rozbalení konverzace', () => {
 		/*
 		 * A member's subject cell is empty but must stay a cell: `focusGridCell`
 		 * resolves a roving move through `[data-cell-target][data-col]` inside the
-		 * target row, so a row missing one would swallow ArrowDown from the column
-		 * above it and strand the cursor on the parent.
+		 * target row, so a row missing one would swallow a move into that column
+		 * and strand the cursor on the parent. ArrowDown from the parent's subject
+		 * does not stop in it, since it says nothing (#1106): it goes on to the
+		 * member's sender cell, the one that names the member.
 		 */
 		await openApp(page, `/mail/${accountId}/ARCHIVE`);
 		await page.getByRole('button', { name: 'Rozbalit konverzaci Re: Plán vydání' }).click();
@@ -372,7 +374,10 @@ test.describe('Rozbalení konverzace', () => {
 
 		await parentSubject.press('ArrowDown');
 		await expect(
-			archiveMember(page, 'arch-01').locator('[data-cell-target][data-col="3"]:focus')
+			archiveMember(page, 'arch-01').locator('[data-cell-target][data-col="4"]:focus')
+		).toHaveCount(1);
+		await expect(
+			archiveMember(page, 'arch-01').locator('[data-cell-target][data-col="3"]')
 		).toHaveCount(1);
 
 		/*
@@ -1294,6 +1299,99 @@ test.describe('Fokus během znovunačtení seznamu konverzací', () => {
  * members along (heard with NVDA on 2026-12-12, in the listen of #1104). It
  * goes on in the thread, as in Outlook and in the flat list.
  */
+/*
+ * Arrow Up and Arrow Down keep the column, and in an expanded thread that read
+ * too little (#1106). A member's subject cell and the expanded conversation
+ * row's sender and date cells say nothing by design, and NVDA read just the row
+ * number there. A cell that only states a property of the message (status,
+ * sender, date) said nothing about the kind of row either: leaving a thread in
+ * the sender column, where expanding puts the cursor, read the next
+ * conversation's sender, and nothing told that the thread was behind. A thread
+ * from one sender also read the same name on every row. Both heard with NVDA,
+ * in the listens of #1111 and #1106.
+ */
+test.describe('Čtení rozbaleného vlákna šipkami (#1106)', () => {
+	const cellText = (cell: Locator) =>
+		cell.evaluate((element) =>
+			(element.getAttribute('aria-label') ?? element.textContent ?? '').replace(/\s+/g, ' ').trim()
+		);
+	const cell = (row: Locator, col: number) => row.locator(`[data-cell-target][data-col="${col}"]`);
+	const selectCol = 0;
+	const subjectCol = 3;
+	const senderCol = 4;
+	// In the Inbox the seeded reply makes "Re: Plán vydání" a thread of four
+	// between msg-17 and msg-18. arch-01 and arch-03 are both from Petr Marek.
+	const members = ['arch-01', 'arch-02', 'inbox-plan-01', 'arch-03'];
+
+	async function openThread(page: Page) {
+		await setMockFlags(page, { inboxThreadMember: true });
+		await openApp(page, `/mail/${accountId}/INBOX`);
+		const grid = conversationGrid(page);
+		return {
+			grid,
+			parent: grid.locator(
+				'[role="row"][data-row-kind="conversation"][data-stable-id="inbox-plan-01"]'
+			),
+			next: grid.locator('[role="row"][data-row-kind="conversation"][data-stable-id="msg-18"]'),
+			member: (stableId: string) =>
+				grid.locator(`[role="row"][data-row-kind="member"][data-stable-id="${stableId}"]`)
+		};
+	}
+
+	test('šipky vlákno přečtou po zprávách, které se liší, a z vlákna vyjdou na předmět', async ({
+		page
+	}) => {
+		const { grid, parent, next, member } = await openThread(page);
+
+		// The toggle steps into the thread, onto the first member's sender cell.
+		await parent.locator('[data-expand-toggle]').click();
+		await expect(grid.locator('[role="row"][data-row-kind="member"]')).toHaveCount(4);
+		await expect(cell(member('arch-01'), senderCol)).toBeFocused();
+
+		const heard = [await cellText(cell(member('arch-01'), senderCol))];
+		for (const stableId of members.slice(1)) {
+			await page.keyboard.press('ArrowDown');
+			const anchor = cell(member(stableId), senderCol);
+			await expect(anchor).toBeFocused();
+			heard.push(await cellText(anchor));
+		}
+		expect(heard.every((text) => text.length > 0)).toBe(true);
+		expect(new Set(heard).size).toBe(members.length);
+
+		// Out of the thread from the sender column: the next conversation is read
+		// by its subject, which says the thread is behind.
+		await page.keyboard.press('ArrowDown');
+		await expect(cell(next, subjectCol)).toBeFocused();
+
+		// And back up, through the members to the conversation's subject.
+		for (const stableId of [...members].reverse()) {
+			await page.keyboard.press('ArrowUp');
+			await expect(cell(member(stableId), senderCol)).toBeFocused();
+		}
+		await page.keyboard.press('ArrowUp');
+		await expect(cell(parent, subjectCol)).toBeFocused();
+	});
+
+	test('sloupec výběru zůstane i přes hranici vlákna', async ({ page }) => {
+		// A cell that names its row keeps the column: a checkbox reads "Vybrat
+		// konverzaci …" or "Vybrat zprávu od …", and ticking messages one under
+		// another must not be thrown to another column.
+		const { grid, parent, next, member } = await openThread(page);
+		await parent.locator('[data-expand-toggle]').click();
+		await expect(grid.locator('[role="row"][data-row-kind="member"]')).toHaveCount(4);
+
+		const parentBox = cell(parent, selectCol);
+		await parentBox.focus();
+		await waitForFocus(parentBox);
+		for (const stableId of members) {
+			await page.keyboard.press('ArrowDown');
+			await expect(cell(member(stableId), selectCol)).toBeFocused();
+		}
+		await page.keyboard.press('ArrowDown');
+		await expect(cell(next, selectCol)).toBeFocused();
+	});
+});
+
 test.describe('Fokus po smazání zprávy rozbaleného vlákna', () => {
 	const memberRow = (page: Page, stableId: string) =>
 		conversationGrid(page).locator(
