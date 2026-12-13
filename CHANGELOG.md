@@ -118,6 +118,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   the row. A thread message's sender cell also says when the message arrived,
   to a screen reader only: in a thread from one sender every row read the same
   name (#1106).
+- In the conversation view with the reading pane on, a message marked read by
+  opening it now counts as read on its conversation row and on its own row in
+  an expanded thread. The flat list showed the change at once, while the
+  conversation row kept its unread count until the next sync, so a thread read
+  through message by message still announced itself unread (#1108).
 
 ### Tauri / Release
 

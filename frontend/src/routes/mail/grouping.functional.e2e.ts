@@ -1702,6 +1702,54 @@ test.describe('Backspace v seskupeném režimu', () => {
 	});
 });
 
+/*
+ * With the reading pane showing, the selection follows the reading cursor, and
+ * opening a message marks it read. The flat list patches its row in place; the
+ * conversation row kept saying "3 nepřečtené" until the next sync event, so a
+ * thread read through member by member still announced itself unread (heard
+ * with NVDA on 2026-12-09, #1108).
+ */
+test.describe('Otevření zprávy v seskupeném režimu (#1108)', () => {
+	test('otevřená zpráva vlákna sníží počet nepřečtených na řádku konverzace i na svém řádku', async ({
+		page
+	}) => {
+		await setPrefs(page, { readingPane: 'right' });
+		const writes = recordSeenWrites(page);
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+
+		// The archive thread starts read; Ctrl+U makes all three members unread.
+		const parent = archiveRow(page, 'arch-03');
+		const parentSubject = parent.locator('[data-cell-target][data-col="3"]');
+		await expect(parent).toBeVisible();
+		await parent.press('Control+u');
+		await expect(
+			page.getByRole('status').filter({ hasText: 'Označeny 3 zprávy jako nepřečtené.' })
+		).toBeVisible();
+		await expect(parentSubject).toContainText('konverzace, 3 zprávy, 3 nepřečtené.');
+
+		// The toggle puts the reading cursor on the oldest member and opens nothing.
+		await parent.locator('[data-expand-toggle]').click();
+		const sender = (stableId: string) =>
+			archiveMember(page, stableId).locator('[data-cell-target][data-col="4"]');
+		await waitForFocus(sender('arch-01'));
+		await expect(sender('arch-02')).toContainText('Nepřečtená.');
+
+		// Arrow Down opens arch-02 in the pane, which marks it read.
+		await page.keyboard.press('ArrowDown');
+		await expect.poll(() => writes).toContain('arch-02=true');
+		await expect(parentSubject).toContainText('konverzace, 3 zprávy, 2 nepřečtené.');
+		await expect(sender('arch-02')).not.toContainText('Nepřečtená.');
+		await expect(sender('arch-02')).toBeFocused();
+
+		// And Arrow Up opens arch-01.
+		await page.keyboard.press('ArrowUp');
+		await expect.poll(() => writes).toContain('arch-01=true');
+		await expect(parentSubject).toContainText('konverzace, 3 zprávy, 1 nepřečtená.');
+		await expect(sender('arch-01')).not.toContainText('Nepřečtená.');
+		await expect(sender('arch-01')).toBeFocused();
+	});
+});
+
 test.describe('Ctrl+Q a Ctrl+U v seskupeném režimu', () => {
 	test('Ctrl+U na řádku konverzace označí její členy v aktuální složce jako nepřečtené', async ({
 		page
