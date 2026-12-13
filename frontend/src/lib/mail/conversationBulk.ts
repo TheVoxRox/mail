@@ -18,7 +18,11 @@ import { deleteMessage, moveMessage, setMessageFlag } from '#lib/api/mailAction.
 import { confirmAction } from '#lib/stores/confirmDialog.js';
 import { reloadCurrentConversationsPage } from '#lib/stores/conversations.js';
 import { adjustFolderUnread, folders as folderList } from '#lib/stores/folders.js';
-import { invalidateMessage, selectedMessage } from '#lib/stores/selectedMessage.js';
+import {
+	invalidateMessage,
+	patchSelectedMessageDetail,
+	selectedMessage
+} from '#lib/stores/selectedMessage.js';
 import { closeOpenDetail } from '#lib/mail/detailHost.js';
 import { folderLabel } from '#lib/mail/folderLabel.js';
 import { overruleAutoMarkSeen } from '#lib/mail/message-seen.js';
@@ -155,6 +159,24 @@ export async function moveConversationMembers(
 	return outcome.succeeded.length > 0;
 }
 
+/**
+ * Puts a flag change the backend has taken into the message that is open, as
+ * the flat list's actions do (mailbox.ts). The cached copies of the members it
+ * reached are already dropped by runPerItem.
+ *
+ * The reload that follows refreshes the rows only. With the reading pane on, the open
+ * message can be one of the members: Ctrl+U on its row marked it unread while
+ * the toolbar went on offering "mark as unread", and the command palette with
+ * it (#1118). No sync puts that right, since the server already holds what the
+ * app wrote.
+ */
+function followInOpenMessage(
+	succeeded: readonly string[],
+	patch: { seen: boolean } | { flagged: boolean }
+): void {
+	for (const id of succeeded) patchSelectedMessageDetail(id, patch);
+}
+
 export async function markConversationMembersSeen(
 	memberIds: readonly string[],
 	seen: boolean,
@@ -167,6 +189,7 @@ export async function markConversationMembersSeen(
 		overruleAutoMarkSeen(id, seen);
 		return setMessageFlag(id, 'seen', seen);
 	});
+	followInOpenMessage(outcome.succeeded, { seen });
 	// Marking read clears unread members; marking unread re-adds members that were seen.
 	const unread = new Set(ctx.unreadMemberIds);
 	const delta = seen
@@ -199,6 +222,7 @@ export async function flagConversationMembers(
 ): Promise<boolean> {
 	if (memberIds.length === 0) return false;
 	const outcome = await runPerItem(memberIds, (id) => setMessageFlag(id, 'flagged', flagged));
+	followInOpenMessage(outcome.succeeded, { flagged });
 	await reloadCurrentConversationsPage();
 	const touched = outcome.succeeded.length + outcome.failed.length;
 	if (touched === 1 && outcome.failed.length === 0) {

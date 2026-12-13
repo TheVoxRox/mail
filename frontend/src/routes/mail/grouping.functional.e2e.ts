@@ -1848,6 +1848,36 @@ test.describe('Zpráva označená jinde jako nepřečtená (#1114)', () => {
 });
 
 /*
+ * Ctrl+Q and Ctrl+U on a conversation row went through the grouped view's own
+ * pipeline, which reloaded the list and left the open message alone: with the
+ * reading pane on, the toolbar went on offering "mark as unread" on a message
+ * the row had just marked unread (heard on 2026-12-13, #1118).
+ */
+test.describe('Otevřená zpráva po akci na řádku konverzace (#1118)', () => {
+	test('Ctrl+U a Ctrl+Q na řádku otevřené zprávy přepnou i lištu', async ({ page }) => {
+		await setPrefs(page, { readingPane: 'right' });
+		const writes = recordSeenWrites(page);
+		await openApp(page, `/mail/${accountId}/${folderName}`);
+		const cell = conversationGrid(page).locator(
+			'[role="row"][data-row-kind="conversation"][data-stable-id="msg-05"] [data-cell-target][data-col="3"]'
+		);
+		await cell.click();
+		await page.waitForURL(`**/mail/${accountId}/${folderName}/msg-05`);
+		const toolbar = page.getByRole('toolbar', { name: 'Akce se zprávami' });
+		// Read when opened, so the open leaves it alone.
+		await expect(toolbar.getByRole('button', { name: 'Označit jako nepřečtené' })).toBeVisible();
+
+		await cell.press('Control+u');
+		await expect.poll(() => writes).toEqual(['msg-05=false']);
+		await expect(toolbar.getByRole('button', { name: 'Označit jako přečtené' })).toBeVisible();
+
+		await cell.press('Control+q');
+		await expect.poll(() => writes).toEqual(['msg-05=false', 'msg-05=true']);
+		await expect(toolbar.getByRole('button', { name: 'Označit jako nepřečtené' })).toBeVisible();
+	});
+});
+
+/*
  * A row action on a conversation row loads the thread's members first, to know
  * what it acts on. The row read as busy while they loaded, and NVDA spoke
  * "busy, collapsed" on the focused row before the action's own announcement

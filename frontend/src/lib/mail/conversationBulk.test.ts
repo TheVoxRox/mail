@@ -17,7 +17,8 @@ vi.mock('#lib/stores/conversations.js', () => ({
 vi.mock('#lib/stores/folders.js', () => ({ adjustFolderUnread: vi.fn(), folders: readable([]) }));
 vi.mock('#lib/stores/selectedMessage.js', () => ({
 	selectedMessage: readable(null),
-	invalidateMessage: vi.fn()
+	invalidateMessage: vi.fn(),
+	patchSelectedMessageDetail: vi.fn()
 }));
 vi.mock('#lib/mail/detailHost.js', () => ({ closeOpenDetail: vi.fn(() => Promise.resolve(true)) }));
 vi.mock('#lib/mail/folderLabel.js', () => ({ folderLabel: () => 'Folder' }));
@@ -33,13 +34,14 @@ vi.mock('#lib/stores/toasts.js', () => ({ pushToast: vi.fn(), announcePolite: vi
 import {
 	deleteConversationMembers,
 	flagConversationMembers,
+	markConversationMembersSeen,
 	moveConversationMembers,
 	type ConversationBulkContext
 } from './conversationBulk.js';
 import { deleteMessage, moveMessage, setMessageFlag } from '#lib/api/mailAction.js';
 import { confirmAction } from '#lib/stores/confirmDialog.js';
 import { reloadCurrentConversationsPage } from '#lib/stores/conversations.js';
-import { invalidateMessage } from '#lib/stores/selectedMessage.js';
+import { invalidateMessage, patchSelectedMessageDetail } from '#lib/stores/selectedMessage.js';
 import { announcePolite, pushToast } from '#lib/stores/toasts.js';
 
 function ctx(folderRole?: string): ConversationBulkContext {
@@ -130,6 +132,28 @@ describe('conversationBulk', () => {
 		expect(done).toBe(false);
 		expect(announcePolite).not.toHaveBeenCalled();
 		expect(pushToast).toHaveBeenCalledOnce();
+	});
+
+	/*
+	 * The open message can be one of the members, and the reload refreshes only
+	 * the rows: its toolbar went on offering the state it had before (#1118).
+	 */
+	it('puts a read state the backend took into the open message, and only that', async () => {
+		// Called in the order given: a lands, b fails.
+		vi.mocked(setMessageFlag)
+			.mockResolvedValueOnce(undefined)
+			.mockRejectedValueOnce(new Error('offline'));
+
+		await markConversationMembersSeen(['a', 'b'], false, ctx('INBOX'));
+
+		expect(patchSelectedMessageDetail).toHaveBeenCalledWith('a', { seen: false });
+		expect(patchSelectedMessageDetail).not.toHaveBeenCalledWith('b', expect.anything());
+	});
+
+	it('puts a star the backend took into the open message', async () => {
+		await flagConversationMembers(['a'], true, ctx('INBOX'));
+
+		expect(patchSelectedMessageDetail).toHaveBeenCalledWith('a', { flagged: true });
 	});
 
 	it('does not star an empty selection', async () => {

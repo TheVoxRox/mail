@@ -149,7 +149,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   had when it was opened, so "mark as unread" asked for what was already
   there. Opening a message decides once whether to mark it read, so the
   message stays unread as the other client left it until the user opens it
-  again (#1118).
+  again. The same went for the app's own change in the conversation view:
+  Ctrl+Q, Ctrl+U or the star on the row of the open message left its toolbar
+  as it was (#1118).
 
 ### Tauri / Release
 
