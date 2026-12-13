@@ -129,6 +129,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   said read, so the message stayed unread on the server and in the list for as
   long as the app ran. The kept copy is still what shows at once; the app asks
   the backend again behind it and takes any change (#1114).
+- Ctrl+Q and Ctrl+U on a conversation row of the conversation view now say
+  only what they did, as do Delete, Backspace and the row menu's actions.
+  Before the announcement a screen reader first read the row as busy and
+  collapsed: the action loads the thread's messages to know what it acts on,
+  and the row showed itself busy while they loaded. A row is now busy only
+  while a thread the user asked to expand is loading, which is when rows are
+  about to appear under it (#1105).
 
 ### Tauri / Release
 
