@@ -507,6 +507,52 @@
 	}
 
 	/**
+	 * Whether a row's cell in this column says nothing: no text and no name, as a
+	 * member's subject cell, or an expanded conversation row's sender and date
+	 * (the template says why each stays empty). Read from the cell as rendered,
+	 * so the answer cannot drift from the template.
+	 */
+	function cellSaysNothing(rowIndex: number, col: number): boolean {
+		const cell = gridElement?.querySelector(
+			`[data-row-index="${rowIndex}"] [data-cell-target][data-col="${col}"]`
+		);
+		if (!cell) return false;
+		return !cell.getAttribute('aria-label')?.trim() && !cell.textContent?.trim();
+	}
+
+	/**
+	 * The columns whose cell states a property of the message and nothing about
+	 * the row it is in. The select, expand and actions cells name their row (a
+	 * checkbox selects "the conversation …" or "the message from …"), and the
+	 * subject cell is a conversation's anchor.
+	 */
+	const PROPERTY_COLS: ReadonlySet<number> = new Set([COL_STATUS, COL_SENDER, COL_DATE]);
+
+	/**
+	 * Where Arrow Up or Arrow Down from `fromRow` lands in `toRow`. The column
+	 * stays, which in an expanded thread read too little (#1106), so the move
+	 * lands on the target row's reading anchor instead:
+	 *
+	 * - when the cell in that column says nothing, as a member's subject does:
+	 *   NVDA read just the row number;
+	 * - when it crosses between a conversation row and a thread message from a
+	 *   column that states only a property: leaving a thread in the sender
+	 *   column, where expanding puts the cursor, read the next conversation's
+	 *   sender, and nothing told that the thread was behind (heard with NVDA in
+	 *   the listen of #1106).
+	 *
+	 * A cell that names its row keeps the column, so ticking messages one under
+	 * another stays in the select column.
+	 */
+	function verticalTargetCol(fromRow: number, fromCol: number, toRow: number): number {
+		const target = visibleRows[toRow];
+		const crossing = visibleRows[fromRow]?.kind !== target.kind;
+		return (crossing && PROPERTY_COLS.has(fromCol)) || cellSaysNothing(toRow, fromCol)
+			? readingAnchorCol(target.kind)
+			: fromCol;
+	}
+
+	/**
 	 * Moves the roving cursor to this thread's parent row, or to the first of its
 	 * member rows, on that row's reading anchor. Returns whether such a row was
 	 * there to move to.
@@ -1240,9 +1286,13 @@
 			}
 		}
 
-		const next = grid.nextCell(event, rowIndex, visibleRows.length);
-		if (!next) return;
+		const step = grid.nextCell(event, rowIndex, visibleRows.length);
+		if (!step) return;
 		event.preventDefault();
+		const vertical = step.row !== rowIndex && step.col === grid.col;
+		const next = vertical
+			? { row: step.row, col: verticalTargetCol(rowIndex, grid.col, step.row) }
+			: step;
 		// A row change moves the reading-pane selection with focus; a column-only
 		// move just shifts the roving cell within the current row. Same rule as the
 		// flat list: selection follows focus only while a reading pane is showing.
@@ -1769,6 +1819,14 @@
 										<span class="sr-only">{$_('messages.unreadIndicatorLabel')}.</span>
 									{/if}
 									<span class="truncate">{identity?.values.counterpart}</span>
+									<!--
+										When it arrived, for a screen reader only: the date column shows
+										it, but this is the cell a member is read through, and a thread
+										from one sender read the same name on every row. After Delete on
+										one, the next took its row number, so nothing said that focus had
+										moved. Heard with NVDA in the listen of #1111 (#1106).
+									-->
+									<span class="sr-only">, {identity?.values.date}</span>
 									{#if row.message.folderName !== currentFolderName}
 										{@const memberFolderName = folderLabelByRef(
 											$folders,

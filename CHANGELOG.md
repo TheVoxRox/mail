@@ -107,6 +107,17 @@ Entries before 2026-09-17 predate that split and are left as written.
   of the thread to the row below it, by the rule for a conversation row, whose
   delete takes its messages along: heard with NVDA in the listen of #1104. A
   thread left with one message has focus on that message's row.
+- In the conversation view, Arrow Up and Arrow Down through an expanded thread
+  read every row by what it is. A cell that says nothing, such as a thread
+  message's subject (the subject belongs to the thread) or the expanded
+  conversation row's sender and date, read only its row number, and leaving a
+  thread in the sender column read the next conversation's sender, so nothing
+  told that the thread was behind. The cursor now goes to the cell the row is
+  read through in both cases: a conversation's subject, a thread message's
+  sender. The select, expand and actions columns stay, since their cells name
+  the row. A thread message's sender cell also says when the message arrived,
+  to a screen reader only: in a thread from one sender every row read the same
+  name (#1106).
 
 ### Tauri / Release
 
