@@ -112,13 +112,18 @@ export async function selectMessage(stableId: string): Promise<void> {
 	// keeps it from being reported as unhandled. When the detail fails as well,
 	// the detail's error is the one that counts.
 	void contentRequest.catch(() => undefined);
+	if (detailCached) void revalidateCachedDetail(stableId, detailCached);
 
 	try {
 		const detail = await detailRequest;
 		if (!detailCached) touch(detailCache, stableId, detail);
 		if (token !== currentToken) return;
 
-		selectedMessage.update((s) => (s && s.stableId === stableId ? { ...s, detail } : s));
+		// A cached detail went into the store above. Writing it again could only
+		// undo a newer copy put there since: the revalidation's, or a flag change.
+		if (!detailCached) {
+			selectedMessage.update((s) => (s && s.stableId === stableId ? { ...s, detail } : s));
+		}
 
 		const content = await contentRequest;
 		if (!contentCached) touch(contentCache, stableId, content);
@@ -149,6 +154,38 @@ export async function selectMessage(stableId: string): Promise<void> {
 			s && s.stableId === stableId ? { ...s, error, loading: false } : s
 		);
 	}
+}
+
+/**
+ * Asks for the detail of a message that was opened from the cache again, and
+ * puts the answer in place of the cached copy when the two differ.
+ *
+ * The cache hears only of the app's own changes to a message. A flag another
+ * client changed reaches the list through sync, but the cached detail went on
+ * saying what it said when the message was first opened — and opening a
+ * message decides from the detail whether to mark it read, so a message marked
+ * unread in webmail stayed unread however often it was reopened (#1114). The
+ * cached copy is still what the pane shows at once; the detail is read from the
+ * local database, so asking again costs one local request.
+ */
+async function revalidateCachedDetail(stableId: string, cached: MailDetailResponse): Promise<void> {
+	let fresh: MailDetailResponse;
+	try {
+		fresh = await getMessageDetail(stableId);
+	} catch {
+		// The cached copy stays, as it did before this request existed.
+		return;
+	}
+	// The app changed the message while the request was out: a flag change
+	// patches the cached copy or drops it. That change is newer than whatever
+	// this request read, whichever of the two the backend answered first.
+	if (detailCache.get(stableId) !== cached) return;
+	// Nothing changed: the pane keeps the object it has and renders nothing again.
+	if (JSON.stringify(fresh) === JSON.stringify(cached)) return;
+	touch(detailCache, stableId, fresh);
+	// The pane takes it only while it still shows that copy: not once another
+	// message is open.
+	selectedMessage.update((s) => (s && s.detail === cached ? { ...s, detail: fresh } : s));
 }
 
 /** Invalidates the cache for a message (e.g. after a flag change reflected in detail). */
