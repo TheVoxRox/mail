@@ -17,7 +17,7 @@
 	import {
 		markMessageSeen,
 		resetSeenTrackerForSelection,
-		shouldMarkSelectedMessageSeen
+		seenDecisionDue
 	} from '#lib/mail/message-seen.js';
 	import type { AttachmentResponse } from '#lib/types.js';
 	import { closeCurrentMessageDetail } from '#lib/mail/actions.js';
@@ -54,44 +54,31 @@
 	const msgContent = $derived($selectedMessage?.content?.content ?? '');
 	const looksLikeHtml = $derived(isMailHtml(msgContent));
 
-	let markingSeenFor = $state<string | null>(null);
 	let selectedStableId = $state<string | null>(null);
-	let seenAttemptedFor = $state<string | null>(null);
+	let seenDecidedFor = $state<string | null>(null);
 
 	$effect(() => {
 		const message = $selectedMessage;
 		const tracker = resetSeenTrackerForSelection(message?.stableId ?? null, {
 			selectedStableId,
-			markingSeenFor,
-			seenAttemptedFor
+			seenDecidedFor
 		});
 
 		if (
 			tracker.selectedStableId !== selectedStableId ||
-			tracker.markingSeenFor !== markingSeenFor ||
-			tracker.seenAttemptedFor !== seenAttemptedFor
+			tracker.seenDecidedFor !== seenDecidedFor
 		) {
 			selectedStableId = tracker.selectedStableId;
-			markingSeenFor = tracker.markingSeenFor;
-			seenAttemptedFor = tracker.seenAttemptedFor;
+			seenDecidedFor = tracker.seenDecidedFor;
 		}
 
-		if (!shouldMarkSelectedMessageSeen(message, { markingSeenFor, seenAttemptedFor })) {
-			return;
-		}
+		if (!seenDecisionDue(message, { seenDecidedFor })) return;
+		seenDecidedFor = message.stableId;
+		if (message.detail.seen) return;
 
-		const stableId = message.stableId;
-		markingSeenFor = stableId;
-		seenAttemptedFor = stableId;
-		void markMessageSeen(stableId)
-			.catch(() => {
-				// just swallow the error and retry on the next open
-			})
-			.finally(() => {
-				if (markingSeenFor === stableId) {
-					markingSeenFor = null;
-				}
-			});
+		void markMessageSeen(message.stableId).catch(() => {
+			// just swallow the error and retry on the next open
+		});
 	});
 
 	function handleClose() {

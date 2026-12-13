@@ -35,6 +35,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   read it, instead of an empty body. Its encrypted part stays an attachment,
   so it can be saved and opened in a program that holds the key. The sentence
   is never quoted into a reply or forward (#1098).
+- A sync that changed only flags or removed messages now tells the app. When
+  another client (webmail, a phone) marked a message read or unread, flagged
+  it or deleted it, the sync stored the change, but the app heard of a sync
+  only when it had downloaded mail, so the list, the folder's unread count and
+  an open message kept the old state until the user moved elsewhere and back.
+  A sync that changed nothing still says nothing; a flag the app has not yet
+  written to the server does not count as a change (#1118).
 
 ### Frontend
 
@@ -136,6 +143,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   and the row showed itself busy while they loaded. A row is now busy only
   while a thread the user asked to expand is loading, which is when rows are
   about to appear under it (#1105).
+- An open message follows a change another client made to it, as the list
+  does: marked unread elsewhere, its toolbar offers to mark it read again.
+  The toolbar and the command palette went on acting on the state the message
+  had when it was opened, so "mark as unread" asked for what was already
+  there. Opening a message decides once whether to mark it read, so the
+  message stays unread as the other client left it until the user opens it
+  again (#1118).
 
 ### Tauri / Release
 

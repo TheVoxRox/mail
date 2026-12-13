@@ -25,7 +25,7 @@ import {
 	markMessageSeen,
 	overruleAutoMarkSeen,
 	resetSeenTrackerForSelection,
-	shouldMarkSelectedMessageSeen,
+	seenDecisionDue,
 	type MessageSeenTracker
 } from './message-seen.js';
 import { setMessageFlag } from '#lib/api/mailAction.js';
@@ -40,14 +40,13 @@ import {
 
 const idleTracker: MessageSeenTracker = {
 	selectedStableId: null,
-	markingSeenFor: null,
-	seenAttemptedFor: null
+	seenDecidedFor: null
 };
 
 function makeSelected(stableId: string, seen: boolean): SelectedMessage {
 	return {
 		stableId,
-		// minimal detail with the field shouldMarkSelectedMessageSeen reads
+		// minimal detail with the field the open decides from
 		detail: { seen } as unknown as SelectedMessage['detail'],
 		content: null,
 		loading: false,
@@ -58,44 +57,30 @@ function makeSelected(stableId: string, seen: boolean): SelectedMessage {
 
 describe('resetSeenTrackerForSelection', () => {
 	it('returns the same tracker when stableId is unchanged', () => {
-		const tracker: MessageSeenTracker = {
-			selectedStableId: 'A',
-			markingSeenFor: 'A',
-			seenAttemptedFor: 'A'
-		};
+		const tracker: MessageSeenTracker = { selectedStableId: 'A', seenDecidedFor: 'A' };
 		expect(resetSeenTrackerForSelection('A', tracker)).toBe(tracker);
 	});
 
-	it('resets marking/attempted when selection changes', () => {
-		const tracker: MessageSeenTracker = {
-			selectedStableId: 'A',
-			markingSeenFor: 'A',
-			seenAttemptedFor: 'A'
-		};
+	it('forgets the decision when selection changes', () => {
+		const tracker: MessageSeenTracker = { selectedStableId: 'A', seenDecidedFor: 'A' };
 		expect(resetSeenTrackerForSelection('B', tracker)).toEqual({
 			selectedStableId: 'B',
-			markingSeenFor: null,
-			seenAttemptedFor: null
+			seenDecidedFor: null
 		});
 	});
 
 	it('handles transition to null selection', () => {
-		const tracker: MessageSeenTracker = {
-			selectedStableId: 'A',
-			markingSeenFor: null,
-			seenAttemptedFor: 'A'
-		};
+		const tracker: MessageSeenTracker = { selectedStableId: 'A', seenDecidedFor: 'A' };
 		expect(resetSeenTrackerForSelection(null, tracker)).toEqual({
 			selectedStableId: null,
-			markingSeenFor: null,
-			seenAttemptedFor: null
+			seenDecidedFor: null
 		});
 	});
 });
 
-describe('shouldMarkSelectedMessageSeen', () => {
+describe('seenDecisionDue', () => {
 	it('false when message is null', () => {
-		expect(shouldMarkSelectedMessageSeen(null, idleTracker)).toBe(false);
+		expect(seenDecisionDue(null, idleTracker)).toBe(false);
 	});
 
 	it('false when detail is missing (still loading)', () => {
@@ -107,42 +92,31 @@ describe('shouldMarkSelectedMessageSeen', () => {
 			error: null,
 			notFound: false
 		};
-		expect(shouldMarkSelectedMessageSeen(msg, idleTracker)).toBe(false);
+		expect(seenDecisionDue(msg, idleTracker)).toBe(false);
 	});
 
-	it('false when already seen', () => {
-		expect(shouldMarkSelectedMessageSeen(makeSelected('A', true), idleTracker)).toBe(false);
+	it('true for an unseen message not yet decided about', () => {
+		expect(seenDecisionDue(makeSelected('A', false), idleTracker)).toBe(true);
 	});
 
-	it('true for unseen message in idle tracker', () => {
-		expect(shouldMarkSelectedMessageSeen(makeSelected('A', false), idleTracker)).toBe(true);
+	// Leaving a read message alone is a decision too: a refresh that finds it
+	// unread later must not mark it read again.
+	it('true for a read message not yet decided about', () => {
+		expect(seenDecisionDue(makeSelected('A', true), idleTracker)).toBe(true);
 	});
 
-	it('false when marking is in flight for the same stableId', () => {
-		expect(
-			shouldMarkSelectedMessageSeen(makeSelected('A', false), {
-				markingSeenFor: 'A',
-				seenAttemptedFor: null
-			})
-		).toBe(false);
+	it('false while the cached copy on show is being asked for again (#1114)', () => {
+		expect(seenDecisionDue({ ...makeSelected('A', true), revalidating: true }, idleTracker)).toBe(
+			false
+		);
 	});
 
-	it('false when a previous attempt already happened for the same stableId', () => {
-		expect(
-			shouldMarkSelectedMessageSeen(makeSelected('A', false), {
-				markingSeenFor: null,
-				seenAttemptedFor: 'A'
-			})
-		).toBe(false);
+	it('false once this open has decided, whatever the detail says now', () => {
+		expect(seenDecisionDue(makeSelected('A', false), { seenDecidedFor: 'A' })).toBe(false);
 	});
 
-	it('true when in-flight marking is for a different message', () => {
-		expect(
-			shouldMarkSelectedMessageSeen(makeSelected('A', false), {
-				markingSeenFor: 'B',
-				seenAttemptedFor: 'B'
-			})
-		).toBe(true);
+	it('true when the decision on record is about a different message', () => {
+		expect(seenDecisionDue(makeSelected('A', false), { seenDecidedFor: 'B' })).toBe(true);
 	});
 });
 
@@ -159,8 +133,7 @@ describe('markMessageSeen', () => {
 		// record (the module keeps it, vitest's mock reset does not reach it).
 		resetSeenTrackerForSelection('msg-42', {
 			selectedStableId: 'other',
-			markingSeenFor: null,
-			seenAttemptedFor: null
+			seenDecidedFor: null
 		});
 	});
 
@@ -264,8 +237,7 @@ describe('markMessageSeen', () => {
 		overruleAutoMarkSeen('msg-42', false);
 		resetSeenTrackerForSelection('msg-42', {
 			selectedStableId: null,
-			markingSeenFor: null,
-			seenAttemptedFor: null
+			seenDecidedFor: null
 		});
 
 		await markMessageSeen('msg-42');

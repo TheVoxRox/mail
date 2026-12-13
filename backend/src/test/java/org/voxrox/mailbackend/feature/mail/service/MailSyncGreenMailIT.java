@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import jakarta.activation.DataHandler;
 import jakarta.mail.Flags;
@@ -30,6 +31,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.event.EventListener;
 import org.springframework.test.context.ContextConfiguration;
 import org.voxrox.mailbackend.core.init.StorageContextInitializer;
 import org.voxrox.mailbackend.feature.account.dto.AccountCreateRequest;
@@ -38,6 +42,7 @@ import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
 import org.voxrox.mailbackend.feature.account.service.AccountService;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
+import org.voxrox.mailbackend.feature.mail.event.MailSyncCompletedEvent;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 
 import com.icegreen.greenmail.junit5.GreenMailExtension;
@@ -120,6 +125,35 @@ class MailSyncGreenMailIT {
     private MessageRepository messageRepository;
     @Autowired
     private MailSyncService mailSyncService;
+    @Autowired
+    private CompletedCycles completedCycles;
+
+    /**
+     * The completion events, recorded on the publishing thread: a synchronous
+     * listener has run by the time the cycle returns, where the application's own
+     * listener is asynchronous.
+     */
+    static final class CompletedCycles {
+        private final List<MailSyncCompletedEvent> events = new CopyOnWriteArrayList<>();
+
+        @EventListener
+        void record(MailSyncCompletedEvent event) {
+            events.add(event);
+        }
+
+        MailSyncCompletedEvent last() {
+            assertThat(events).as("completion events").isNotEmpty();
+            return events.getLast();
+        }
+    }
+
+    @TestConfiguration
+    static class RecordCompletedCycles {
+        @Bean
+        CompletedCycles completedCycles() {
+            return new CompletedCycles();
+        }
+    }
 
     private GreenMailUser user;
     private AccountEntity account;
@@ -150,6 +184,15 @@ class MailSyncGreenMailIT {
         assertThat(messageRepository.countByAccountIdAndFolderNameAndSeenFalse(account.getId(), INBOX)).isEqualTo(2);
         // A clean pass must not leave any last_error behind.
         assertThat(accountRepository.findById(account.getId()).orElseThrow().getLastError()).isNull();
+        // The flag sweep after a download finds the rows it just wrote as they are.
+        assertThat(completedCycles.last().newMessagesCount()).isEqualTo(2);
+        assertThat(completedCycles.last().changedMessagesCount()).isZero();
+
+        // --- Phase 1b: a cycle with nothing to do stays quiet ---------------
+        // The scheduler runs every few minutes; such a cycle must not reload the
+        // client.
+        assertThat(mailSyncService.performFullSyncCycle(account, INBOX)).isTrue();
+        assertThat(completedCycles.last().changedLocalCopy()).isFalse();
 
         // --- Phase 2: another client marks one message as read --------------
         mutateInbox(folder -> {
@@ -161,6 +204,9 @@ class MailSyncGreenMailIT {
 
         assertThat(messageRepository.countByAccountIdAndFolderName(account.getId(), INBOX)).isEqualTo(2);
         assertThat(messageRepository.countByAccountIdAndFolderNameAndSeenFalse(account.getId(), INBOX)).isEqualTo(1);
+        // Nothing was downloaded, yet the folder the client shows has changed.
+        assertThat(completedCycles.last().newMessagesCount()).isZero();
+        assertThat(completedCycles.last().changedMessagesCount()).isOne();
 
         // --- Phase 3: another client deletes a message on the server --------
         mutateInbox(folder -> {
@@ -171,6 +217,8 @@ class MailSyncGreenMailIT {
         assertThat(mailSyncService.performFullSyncCycle(account, INBOX)).isTrue();
 
         assertThat(messageRepository.countByAccountIdAndFolderName(account.getId(), INBOX)).isEqualTo(1);
+        assertThat(completedCycles.last().newMessagesCount()).isZero();
+        assertThat(completedCycles.last().changedMessagesCount()).isOne();
 
         // --- Phase 4: a server-only message sits in a hole inside the window --
         // Deliver two more messages so the mirror spans a range with an interior.

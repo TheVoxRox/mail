@@ -23,14 +23,17 @@ import io.swagger.v3.oas.annotations.tags.Tag;
  * receives one of seven event types:
  *
  * <ul>
- * <li>{@code sync_completed} — emitted after a folder sync that produced new
- * messages; payload is {@link SyncNotification}.</li>
+ * <li>{@code sync_completed} — emitted after a folder sync that changed the
+ * folder's local copy: downloaded messages, or changed the flags of messages or
+ * removed them because another client did; payload is {@link SyncNotification},
+ * whose counts are zero for a cycle that only changed flags or removed
+ * messages.</li>
  * <li>{@code sync_cycle_completed} — emitted when a user-triggered
  * whole-account pass finishes, whatever it found; payload is
  * {@link SyncCycleNotification}. The scheduled pass is silent, and the
  * per-folder {@code sync_completed} above cannot stand in for this: it is
- * suppressed when nothing was downloaded, which is the common outcome of
- * pressing Synchronise.</li>
+ * suppressed when nothing changed, which is the common outcome of pressing
+ * Synchronise.</li>
  * <li>{@code sync_failed} — emitted when an account starts failing to sync (or
  * starts failing differently); payload is {@link SyncStatusNotification} with
  * {@code errorCode} populated.</li>

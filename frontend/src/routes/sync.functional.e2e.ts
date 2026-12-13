@@ -4,6 +4,7 @@ import {
 	framesFocusWasOutside,
 	messageGrid,
 	openApp,
+	recordSeenWrites,
 	rowsFocusEntered,
 	rowsOf,
 	sampleFocusEveryFrame,
@@ -505,5 +506,71 @@ test.describe('Sync notifications', () => {
 
 		await page.evaluate(() => window.__MAIL_MSW__?.pushSyncRecovered());
 		await expect(indicator).toBeHidden();
+	});
+});
+
+/*
+ * A flag another client changed reached the local database with the next sync,
+ * but the backend reported a cycle only when it downloaded mail, so nothing on
+ * screen moved until the user navigated. The open message lagged even after a
+ * reload of the list: its toolbar offered "mark as unread" on a message the list
+ * read as unread. Now the cycle reports the change, the list and the open
+ * message follow it, and the open does not mark the message read a second time.
+ */
+test.describe('Příznak změněný jiným klientem', () => {
+	test('otevřená zpráva ukáže, že ji jiný klient označil jako nepřečtenou, a znovu se neoznačí', async ({
+		page
+	}) => {
+		const writes = recordSeenWrites(page);
+		await openApp(page, '/mail/1/INBOX');
+		const row = messageGrid(page).locator('[role="row"][data-stable-id="msg-05"]');
+		await row.locator('[data-cell-target][data-col="2"]').click();
+		await page.waitForURL('**/mail/1/INBOX/msg-05');
+		const toolbar = page.getByRole('toolbar', { name: 'Akce se zprávami' });
+		// Read when opened, so the open leaves it alone.
+		await expect(toolbar.getByRole('button', { name: 'Označit jako nepřečtené' })).toBeVisible();
+
+		// Another client marks it unread, through the backend as a sync would, and
+		// the cycle reports the folder with nothing downloaded.
+		const status = await page.evaluate(async () => {
+			const response = await fetch('/api/v1/messages/msg-05/flags?type=seen&value=false', {
+				method: 'PATCH',
+				headers: { 'X-API-KEY': 'e2e-test-key' }
+			});
+			return response.status;
+		});
+		expect(status).toBe(204);
+		await page.waitForFunction(() => typeof window.__MAIL_MSW__?.pushSyncCompleted === 'function');
+		const pushChange = () =>
+			page.evaluate(() =>
+				window.__MAIL_MSW__?.pushSyncCompleted({
+					accountId: 1,
+					folderName: 'INBOX',
+					newMessagesCount: 0
+				})
+			);
+		await pushChange();
+
+		await expect(toolbar.getByRole('button', { name: 'Označit jako přečtené' })).toBeVisible();
+		await expect(row).toContainText('Nepřečtená.');
+
+		/*
+		 * Nothing marked it read again behind the user's back. Proved after a
+		 * second event, whose own request for the detail goes out after any write
+		 * the first one could have caused, so that write would be on record.
+		 */
+		const askedAgain = page.waitForResponse(
+			(response) =>
+				response.request().method() === 'GET' && response.url().endsWith('/api/v1/messages/msg-05')
+		);
+		await pushChange();
+		await askedAgain;
+		expect(writes).toEqual(['msg-05=false']);
+		await expect(toolbar.getByRole('button', { name: 'Označit jako přečtené' })).toBeVisible();
+
+		// The toolbar now acts on what the message is.
+		await toolbar.getByRole('button', { name: 'Označit jako přečtené' }).click();
+		await expect.poll(() => writes).toEqual(['msg-05=false', 'msg-05=true']);
+		await expect(row).not.toContainText('Nepřečtená.');
 	});
 });

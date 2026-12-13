@@ -36,9 +36,9 @@ public class MailSyncEventListener {
     @Async("mailEventExecutor")
     @EventListener
     public void handleSyncCompleted(MailSyncCompletedEvent event) {
-        log.info("{} Synchronization completed: account {}, folder {}, new messages: {} (arrived: {})",
+        log.info("{} Synchronization completed: account {}, folder {}, new messages: {} (arrived: {}), changed: {}",
                 LogCategory.SYNC, event.accountId(), event.folderName(), event.newMessagesCount(),
-                event.arrivedMessagesCount());
+                event.arrivedMessagesCount(), event.changedMessagesCount());
 
         /*
          * Invalidate BEFORE the broadcast: the client reacts to sync_completed with a
@@ -48,9 +48,18 @@ public class MailSyncEventListener {
          */
         folderListCache.invalidate(event.accountId());
 
-        if (event.newMessagesCount() > 0) {
-            log.debug("{} {} new messages were automatically indexed by database triggers.", LogCategory.SEARCH,
-                    event.newMessagesCount());
+        /*
+         * Broadcast whenever the folder's local copy changed, not only when mail was
+         * downloaded: a flag another client set or cleared, or a message deleted
+         * elsewhere, changes what the list shows and what an open message reads as, and
+         * the client reloads only on this event. A pass that only moved flags used to
+         * stay silent, and the screen kept the old state until the user navigated.
+         */
+        if (event.changedLocalCopy()) {
+            if (event.newMessagesCount() > 0) {
+                log.debug("{} {} new messages were automatically indexed by database triggers.", LogCategory.SEARCH,
+                        event.newMessagesCount());
+            }
 
             try {
                 sseNotificationService.broadcast(new SyncNotification("sync_completed", event.accountId(),

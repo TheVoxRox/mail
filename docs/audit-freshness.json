@@ -50,12 +50,16 @@
   ],
   "docs/API_SURFACE_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "62ea27d6c04c9a86609a066570dfd6d0a1e59e72"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "c45d2e8a352d745e3094d8e81f76c94cdb5865ee"
     },
     "acknowledgements": [
       {
         "date": "2026-12-08",
         "note": "The fix of #1100 (content-rendering F6): MailContentResponse alone moved under feature/mail/dto, gaining bodyWithheld, true when content is the app's own sentence in place of a body it cannot show (over the size cap, or encrypted). A field added to a response the caller already receives, as remoteImageTrustOffered was (#889); no endpoint, request field, validation rule, authentication rule or error path is added or changed. Every changed line was read. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-13",
+        "note": "#1118: SyncNotification alone moved under feature/mail/dto, and only in the @Schema description of newMessagesCount, which now says the count is zero for a cycle that only changed flags or removed messages and that the event itself is what tells the client to reload. No field, type, endpoint, validation rule, authentication rule or error path changes; the SSE stream is the one the audit covers, to the same loopback client, and now also carries sync_completed for a folder cycle that changed flags or removed rows without downloading (NotificationController's javadoc says so, a comment-only change under feature/mail/controller). Every changed line was read. Verdict unchanged."
       }
     ]
   },
@@ -83,12 +87,17 @@
   },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "9bdc8f87b0a0925e5c33d6973ecbef07814739b3"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "af71eda90b60b7450fb819fd8db6bb055929300f",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "28c7df50021f48115594b4c3aeaf263749d5ba0c"
     },
     "acknowledgements": [
       {
         "date": "2026-12-08",
         "note": "The fix of #1100 (content-rendering F6): MailContentService and MailFacade alone moved under feature/mail/service. The content method returns its html with a flag saying whether it is the sentence served in place of the body (over the cap, or encrypted), and getMessageContentOnly passes the flag into the response. The IMAP fetch, its lane and crash guard, the oversize flag and the protection record run as before, in the same order and on the same paths; no command, bound, charge, lock or persisted row moves. Every changed line was read. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-13",
+        "note": "#1118: FlagSyncService, FolderSyncContext and MailSyncService under feature/mail/service, and MessageRepository. The folder cycle counts the local rows it changed without downloading them, the flag updates and the deletions it already ran, and publishes the count with MailSyncCompletedEvent, so the listener broadcasts sync_completed for such a cycle too. updateFlagsIfChanged and deleteAllByAccountIdAndFolderNameAndUidIn return their row counts, and the reconciliation's WHERE now skips a row whose only differing flag is one pending_flag_writes holds: those rows were written with the values they had, so the values every cycle leaves are the same, and the count says whether the user's copy changed (MessageRepositoryIT). No IMAP command, bound, timeout, lock, retry, lane or transaction boundary moves; a cycle that changed nothing broadcasts nothing, as before (MailSyncGreenMailIT). Every changed line was read. Verdict unchanged."
       }
     ]
   },

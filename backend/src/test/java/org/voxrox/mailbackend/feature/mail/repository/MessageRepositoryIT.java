@@ -539,6 +539,33 @@ class MessageRepositoryIT {
         assertThat(row.isFlagged()).as("the server's flag, which nobody here changed").isTrue();
     }
 
+    /**
+     * The count is what tells the client to reload. A row whose only difference is
+     * a change still on its way to the server reads the same afterwards, so it must
+     * count nothing: it would otherwise reload the client on every cycle until the
+     * write lands.
+     */
+    @Test
+    @DisplayName("The reconciliation counts a row only when the user's copy of it changed")
+    void reconciliationCountsOnlyAChangedRow() {
+        AccountEntity account = newAccount("pending-count@example.com");
+        MessageEntity message = newMessage(account, 1L, "<pcn@example.com>", null, "T-pcn", "<pcn@example.com>");
+
+        assertThat(messageRepository.updateFlagsIfChanged(account.getId(), "INBOX", 1L, false, false, false))
+                .as("the server's flags, which the row already holds").isZero();
+        assertThat(messageRepository.updateFlagsIfChanged(account.getId(), "INBOX", 1L, false, true, false))
+                .as("a flag another client set").isOne();
+
+        messageRepository.updateSeenStatus(message.getStableId(), true);
+        pendingFlagWrites.markSeen(message.getStableId());
+        assertThat(messageRepository.updateFlagsIfChanged(account.getId(), "INBOX", 1L, false, true, false))
+                .as("a difference only in the flag waiting for the server").isZero();
+        assertThat(reload(message).isSeen()).as("the user's read, which the server has not stored").isTrue();
+        assertThat(messageRepository.updateFlagsIfChanged(account.getId(), "INBOX", 1L, false, false, false))
+                .as("a flag another client cleared beside the waiting one").isOne();
+        assertThat(reload(message).isFlagged()).isFalse();
+    }
+
     @Test
     @DisplayName("A mark protects its own message only: its neighbour in the folder takes the server's value")
     void markProtectsItsOwnMessageOnly() {
