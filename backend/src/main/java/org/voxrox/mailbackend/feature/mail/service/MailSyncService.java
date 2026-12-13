@@ -591,8 +591,8 @@ public class MailSyncService {
 
             maintenanceService.enforceLocalWindowLimitAsync(ctx.getAccountId(), ctx.folderName());
 
-            eventPublisher.publishEvent(
-                    new MailSyncCompletedEvent(account.getId(), folderName, totalDownloaded, arrived, Instant.now()));
+            eventPublisher.publishEvent(new MailSyncCompletedEvent(account.getId(), folderName, totalDownloaded,
+                    arrived, ctx.changedMessages().get(), Instant.now()));
 
             // Refresh the cached server count — folder is already open, getMessageCount
             // is cheap, and this lets the read path serve paginator totals without an

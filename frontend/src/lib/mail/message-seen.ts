@@ -10,8 +10,11 @@ import {
 
 export type MessageSeenTracker = {
 	selectedStableId: string | null;
-	markingSeenFor: string | null;
-	seenAttemptedFor: string | null;
+	/**
+	 * The message this open has decided about: marked read for having been
+	 * opened, or found read and left alone. See {@link seenDecisionDue}.
+	 */
+	seenDecidedFor: string | null;
 };
 
 export function resetSeenTrackerForSelection(
@@ -30,20 +33,28 @@ export function resetSeenTrackerForSelection(
 
 	return {
 		selectedStableId: nextStableId,
-		markingSeenFor: null,
-		seenAttemptedFor: null
+		seenDecidedFor: null
 	};
 }
 
-export function shouldMarkSelectedMessageSeen(
+/**
+ * Whether opening the message is due to decide about its read state: mark it
+ * read when the detail says unread, leave it when read.
+ *
+ * Once per open, from the first detail the open settles on. A cached copy is
+ * not that detail while the backend is asked for it again: a message another
+ * client marked unread reads as read there (#1114). And once decided, a later
+ * copy does not decide again: the open message is refreshed when a sync changes
+ * its folder, and a message another client marked unread while it was open
+ * would otherwise be marked read again at once, behind the user's back. The
+ * user's own way back is opening it again, or the toolbar.
+ */
+export function seenDecisionDue(
 	message: SelectedMessage | null,
-	tracker: Pick<MessageSeenTracker, 'markingSeenFor' | 'seenAttemptedFor'>
+	tracker: Pick<MessageSeenTracker, 'seenDecidedFor'>
 ): message is SelectedMessage & { detail: NonNullable<SelectedMessage['detail']> } {
 	return Boolean(
-		message?.detail &&
-		!message.detail.seen &&
-		tracker.markingSeenFor !== message.stableId &&
-		tracker.seenAttemptedFor !== message.stableId
+		message?.detail && !message.revalidating && tracker.seenDecidedFor !== message.stableId
 	);
 }
 

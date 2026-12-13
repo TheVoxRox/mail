@@ -518,6 +518,23 @@ class FlagSyncServiceTest {
         }
 
         @Test
+        @DisplayName("What the SELECT reported is counted: rows deleted and rows whose flags changed")
+        void reportedChangesAreCounted() throws Exception {
+            holdRange(10L, 12L);
+            Message m = mockMessage(true, false, false);
+            when(uidFolder.getUID(m)).thenReturn(10L);
+            when(messageRepository.updateFlagsIfChanged(ACCOUNT_ID, FOLDER, 10L, true, false, false)).thenReturn(1);
+            when(messageRepository.deleteAllByAccountIdAndFolderNameAndUidIn(ACCOUNT_ID, FOLDER, List.of(12L)))
+                    .thenReturn(1);
+
+            service.applyResyncEvents(imapCtx,
+                    List.of(vanished(12L), new jakarta.mail.event.MessageChangedEvent(imapFolder,
+                            jakarta.mail.event.MessageChangedEvent.FLAGS_CHANGED, m)));
+
+            assertThat(imapCtx.changedMessages().get()).isEqualTo(2);
+        }
+
+        @Test
         @DisplayName("An ENVELOPE_CHANGED event carries no flags and is ignored")
         void envelopeChangeIsIgnored() {
             Message m = org.mockito.Mockito.mock(Message.class);
@@ -752,6 +769,28 @@ class FlagSyncServiceTest {
             verify(messageRepository).updateFlagsIfChanged(ACCOUNT_ID, FOLDER, 10L, true, true, false);
             verify(messageRepository).updateFlagsIfChanged(ACCOUNT_ID, FOLDER, 11L, false, false, false);
         }
+
+        /**
+         * What the cycle reports to the client: a server without CONDSTORE has every
+         * mirrored row asked about on every cycle, so counting the rows asked about
+         * would make every quiet cycle look like a change.
+         */
+        @Test
+        @DisplayName("Counts the rows whose flags changed, not the rows it asked about")
+        void countsOnlyTheRowsThatChanged() throws Exception {
+            Message m1 = mockMessage(true, false, false);
+            Message m2 = mockMessage(false, false, false);
+            when(messageRepository.findUidsByAccountAndFolder(ACCOUNT_ID, FOLDER)).thenReturn(List.of(10L, 11L));
+            when(uidFolder.getMessagesByUID(10L, 11L)).thenReturn(new Message[]{m1, m2});
+            when(uidFolder.getUID(m1)).thenReturn(10L);
+            when(uidFolder.getUID(m2)).thenReturn(11L);
+            when(messageRepository.updateFlagsIfChanged(ACCOUNT_ID, FOLDER, 10L, true, false, false)).thenReturn(1);
+            when(messageRepository.updateFlagsIfChanged(ACCOUNT_ID, FOLDER, 11L, false, false, false)).thenReturn(0);
+
+            service.syncMessageFlagsBatched(ctx);
+
+            assertThat(ctx.changedMessages().get()).isOne();
+        }
     }
 
     @Nested
@@ -787,6 +826,21 @@ class FlagSyncServiceTest {
             verify(messageRepository).deleteAllByAccountIdAndFolderNameAndUidIn(eq(ACCOUNT_ID), eq(FOLDER),
                     captor.capture());
             assertThat(captor.getValue()).containsExactly(11L);
+        }
+
+        @Test
+        @DisplayName("A message deleted on the server counts as a change to the folder's copy")
+        void deletionsAreCounted() throws Exception {
+            when(messageRepository.findUidsByAccountAndFolder(ACCOUNT_ID, FOLDER)).thenReturn(List.of(10L, 11L, 12L));
+            Message m10 = mockMessageOnly();
+            when(uidFolder.getMessagesByUID(10L, 12L)).thenReturn(new Message[]{m10});
+            when(uidFolder.getUID(m10)).thenReturn(10L);
+            when(messageRepository.deleteAllByAccountIdAndFolderNameAndUidIn(ACCOUNT_ID, FOLDER, List.of(11L, 12L)))
+                    .thenReturn(2);
+
+            service.cleanupDeletedInWindow(ctx);
+
+            assertThat(ctx.changedMessages().get()).isEqualTo(2);
         }
 
         @Test

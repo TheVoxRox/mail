@@ -219,6 +219,14 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
      * {@code ImapActionService.replayPendingFlags} instead, which the cycle runs
      * before this. Decided per row inside the statement, so a click that marks a
      * flag while the cycle runs is never overwritten by a value read before it.
+     *
+     * <p>
+     * The row is touched only when a flag that is not pending differs, so the count
+     * says whether the user's copy changed: a row whose only difference is a change
+     * still on its way to the server keeps every value and counts nothing. The
+     * client reloads what it shows when the cycle reports a change.
+     *
+     * @return 1 when the row's flags changed, 0 otherwise
      */
     @Modifying
     @Transactional
@@ -230,10 +238,14 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
             + "m.answered = CASE WHEN EXISTS (SELECT p.messageId FROM PendingFlagWriteEntity p "
             + "WHERE p.messageId = m.id AND p.answeredPending = true) THEN m.answered ELSE :answered END "
             + "WHERE m.account.id = :accId AND m.folderName = :folder AND m.uid = :uid "
-            + "AND (m.seen != :seen OR m.flagged != :flagged OR m.answered != :answered)")
-    void updateFlagsIfChanged(@Param("accId") Long accountId, @Param("folder") String folderName,
-            @Param("uid") Long uid, @Param("seen") boolean seen, @Param("flagged") boolean flagged,
-            @Param("answered") boolean answered);
+            + "AND ((m.seen != :seen AND NOT EXISTS (SELECT p.messageId FROM PendingFlagWriteEntity p "
+            + "WHERE p.messageId = m.id AND p.seenPending = true)) "
+            + "OR (m.flagged != :flagged AND NOT EXISTS (SELECT p.messageId FROM PendingFlagWriteEntity p "
+            + "WHERE p.messageId = m.id AND p.flaggedPending = true)) "
+            + "OR (m.answered != :answered AND NOT EXISTS (SELECT p.messageId FROM PendingFlagWriteEntity p "
+            + "WHERE p.messageId = m.id AND p.answeredPending = true)))")
+    int updateFlagsIfChanged(@Param("accId") Long accountId, @Param("folder") String folderName, @Param("uid") Long uid,
+            @Param("seen") boolean seen, @Param("flagged") boolean flagged, @Param("answered") boolean answered);
 
     @Modifying
     @Transactional
@@ -261,7 +273,7 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
     @Modifying
     @Transactional
     @Query("DELETE FROM MessageEntity m WHERE m.account.id = :accId AND m.folderName = :folder AND m.uid IN :uids")
-    void deleteAllByAccountIdAndFolderNameAndUidIn(@Param("accId") Long accountId, @Param("folder") String folderName,
+    int deleteAllByAccountIdAndFolderNameAndUidIn(@Param("accId") Long accountId, @Param("folder") String folderName,
             @Param("uids") List<Long> uids);
 
     @Modifying

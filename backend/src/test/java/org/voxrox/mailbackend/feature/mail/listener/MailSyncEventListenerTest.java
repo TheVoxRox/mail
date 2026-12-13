@@ -40,7 +40,7 @@ class MailSyncEventListenerTest {
     @Test
     @DisplayName("event with new messages -> broadcast is called")
     void broadcastOnNewMessages() {
-        var event = new MailSyncCompletedEvent(1L, "INBOX", 3, 3, Instant.now());
+        var event = new MailSyncCompletedEvent(1L, "INBOX", 3, 3, 0, Instant.now());
 
         listener.handleSyncCompleted(event);
 
@@ -52,7 +52,7 @@ class MailSyncEventListenerTest {
     void carriesTheArrivedCountApartFromTheDownloadedOne() {
         // 200 downloaded by a first sync's window: the list must reload, but
         // nothing of it may be announced outside the app as new mail.
-        var event = new MailSyncCompletedEvent(1L, "INBOX", 200, 0, Instant.now());
+        var event = new MailSyncCompletedEvent(1L, "INBOX", 200, 0, 0, Instant.now());
 
         listener.handleSyncCompleted(event);
 
@@ -63,21 +63,39 @@ class MailSyncEventListenerTest {
     }
 
     @Test
-    @DisplayName("event with 0 new messages -> broadcast not called, folder cache still invalidated")
-    void noBroadcastWhenNoNewMessages() {
-        var event = new MailSyncCompletedEvent(1L, "INBOX", 0, 0, Instant.now());
+    @DisplayName("a cycle that changed nothing -> broadcast not called, folder cache still invalidated")
+    void noBroadcastWhenNothingChanged() {
+        var event = new MailSyncCompletedEvent(1L, "INBOX", 0, 0, 0, Instant.now());
 
         listener.handleSyncCompleted(event);
 
+        // The scheduler runs every few minutes; a quiet cycle must not reload the
+        // client.
         verify(sseNotificationService, never()).broadcast(any());
-        // Flag/deletion sync changes unread counts even with 0 new messages.
         verify(folderListCache).invalidate(1L);
+    }
+
+    @Test
+    @DisplayName("a cycle that only changed flags or removed messages is broadcast, with nothing in it counted as new")
+    void broadcastsAChangeWithoutDownloads() {
+        // Another client marked a message unread: nothing downloaded, yet the list
+        // and an open message read as before until the client reloads them.
+        var event = new MailSyncCompletedEvent(1L, "INBOX", 0, 0, 1, Instant.now());
+
+        listener.handleSyncCompleted(event);
+
+        var notification = ArgumentCaptor.forClass(SyncNotification.class);
+        verify(sseNotificationService).broadcast(notification.capture());
+        assertThat(notification.getValue().type()).isEqualTo("sync_completed");
+        assertThat(notification.getValue().folderName()).isEqualTo("INBOX");
+        assertThat(notification.getValue().newMessagesCount()).isZero();
+        assertThat(notification.getValue().arrivedMessagesCount()).isZero();
     }
 
     @Test
     @DisplayName("folder cache is invalidated before the broadcast — the client refresh must not hit a stale entry")
     void invalidatesCacheBeforeBroadcast() {
-        var event = new MailSyncCompletedEvent(1L, "INBOX", 3, 3, Instant.now());
+        var event = new MailSyncCompletedEvent(1L, "INBOX", 3, 3, 0, Instant.now());
 
         listener.handleSyncCompleted(event);
 
@@ -89,7 +107,7 @@ class MailSyncEventListenerTest {
     @Test
     @DisplayName("broadcast exception does not propagate — isolation")
     void broadcastExceptionIsolated() {
-        var event = new MailSyncCompletedEvent(1L, "INBOX", 5, 5, Instant.now());
+        var event = new MailSyncCompletedEvent(1L, "INBOX", 5, 5, 0, Instant.now());
         doThrow(new RuntimeException("SSE broken")).when(sseNotificationService).broadcast(any());
 
         // Must not throw

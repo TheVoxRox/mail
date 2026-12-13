@@ -266,8 +266,9 @@ public class FlagSyncService {
                 LogCategory.SYNC, reported.stream().mapToLong(uids -> uids.length).sum(), ctx.folderName(), min, max);
         reported.stream().flatMapToLong(Arrays::stream).filter(uid -> uid >= min && uid <= max).boxed()
                 .gather(Gatherers.windowFixed(mailProps.sync().batchSize()))
-                .forEach(batch -> transactionTemplate.executeWithoutResult(_ -> messageRepository
-                        .deleteAllByAccountIdAndFolderNameAndUidIn(ctx.getAccountId(), ctx.folderName(), batch)));
+                .forEach(batch -> transactionTemplate.executeWithoutResult(_ -> ctx.changedMessages()
+                        .addAndGet(messageRepository.deleteAllByAccountIdAndFolderNameAndUidIn(ctx.getAccountId(),
+                                ctx.folderName(), batch))));
     }
 
     /**
@@ -355,8 +356,8 @@ public class FlagSyncService {
 
     private void applyFlagChanges(FolderSyncContext ctx, List<ImapCondstoreCommands.FlagChange> changes) {
         for (ImapCondstoreCommands.FlagChange c : changes) {
-            messageRepository.updateFlagsIfChanged(ctx.getAccountId(), ctx.folderName(), c.uid(), c.seen(), c.flagged(),
-                    c.answered());
+            ctx.changedMessages().addAndGet(messageRepository.updateFlagsIfChanged(ctx.getAccountId(), ctx.folderName(),
+                    c.uid(), c.seen(), c.flagged(), c.answered()));
         }
     }
 
@@ -368,8 +369,8 @@ public class FlagSyncService {
                     boolean sSeen = serverMsg.isSet(Flags.Flag.SEEN);
                     boolean sFlagged = serverMsg.isSet(Flags.Flag.FLAGGED);
                     boolean sAnswered = serverMsg.isSet(Flags.Flag.ANSWERED);
-                    messageRepository.updateFlagsIfChanged(ctx.getAccountId(), ctx.folderName(), uid, sSeen, sFlagged,
-                            sAnswered);
+                    ctx.changedMessages().addAndGet(messageRepository.updateFlagsIfChanged(ctx.getAccountId(),
+                            ctx.folderName(), uid, sSeen, sFlagged, sAnswered));
                 } catch (MessagingException e) {
                     log.warn("{} Error reading flags for UID {}: {}", LogCategory.SYNC, uid, e.getMessage());
                 }
@@ -416,8 +417,8 @@ public class FlagSyncService {
         if (!toDelete.isEmpty()) {
             log.debug("{} Deleting {} messages no longer on the server in folder {} (UID enumeration).",
                     LogCategory.SYNC, toDelete.size(), ctx.folderName());
-            transactionTemplate.executeWithoutResult(_ -> messageRepository
-                    .deleteAllByAccountIdAndFolderNameAndUidIn(ctx.getAccountId(), ctx.folderName(), toDelete));
+            transactionTemplate.executeWithoutResult(_ -> ctx.changedMessages().addAndGet(messageRepository
+                    .deleteAllByAccountIdAndFolderNameAndUidIn(ctx.getAccountId(), ctx.folderName(), toDelete)));
         }
 
         /*
@@ -477,8 +478,8 @@ public class FlagSyncService {
         if (!toDelete.isEmpty()) {
             log.debug("{} Deleting {} messages no longer on the server in folder {}", LogCategory.SYNC, toDelete.size(),
                     ctx.folderName());
-            transactionTemplate.executeWithoutResult(_ -> messageRepository
-                    .deleteAllByAccountIdAndFolderNameAndUidIn(ctx.getAccountId(), ctx.folderName(), toDelete));
+            transactionTemplate.executeWithoutResult(_ -> ctx.changedMessages().addAndGet(messageRepository
+                    .deleteAllByAccountIdAndFolderNameAndUidIn(ctx.getAccountId(), ctx.folderName(), toDelete)));
         }
 
         return detectServerOnlyHolesInWindow(localUids, serverUids);

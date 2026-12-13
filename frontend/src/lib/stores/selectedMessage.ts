@@ -4,7 +4,7 @@
  * cache for detail/content enables fast switching between messages.
  */
 
-import { writable } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 import { getMessageContent, getMessageDetail } from '#lib/api/mailRead.js';
 import { ApiError } from '#lib/api/client.js';
 import { toError } from '#lib/api/errors.js';
@@ -21,6 +21,13 @@ export interface SelectedMessage {
 	error: Error | null;
 	/** The message no longer exists under this id (404) — a "ghost" from a stale list. */
 	notFound: boolean;
+	/**
+	 * The detail on show is the cached copy of an earlier open, and the backend
+	 * is being asked for it again (#1114). What it says about the flags may still
+	 * change, so opening the message decides nothing from it until this clears.
+	 * Absent means false.
+	 */
+	revalidating?: boolean;
 }
 
 export const selectedMessage = writable<SelectedMessage | null>(null);
@@ -97,7 +104,8 @@ export async function selectMessage(stableId: string): Promise<void> {
 		content: contentCached,
 		loading: !detailCached || !contentCached,
 		error: null,
-		notFound: false
+		notFound: false,
+		revalidating: detailCached !== null
 	});
 
 	// Both requests start at once: the detail is read from the local database and
@@ -112,7 +120,7 @@ export async function selectMessage(stableId: string): Promise<void> {
 	// keeps it from being reported as unhandled. When the detail fails as well,
 	// the detail's error is the one that counts.
 	void contentRequest.catch(() => undefined);
-	if (detailCached) void revalidateCachedDetail(stableId, detailCached);
+	if (detailCached) void revalidateCachedDetail(stableId, detailCached, token);
 
 	try {
 		const detail = await detailRequest;
@@ -168,24 +176,65 @@ export async function selectMessage(stableId: string): Promise<void> {
  * cached copy is still what the pane shows at once; the detail is read from the
  * local database, so asking again costs one local request.
  */
-async function revalidateCachedDetail(stableId: string, cached: MailDetailResponse): Promise<void> {
-	let fresh: MailDetailResponse;
-	try {
-		fresh = await getMessageDetail(stableId);
-	} catch {
-		// The cached copy stays, as it did before this request existed.
-		return;
-	}
-	// The app changed the message while the request was out: a flag change
-	// patches the cached copy or drops it. That change is newer than whatever
-	// this request read, whichever of the two the backend answered first.
-	if (detailCache.get(stableId) !== cached) return;
-	// Nothing changed: the pane keeps the object it has and renders nothing again.
-	if (JSON.stringify(fresh) === JSON.stringify(cached)) return;
-	touch(detailCache, stableId, fresh);
-	// The pane takes it only while it still shows that copy: not once another
-	// message is open.
-	selectedMessage.update((s) => (s && s.detail === cached ? { ...s, detail: fresh } : s));
+async function revalidateCachedDetail(
+	stableId: string,
+	cached: MailDetailResponse,
+	token: number
+): Promise<void> {
+	// On a failure the cached copy stays, as it did before this request existed.
+	const fresh = await getMessageDetail(stableId).catch(() => null);
+	const replaces =
+		fresh !== null &&
+		// The app changed the message while the request was out: a flag change
+		// patches the cached copy or drops it. That change is newer than whatever
+		// this request read, whichever of the two the backend answered first.
+		detailCache.get(stableId) === cached &&
+		// Nothing changed: the pane keeps the object it has and renders nothing again.
+		JSON.stringify(fresh) !== JSON.stringify(cached);
+	if (replaces) touch(detailCache, stableId, fresh);
+	// The open that asked is settled whatever the answer: the copy on show is now
+	// the one its mark-as-read may decide from. An open since has its own request.
+	const settles = token === currentToken;
+	selectedMessage.update((s) => {
+		if (!s) return s;
+		// The pane takes the answer only while it still shows that copy: not once
+		// another message is open.
+		const detail = replaces && s.detail === cached ? fresh : s.detail;
+		return { ...s, detail, revalidating: settles ? false : s.revalidating };
+	});
+}
+
+/**
+ * Asks again for the detail of the open message, after a sync changed the
+ * folder it is in, and shows the answer when it differs.
+ *
+ * Another client's change reaches the list when a sync event reloads it, and
+ * the open message has to follow, or the pane and the list disagree about it:
+ * the toolbar offered "mark as unread" on a message the list read as unread,
+ * pressing it asked for the state it already had, and the folder badge counted
+ * that as a change. The detail is read from the local database, so this costs
+ * one local request per event.
+ *
+ * The answer is dropped when the pane no longer shows what it showed when the
+ * request left: another message is open, or the app changed this one since,
+ * and that change is newer than whatever the request read. Opening the message
+ * decided once whether to mark it read, so a message another client marked
+ * unread stays unread here until the user opens it again (MessageDetail).
+ */
+export async function refreshSelectedDetail(): Promise<void> {
+	const open = get(selectedMessage);
+	const shown = open?.detail;
+	if (!open || !shown) return;
+	const { stableId } = open;
+	const fresh = await getMessageDetail(stableId).catch(() => null);
+	if (fresh === null || JSON.stringify(fresh) === JSON.stringify(shown)) return;
+	let taken = false;
+	selectedMessage.update((s) => {
+		if (!s || s.detail !== shown) return s;
+		taken = true;
+		return { ...s, detail: fresh };
+	});
+	if (taken) touch(detailCache, stableId, fresh);
 }
 
 /** Invalidates the cache for a message (e.g. after a flag change reflected in detail). */

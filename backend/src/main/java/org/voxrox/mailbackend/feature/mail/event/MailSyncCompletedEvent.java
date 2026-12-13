@@ -16,7 +16,19 @@ import java.time.Instant;
  *            mirror, into a folder whose role delivers new mail
  *            ({@code FolderRole.deliversNewMail}). Zero for a first sync, and
  *            what the client may announce outside the app.
+ * @param changedMessagesCount
+ *            local rows the cycle changed without downloading them: flags set
+ *            or cleared by another client, messages removed because the server
+ *            no longer has them. Not news, but the client's copy of the folder
+ *            is out of date all the same.
  */
 public record MailSyncCompletedEvent(Long accountId, String folderName, int newMessagesCount, int arrivedMessagesCount,
-        Instant timestamp) {
+        int changedMessagesCount, Instant timestamp) {
+
+    /**
+     * Whether the folder's local copy differs from what it was before the cycle.
+     */
+    public boolean changedLocalCopy() {
+        return newMessagesCount > 0 || changedMessagesCount > 0;
+    }
 }

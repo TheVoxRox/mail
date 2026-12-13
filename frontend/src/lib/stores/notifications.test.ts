@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import csMessages from '#lib/i18n/messages/cs.json';
 import { listAccounts } from '#lib/api/accounts.js';
 import { listFolders } from '#lib/api/folders.js';
+import { getMessageDetail } from '#lib/api/mailRead.js';
 import { notifyArrivedMail } from '#lib/newMailNotifications.js';
 import {
 	announcePausedSyncs,
@@ -16,8 +17,10 @@ import { accountsState } from './accounts.js';
 import { failingSyncAccounts, resetSyncHealth } from './syncHealth.js';
 import { beginManualSync, resetManualSync, syncingAccountIds } from './manualSync.js';
 import { politeAnnouncements, toasts } from './toasts.js';
+import { selectedMessage } from './selectedMessage.js';
 import type {
 	AccountResponse,
+	MailDetailResponse,
 	SendNotification,
 	SyncNotification,
 	SyncStatusNotification
@@ -25,6 +28,7 @@ import type {
 
 vi.mock('#lib/api/accounts.js', () => ({ listAccounts: vi.fn() }));
 vi.mock('#lib/api/folders.js', () => ({ listFolders: vi.fn(() => Promise.resolve([])) }));
+vi.mock('#lib/api/mailRead.js', () => ({ getMessageDetail: vi.fn(), getMessageContent: vi.fn() }));
 // The Windows side has its own suite (newMailNotifications.test.ts); here only
 // what the store hands it matters.
 vi.mock('#lib/newMailNotifications.js', () => ({
@@ -248,6 +252,66 @@ describe('new mail in a folder', () => {
 
 		await vi.waitFor(() => expect(get(toasts)).toHaveLength(1));
 		expect(get(toasts)[0]?.message).toMatch(/, Gmail: jana@gmail\.com, INBOX$/);
+	});
+});
+
+describe('the open message after a sync', () => {
+	function shown(folderName: string, seen: boolean): MailDetailResponse {
+		return { stableId: 'open-1', folderName, seen } as unknown as MailDetailResponse;
+	}
+
+	beforeEach(() => {
+		vi.mocked(getMessageDetail).mockReset();
+		vi.mocked(getMessageDetail).mockResolvedValue(shown('INBOX', false));
+		selectedMessage.set({
+			stableId: 'open-1',
+			detail: shown('INBOX', true),
+			content: null,
+			loading: false,
+			error: null,
+			notFound: false
+		});
+	});
+
+	afterEach(() => {
+		selectedMessage.set(null);
+	});
+
+	function synced(folderName: string): SyncNotification {
+		return {
+			type: 'sync_completed',
+			accountId: 3,
+			folderName,
+			newMessagesCount: 0,
+			arrivedMessagesCount: 0,
+			timestamp: '2026-12-13T10:00:00Z'
+		};
+	}
+
+	it('follows a sync of the folder it is in, as the list does', async () => {
+		// Another client marked it unread: the cycle downloaded nothing.
+		handleStreamNotification(synced('INBOX'));
+
+		await vi.waitFor(() => expect(get(selectedMessage)?.detail?.seen).toBe(false));
+		expect(getMessageDetail).toHaveBeenCalledWith('open-1');
+	});
+
+	it('is not asked for again on a sync of another folder', () => {
+		handleStreamNotification(synced('Archive'));
+
+		expect(getMessageDetail).not.toHaveBeenCalled();
+	});
+
+	it('follows a finished pass of the account, whichever folders it changed', async () => {
+		handleStreamNotification({
+			type: 'sync_cycle_completed',
+			accountId: 3,
+			newMessagesCount: 0,
+			allFoldersSynced: true,
+			timestamp: '2026-12-13T10:00:00Z'
+		});
+
+		await vi.waitFor(() => expect(get(selectedMessage)?.detail?.seen).toBe(false));
 	});
 });
 

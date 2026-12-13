@@ -34,6 +34,7 @@ import {
 	takePauseAnnouncement
 } from './syncHealth.js';
 import { completeManualSync, releaseManualSyncsOnStreamLoss } from './manualSync.js';
+import { refreshSelectedDetail, selectedMessage } from './selectedMessage.js';
 import { dismissToast, pushToast } from './toasts.js';
 
 type NotificationsStatus = 'idle' | 'connecting' | 'open' | 'error';
@@ -151,6 +152,7 @@ async function handleSyncStatus(event: SyncStatusNotification): Promise<void> {
 		if (conversations.status !== 'idle' && conversations.context.accountId === event.accountId) {
 			void reloadCurrentConversationsPage();
 		}
+		refreshOpenMessageIn();
 		pushToast(translate('toast.syncRecovered', { values: { account: accountLabel } }), {
 			tone: 'success',
 			ttl: 6000
@@ -324,6 +326,8 @@ function handleSyncCompleted(event: SyncNotification): void {
 		void reloadCurrentConversationsPage();
 	}
 
+	refreshOpenMessageIn(event.folderName);
+
 	/*
 	 * The refreshed list also resolves the folder label for the announcement
 	 * below. The SSE event carries only the raw server-side name (folderRef),
@@ -345,11 +349,24 @@ function handleSyncCompleted(event: SyncNotification): void {
 }
 
 /**
- * A user-triggered pass finished. Two jobs the per-folder `sync_completed`
- * cannot do: it lets the Synchronise button stop waiting on the truth rather
- * than on its own request returning, and it refreshes the folder counts after
- * a pass that only moved flags — such a pass downloads nothing, so it emits no
- * folder event at all, yet the unread badges did change.
+ * The open message follows a sync of the folder it is in, as the list does: a
+ * flag another client changed reaches the list on the same event, and the pane
+ * must not go on saying the opposite. Without a folder, any folder of the
+ * account may have changed. A message whose folder is not known is asked for
+ * anyway; an answer that matches what is shown changes nothing.
+ */
+function refreshOpenMessageIn(folderName?: string): void {
+	const shownIn = get(selectedMessage)?.detail?.folderName;
+	if (folderName !== undefined && shownIn !== undefined && shownIn !== folderName) return;
+	void refreshSelectedDetail();
+}
+
+/**
+ * A user-triggered pass finished. It lets the Synchronise button stop waiting
+ * on the truth rather than on its own request returning. The reloads below are
+ * a second chance at what each changed folder's `sync_completed` already did:
+ * a pass the user waited for ends on the current state even when one of those
+ * events was lost on the way, which the stream does not replay.
  */
 function handleSyncCycleCompleted(event: SyncCycleNotification): void {
 	completeManualSync(event.accountId, event.newMessagesCount, event.allFoldersSynced);
@@ -364,6 +381,7 @@ function handleSyncCycleCompleted(event: SyncCycleNotification): void {
 		void reloadCurrentConversationsPage();
 	}
 
+	refreshOpenMessageIn();
 	void refreshFolders(event.accountId).catch(() => []);
 }
 
