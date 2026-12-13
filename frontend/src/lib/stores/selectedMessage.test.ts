@@ -19,10 +19,20 @@ vi.mock('#lib/stores/messages.js', () => ({
 
 // Real ApiError so `err instanceof ApiError` in the store matches.
 import { ApiError } from '#lib/api/client.js';
-import { forgetContentFromSender, selectMessage, selectedMessage } from './selectedMessage.js';
+import {
+	forgetContentFromSender,
+	patchSelectedMessageDetail,
+	selectMessage,
+	selectedMessage
+} from './selectedMessage.js';
 
-function detail(stableId: string): MailDetailResponse {
-	return { stableId, subject: 'Subject' } as unknown as MailDetailResponse;
+function detail(stableId: string, seen = true): MailDetailResponse {
+	return { stableId, subject: 'Subject', seen } as unknown as MailDetailResponse;
+}
+
+/** Lets the requests the mocks answered at once settle. */
+async function settle(): Promise<void> {
+	await new Promise((resolve) => setTimeout(resolve, 0));
 }
 function content(): MailContentResponse {
 	return { content: '<p>body</p>' } as unknown as MailContentResponse;
@@ -133,6 +143,102 @@ describe('selectMessage', () => {
 		expect(state?.notFound).toBe(true);
 		expect(state?.error).toBeNull();
 		expect(reloadCurrentPageMock).toHaveBeenCalledOnce();
+	});
+});
+
+/*
+ * A message reopened from the cache is shown from it at once and asked for
+ * again behind it: another client may have changed its flags, which the cache
+ * never hears of, and opening a message decides from the detail whether to mark
+ * it read (#1114).
+ */
+describe('selectMessage on a cached message', () => {
+	async function openOnce(stableId: string): Promise<void> {
+		getMessageDetailMock.mockResolvedValueOnce(detail(stableId, true));
+		await selectMessage(stableId);
+		getMessageDetailMock.mockReset();
+	}
+
+	it('replaces the cached detail with a changed one from the backend', async () => {
+		await openOnce('reval-1');
+		getMessageDetailMock.mockResolvedValue(detail('reval-1', false));
+
+		await selectMessage('reval-1');
+		await settle();
+
+		expect(getMessageDetailMock).toHaveBeenCalledWith('reval-1');
+		expect(get(selectedMessage)?.detail?.seen).toBe(false);
+	});
+
+	it('keeps the fresh copy for the next open as well', async () => {
+		await openOnce('reval-2');
+		getMessageDetailMock.mockResolvedValue(detail('reval-2', false));
+		await selectMessage('reval-2');
+		await settle();
+
+		// The backend is slow this time: the pane shows the cache until it answers.
+		getMessageDetailMock.mockReturnValue(new Promise(() => undefined));
+		void selectMessage('reval-2');
+
+		expect(get(selectedMessage)?.detail?.seen).toBe(false);
+	});
+
+	it('leaves the shown detail alone when nothing changed', async () => {
+		await openOnce('reval-3');
+		const shown = get(selectedMessage)?.detail;
+		getMessageDetailMock.mockResolvedValue(detail('reval-3', true));
+
+		await selectMessage('reval-3');
+		await settle();
+
+		expect(get(selectedMessage)?.detail).toBe(shown);
+	});
+
+	it('yields to a flag the app changed while the request was out', async () => {
+		await openOnce('reval-4');
+		let answer!: (value: MailDetailResponse) => void;
+		getMessageDetailMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+		await selectMessage('reval-4');
+		// The user marks it unread; the backend then answers with what it read
+		// before that write landed, which also carries a flag another client set.
+		patchSelectedMessageDetail('reval-4', { seen: false });
+		answer({ ...detail('reval-4', true), flagged: true });
+		await settle();
+
+		expect(get(selectedMessage)?.detail?.seen).toBe(false);
+		// Nor does the stale answer settle in the cache for the next open.
+		getMessageDetailMock.mockReturnValue(new Promise(() => undefined));
+		void selectMessage('reval-4');
+		expect(get(selectedMessage)?.detail?.seen).toBe(false);
+	});
+
+	it('does not write into a message opened since', async () => {
+		await openOnce('reval-5');
+		let answer!: (value: MailDetailResponse) => void;
+		getMessageDetailMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+		await selectMessage('reval-5');
+
+		getMessageDetailMock.mockResolvedValue(detail('reval-6', true));
+		await selectMessage('reval-6');
+		answer(detail('reval-5', false));
+		await settle();
+
+		expect(get(selectedMessage)?.stableId).toBe('reval-6');
+		expect(get(selectedMessage)?.detail?.stableId).toBe('reval-6');
+	});
+
+	it('keeps the cached detail when the request fails', async () => {
+		await openOnce('reval-7');
+		getMessageDetailMock.mockRejectedValue(new ApiError(503, 'Service Unavailable', null));
+
+		await selectMessage('reval-7');
+		await settle();
+
+		const state = get(selectedMessage);
+		expect(state?.detail?.seen).toBe(true);
+		expect(state?.error).toBeNull();
+		expect(state?.notFound).toBe(false);
 	});
 });
 

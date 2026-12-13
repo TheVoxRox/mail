@@ -1796,6 +1796,58 @@ test.describe('Ctrl+Q a Ctrl+U v seskupeném režimu', () => {
 });
 
 /*
+ * The app keeps the detail of every message it opens, and opening a message
+ * decides from that detail whether to mark it read. A message another client
+ * marked unread after it had been opened read here was answered from the kept
+ * copy, which still said read, so opening it again left it unread on the server
+ * and in the list (#1114).
+ */
+test.describe('Zpráva označená jinde jako nepřečtená (#1114)', () => {
+	test('znovu otevřená zpráva, kterou jiný klient označil jako nepřečtenou, se označí jako přečtená', async ({
+		page
+	}) => {
+		await setPrefs(page, { readingPane: 'right' });
+		const writes = recordSeenWrites(page);
+		await openApp(page, `/mail/${accountId}/${folderName}`);
+
+		const row = (stableId: string) =>
+			conversationGrid(page).locator(
+				`[role="row"][data-row-kind="conversation"][data-stable-id="${stableId}"]`
+			);
+		async function open(stableId: string, subject: string): Promise<void> {
+			await row(stableId).locator('[data-cell-target][data-col="3"]').click();
+			await page.waitForURL(`**/mail/${accountId}/${folderName}/${stableId}`);
+			await expect(page.getByRole('heading', { name: subject })).toBeVisible();
+		}
+
+		// msg-05 starts read, so opening it writes nothing; its detail is kept.
+		await open('msg-05', 'Testovací zpráva 5');
+		await open('msg-06', 'Testovací zpráva 6');
+
+		// Another client marks it unread, through the backend as a sync would.
+		const status = await page.evaluate(async () => {
+			const response = await fetch('/api/v1/messages/msg-05/flags?type=seen&value=false', {
+				method: 'PATCH',
+				headers: { 'X-API-KEY': 'e2e-test-key' }
+			});
+			return response.status;
+		});
+		expect(status).toBe(204);
+
+		// The list learns of it when it is loaded again.
+		await page.getByRole('link', { name: 'Archiv' }).click();
+		await page.waitForURL(`**/mail/${accountId}/ARCHIVE`);
+		await page.getByRole('link', { name: /^Doručené/ }).click();
+		await page.waitForURL(`**/mail/${accountId}/${folderName}`);
+		await expect(row('msg-05')).toContainText('Nepřečtená.');
+
+		await open('msg-05', 'Testovací zpráva 5');
+		await expect.poll(() => writes).toContain('msg-05=true');
+		await expect(row('msg-05')).not.toContainText('Nepřečtená.');
+	});
+});
+
+/*
  * A row action on a conversation row loads the thread's members first, to know
  * what it acts on. The row read as busy while they loaded, and NVDA spoke
  * "busy, collapsed" on the focused row before the action's own announcement
