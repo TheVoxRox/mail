@@ -123,6 +123,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   an expanded thread. The flat list showed the change at once, while the
   conversation row kept its unread count until the next sync, so a thread read
   through message by message still announced itself unread (#1108).
+- Ctrl+Q and Ctrl+U on a conversation row of the conversation view now say
+  only what they did, as do Delete, Backspace and the row menu's actions.
+  Before the announcement a screen reader first read the row as busy and
+  collapsed: the action loads the thread's messages to know what it acts on,
+  and the row showed itself busy while they loaded. A row is now busy only
+  while a thread the user asked to expand is loading, which is when rows are
+  about to appear under it (#1105).
 
 ### Tauri / Release
 

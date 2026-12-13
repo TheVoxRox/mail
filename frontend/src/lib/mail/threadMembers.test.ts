@@ -111,11 +111,9 @@ describe('createThreadMemberCache', () => {
 		it('reports loading while the fetch is open and stops when it settles', async () => {
 			const { cache, pending } = harness();
 			const inFlight = cache.load('t1');
-			expect(cache.isLoading('t1')).toBe(true);
 			expect(cache.loadingCount).toBe(1);
 			pending('t1').resolve([message('a')]);
 			await inFlight;
-			expect(cache.isLoading('t1')).toBe(false);
 			expect(cache.loadingCount).toBe(0);
 		});
 
@@ -304,7 +302,6 @@ describe('createThreadMemberCache', () => {
 			const fresh = cache.load('t1');
 			pending('t1', 0).resolve([message('stale')]);
 			await stale;
-			expect(cache.isLoading('t1')).toBe(true);
 			expect(cache.loadingCount).toBe(1);
 			pending('t1', 1).resolve([message('fresh')]);
 			await fresh;

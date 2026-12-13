@@ -76,6 +76,7 @@
 		MailSummaryResponse
 	} from '#lib/types.js';
 	import { getContext, tick, untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { get } from 'svelte/store';
 
 	// Conversation treegrid — one top-level row per thread (its newest message in
@@ -149,6 +150,14 @@
 		onLoadError: (error) =>
 			announcePolite(`${$_('messages.grouping.loadError')} ${toErrorMessage(error)}`)
 	});
+	/*
+	 * The threads the user asked to expand whose members are still on the way:
+	 * the rows that read as busy. Not every load of members: a row action (Ctrl+Q,
+	 * Ctrl+U, the row menu) loads them too, to know what it acts on, and a busy
+	 * row then had NVDA read "busy, collapsed" on the focused row before the
+	 * action's own announcement, for rows that were never about to change (#1105).
+	 */
+	const expanding = new SvelteSet<string>();
 	const selection = createConversationSelection();
 	let bulkAction = $state<BulkAction | null>(null);
 	let bulkError = $state<string | null>(null);
@@ -478,7 +487,14 @@
 			}
 			return;
 		}
-		if (!(await memberCache.load(id))) return;
+		expanding.add(id);
+		let members: MailSummaryResponse[] | null;
+		try {
+			members = await memberCache.load(id);
+		} finally {
+			expanding.delete(id);
+		}
+		if (!members) return;
 		// Silent when the cache refuses: the view moved on while the fetch ran, so
 		// the members never reached it. Announcing a count here would name rows the
 		// grid is not about to render.
@@ -1488,7 +1504,7 @@
 					{@const expandable = isConversation && isExpandable(row.conversation)}
 					{@const threadId = isConversation ? row.conversation.threadId : row.threadId}
 					{@const isOpen = memberCache.isExpanded(threadId)}
-					{@const isLoading = memberCache.isLoading(threadId)}
+					{@const isExpanding = threadId != null && expanding.has(threadId)}
 					{@const unread = isConversation ? row.conversation.unreadCount > 0 : !row.message.seen}
 					<!--
 						An expanded conversation row is a header, not a message. Sender and
@@ -1542,7 +1558,7 @@
 						aria-level={isConversation ? 1 : 2}
 						aria-rowindex={rowIndex + 2}
 						aria-expanded={expandable ? (isOpen ? 'true' : 'false') : undefined}
-						aria-busy={isLoading ? 'true' : undefined}
+						aria-busy={isExpanding ? 'true' : undefined}
 						class={cn(
 							'col-span-full grid cursor-pointer grid-cols-subgrid grid-rows-[auto_auto] border-b border-border/80 transition-colors hover:bg-muted/40 focus-within:relative focus-within:z-10',
 							!isConversation && 'bg-muted/20',
@@ -1642,7 +1658,7 @@
 									{...grid.cell(rowIndex, COL_EXPAND)}
 									data-expand-toggle
 									aria-expanded={isOpen}
-									aria-label={isLoading
+									aria-label={isExpanding
 										? $_('messages.grouping.loading')
 										: isOpen
 											? $_('messages.grouping.collapseNamed', {

@@ -1794,3 +1794,53 @@ test.describe('Ctrl+Q a Ctrl+U v seskupeném režimu', () => {
 		expect(writes).toEqual(['arch-01=false']);
 	});
 });
+
+/*
+ * A row action on a conversation row loads the thread's members first, to know
+ * what it acts on. The row read as busy while they loaded, and NVDA spoke
+ * "busy, collapsed" on the focused row before the action's own announcement
+ * (heard on 2026-12-09, #1105). Busy belongs to an expansion the user asked for,
+ * whose rows are about to appear.
+ */
+test.describe('Zaneprázdněný řádek konverzace (#1105)', () => {
+	test('Ctrl+Q na sbaleném řádku konverzace ho neoznačí jako zaneprázdněný', async ({ page }) => {
+		const writes = recordSeenWrites(page);
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+		const parent = archiveRow(page, 'arch-03');
+		await expect(parent).toBeVisible();
+		const thread = await holdNextFetch(page, '/threads/');
+
+		await parent.press('Control+q');
+		await thread.started();
+		// The members are on their way and the row is not busy for them.
+		await expect(parent).not.toHaveAttribute('aria-busy');
+		await expect(parent.locator('[data-expand-toggle]')).toHaveAttribute(
+			'aria-label',
+			/^Rozbalit konverzaci/
+		);
+
+		await thread.release();
+		await expect(
+			page.getByRole('status').filter({ hasText: 'Označeny 3 zprávy jako přečtené.' })
+		).toBeVisible();
+		expect([...writes].sort()).toEqual(['arch-01=true', 'arch-02=true', 'arch-03=true']);
+		await expect(parent).not.toHaveAttribute('aria-busy');
+	});
+
+	test('rozbalení je zaneprázdněné, dokud nedorazí zprávy vlákna', async ({ page }) => {
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+		const parent = archiveRow(page, 'arch-03');
+		const toggle = parent.locator('[data-expand-toggle]');
+		await expect(parent).toBeVisible();
+		const thread = await holdNextFetch(page, '/threads/');
+
+		await toggle.click();
+		await thread.started();
+		await expect(parent).toHaveAttribute('aria-busy', 'true');
+		await expect(toggle).toHaveAttribute('aria-label', 'Načítání konverzace…');
+
+		await thread.release();
+		await expect(archiveMember(page, 'arch-01')).toBeVisible();
+		await expect(parent).not.toHaveAttribute('aria-busy');
+	});
+});

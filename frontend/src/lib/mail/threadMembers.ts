@@ -72,7 +72,6 @@ export interface ThreadMemberCache {
 	 */
 	membersOf(threadId: string | null): MailSummaryResponse[];
 	isExpanded(threadId: string | null): boolean;
-	isLoading(threadId: string | null): boolean;
 	/**
 	 * The thread's members, from the cache, from the request already in flight, or
 	 * from a fresh fetch. Resolves to null when there is no view or the fetch
@@ -198,7 +197,6 @@ export function createThreadMemberCache({
 				? undefined
 				: (members.get(threadId) ?? shownUntilRefetched.get(threadId))) ?? [],
 		isExpanded: (threadId) => threadId != null && expanded.has(threadId),
-		isLoading: (threadId) => threadId != null && loadingThreads.has(threadId),
 		load,
 		expand,
 		collapse: dropExpansion,
