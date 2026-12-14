@@ -152,6 +152,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   again. The same went for the app's own change in the conversation view:
   Ctrl+Q, Ctrl+U or the star on the row of the open message left its toolbar
   as it was (#1118).
+- Interface libraries move up: bits-ui 2.24.0 and tailwind-merge 3.7.3.
+  bits-ui's one fix closes a tooltip whose root is disabled, a component the
+  app does not use; its new parts, an experimental bridge for AI agents and a
+  calendar heading level, are ones the app does not import. tailwind-merge
+  3.7.2 goes back to letting a font size remove a `leading-*` before it, as
+  before 3.7.1, and every `leading-*` here still comes after one. Nothing is
+  expected to change on screen; the license list and the notice follow the
+  tree (#1120).
 
 ### Tauri / Release
 
@@ -165,6 +173,17 @@ Entries before 2026-09-17 predate that split and are left as written.
   installs for oxc-resolver's WebAssembly build, which no machine that builds
   the app installs, so nothing loads them; the frontend's license list never
   named them (#1103).
+- The shell's file and HTTP plugins move up, each package with its crate:
+  fs 2.8.0 and http 2.10.0, on the `tauri` 2.13 the app already has. Every
+  request from the interface to the mail service goes through the HTTP
+  plugin, and 2.10.0 fixes how it cancels one: a cancelled request or
+  response body no longer leaks its resources, and the plugin now closes
+  only resources of its own when asked to. The app cancels the stream of
+  notifications and the wait for the mail service to start. A status outside
+  200 to 599 is now refused, and the mail service sends none. The fs plugin's
+  changes are to watching files, which the app does not do, and its move to
+  `tauri` 2.13. Only the two crates move in `Cargo.lock`, and a local
+  `npm run tauri:build` builds the app with them (#1120).
 
 ### Repo
 
