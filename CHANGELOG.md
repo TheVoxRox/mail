@@ -19,6 +19,16 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+### Repo
+
+- The `v0.2.2-beta.3` release decision: §9 of the 2026-12-14 sheet, with no
+  open blocker and the three known issues of 0.2.2-beta.1, §3b carried, the
+  release notes in `docs/release-notes/v0.2.2-beta.3.md`, and signed and
+  encrypted mail (#1098) added to `frontend/END_USER_README.md`, whose list
+  of what the app does lacked it (#1126).
+
+## [0.2.2-beta.3] - 2026-12-14
+
 ### Backend
 
 - A message signed with S/MIME or OpenPGP no longer lists its signature
@@ -152,6 +162,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   again. The same went for the app's own change in the conversation view:
   Ctrl+Q, Ctrl+U or the star on the row of the open message left its toolbar
   as it was (#1118).
+- Interface libraries move up: bits-ui 2.24.0 and tailwind-merge 3.7.3.
+  bits-ui's one fix closes a tooltip whose root is disabled, a component the
+  app does not use; its new parts, an experimental bridge for AI agents and a
+  calendar heading level, are ones the app does not import. tailwind-merge
+  3.7.2 goes back to letting a font size remove a `leading-*` before it, as
+  before 3.7.1, and every `leading-*` here still comes after one. Nothing is
+  expected to change on screen; the license list and the notice follow the
+  tree (#1120).
 
 ### Tauri / Release
 
@@ -165,6 +183,80 @@ Entries before 2026-09-17 predate that split and are left as written.
   installs for oxc-resolver's WebAssembly build, which no machine that builds
   the app installs, so nothing loads them; the frontend's license list never
   named them (#1103).
+- The shell's file and HTTP plugins move up, each package with its crate:
+  fs 2.8.0 and http 2.10.0, on the `tauri` 2.13 the app already has. Every
+  request from the interface to the mail service goes through the HTTP
+  plugin, and 2.10.0 fixes how it cancels one: a cancelled request or
+  response body no longer leaks its resources, and the plugin now closes
+  only resources of its own when asked to. The app cancels the stream of
+  notifications and the wait for the mail service to start. A status outside
+  200 to 599 is now refused, and the mail service sends none. The fs plugin's
+  changes are to watching files, which the app does not do, and its move to
+  `tauri` 2.13. Only the two crates move in `Cargo.lock`, and a local
+  `npm run tauri:build` builds the app with them (#1120).
+
+### Migrations
+
+- `V4__Message_protection` runs once, on the first start after the update. It
+  adds the table `message_protection`, which records how a message is signed or
+  encrypted, and fills it for the signed messages already stored, told by the
+  signature file they kept as an attachment beside their content. That file is
+  removed from their attachments, and a message it was the only attachment of
+  loses the paperclip (#1098). Encrypted messages already stored get no row:
+  opening one reads its structure from the server. Before the migration runs,
+  the backend writes `db/mail.db.backup-pre-v0.2.2-beta.3`; a start that fails,
+  or data that looks wrong afterwards, is recovered from that backup as
+  [OPERATIONS.md](backend/OPERATIONS.md) "Update troubleshooting" describes.
+  The updater and the installer refuse a downgrade, so the way back from a
+  faulty build is a newer one, not 0.2.2-beta.2. An installation older than
+  0.2.2-beta.2 runs `V3__Pending_server_writes` first, and one older than
+  0.2.1-beta.2 runs `V2__Fold_keys_and_strip_text` before that.
+
+### Known issues
+
+Reconciled with §9 of the 2026-12-14 candidate sheet, per
+[RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. The conversation view's
+Delete on a list row (#1093) is fixed in this release; the three of
+0.2.2-beta.1 remain:
+
+- **A transient IMAP hiccup, `failed to create new store connection`, appears
+  in the log a couple of times a day.** A bounded retry with backoff recovers it
+  on the next attempt.
+- **Google sign-in works only for accounts on the test list.** The OAuth
+  consent screen stays in `Testing`.
+- **A hostile mail server can still run the mail service out of memory when
+  two such accounts sync at once.** What one account keeps is bounded by an
+  account budget, so a single hostile server costs only its own account. Three
+  restarts in a row still pause that account's sync.
+
+### Manual steps
+
+- **For the user:** an installation switched to the beta channel, on 0.2.0,
+  on 0.2.0-beta.2 to 0.2.0-beta.4, or on 0.2.1-beta.1 to 0.2.2-beta.2, takes
+  this release through the updater; the stable channel stays on 0.2.1. An
+  installation of 0.1.0 or 0.2.0-beta.1 trusts only the retired signing key and
+  installs this release by hand: run its installer over the existing
+  installation, which keeps mail, accounts and settings. The first start runs
+  the migration above.
+- **For the operator:** nothing the updater rests on moved since the
+  2026-12-08 sheet but the version in `tauri.conf.json`, and neither did the
+  installer; `release:status` reports §3b as carried from that sheet. The
+  shell moved only its fs and HTTP plugins (#1120), and the HTTP plugin
+  carries every request to the mail service. No CI job builds the app: before
+  publishing, Release Candidate Smoke's fresh install and its update from
+  0.2.1 over a running installation, both green, are the only runs of this
+  build. Heard by the maintainer during development, each with its note on
+  the pull request: Delete and Backspace on conversation rows and in search
+  results (#1095), the notice for a draft that cannot be edited and the focus
+  on the way to it (#1101, #1102), the focus and reading fixes of the
+  conversation view and the search results (#1109 to #1111, #1113, #1115 to
+  #1117), and an open message following a change another client made to it
+  (#1118). Of what 0.2.2-beta.2 left open,
+  Ctrl+Q and Ctrl+U on a row (#1074) and a Microsoft sign-in in the installed
+  app on Spring Boot 4.2.0 (#1011) have been answered since. Left, from
+  `Not verified` notes nothing answers yet: the installer with JAWS and at a
+  display scaling other than 100% (#1091), and a first start on a Windows
+  display language other than Czech or English (#1018).
 
 ### Repo
 
@@ -218,6 +310,8 @@ Entries before 2026-09-17 predate that split and are left as written.
   6.53.0, Prettier 3.10.2, svelte-check 4.7.9 and globals 17.15.0. The license
   list and the notice follow the tree, which no longer takes devalue 5.9.4
   (#1121).
+- The `0.2.2-beta.3` cut: the version in the seven files `bump:version`
+  writes, and the 2026-12-14 candidate sheet with §0 to §2 ticked (#1125).
 
 ## [0.2.2-beta.2] - 2026-12-08
 

@@ -48,6 +48,11 @@ IMAP/SMTP servery a poskytuje API pro uživatelské rozhraní.
   nebo trvale pro konkrétního odesílatele. Trvalé povolení jde kdykoli odebrat
   v nastavení účtu a ve složce Spam se nepoužije (viz
   [PRIVACY.md](../PRIVACY.md)).
+- Elektronicky podepsané zprávy (S/MIME, OpenPGP): aplikace v záhlaví uvede,
+  že je zpráva podepsaná, a soubor s podpisem nepočítá mezi přílohy. Podpis
+  ale neověřuje. Zašifrovanou zprávu otevřít neumí: místo textu napíše, ve
+  kterém programu ji přečtete, a zašifrovaný obsah nechá jako přílohu, kterou
+  jde uložit.
 - Ovládání klávesnicí s výpisem zkratek v Nastavení → Klávesové zkratky;
   volba vzhledu (světlý/tmavý), rozložení čtení a jazyka rozhraní.
 - Lokální diagnostické logy pro podporu.
