@@ -30,6 +30,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   2.1.16 it offers STARTTLS on plain IMAP, so the test that a server without
   STARTTLS is refused met one that had it, upgraded and logged in; it now
   switches STARTTLS off on its server. Nothing the app ships changes (#1123).
+- The workflows move to `actions/setup-node` 7.2.0, which resolves Node
+  versions without prereleases and without the API rate limit. The signed
+  release workflow is under the updater audit's code paths, and its ledger
+  records the change: only the pin moves there (#1124).
 
 ## [0.2.2-beta.3] - 2026-12-14
 
