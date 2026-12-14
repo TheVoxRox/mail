@@ -27,11 +27,14 @@ import com.icegreen.greenmail.util.ServerSetup;
  * connection, password in cleartext; now an unchecked SSL box means STARTTLS,
  * STARTTLS is required, and the connect fails before any credential is sent.
  * <p>
- * GreenMail's IMAP does not implement STARTTLS, which makes it exactly the
- * server this needs: plain IMAP on a loopback port, nothing to upgrade to. The
- * probe is the credential test the account form runs before saving, and it
- * shares its TLS settings with the connection pool
- * ({@link ImapTransportSecurity}), so it stands for both.
+ * GreenMail with STARTTLS switched off is exactly the server this needs: plain
+ * IMAP on a loopback port, nothing to upgrade to. GreenMail offers STARTTLS on
+ * plain IMAP since 2.1.16, and in a failsafe JVM where another test has run
+ * {@link TestTls#install()} it presents a certificate the client trusts, so
+ * with the default setup the probe upgraded and logged in, and this test failed
+ * on the server rather than the client. The probe is the credential test the
+ * account form runs before saving, and it shares its TLS settings with the
+ * connection pool ({@link ImapTransportSecurity}), so it stands for both.
  */
 class ImapStartTlsRequiredGreenMailIT {
 
@@ -40,7 +43,8 @@ class ImapStartTlsRequiredGreenMailIT {
 
     @RegisterExtension
     static GreenMailExtension greenMail = new GreenMailExtension(
-            new ServerSetup(0, "127.0.0.1", ServerSetup.PROTOCOL_IMAP)).withPerMethodLifecycle(false);
+            new ServerSetup(0, "127.0.0.1", ServerSetup.PROTOCOL_IMAP).startTlsEnabled(false))
+            .withPerMethodLifecycle(false);
 
     private MailConnectionProbe probe;
 

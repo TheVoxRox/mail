@@ -26,6 +26,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   release notes in `docs/release-notes/v0.2.2-beta.3.md`, and signed and
   encrypted mail (#1098) added to `frontend/END_USER_README.md`, whose list
   of what the app does lacked it (#1126).
+- GreenMail, the mail server of the integration tests, moves to 2.1.17. Since
+  2.1.16 it offers STARTTLS on plain IMAP, so the test that a server without
+  STARTTLS is refused met one that had it, upgraded and logged in; it now
+  switches STARTTLS off on its server. Nothing the app ships changes (#1123).
 
 ## [0.2.2-beta.3] - 2026-12-14
 
