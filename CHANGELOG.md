@@ -19,6 +19,55 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+## [0.2.2] - 2026-12-15
+
+### Tauri / Release
+
+- 0.2.2 is the stable release of 0.2.2-beta.3, promoted with no change to what
+  the installer carries: since that beta only the workflows, a GreenMail bump
+  that only the integration tests use, and the release documentation moved,
+  none of it bundled. What 0.2.2 brings over 0.2.1 is recorded in the three
+  beta sections below, 0.2.2-beta.1 to 0.2.2-beta.3. The stable channel, every
+  installation's default, serves it, and the beta channel moves onto it too,
+  since 0.2.2 is newer than every 0.2.2 beta.
+
+### Known issues
+
+Provisional until §9 of the 2026-12-15 candidate sheet, per
+[RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. The three of
+0.2.2-beta.3:
+
+- **A transient IMAP hiccup, `failed to create new store connection`, appears
+  in the log a couple of times a day.** A bounded retry with backoff recovers it
+  on the next attempt.
+- **Google sign-in works only for accounts on the test list.** The OAuth
+  consent screen stays in `Testing`.
+- **A hostile mail server can still run the mail service out of memory when
+  two such accounts sync at once.** What one account keeps is bounded by an
+  account budget, so a single hostile server costs only its own account. Three
+  restarts in a row still pause that account's sync.
+
+### Manual steps
+
+- **For the user:** an installation of any release from 0.2.0-beta.2 to
+  0.2.2-beta.3, 0.2.0 and 0.2.1 among them, takes this release through the
+  updater, on either channel. An installation of 0.1.0 or 0.2.0-beta.1 trusts
+  only the retired signing key and installs this release by hand: run its
+  installer over the existing installation, which keeps mail, accounts and
+  settings. An installation older than 0.2.2-beta.3, 0.2.1 among them, backs
+  the database up on the first start after the update and runs
+  `V4__Message_protection`, as described under 0.2.2-beta.3; one older than
+  0.2.2-beta.2 runs `V3__Pending_server_writes` first, and one older than
+  0.2.1-beta.2 runs `V2__Fold_keys_and_strip_text` before that.
+- **For the operator:** none beyond publishing. §3 to §8 carry from the
+  2026-12-14 sheet of 0.2.2-beta.3, whose code this installer is (#892,
+  revised by #899). What that sheet's §9 named as not yet seen or heard was
+  answered on 2026-12-14: the installer with JAWS at a display scaling of
+  125%, as `Heard by the maintainer: …` on #1091, and a first start on a
+  Windows display language other than Czech or English, as
+  `Accepted by the maintainer: …` on #1018, with the language detection tests
+  standing in for it.
+
 ### Repo
 
 - The `v0.2.2-beta.3` release decision: §9 of the 2026-12-14 sheet, with no
@@ -39,6 +88,8 @@ Entries before 2026-09-17 predate that split and are left as written.
   through its updater, with `V4__Message_protection` applied after its
   pre-migration backup over a mailbox holding signed mail, the first such
   run (#1127).
+- The `0.2.2` cut: the version in the seven files `bump:version` writes, and
+  the 2026-12-15 candidate sheet with §0 to §2 ticked (#1130).
 
 ## [0.2.2-beta.3] - 2026-12-14
 
