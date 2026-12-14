@@ -500,6 +500,28 @@ Findings:
   `minimatch`, which only development tools pull in (eslint,
   typescript-eslint, openapi-typescript); nothing the app ships carries it,
   and `npm run audit:ci` passes below high.
+- **The installation of `v0.2.2-beta.2` on the beta channel, on the desktop,
+  took this release through its updater on 2026-12-14**, after publishing: the
+  first run of this build outside the smoke, on the HTTP plugin of #1120 that
+  carries every request to the mail service, and the first run of
+  `V4__Message_protection` over a mailbox holding signed mail.
+  `mail-frontend.log` records "Sidecar stopped as asked" at 10:10:58 UTC, the
+  hand-over to the installer, and the shell starting again at 10:11:05 UTC.
+  `audit.log` records, in local time, `app_started` for `0.2.2-beta.2` at
+  11:09:18, `db_backup_created` for `mail.db.backup-pre-v0.2.2-beta.3` at
+  11:11:08, and `app_started` for `0.2.2-beta.3` at 11:11:10 with
+  `dbSchemaVersion=4` and `V4:-669769255` beside the unchanged V1 to V3
+  checksums: the pre-migration backup was written and the migration applied.
+  Read from the database afterwards, without writing to it, the migration
+  labelled four messages `SMIME_SIGNED`; no signature file is left among the
+  attachments, and no message keeps the paperclip without an attachment,
+  three of the four keeping it for attachments of their own. The first two
+  syncs after the start completed in every folder of the Seznam and the
+  Outlook.com account with no new message, the Outlook.com account's access
+  token refreshed with no new sign-in, and `mail.log` holds no warning or
+  error since the start. `previousAppVersion` reads `0.2.2-beta.1`, the last
+  release that migrated, as on the 2026-12-08 sheet. What this reads is the
+  database: no signed message was opened in the app on the update.
 
 ### Candidate 2026-12-08 — tag `v0.2.2-beta.2` (see the object ids below)
 
