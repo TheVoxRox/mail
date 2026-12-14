@@ -63,17 +63,6 @@
       }
     ]
   },
-  "docs/CONTENT_RENDERING_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "907a7f52a9b668cef20196d0f2cb351809b77fa4"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-08",
-        "note": "The fix of #1100, recorded in the audit as 2.6 (F6 fixed, waiting for an independent pass). getOrFetchMessageContent returns its html as a ShownContent whose bodyWithheld is set on the two returns that serve a sentence in place of the body, the oversize one of B1-1 and the encrypted one of 2.4, and on no other. The html of every path is the string it was, built the same way; the quotable path returns the same strings; nothing new is persisted, sanitized, rendered or capped. Every changed line was read. Verdict unchanged."
-      }
-    ]
-  },
   "docs/CRYPTO_STORAGE_AUDIT.md": {
     "reviewedTrees": {
       "backend/src/main/java/org/voxrox/mailbackend/core/init": "3a662cc7b24259c517a45651cdedca497bf9b628"

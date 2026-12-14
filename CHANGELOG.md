@@ -207,6 +207,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   let a search result keep its row and focus through Backspace, which the app
   never does, as the NVDA listen of #1104 showed; that test, two others and
   two comments are corrected (#1112).
+- The independent pass over the fix of F6 re-verifies the content-rendering
+  audit (2.8) against `d8643f71` and clears its acknowledgement. F6 is
+  confirmed fixed, with every half of the fix failing a named test when
+  switched off, and three claims are corrected, among them the audit's note
+  that F6 does not arise in `v0.2.2-beta.2` (#1119).
 
 ## [0.2.2-beta.2] - 2026-12-08
 
