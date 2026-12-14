@@ -429,6 +429,78 @@ every section.
 The skeleton of a new sheet is in [RELEASE_PROCESS.md](../docs/RELEASE_PROCESS.md)
 "Templates", next to the commands that fill its object id table.
 
+### Candidate 2026-12-14 — tag `v0.2.2-beta.3` (see the object ids below)
+
+```text
+Platform:  Windows 11 Pro x64, the desktop (§0–§2)
+Tester:    machine half automated; §3–§9 are the maintainer's
+```
+
+| path                         | object id      |
+| ---------------------------- | -------------- |
+| `backend/src`                | `4b2c61c5a483` |
+| `backend/pom.xml`            | `6b8a998522a7` |
+| `backend/scripts`            | `01e462f97b09` |
+| `frontend/src`               | `0ffaafbf0af8` |
+| `frontend/src-tauri`         | `4e2437550899` |
+| `frontend/package.json`      | `c5d5b43e422f` |
+| `frontend/package-lock.json` | `127d4e75d47a` |
+
+- [x] **§0 Version** — `npm run bump:version 0.2.2-beta.3` and `npm run check:versions` OK on all seven files.
+- [x] **§1 Backend build** — `clean verify` on the tree this cut tags, the version already bumped: 0 failures and 0 errors on surefire and failsafe; the two skips are `MailSyncQresyncDovecotIT` and `FlagWriteOutageDovecotIT` without Docker, which CI runs. SpotBugs reports no bug instance. `mail-backend-0.2.2-beta.3.jar` produced. Sidecar packaged by `npm run sidecar:rebuild:windows` with the OAuth values from `backend/.env`: the application jar and 106 libraries in `lib\`, as in 0.2.2-beta.2, "All 3 OAuth client values baked into the launcher; no placeholder", all 10 JVM options present in the launcher, "A copy of the image outside target\ started to ready and exited", and the packaged sidecar smoke passed, the delete inside the trash included. `regen:licenses:all` after `npm ci`, before this section, changed only the `Generated:` line of `NOTICE.txt`. The run without a system JDK is taken on the installed candidate.
+- [x] **§2 Frontend automation** — on the same tree, after `npm ci`: `generate:api` (no drift in `schema.d.ts`), `check:i18n`, `build`, `test:unit`, and `test:e2e`, the functional project and then the a11y suite, all passed with no flake and no re-run. Playwright 1.65.2 ran on Chromium revision 1255, the one CI installs.
+- [ ] **§3 Fresh install**
+- [ ] **§3a Installer behaviour**
+- [ ] **§3b Updater**
+- [ ] **§4 Account flows**
+- [ ] **§5 Mail workflows**
+- [ ] **§6 Sidecar lifecycle**
+- [ ] **§7 Diagnostics**
+- [ ] **§8 Long run**
+- [ ] **§9**
+
+Findings:
+
+- **`regen:licenses:all` after `npm ci` changed only the `Generated:` line of
+  `NOTICE.txt`**, which is not committed: the inventories and the notice match
+  the tree. On the final tree, after #1120, it changed nothing.
+- **The cut was first prepared on `bb659efe` and rebased over the two
+  dependency pull requests that arrived the same morning**, which the
+  maintainer chose to land first (#1121, then #1120). They move only the
+  frontend's packages and two of the shell's crates: the backend's object ids
+  above are those §1 ran on, so §1 and the sidecar stand, and §2 ran again on
+  the final tree. #1120 moved the npm and crate halves of the Tauri fs and
+  http plugins together, and a local `npm run tauri:build` on its lockfile
+  built the app. Three later Dependabot pull requests are left out, none of
+  which ships: #1122, the crate half of the same plugins, which #1120 already
+  carries; #1123, a test-only GreenMail bump; and #1124, `actions/setup-node`
+  for CI.
+- **This cut takes everything merged since `v0.2.2-beta.2` (`91fd131`):** #1094
+  to #1121. What ships: Delete on a conversation row and Delete and Backspace
+  in the search results (#1095); signed mail labelled and an encrypted
+  message's body replaced by a sentence, with the migration
+  `V4__Message_protection` (#1098); a draft the app cannot show opened as a
+  notice, not for editing, and the focus on the way to it (#1101, #1102); the
+  npm packages of `NOTICE.txt` named in full (#1103); focus kept in the list
+  and in an expanded thread through row actions and reloads, and each thread
+  row read by what it is (#1109 to #1111, #1113, #1117); a message read by
+  opening it counted on its conversation row (#1115); a reopened message
+  checked again behind the kept copy (#1116); a sync that changed only flags
+  reported, with the open message following it (#1118); and Svelte 5.60,
+  SvelteKit 3.5, bits-ui 2.24, tailwind-merge 3.7.3 and the Tauri fs 2.8 and
+  http 2.10 plugins, whose HTTP plugin carries every request to the mail
+  service (#1120, #1121). The rest is release records, audits and the e2e
+  mock (#1094, #1096, #1099, #1112, #1119).
+- **The version stays a patch, 0.2.2-beta.3, by the maintainer's choice of
+  2026-12-14**, the third beta of the 0.2.2 cycle, as on the 2026-12-08 sheet.
+- **The tag freezes `V4__Message_protection`.** No tag carries it yet, so it
+  is free to change until this one exists; after it, a change to
+  `message_protection` is a `V5` (`check:migrations`).
+- **`npm audit` reports one low advisory**, GHSA-3924-r96c-gp9w in
+  `minimatch`, which only development tools pull in (eslint,
+  typescript-eslint, openapi-typescript); nothing the app ships carries it,
+  and `npm run audit:ci` passes below high.
+
 ### Candidate 2026-12-08 — tag `v0.2.2-beta.2` (see the object ids below)
 
 ```text
