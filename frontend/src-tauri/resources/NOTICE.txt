@@ -8,19 +8,19 @@ attached to the component. The product itself is licensed under
 the terms of the LICENSE file shipped alongside this notice in the
 installation directory.
 
-Total third-party components: 509
-  npm    121
+Total third-party components: 508
+  npm    120
   maven  105
   cargo  283
 
-Generated: 2026-12-09
+Generated: 2026-12-14
 
 Machine-readable CycloneDX SBOM files for each ecosystem are
 published alongside the installer on the GitHub Releases page.
 
 ------------------------------------------------------------------
 
-## MIT  —  149 component(s)
+## MIT  —  148 component(s)
 
 License text:
 
@@ -142,11 +142,11 @@ Components and their copyright notices:
       tyrealhu and the Svelte team
       git+https://github.com/sveltejs/acorn-typescript.git
 
-  * @sveltejs/kit 3.4.1  [npm]
+  * @sveltejs/kit 3.5.0  [npm]
       (no author in package.json — see git+https://github.com/sveltejs/kit.git#packages/kit)
       git+https://github.com/sveltejs/kit.git#packages/kit
 
-  * @sveltejs/vite-plugin-svelte 7.3.2  [npm]
+  * @sveltejs/vite-plugin-svelte 7.3.3  [npm]
       (no author in package.json — see git+https://github.com/sveltejs/vite-plugin-svelte.git#packages/vite-plugin-svelte)
       git+https://github.com/sveltejs/vite-plugin-svelte.git#packages/vite-plugin-svelte
 
@@ -210,7 +210,7 @@ Components and their copyright notices:
       Luke Edwards
       git+https://github.com/lukeed/clsx.git
 
-  * cookie 2.0.1  [npm]
+  * cookie 2.0.2  [npm]
       Roman Shtylman
       git+https://github.com/jshttp/cookie.git
 
@@ -247,10 +247,6 @@ Components and their copyright notices:
       https://github.com/JelteF/derive_more
 
   * devalue 6.0.4  [npm]
-      (no author in package.json — see git+https://github.com/sveltejs/devalue.git)
-      git+https://github.com/sveltejs/devalue.git
-
-  * devalue 5.9.4  [npm]
       (no author in package.json — see git+https://github.com/sveltejs/devalue.git)
       git+https://github.com/sveltejs/devalue.git
 
@@ -502,7 +498,7 @@ Components and their copyright notices:
       Mark
       git+https://github.com/remarkablemark/style-to-object.git
 
-  * svelte 5.59.2  [npm]
+  * svelte 5.60.2  [npm]
       (no author in package.json — see git+https://github.com/sveltejs/svelte.git#packages/svelte)
       git+https://github.com/sveltejs/svelte.git#packages/svelte
 
@@ -602,7 +598,7 @@ Components and their copyright notices:
       the Deno authors, crowlKats <crowlkats@toaxl.com>
       https://github.com/denoland/rust-urlpattern
 
-  * vite 8.4.0  [npm]
+  * vite 8.4.1  [npm]
       Evan You
       git+https://github.com/vitejs/vite.git#packages/vite
 

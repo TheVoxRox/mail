@@ -212,6 +212,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   confirmed fixed, with every half of the fix failing a named test when
   switched off, and three claims are corrected, among them the audit's note
   that F6 does not arise in `v0.2.2-beta.2` (#1119).
+- The npm development group moves up: Svelte 5.60.2, SvelteKit 3.5.0, which
+  now shares devalue 6.0.4 with Svelte, Vite 8.4.1, vite-plugin-svelte 7.3.3,
+  Playwright 1.65.2 on the same Chromium revision 1255, MSW 3.0.9, knip
+  6.53.0, Prettier 3.10.2, svelte-check 4.7.9 and globals 17.15.0. The license
+  list and the notice follow the tree, which no longer takes devalue 5.9.4
+  (#1121).
 
 ## [0.2.2-beta.2] - 2026-12-08
 
