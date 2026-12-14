@@ -34,6 +34,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   versions without prereleases and without the API rate limit. The signed
   release workflow is under the updater audit's code paths, and its ledger
   records the change: only the pin moves there (#1124).
+- The `v0.2.2-beta.3` update record: a finding on the 2026-12-14 sheet that
+  an installation of 0.2.2-beta.2 on the beta channel took this release
+  through its updater, with `V4__Message_protection` applied after its
+  pre-migration backup over a mailbox holding signed mail, the first such
+  run (#1127).
 
 ## [0.2.2-beta.3] - 2026-12-14
 
