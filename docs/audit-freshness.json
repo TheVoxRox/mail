@@ -94,7 +94,8 @@
     "reviewedTrees": {
       "frontend/src/lib/components/settings/AboutSettings.svelte": "11bc14804ff237174179e2a4841ca32340e4bd2f",
       "frontend/src/lib/components/UpdatePromptDialog.svelte": "36dc8299935df2bb5a9d8112487e696af9863e0c",
-      "frontend/src-tauri/src": "0a7d585f45e6ce334ec1867f480c1bca8bb8d32e"
+      "frontend/src-tauri/src": "0a7d585f45e6ce334ec1867f480c1bca8bb8d32e",
+      ".github/workflows/windows-signed-release.yml": "5212a6f1a863a87b9219dc89c6b2c597abc3f126"
     },
     "acknowledgements": [
       {
@@ -108,6 +109,10 @@
       {
         "date": "2026-12-07",
         "note": "#1089: new_mail.rs alone moved under src-tauri/src, in its module doc comment, which now names SetLnkAppUserModelId as coming from the shell.nsh the Tauri bundler writes beside windows/nsis-installer.nsi, since the 2.13 template no longer carries it. A Rust comment, which comment-only.mjs does not read, so it counts as drift; no code line under the path moves. The Tauri 2.13 bump moves Cargo.toml and Cargo.lock, outside Code paths, and tauri-plugin-updater stays at 2.14.1. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-14",
+        "note": "#1124: windows-signed-release.yml moves only the pin of actions/setup-node, 7.1.0 to 7.2.0, in its two Setup Node steps (the build job's and the signing job's); 8fccf151 is the commit the upstream v7.2.0 tag names, checked through the GitHub API. The inputs stay node-version 26, with the npm cache in the build job and none in the signing job. 7.2.0 changes how the action resolves Node versions (no prereleases for latest and current aliases, the manifest fetched without hitting the API rate limit, the GitHub token sent to GitHub endpoints) and adds an allow-alpha input this workflow does not set. No signing key, signature, manifest, tag or provenance step moves. Verdict unchanged."
       }
     ]
   }

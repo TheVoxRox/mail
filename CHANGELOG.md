@@ -26,6 +26,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   release notes in `docs/release-notes/v0.2.2-beta.3.md`, and signed and
   encrypted mail (#1098) added to `frontend/END_USER_README.md`, whose list
   of what the app does lacked it (#1126).
+- The workflows move to `actions/setup-node` 7.2.0, which resolves Node
+  versions without prereleases and without the API rate limit. The signed
+  release workflow is under the updater audit's code paths, and its ledger
+  records the change: only the pin moves there (#1124).
 
 ## [0.2.2-beta.3] - 2026-12-14
 
