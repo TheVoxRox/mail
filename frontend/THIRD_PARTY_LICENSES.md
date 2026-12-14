@@ -2,9 +2,9 @@
 
 VoxRox Mail bundles or transitively depends on the following npm packages. All listed packages are runtime / production dependencies (npm `dependencies`, not `devDependencies`). Development tooling that does not ship code to end users (vitest, playwright, eslint, etc.) is excluded.
 
-Counts: 121 packages total. 91 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2 BSD-3-Clause, 2 MPL-2.0, 1 0BSD, 1 Apache-2.0 OR MIT, 1 MIT*.
+Counts: 120 packages total. 90 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2 BSD-3-Clause, 2 MPL-2.0, 1 0BSD, 1 Apache-2.0 OR MIT, 1 MIT*.
 
-## MIT (91)
+## MIT (90)
 
 - **@emnapi/core** 1.11.3 — [https://github.com/toyobayashi/emnapi](https://github.com/toyobayashi/emnapi)
 - **@emnapi/runtime** 1.11.3 — [https://github.com/toyobayashi/emnapi](https://github.com/toyobayashi/emnapi)
@@ -30,8 +30,8 @@ Counts: 121 packages total. 91 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2
 - **@rolldown/pluginutils** 1.0.1 — [https://github.com/rolldown/plugins](https://github.com/rolldown/plugins)
 - **@standard-schema/spec** 1.1.0 — [https://github.com/standard-schema/standard-schema](https://github.com/standard-schema/standard-schema)
 - **@sveltejs/acorn-typescript** 1.0.13 — [https://github.com/sveltejs/acorn-typescript](https://github.com/sveltejs/acorn-typescript)
-- **@sveltejs/kit** 3.4.1 — [https://github.com/sveltejs/kit](https://github.com/sveltejs/kit)
-- **@sveltejs/vite-plugin-svelte** 7.3.2 — [https://github.com/sveltejs/vite-plugin-svelte](https://github.com/sveltejs/vite-plugin-svelte)
+- **@sveltejs/kit** 3.5.0 — [https://github.com/sveltejs/kit](https://github.com/sveltejs/kit)
+- **@sveltejs/vite-plugin-svelte** 7.3.3 — [https://github.com/sveltejs/vite-plugin-svelte](https://github.com/sveltejs/vite-plugin-svelte)
 - **@tailwindcss/node** 4.3.5 — [https://github.com/tailwindlabs/tailwindcss](https://github.com/tailwindlabs/tailwindcss)
 - **@tailwindcss/oxide** 4.3.5 — [https://github.com/tailwindlabs/tailwindcss](https://github.com/tailwindlabs/tailwindcss)
 - **@tailwindcss/oxide-wasm32-wasi** 4.3.5 — [https://github.com/tailwindlabs/tailwindcss](https://github.com/tailwindlabs/tailwindcss)
@@ -44,11 +44,10 @@ Counts: 121 packages total. 91 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2
 - **acorn** 8.18.0 — [https://github.com/acornjs/acorn](https://github.com/acornjs/acorn)
 - **bits-ui** 2.22.0 — [https://github.com/huntabyte/bits-ui](https://github.com/huntabyte/bits-ui)
 - **clsx** 2.1.1 — [https://github.com/lukeed/clsx](https://github.com/lukeed/clsx)
-- **cookie** 2.0.1 — [https://github.com/jshttp/cookie](https://github.com/jshttp/cookie)
+- **cookie** 2.0.2 — [https://github.com/jshttp/cookie](https://github.com/jshttp/cookie)
 - **decimal.js** 10.6.0 — [https://github.com/MikeMcl/decimal.js](https://github.com/MikeMcl/decimal.js)
 - **deepmerge** 4.3.1 — [https://github.com/TehShrike/deepmerge](https://github.com/TehShrike/deepmerge)
 - **dequal** 2.0.3 — [https://github.com/lukeed/dequal](https://github.com/lukeed/dequal)
-- **devalue** 5.9.4 — [https://github.com/sveltejs/devalue](https://github.com/sveltejs/devalue)
 - **devalue** 6.0.4 — [https://github.com/sveltejs/devalue](https://github.com/sveltejs/devalue)
 - **enhanced-resolve** 5.26.1 — [https://github.com/webpack/enhanced-resolve](https://github.com/webpack/enhanced-resolve)
 - **es6-iterator** 2.0.3 — [https://github.com/medikoo/es6-iterator](https://github.com/medikoo/es6-iterator)
@@ -82,7 +81,7 @@ Counts: 121 packages total. 91 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2
 - **sade** 1.8.1 — [https://github.com/lukeed/sade](https://github.com/lukeed/sade)
 - **sirv** 3.0.2 — [https://github.com/lukeed/sirv](https://github.com/lukeed/sirv)
 - **style-to-object** 1.0.14 — [https://github.com/remarkablemark/style-to-object](https://github.com/remarkablemark/style-to-object)
-- **svelte** 5.59.2 — [https://github.com/sveltejs/svelte](https://github.com/sveltejs/svelte)
+- **svelte** 5.60.2 — [https://github.com/sveltejs/svelte](https://github.com/sveltejs/svelte)
 - **svelte-i18n** 4.0.1 — [https://github.com/kaisermann/svelte-i18n](https://github.com/kaisermann/svelte-i18n)
 - **tabbable** 6.5.1 — [https://github.com/focus-trap/tabbable](https://github.com/focus-trap/tabbable)
 - **tailwind-merge** 3.7.1 — [https://github.com/dcastil/tailwind-merge](https://github.com/dcastil/tailwind-merge)
@@ -94,7 +93,7 @@ Counts: 121 packages total. 91 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2
 - **totalist** 3.0.1 — [https://github.com/lukeed/totalist](https://github.com/lukeed/totalist)
 - **tw-animate-css** 1.4.0 — [https://github.com/Wombosvideo/tw-animate-css](https://github.com/Wombosvideo/tw-animate-css)
 - **undici-types** 7.24.6 — [https://github.com/nodejs/undici](https://github.com/nodejs/undici)
-- **vite** 8.4.0 — [https://github.com/vitejs/vite](https://github.com/vitejs/vite)
+- **vite** 8.4.1 — [https://github.com/vitejs/vite](https://github.com/vitejs/vite)
 - **vitefu** 1.1.3 — [https://github.com/svitejs/vitefu](https://github.com/svitejs/vitefu)
 - **zimmerframe** 1.1.4 — [https://github.com/sveltejs/zimmerframe](https://github.com/sveltejs/zimmerframe)
 
