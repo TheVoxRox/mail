@@ -190,7 +190,7 @@ Components and their copyright notices:
       Marijn Haverbeke
       git+https://github.com/acornjs/acorn.git
 
-  * bits-ui 2.22.0  [npm]
+  * bits-ui 2.24.0  [npm]
       Hunter Johnston
       git+https://github.com/huntabyte/bits-ui.git
 
@@ -514,7 +514,7 @@ Components and their copyright notices:
       David Clark
       git+https://github.com/focus-trap/tabbable.git
 
-  * tailwind-merge 3.7.1  [npm]
+  * tailwind-merge 3.7.3  [npm]
       Dany Castillo
       git+https://github.com/dcastil/tailwind-merge.git#packages/tailwind-merge
 
@@ -646,11 +646,11 @@ License text: see https://spdx.org/licenses/MIT%20OR%20Apache-2.0.html
 
 Components and their copyright notices:
 
-  * @tauri-apps/plugin-fs 2.7.1  [npm]
+  * @tauri-apps/plugin-fs 2.8.0  [npm]
       (no author in package.json — see git+https://github.com/tauri-apps/plugins-workspace.git)
       git+https://github.com/tauri-apps/plugins-workspace.git
 
-  * @tauri-apps/plugin-http 2.9.0  [npm]
+  * @tauri-apps/plugin-http 2.10.0  [npm]
       (no author in package.json — see git+https://github.com/tauri-apps/plugins-workspace.git)
       git+https://github.com/tauri-apps/plugins-workspace.git
 
@@ -1840,11 +1840,11 @@ Components and their copyright notices:
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
-  * tauri-plugin-fs 2.7.1  [cargo]
+  * tauri-plugin-fs 2.8.0  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/plugins-workspace
 
-  * tauri-plugin-http 2.9.0  [cargo]
+  * tauri-plugin-http 2.10.0  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/plugins-workspace
 
