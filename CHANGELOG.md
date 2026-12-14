@@ -19,6 +19,14 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+### Repo
+
+- The `v0.2.2-beta.3` release decision: §9 of the 2026-12-14 sheet, with no
+  open blocker and the three known issues of 0.2.2-beta.1, §3b carried, the
+  release notes in `docs/release-notes/v0.2.2-beta.3.md`, and signed and
+  encrypted mail (#1098) added to `frontend/END_USER_README.md`, whose list
+  of what the app does lacked it (#1126).
+
 ## [0.2.2-beta.3] - 2026-12-14
 
 ### Backend
@@ -232,16 +240,18 @@ Delete on a list row (#1093) is fixed in this release; the three of
   the migration above.
 - **For the operator:** nothing the updater rests on moved since the
   2026-12-08 sheet but the version in `tauri.conf.json`, and neither did the
-  installer. The shell moved only its fs and HTTP plugins (#1120). No CI job
-  builds the app, so the installed candidate is the first build to run them;
-  the HTTP plugin carries every request to the mail service, and the account
-  and mail sections of the sheet cover it. Heard by the maintainer during
-  development, each with its note on the pull request: Delete and Backspace
-  on conversation rows and in search results (#1095), the notice for a draft
-  that cannot be edited and the focus on the way to it (#1101, #1102), the
-  focus and reading fixes of the conversation view and the search results
-  (#1109 to #1111, #1113, #1115 to #1117), and an open message following a
-  change another client made to it (#1118). Of what 0.2.2-beta.2 left open,
+  installer; `release:status` reports §3b as carried from that sheet. The
+  shell moved only its fs and HTTP plugins (#1120), and the HTTP plugin
+  carries every request to the mail service. No CI job builds the app: before
+  publishing, Release Candidate Smoke's fresh install and its update from
+  0.2.1 over a running installation, both green, are the only runs of this
+  build. Heard by the maintainer during development, each with its note on
+  the pull request: Delete and Backspace on conversation rows and in search
+  results (#1095), the notice for a draft that cannot be edited and the focus
+  on the way to it (#1101, #1102), the focus and reading fixes of the
+  conversation view and the search results (#1109 to #1111, #1113, #1115 to
+  #1117), and an open message following a change another client made to it
+  (#1118). Of what 0.2.2-beta.2 left open,
   Ctrl+Q and Ctrl+U on a row (#1074) and a Microsoft sign-in in the installed
   app on Spring Boot 4.2.0 (#1011) have been answered since. Left, from
   `Not verified` notes nothing answers yet: the installer with JAWS and at a
