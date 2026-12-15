@@ -33,7 +33,7 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Known issues
 
-Provisional until §9 of the 2026-12-15 candidate sheet, per
+Reconciled with §9 of the 2026-12-15 candidate sheet, per
 [RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. The three of
 0.2.2-beta.3:
 
@@ -90,6 +90,10 @@ Provisional until §9 of the 2026-12-15 candidate sheet, per
   run (#1127).
 - The `0.2.2` cut: the version in the seven files `bump:version` writes, and
   the 2026-12-15 candidate sheet with §0 to §2 ticked (#1130).
+- The `v0.2.2` release decision: §9 of the 2026-12-15 sheet, with no open
+  blocker and the three known issues of 0.2.2-beta.3, §3 to §8 carried from
+  the 0.2.2-beta.3 sheet, and the release notes in
+  `docs/release-notes/v0.2.2.md` (#1131).
 
 ## [0.2.2-beta.3] - 2026-12-14
 
