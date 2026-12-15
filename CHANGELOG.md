@@ -19,6 +19,13 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+### Repo
+
+- The `v0.2.2` update record: a finding on the 2026-12-15 sheet that an
+  installation of 0.2.2-beta.3 on the beta channel took this release through
+  its updater after publishing, with no migration to run and a clean log scan
+  (#1132).
+
 ## [0.2.2] - 2026-12-15
 
 ### Tauri / Release

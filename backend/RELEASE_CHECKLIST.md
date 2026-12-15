@@ -485,6 +485,19 @@ Findings:
   `spring-boot-starter-parent:pom:4.2.0` with status 429. A re-run of that job
   alone passed, and CI on `main` for the tag commit passed on its first
   attempt.
+- **The installation of `v0.2.2-beta.3` on the beta channel, on the desktop,
+  took this release through its updater on 2026-12-15**, after publishing:
+  the check of the channel the §3b line names. `mail-frontend.log` records
+  "Sidecar stopped as asked" at 05:22:41 UTC, the hand-over to the installer,
+  and the shell starting again at 05:22:49 UTC. `audit.log` records, in local
+  time, `app_started` for `0.2.2-beta.3` at 06:21:28 and for `0.2.2` at
+  06:22:54, with `previousAppVersion=0.2.2-beta.3`, `dbSchemaVersion=4` and
+  the V1 to V4 checksums unchanged: no migration ran and no backup was
+  written, as a promotion with no change to the code expects. The Outlook.com
+  account's access token refreshed with no new sign-in, the Seznam and the
+  Outlook.com account each completed six syncs after the start, and
+  `npm run release:scan-logs -- --since 2026-12-15T05:21:00Z` reports no
+  ERROR, no WARN, no CRITICAL audit record and no leak.
 
 ### Candidate 2026-12-14 — tag `v0.2.2-beta.3` (see the object ids below)
 
