@@ -14,6 +14,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.retry.support.RetryTemplate;
 import org.springframework.stereotype.Component;
 import org.voxrox.mailbackend.core.config.MailClientProperties;
+import org.voxrox.mailbackend.core.config.mail.ImapIdleProperties;
+import org.voxrox.mailbackend.core.config.mail.ImapProperties;
 import org.voxrox.mailbackend.core.metrics.MailMetrics;
 import org.voxrox.mailbackend.exception.ErrorCode;
 import org.voxrox.mailbackend.exception.MailAuthenticationException;
@@ -109,24 +111,33 @@ public class ImapConnectionManager {
      * still hold a folder open.
      */
     private final Map<Long, AccountMemoryBudget> accountBudgets = new ConcurrentHashMap<>();
+    /**
+     * Each account's IDLE connection ({@link #openIdleStore}), kept here only so
+     * that {@link #purgeAccount}, {@link #closeIdleStore} and {@link #shutdown} can
+     * close it. Not part of {@link #connectionPool}: no lane lock guards it and
+     * nothing but its watcher's thread uses it.
+     */
+    private final Map<Long, Store> idleStores = new ConcurrentHashMap<>();
 
     private final AccountConnectionDetailsService connectionDetailsService;
     private final AccountRepository accountRepository;
     private final OAuth2TokenServiceRegistry oauth2TokenServiceRegistry;
     private final MailClientProperties mailProps;
     private final RetryTemplate imapRetryTemplate;
+    private final ImapIdleProperties idleProps;
     private final MailMetrics metrics;
     private final ApplicationEventPublisher eventPublisher;
     private final MailTlsContext tls;
 
     public ImapConnectionManager(AccountConnectionDetailsService connectionDetailsService,
             AccountRepository accountRepository, OAuth2TokenServiceRegistry oauth2TokenServiceRegistry,
-            MailClientProperties mailProps, RetryTemplate imapRetryTemplate, MailMetrics metrics,
-            ApplicationEventPublisher eventPublisher, MailTlsContext tls) {
+            MailClientProperties mailProps, ImapIdleProperties idleProps, RetryTemplate imapRetryTemplate,
+            MailMetrics metrics, ApplicationEventPublisher eventPublisher, MailTlsContext tls) {
         this.connectionDetailsService = connectionDetailsService;
         this.accountRepository = accountRepository;
         this.oauth2TokenServiceRegistry = oauth2TokenServiceRegistry;
         this.mailProps = mailProps;
+        this.idleProps = idleProps;
         this.imapRetryTemplate = imapRetryTemplate;
         this.metrics = metrics;
         this.eventPublisher = eventPublisher;
@@ -561,7 +572,7 @@ public class ImapConnectionManager {
                     }
                     connectionPool.remove(key);
                 }
-                store = createNewConnectedStore(accountId);
+                store = createNewConnectedStore(accountId, false);
                 connectionPool.put(key, store);
             }
             return store;
@@ -608,8 +619,98 @@ public class ImapConnectionManager {
      */
     public void purgeAccount(Long accountId) {
         removeConnection(accountId);
+        closeIdleStore(accountId);
         interactiveLaneCooldown.remove(accountId);
         accountBudgets.remove(accountId);
+    }
+
+    /**
+     * Opens a connection of the account's own for watching its Inbox over IDLE
+     * ({@link InboxIdleService}), connected and signed in, and returns it to the
+     * caller, who owns it and hands it back through {@link #releaseIdleStore}.
+     *
+     * <p>
+     * The same session as a lane's: the TLS and identity pins, the timeouts, the
+     * bounded protocol with its per-response, per-command and per-folder bounds,
+     * and the account's {@link AccountMemoryBudget}, which counts this connection
+     * beside the lanes' (IMAP/SMTP audit B1-14). What differs is that it is not
+     * pooled and takes no lane lock, and that its open folder has a budget of its
+     * own, {@code mail.client.imap.idle.open-folder-budget}: the Inbox stays
+     * selected for as long as the connection lives, so what it may keep is what it
+     * keeps for good. One thread uses it, the watcher's, so the lock that
+     * serializes a pooled Store has nothing to serialize here; the one call from
+     * another thread is the end of an IDLE, which goes through Angus's own
+     * synchronization ({@code IMAPFolder.doCommand}, see
+     * {@code backend/docs/CONCURRENCY.md}). Keeping it out of the pool also keeps
+     * it out of {@link #removeConnection}, which a sync's transient retry calls: a
+     * blip on a lane does not cost the watch its connection.
+     *
+     * <p>
+     * A rejected sign-in drops a cached OAuth access token, so the next attempt
+     * asks for a fresh one, and goes no further. Deciding that the account needs a
+     * new sign-in is left to the lanes, which retry once with a fresh token before
+     * they do; the watch only waits and tries again.
+     */
+    Store openIdleStore(Long accountId) throws MessagingException {
+        requireUsableAccount(accountId);
+        Store store;
+        try {
+            store = createNewConnectedStore(accountId, true);
+        } catch (AuthenticationFailedException e) {
+            if (!MailFailureCause.isSessionNotConnected(e)) {
+                invalidateOauthTokenIfPresent(accountId);
+            }
+            throw e;
+        }
+        // One watcher per account opens these, so an earlier one is a leftover of a
+        // watcher that ended without handing it back.
+        Store previous = idleStores.put(accountId, store);
+        if (previous != null) {
+            closeInBackground(accountId, previous);
+        }
+        return store;
+    }
+
+    /**
+     * Takes back an IDLE connection from {@link #openIdleStore} and closes it, on
+     * the caller's thread. A no-op past the registry when {@link #closeIdleStore}
+     * got there first.
+     */
+    void releaseIdleStore(Long accountId, Store store) {
+        idleStores.remove(accountId, store);
+        closeQuietly(accountId, store);
+    }
+
+    /**
+     * Closes the account's IDLE connection, if it has one, for an account that left
+     * the set anything connects for: deleted, switched off, or waiting for a new
+     * sign-in. Its watcher finds the connection closed, sees the account is no
+     * longer one to watch and ends.
+     *
+     * <p>
+     * On a thread of its own, because closing it ends a running IDLE and waits for
+     * the server's answer, which on a connection that died takes the read timeout,
+     * and the callers include a request thread and the post-commit hook of an
+     * account deletion.
+     */
+    public void closeIdleStore(Long accountId) {
+        Store store = idleStores.remove(accountId);
+        if (store != null) {
+            closeInBackground(accountId, store);
+        }
+    }
+
+    private void closeInBackground(Long accountId, Store store) {
+        Thread.ofVirtual().name("imap-idle-close-" + accountId).start(() -> closeQuietly(accountId, store));
+    }
+
+    private static void closeQuietly(Long accountId, Store store) {
+        try {
+            store.close();
+        } catch (Exception e) {
+            log.debug("{} Closing the IDLE connection of account {} failed: {}", LogCategory.IMAP, accountId,
+                    e.getMessage());
+        }
     }
 
     public PoolStats getPoolStats() {
@@ -709,12 +810,20 @@ public class ImapConnectionManager {
             }
         });
         connectionPool.clear();
+        // In the background, so a dead IDLE connection does not hold the shutdown
+        // for the read timeout; InboxIdleService has asked its watchers to end first.
+        idleStores.forEach(this::closeInBackground);
+        idleStores.clear();
         accountLocks.clear();
         interactiveLaneCooldown.clear();
         accountBudgets.clear();
     }
 
-    private Store createNewConnectedStore(Long accountId) throws MessagingException {
+    /**
+     * A new connection of the account's, signed in: a lane's, or with {@code idle}
+     * the Inbox watch's, whose open folder keeps to a budget of its own.
+     */
+    private Store createNewConnectedStore(Long accountId, boolean idle) throws MessagingException {
         AccountConnectionDetails details = connectionDetailsService.getImapConnectionDetails(accountId);
 
         /*
@@ -764,8 +873,11 @@ public class ImapConnectionManager {
         Session session = Session.getInstance(props);
         // Server-stated sizes checked before Angus allocates for them (audit B1-3),
         // and what the account's connections hold bounded together (B1-14).
-        BoundedImapStore.install(session, protocol, mailProps.imap(), accountBudgets.computeIfAbsent(accountId,
-                id -> new AccountMemoryBudget(mailProps.imap().accountBudget().toBytes(), id)));
+        BoundedImapStore.install(session, protocol,
+                idle ? idleProps.openFolderBudget() : mailProps.imap().openFolderBudget(),
+                idle ? ImapIdleProperties.OPEN_FOLDER_BUDGET_KEY : ImapProperties.OPEN_FOLDER_BUDGET_KEY,
+                accountBudgets.computeIfAbsent(accountId,
+                        id -> new AccountMemoryBudget(mailProps.imap().accountBudget().toBytes(), id)));
         Store store = session.getStore(protocol);
 
         /*

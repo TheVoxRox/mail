@@ -40,6 +40,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.retry.support.RetryTemplate;
 import org.springframework.util.unit.DataSize;
 import org.voxrox.mailbackend.core.config.MailClientProperties;
+import org.voxrox.mailbackend.core.config.mail.ImapIdleProperties;
 import org.voxrox.mailbackend.core.config.mail.ImapProperties;
 import org.voxrox.mailbackend.core.metrics.MailMetrics;
 import org.voxrox.mailbackend.exception.ErrorCode;
@@ -97,6 +98,9 @@ class ImapConnectionManagerTest {
     private OAuth2TokenService oauth2TokenService;
     @Mock
     private MailClientProperties mailProps;
+    private final ImapIdleProperties idleProps = new ImapIdleProperties(true, Duration.ofMinutes(9),
+            Duration.ofSeconds(30), Duration.ofSeconds(2), Duration.ofSeconds(30), Duration.ofMinutes(15),
+            DataSize.ofMegabytes(4));
     @Mock
     private RetryTemplate imapRetryTemplate;
     @Mock
@@ -124,7 +128,7 @@ class ImapConnectionManagerTest {
     void setUp() {
         lenient().when(tls.socketFactory()).thenReturn(socketFactory);
         manager = new ImapConnectionManager(connectionDetailsService, accountRepository, oauth2TokenServiceRegistry,
-                mailProps, imapRetryTemplate, mailMetrics, eventPublisher, tls);
+                mailProps, idleProps, imapRetryTemplate, mailMetrics, eventPublisher, tls);
     }
 
     @SuppressWarnings("unchecked")

@@ -200,6 +200,48 @@ public interface AccountRepository extends JpaRepository<AccountEntity, Long> {
     @Query("UPDATE AccountEntity a SET a.syncPaused = false, a.syncCrashes = :crashes WHERE a.id = :id")
     void resumeSync(@Param("id") Long id, @Param("crashes") int crashes);
 
+    /*
+     * The Inbox watch's crash guard (IdleCrashGuard), the same way: the only writes
+     * its two columns take.
+     */
+
+    /** Accounts a previous backend process left with an Inbox watch running. */
+    @Transactional(readOnly = true)
+    List<AccountEntity> findByIdleStartedAtIsNotNull();
+
+    @Modifying
+    @Transactional
+    @Query("UPDATE AccountEntity a SET a.idleStartedAt = :now WHERE a.id = :id")
+    void markIdleStarted(@Param("id") Long id, @Param("now") LocalDateTime now);
+
+    @Modifying
+    @Transactional
+    @Query("UPDATE AccountEntity a SET a.idleStartedAt = null WHERE a.id = :id")
+    void clearIdleStarted(@Param("id") Long id);
+
+    /** A watch of the account's Inbox saw its connection work. */
+    @Modifying
+    @Transactional
+    @Query("UPDATE AccountEntity a SET a.idleCrashes = 0 WHERE a.id = :id AND a.idleCrashes > 0")
+    void clearIdleCrashes(@Param("id") Long id);
+
+    @Modifying
+    @Transactional
+    @Query("UPDATE AccountEntity a SET a.idleStartedAt = null, a.idleCrashes = :crashes WHERE a.id = :id")
+    void recordIdleCrash(@Param("id") Long id, @Param("crashes") int crashes);
+
+    /**
+     * Every account's watch starts afresh: the backend was started, not restarted
+     * after a crash.
+     *
+     * @return the accounts that had a marker or a count to clear
+     */
+    @Modifying
+    @Transactional
+    @Query("UPDATE AccountEntity a SET a.idleStartedAt = null, a.idleCrashes = 0 "
+            + "WHERE a.idleStartedAt IS NOT NULL OR a.idleCrashes > 0")
+    int resetIdleCrashGuard();
+
     /**
      * Atomic update of the reauth flag — written from async threads (token refresh
      * failure handler), so we avoid loading the entity.

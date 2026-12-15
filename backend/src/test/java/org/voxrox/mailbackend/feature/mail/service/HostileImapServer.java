@@ -17,8 +17,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
@@ -41,9 +44,11 @@ import org.jspecify.annotations.Nullable;
  * connects to nothing else (audit B1-4), or with a certificate chain a test
  * builds itself, from the first byte or behind STARTTLS ({@link #implicitTls},
  * {@link #startTls}): the server that sends its leaf without the intermediate
- * ({@code LeafOnlyChainIT}). The mailbox it describes is always INBOX, empty
- * unless the lines say otherwise; every command it does not know gets a plain
- * {@code OK}, which is enough for the handful the backend sends around a sync.
+ * ({@code LeafOnlyChainIT}). On request it offers IDLE and announces whatever
+ * the test hands it during one ({@link #offerIdle}). The mailbox it describes
+ * is always INBOX, empty unless the lines say otherwise; every command it does
+ * not know gets a plain {@code OK}, which is enough for the handful the backend
+ * sends around a sync.
  */
 final class HostileImapServer implements AutoCloseable {
 
@@ -64,6 +69,10 @@ final class HostileImapServer implements AutoCloseable {
     private volatile List<String> authenticateResponse = List.of();
     private volatile List<String> fetchResponse = List.of();
     private volatile Map<String, List<String>> fetchResponseOf = Map.of();
+    /** What an IDLE is answered with; {@code null} while IDLE is not offered. */
+    private volatile @Nullable List<String> idleResponse;
+    private volatile CountDownLatch idleAnnouncement = new CountDownLatch(0);
+    private final AtomicInteger idlesStarted = new AtomicInteger();
 
     HostileImapServer() throws IOException {
         this(TestTls.serverSocketFactory().createServerSocket(0, 50, InetAddress.getLoopbackAddress()), null);
@@ -104,6 +113,36 @@ final class HostileImapServer implements AutoCloseable {
      */
     void answerOpenWith(String... lines) {
         openResponse = List.of(lines);
+    }
+
+    /**
+     * From the next connection on, offers {@code IDLE}, and answers every IDLE with
+     * its continuation and then, once the test calls {@link #announceIdle}, these
+     * untagged lines, while it waits for the client's {@code DONE} — what a server
+     * announces to the connection that watches the Inbox (#971). Held back so the
+     * test chooses when they arrive, rather than racing what the client does as it
+     * opens the folder.
+     */
+    void offerIdle(String... lines) {
+        idleAnnouncement = new CountDownLatch(1);
+        idleResponse = List.of(lines);
+    }
+
+    /**
+     * Sends {@link #offerIdle}'s lines, on the IDLE running and on every later one.
+     */
+    void announceIdle() {
+        idleAnnouncement.countDown();
+    }
+
+    /** Stops offering {@code IDLE}, from the next connection on. */
+    void offerNoIdle() {
+        idleResponse = null;
+    }
+
+    /** IDLE commands the server has sent its continuation for. */
+    int idlesStarted() {
+        return idlesStarted.get();
     }
 
     /**
@@ -177,6 +216,9 @@ final class HostileImapServer implements AutoCloseable {
         String capabilities = startTls != null && !(socket instanceof SSLSocket)
                 ? BASE_CAPABILITIES + " STARTTLS"
                 : BASE_CAPABILITIES;
+        if (idleResponse != null) {
+            capabilities += " IDLE";
+        }
         return authenticateResponse.isEmpty() ? capabilities : capabilities + " AUTH=PLAIN";
     }
 
@@ -210,7 +252,14 @@ final class HostileImapServer implements AutoCloseable {
             send(out, List.of("* OK [CAPABILITY " + capabilities(socket) + "] test server ready"));
             String line;
             String authenticating = null;
+            String idling = null;
             while ((line = in.readLine()) != null) {
+                if (idling != null) {
+                    // The client's DONE; nothing else may follow an IDLE (RFC 2177).
+                    send(out, List.of(idling + " OK IDLE terminated"));
+                    idling = null;
+                    continue;
+                }
                 if (authenticating != null) {
                     // The client's SASL response to the "+" below; any credentials do.
                     List<String> lines = new ArrayList<>(authenticateResponse);
@@ -243,6 +292,16 @@ final class HostileImapServer implements AutoCloseable {
                     out = tls.getOutputStream();
                     continue;
                 }
+                List<String> idle = idleResponse;
+                if (command.equals("IDLE") && idle != null) {
+                    idling = tag;
+                    send(out, List.of("+ idling"));
+                    idlesStarted.incrementAndGet();
+                    if (idleAnnouncement.await(30, TimeUnit.SECONDS)) {
+                        send(out, idle);
+                    }
+                    continue;
+                }
                 if (command.equals("AUTHENTICATE")) {
                     authenticating = tag;
                     send(out, List.of("+ "));
@@ -256,6 +315,9 @@ final class HostileImapServer implements AutoCloseable {
         } catch (IOException e) {
             // The client hung up, which is what a client refusing a response or a
             // certificate does.
+        } catch (InterruptedException e) {
+            // close() shuts the threads down while one waits to announce.
+            Thread.currentThread().interrupt();
         } finally {
             closeQuietly(socket);
             closeQuietly(client);

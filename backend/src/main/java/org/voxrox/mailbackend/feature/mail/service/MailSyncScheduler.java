@@ -18,10 +18,13 @@ public class MailSyncScheduler {
     private static final Logger log = LoggerFactory.getLogger(MailSyncScheduler.class);
     private final AccountRepository accountRepository;
     private final MailSyncService mailSyncService;
+    private final InboxIdleService inboxIdleService;
 
-    public MailSyncScheduler(AccountRepository accountRepository, MailSyncService mailSyncService) {
+    public MailSyncScheduler(AccountRepository accountRepository, MailSyncService mailSyncService,
+            InboxIdleService inboxIdleService) {
         this.accountRepository = accountRepository;
         this.mailSyncService = mailSyncService;
+        this.inboxIdleService = inboxIdleService;
     }
 
     /*
@@ -45,6 +48,19 @@ public class MailSyncScheduler {
          * logs with noise (and eventually earn a rate-limit / abuse flag from Google).
          */
         List<AccountEntity> activeAccounts = accountRepository.findByActiveTrueAndRequiresReauthFalse();
+
+        /*
+         * The Inbox watch follows the accounts this pass syncs: started for each that
+         * has none, stopped for one that has left the list. Before the passes, which
+         * are only dispatched here, and before the early return, so an account that was
+         * the last one switched off loses its watch too. Isolated like an account's
+         * pass: a watch that cannot start must not cost the sync.
+         */
+        try {
+            inboxIdleService.watch(activeAccounts);
+        } catch (RuntimeException e) {
+            log.error("{} Could not bring the Inbox watches in line with the active accounts", LogCategory.SYNC, e);
+        }
 
         if (activeAccounts.isEmpty()) {
             log.info("{} No active accounts to sync.", LogCategory.SYNC);

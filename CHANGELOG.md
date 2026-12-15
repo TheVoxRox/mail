@@ -19,6 +19,21 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+### Backend
+
+- New mail in the Inbox is downloaded and announced within seconds of
+  arriving, where the server supports IMAP IDLE (Gmail and Outlook do), instead
+  of at the next five-minute sync, which came on average two and a half minutes
+  late: too late for a sign-in code, and for a screen-reader user an
+  announcement that interrupts whatever they moved on to. Each such account
+  keeps one more connection open to its server, on which the server announces
+  new mail; the five-minute sync stays for the other folders and for servers
+  without IDLE. The connection has its own memory budget and its own guard
+  against a server that keeps ending the mail service, and
+  `mail.client.imap.idle.enabled=false` turns it off. The privacy policy says
+  so (docs/DECISIONS.md, "New Inbox mail is watched over IDLE, beside the
+  scheduled pass"; IMAP/SMTP audit 2.5) (#971).
+
 ### Repo
 
 - The `v0.2.2` update record: a finding on the 2026-12-15 sheet that an

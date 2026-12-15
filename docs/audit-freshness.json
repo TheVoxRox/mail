@@ -50,7 +50,8 @@
   ],
   "docs/API_SURFACE_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "c45d2e8a352d745e3094d8e81f76c94cdb5865ee"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "c45d2e8a352d745e3094d8e81f76c94cdb5865ee",
+      "backend/src/main/resources/application.properties": "348885c93ca0f739e7e23cc309c8d70fcce501f1"
     },
     "acknowledgements": [
       {
@@ -60,6 +61,10 @@
       {
         "date": "2026-12-13",
         "note": "#1118: SyncNotification alone moved under feature/mail/dto, and only in the @Schema description of newMessagesCount, which now says the count is zero for a cycle that only changed flags or removed messages and that the event itself is what tells the client to reload. No field, type, endpoint, validation rule, authentication rule or error path changes; the SSE stream is the one the audit covers, to the same loopback client, and now also carries sync_completed for a folder cycle that changed flags or removed rows without downloading (NotificationController's javadoc says so, a comment-only change under feature/mail/controller). Every changed line was read. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-15",
+        "note": "#971: application.properties alone moved, gaining the seven mail.client.imap.idle.* keys of the Inbox watch over IDLE and the comment above them (IMAP/SMTP audit 2.5, which covers the watch). No server.*, spring.*, security, CORS, handshake or logging key moves, and no endpoint, controller, DTO, validation rule or error path changes: the watch reaches the client only through the sync_completed event the Inbox cycle it asks for already sends. Every changed line was read. Verdict unchanged."
       }
     ]
   },
@@ -76,8 +81,10 @@
   },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "af71eda90b60b7450fb819fd8db6bb055929300f",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "28c7df50021f48115594b4c3aeaf263749d5ba0c"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "7cad8cbef42f9525c1c998a27e9133aad7976472",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "28c7df50021f48115594b4c3aeaf263749d5ba0c",
+      "backend/src/main/java/org/voxrox/mailbackend/core/config/mail": "74c10c435a2e4cfa406bd9407bf3dca4716b6ba3",
+      "backend/src/main/resources/application.properties": "348885c93ca0f739e7e23cc309c8d70fcce501f1"
     },
     "acknowledgements": [
       {
@@ -87,6 +94,10 @@
       {
         "date": "2026-12-13",
         "note": "#1118: FlagSyncService, FolderSyncContext and MailSyncService under feature/mail/service, and MessageRepository. The folder cycle counts the local rows it changed without downloading them, the flag updates and the deletions it already ran, and publishes the count with MailSyncCompletedEvent, so the listener broadcasts sync_completed for such a cycle too. updateFlagsIfChanged and deleteAllByAccountIdAndFolderNameAndUidIn return their row counts, and the reconciliation's WHERE now skips a row whose only differing flag is one pending_flag_writes holds: those rows were written with the values they had, so the values every cycle leaves are the same, and the count says whether the user's copy changed (MessageRepositoryIT). No IMAP command, bound, timeout, lock, retry, lane or transaction boundary moves; a cycle that changed nothing broadcasts nothing, as before (MailSyncGreenMailIT). Every changed line was read. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-15",
+        "note": "#971, written up by its author as audit 2.5 (§1, §4h, §4n, §4v), which this acknowledgement does not replace: the pass over 2.5 re-verifies it. Under feature/mail/service: the Inbox watch over IDLE (InboxIdleService, InboxIdleWatcher, IdleCrashGuard), a third connection per account opened by ImapConnectionManager.openIdleStore through the lanes' createNewConnectedStore, read-only on the Inbox, sending no FETCH, STORE or EXPUNGE; ImapCapabilities.advertisesIdle; SyncLockManager's run-after for a requested Inbox cycle and MailSyncService's listener for it; MailSyncScheduler starting the watches; BoundedImapStore.install and BoundedImapProtocol carrying the open-folder budget's setting name, which the refusal and the half-budget warning print, with no bound or charge changed; MailConnectionProbe passing the lanes' budget explicitly. Under core/config/mail: ImapIdleProperties and the key constant in ImapProperties. application.properties: the watch's keys. HostileImapResponseIT holds the watch's folder budget and the retained heap of an EXISTS at MAX_MESSAGES during an IDLE, each failing without its guard, run and seen. Verdict unchanged."
       }
     ]
   },

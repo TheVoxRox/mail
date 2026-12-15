@@ -8,7 +8,8 @@ import org.eclipse.angus.mail.imap.IMAPFolder;
 import org.eclipse.angus.mail.imap.IMAPStore;
 
 /**
- * Detects the IMAP extensions that an efficient sync depends on (RFC 7162).
+ * Detects the IMAP extensions that an efficient sync depends on (RFC 7162), and
+ * the one the Inbox watch does (IDLE, RFC 2177; {@link #advertisesIdle}).
  * <p>
  * What a given server advertises is read at runtime, per connection, and is not
  * written down here. A table used to be, dated "observed in the field
@@ -34,6 +35,7 @@ public final class ImapCapabilities {
     private static final String CAP_CONDSTORE = "CONDSTORE";
     private static final String CAP_QRESYNC = "QRESYNC";
     private static final String CAP_ENABLE = "ENABLE";
+    private static final String CAP_IDLE = "IDLE";
 
     private static final ImapCapabilities NONE = new ImapCapabilities(false, false, false);
 
@@ -83,6 +85,18 @@ public final class ImapCapabilities {
             return of(condstoreCap, qresyncCap, condstoreCap && protocol.hasCapability(CAP_ENABLE));
         });
         return caps instanceof ImapCapabilities read ? read : NONE;
+    }
+
+    /**
+     * Whether the server advertises IDLE (RFC 2177), which the Inbox watch needs
+     * ({@code InboxIdleService}). Asked of the store before any of its folders is
+     * open, for the reason {@link #probe(Folder)} gives. Angus has the capabilities
+     * of after the login by then: when the server did not send them with its answer
+     * to the login, Angus asks for them itself, so a server that names IDLE only to
+     * a signed-in client is read right.
+     */
+    public static boolean advertisesIdle(Store store) throws MessagingException {
+        return store instanceof IMAPStore imapStore && imapStore.hasCapability(CAP_IDLE);
     }
 
     private static ImapCapabilities of(boolean condstoreCap, boolean qresyncCap, boolean condstoreSelect) {
