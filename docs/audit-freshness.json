@@ -83,6 +83,17 @@
       }
     ]
   },
+  "docs/IMAP_SMTP_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "1736cf87a98750ac40eb820d91a1e741fe5906a0"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-16",
+        "note": "#1142, recorded by its author as IMAP/SMTP audit 2.10 (§1): BoundedImapProtocol overrides idleStart, idleAbort and readIdleResponse, so a read that times out with nothing read during an IDLE is read again inside the protocol unless DONE had gone out when it began, and the server has one to two read timeouts after the DONE to answer; before, the read running at the DONE kept its own deadline and an answer after it ended the connection (seen on Outlook.com 2026-12-16, about every other nine-minute re-issue). Any other response, a failure among them, reaches Angus as it came; no bound, budget, TLS or authentication path moves. InboxIdleService, InboxIdleWatcher and ImapConnectionManager change in comments alone, as does ImapIdleProperties under core/config/mail. Every changed line was read. Availability only, no STRIDE row moves. Verdict unchanged; waits for its pass."
+      }
+    ]
+  },
   "docs/UPDATER_AUDIT.md": {
     "reviewedTrees": {
       "frontend/src/lib/components/settings/AboutSettings.svelte": "11bc14804ff237174179e2a4841ca32340e4bd2f",

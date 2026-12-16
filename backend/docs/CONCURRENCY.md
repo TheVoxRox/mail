@@ -55,7 +55,10 @@ one of these, re-read its row first.
      other thread may use it. Two others touch it, each through Angus's own
      lock on the folder: the thread that ends an IDLE runs
      `IMAPFolder.doCommand`, which Angus answers by sending `DONE` and
-     waiting for the reply, and a stop or a purge closes the store. Any other
+     waiting for the reply, and a stop or a purge closes the store. Sending
+     `DONE` also sets the protocol's volatile `idleEndSent`, which the owner
+     reads to count the read timeout from the `DONE`
+     (`BoundedImapProtocol.readIdleResponse`). Any other
      call on that folder from another thread ends the IDLE too, so nothing
      else holds it. New mail is reported from the owner's thread as it reads
      the response, as a `FolderCycleRequestedEvent`, and the cycle itself

@@ -689,9 +689,9 @@ public class ImapConnectionManager {
      *
      * <p>
      * On a thread of its own, because closing it ends a running IDLE and waits for
-     * the server's answer, which on a connection that died takes the read timeout,
-     * and the callers include a request thread and the post-commit hook of an
-     * account deletion.
+     * the server's answer, which on a connection that died takes one to two read
+     * timeouts ({@link BoundedImapProtocol#readIdleResponse}), and the callers
+     * include a request thread and the post-commit hook of an account deletion.
      */
     public void closeIdleStore(Long accountId) {
         Store store = idleStores.remove(accountId);
@@ -811,7 +811,7 @@ public class ImapConnectionManager {
         });
         connectionPool.clear();
         // In the background, so a dead IDLE connection does not hold the shutdown
-        // for the read timeout; InboxIdleService has asked its watchers to end first.
+        // for its read timeouts; InboxIdleService has asked its watchers to end first.
         idleStores.forEach(this::closeInBackground);
         idleStores.clear();
         accountLocks.clear();

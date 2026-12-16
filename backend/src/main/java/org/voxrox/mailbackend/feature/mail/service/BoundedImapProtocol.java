@@ -1,6 +1,7 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
 import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.util.Enumeration;
 import java.util.Objects;
 import java.util.Properties;
@@ -118,6 +119,10 @@ import org.voxrox.mailbackend.util.LogCategory;
  * initialized. So the per-response checks keep no state, and the fields the
  * budgets need have no initializer — null is what that first read must see.
  * {@link #isEnabled(String)} is safe there: Angus null-checks its set.
+ * <p>
+ * One change here is not a bound: the read timeout of an IDLE's end counts from
+ * the {@code DONE}, not from the read that was running when it went out
+ * ({@link #readIdleResponse}, #971).
  */
 final class BoundedImapProtocol extends IMAPProtocol implements AccountMemoryBudget.Holder {
 
@@ -494,6 +499,12 @@ final class BoundedImapProtocol extends IMAPProtocol implements AccountMemoryBud
      * reader never has to lock this connection.
      */
     private volatile long held;
+    /*
+     * Whether DONE has gone out for the IDLE in progress (readIdleResponse). Set by
+     * the thread that ends the IDLE, read by the one reading it, and cleared as the
+     * next IDLE starts. Same initializer reasoning as the fields above.
+     */
+    private volatile boolean idleEndSent;
 
     BoundedImapProtocol(String name, String host, int port, Properties props, boolean isSSL, MailLogger logger)
             throws IOException, ProtocolException {
@@ -678,6 +689,72 @@ final class BoundedImapProtocol extends IMAPProtocol implements AccountMemoryBud
                 shared.closed(this);
             }
         }
+    }
+
+    /** Starts an IDLE, for which no DONE has gone out yet. */
+    @Override
+    public synchronized void idleStart() throws ProtocolException {
+        idleEndSent = false;
+        super.idleStart();
+    }
+
+    /**
+     * Sends DONE, marked as sent before it is written. The reply cannot arrive
+     * before the DONE does, so the next IDLE, whose {@link #idleStart} clears the
+     * mark, always starts after this; Angus calls this under the folder's lock
+     * ({@code IMAPFolder.waitIfIdle}), and handles that reply only under the same
+     * lock, besides.
+     */
+    @Override
+    public void idleAbort() {
+        idleEndSent = true;
+        super.idleAbort();
+    }
+
+    /**
+     * The next response of an IDLE, with the read timeout counted from the DONE
+     * rather than from whenever the read running at the DONE began (#971).
+     *
+     * <p>
+     * While an IDLE runs, Angus reads with the read timeout and ignores a read that
+     * times out having transferred nothing ({@code IMAPFolder.handleIdle}, read
+     * from the 2.0.5 bytecode): the server owes no answer then. Once DONE has gone
+     * out it does not, and the read already running when it went out keeps its own
+     * deadline: the last response, or the last read that timed out, plus the read
+     * timeout, which can be milliseconds after the DONE. An answer that came within
+     * a round trip ended the connection whenever the end of an IDLE landed just
+     * before that deadline (Outlook.com, 2026-12-16), which by default the Inbox
+     * watch's end met about every other time: it ends an IDLE nine minutes in, nine
+     * read timeouts.
+     *
+     * <p>
+     * So a read that times out with nothing read is read again here, without Angus
+     * seeing it, unless DONE had already gone out when it began: that one had the
+     * whole read timeout after the DONE, and its timeout goes to Angus, which ends
+     * the connection. The server gets at least one read timeout after the DONE to
+     * answer, and at most two, and while the IDLE runs nothing changes but where
+     * the next read starts. Any other response, a failure among them, goes to Angus
+     * as it came.
+     */
+    @Override
+    public synchronized @Nullable Response readIdleResponse() {
+        while (true) {
+            boolean endSentBefore = idleEndSent;
+            Response response = super.readIdleResponse();
+            if (endSentBefore || response == null || !quietTimeout(response)) {
+                return response;
+            }
+        }
+    }
+
+    /**
+     * Whether {@code response} is the BYE Angus makes of a read that timed out
+     * having transferred nothing: the read {@code IMAPFolder.handleIdle} ignores
+     * while an IDLE runs.
+     */
+    private static boolean quietTimeout(Response response) {
+        return response.isBYE() && response.isSynthetic()
+                && response.getException() instanceof SocketTimeoutException timeout && timeout.bytesTransferred == 0;
     }
 
     @Override
