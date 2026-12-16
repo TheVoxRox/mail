@@ -1260,6 +1260,43 @@ class MailSyncServiceTest {
         }
 
         @Test
+        @DisplayName("A window that fails ends its step: the newer windows stay next to the mirror, no older one is asked for")
+        void aFailedWindowEndsItsStep() throws Exception {
+            stubSyncProperties(10_000);
+            passOver(2000, INBOX);
+            when(flagSyncService.handleUidValidity(any())).thenReturn(true);
+            when(messageRepository.countByAccountIdAndFolderName(ACCOUNT_ID, "INBOX")).thenReturn(100L);
+            // Lenient: the newer window comes first and matches no stub, which strict
+            // stubbing would take for a mistake.
+            lenient().when(messageDownloader.downloadSequenceRange(in("INBOX"), eq(1701), eq(1800)))
+                    .thenThrow(new MessagingException("connection dropped"));
+
+            service.syncAllFolders(account, SyncTrigger.SCHEDULED);
+
+            // A window below the failed one would leave a gap between it and the mirror.
+            InOrder windows = inOrder(messageDownloader);
+            windows.verify(messageDownloader).downloadSequenceRange(in("INBOX"), eq(1801), eq(1900));
+            windows.verify(messageDownloader).downloadSequenceRange(in("INBOX"), eq(1701), eq(1800));
+            verify(messageDownloader, times(2)).downloadSequenceRange(any(), anyInt(), anyInt());
+        }
+
+        @Test
+        @DisplayName("A step that fails inside its folder is logged there, and the next folder is still filled")
+        void aStepThatFailsInsideItsFolderLeavesTheNextOne() throws Exception {
+            stubSyncProperties(10_000);
+            passOver(2000, INBOX, SENT);
+            when(flagSyncService.handleUidValidity(any())).thenReturn(true);
+            when(messageRepository.countByAccountIdAndFolderName(eq(ACCOUNT_ID), any())).thenReturn(100L);
+            when(messageDownloader.downloadSequenceRange(in("INBOX"), anyInt(), anyInt()))
+                    .thenThrow(new MessagingException("BAD"));
+
+            service.syncAllFolders(account, SyncTrigger.SCHEDULED);
+
+            verify(messageDownloader, times(5)).downloadSequenceRange(in("[Gmail]/Sent"), anyInt(), anyInt());
+            verify(accountRepository).clearLastError(eq(ACCOUNT_ID), any(LocalDateTime.class));
+        }
+
+        @Test
         @DisplayName("The crash count starts over only once the fill has ended, since a crash in it is the pass's")
         void theCrashCountStartsOverAfterTheFill() throws Exception {
             stubSyncProperties(10_000);
