@@ -1,6 +1,6 @@
 # Privacy Policy — VoxRox Mail
 
-_Version: 2026-12-15. This version is preliminary: it has not yet been
+_Version: 2026-12-16. This version is preliminary: it has not yet been
 reviewed by a lawyer — see "Open items" at the bottom._
 
 _Česká verze: [PRIVACY.md](PRIVACY.md)._
@@ -103,8 +103,9 @@ The application initiates network traffic only in these cases:
    depends on the account you add (Gmail, Outlook, Seznam, custom server).
    Where the server supports it (IMAP IDLE), the application also keeps one
    connection per account open to that same server, on which the server
-   announces new mail in the Inbox, so that it arrives within seconds rather
-   than at the next synchronization. Nothing else travels over it.
+   announces new mail in the Inbox, so that it arrives within about half a
+   minute rather than at the next synchronization. Nothing else travels over
+   it.
 2. **OAuth login (Google, Microsoft)** — if you choose this login method
    instead of an app password. The application opens your default browser
    on the provider's login page, receives an access token + refresh token,
