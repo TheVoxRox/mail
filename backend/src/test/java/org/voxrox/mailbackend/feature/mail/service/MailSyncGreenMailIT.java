@@ -35,6 +35,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.event.EventListener;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.util.AopTestUtils;
 import org.voxrox.mailbackend.core.init.StorageContextInitializer;
 import org.voxrox.mailbackend.feature.account.dto.AccountCreateRequest;
 import org.voxrox.mailbackend.feature.account.dto.MailServerSettings;
@@ -65,8 +66,8 @@ import com.icegreen.greenmail.util.ServerSetup;
  * One sequential scenario instead of isolated test methods: the phases
  * deliberately share server + DB state (initial download → flag change →
  * server-side delete), which is exactly the lifecycle a real mailbox goes
- * through between two scheduler ticks. The one test beside it works in a folder
- * of its own.
+ * through between two scheduler ticks. The tests beside it work in a folder or
+ * an account of their own.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         // Keep the background scheduler out of the test — sync runs are explicit.
@@ -81,6 +82,8 @@ class MailSyncGreenMailIT {
     private static final String LOGIN = "it-user";
     private static final String PASSWORD = "it-password";
     private static final String INBOX = "INBOX";
+    private static final String EMPTY_INBOX_EMAIL = "empty-inbox-it@greenmail.local";
+    private static final String EMPTY_INBOX_LOGIN = "empty-inbox-user";
 
     static {
         try {
@@ -144,6 +147,13 @@ class MailSyncGreenMailIT {
         MailSyncCompletedEvent last() {
             assertThat(events).as("completion events").isNotEmpty();
             return events.getLast();
+        }
+
+        MailSyncCompletedEvent lastOf(AccountEntity account, String folderName) {
+            List<MailSyncCompletedEvent> ofFolder = events.stream()
+                    .filter(e -> e.accountId().equals(account.getId()) && e.folderName().equals(folderName)).toList();
+            assertThat(ofFolder).as("completion events of " + folderName).isNotEmpty();
+            return ofFolder.getLast();
         }
     }
 
@@ -248,6 +258,43 @@ class MailSyncGreenMailIT {
 
         assertThat(messageRepository.countByAccountIdAndFolderName(account.getId(), INBOX)).isEqualTo(3);
         assertThat(messageRepository.findUidsByAccountAndFolder(account.getId(), INBOX)).contains(holeUid);
+    }
+
+    /**
+     * An inbox that was empty at the account's first sync has been mirrored all the
+     * same, with nothing in it, so the first message delivered into it afterwards
+     * has arrived and the next pass announces it. A GreenMail user of its own,
+     * whose inbox has never held a message: its UIDNEXT is 1, so the first sync has
+     * no uid to record, and its state looks like that of a folder never synced.
+     */
+    @Test
+    @DisplayName("The first message into an inbox empty at the account's first sync has arrived")
+    void firstMessageIntoAnInboxEmptyAtTheFirstSyncHasArrived() {
+        GreenMailUser emptyInboxUser = greenMail.setUser(EMPTY_INBOX_EMAIL, EMPTY_INBOX_LOGIN, PASSWORD);
+        MailServerSettings server = new MailServerSettings("127.0.0.1", greenMail.getImaps().getPort(), true);
+        accountService.createAccount(new AccountCreateRequest("GreenMail IT, empty inbox", null, EMPTY_INBOX_EMAIL,
+                null, server, server, EMPTY_INBOX_LOGIN, PASSWORD));
+        AccountEntity emptyInbox = accountRepository.findByEmail(EMPTY_INBOX_EMAIL).orElseThrow();
+
+        syncTheAccount(emptyInbox);
+        assertThat(completedCycles.lastOf(emptyInbox, INBOX).newMessagesCount()).as("the first sync").isZero();
+
+        emptyInboxUser.deliver(GreenMailUtil.createTextEmail(EMPTY_INBOX_EMAIL, "sender@example.com",
+                "First message ever", "body", greenMail.getImaps().getServerSetup()));
+        syncTheAccount(emptyInbox);
+
+        MailSyncCompletedEvent cycle = completedCycles.lastOf(emptyInbox, INBOX);
+        assertThat(cycle.newMessagesCount()).as("downloaded").isOne();
+        assertThat(cycle.arrivedMessagesCount()).as("arrived").isOne();
+    }
+
+    /**
+     * The account's pass, as the scheduler runs it: it records the folders' roles,
+     * and the inbox's role is what lets its mail arrive.
+     */
+    private void syncTheAccount(AccountEntity target) {
+        AopTestUtils.<MailSyncService>getUltimateTargetObject(mailSyncService)
+                .syncAllFolders(accountRepository.findById(target.getId()).orElseThrow(), SyncTrigger.SCHEDULED);
     }
 
     /**

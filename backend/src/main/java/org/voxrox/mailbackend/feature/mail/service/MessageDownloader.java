@@ -74,18 +74,18 @@ public class MessageDownloader {
      * <p>
      * Two paths:
      * <ul>
-     * <li><b>Initial sync</b> ({@code lastKnownUid <= 0}) — the window is selected
-     * via message sequence numbers ({@code 1..messageCount}), not via the UID
-     * range. The UID space can have holes (historically moved/deleted messages
+     * <li><b>Initial sync</b> ({@link #takesInitialWindow}) — the window is
+     * selected via message sequence numbers ({@code 1..messageCount}), not via the
+     * UID range. The UID space can have holes (historically moved/deleted messages
      * leave a high {@code UIDNEXT} above the actual UIDs in the mailbox), so a
      * window of {@code UIDNEXT - N .. UIDNEXT-1} could miss everything and we would
      * download nothing on the first run — see the Seznam.cz INBOX scenario where
      * {@code UIDNEXT=58871} but real messages have UIDs under 1000.</li>
-     * <li><b>Incremental sync</b> ({@code lastKnownUid > 0}) — continues via a UID
-     * range above {@code lastKnownUid}. After every cycle (even an empty one) we
-     * advance {@code lastKnownUid} to the observed {@code UIDNEXT-1} so empty gaps
-     * do not loop forever when messages get moved on the server in the
-     * meantime.</li>
+     * <li><b>Incremental sync</b> (any other state, a folder mirrored empty
+     * included) — continues via a UID range above {@code lastKnownUid}. After every
+     * cycle (even an empty one) we advance {@code lastKnownUid} to the observed
+     * {@code UIDNEXT-1} so empty gaps do not loop forever when messages get moved
+     * on the server in the meantime.</li>
      * </ul>
      */
     public int syncNewMessages(FolderSyncContext ctx) throws MessagingException {
@@ -113,14 +113,21 @@ public class MessageDownloader {
     /**
      * Whether the next {@link #syncNewMessages} of this folder downloads the
      * initial window rather than continuing above {@code lastKnownUid}: true until
-     * the folder's first cycle has recorded a uid, and again after a UIDVALIDITY
-     * change resets it to zero. What that window brings was in the mailbox before
-     * the app looked, so it is a mirror of old mail, not mail that has just arrived
-     * — which is why the sync asks this before the download moves the uid.
+     * the folder's first cycle has completed, and again after a UIDVALIDITY change
+     * returns its state to that of a folder never synced. What that window brings
+     * was in the mailbox before the app looked, so it is a mirror of old mail, not
+     * mail that has just arrived — which is why the sync asks this before the
+     * download moves the uid.
+     * <p>
+     * A recorded uid says the folder has been mirrored, and so does a completed
+     * cycle without one. A folder that has never held a message (UIDNEXT 1) is
+     * empty at its first sync and leaves no uid to record; going by the uid alone,
+     * the first message delivered into it was taken for the initial window and
+     * never announced as arrived.
      */
     public static boolean takesInitialWindow(FolderSyncStateEntity state) {
         Long lastKnownUid = state.getLastKnownUid();
-        return lastKnownUid == null || lastKnownUid <= UID_INITIAL;
+        return lastKnownUid == null || (lastKnownUid <= UID_INITIAL && state.getLastSyncAt() == null);
     }
 
     /**

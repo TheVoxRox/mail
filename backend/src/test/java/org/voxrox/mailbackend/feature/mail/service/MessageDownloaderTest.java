@@ -211,6 +211,29 @@ class MessageDownloaderTest {
         }
 
         @Test
+        @DisplayName("A folder mirrored empty (UIDNEXT 1) continues from uid 1: its first message is no initial window")
+        void folderMirroredEmptyContinuesFromTheFirstUid() throws Exception {
+            // No uid recorded, but a cycle completed: the folder was empty at its first
+            // sync and has been mirrored all the same.
+            syncState.setLastSyncAt(LocalDateTime.now());
+            Message message = mock(Message.class);
+            when(uidFolder.getUIDNext()).thenReturn(2L);
+            when(uidFolder.getMessagesByUID(1L, 1L)).thenReturn(new Message[]{message});
+            when(uidFolder.getUID(message)).thenReturn(1L);
+            FetchedMessage dto = fetchedMessage(1L);
+            when(messageFetcher.fetchBatch(any(), eq(uidFolder), eq(FOLDER))).thenReturn(List.of(dto));
+            when(messageMapper.toEntity(dto, account, FOLDER, syncState.getUidValidity()))
+                    .thenReturn(new MessageEntity());
+
+            int downloaded = downloader.syncNewMessages(context());
+
+            assertThat(downloaded).isEqualTo(1);
+            verify(uidFolder).getMessagesByUID(1L, 1L);
+            verify(folder, never()).getMessages(anyInt(), anyInt());
+            assertThat(syncState.getLastKnownUid()).isEqualTo(1L);
+        }
+
+        @Test
         @DisplayName("Server reports new UID but the range returns empty (messages moved) — advance lastKnownUid anyway")
         void emptyRangeAdvancesLastKnownUidToPreventLoop() throws Exception {
             syncState.setLastKnownUid(950L);

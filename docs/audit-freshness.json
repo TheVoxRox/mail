@@ -81,10 +81,12 @@
   },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "7cad8cbef42f9525c1c998a27e9133aad7976472",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "1e8d8b46ad99e60e78fec9707804d0c6a06960d2",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "28c7df50021f48115594b4c3aeaf263749d5ba0c",
       "backend/src/main/java/org/voxrox/mailbackend/core/config/mail": "74c10c435a2e4cfa406bd9407bf3dca4716b6ba3",
-      "backend/src/main/resources/application.properties": "348885c93ca0f739e7e23cc309c8d70fcce501f1"
+      "backend/src/main/resources/application.properties": "348885c93ca0f739e7e23cc309c8d70fcce501f1",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/entity/FolderSyncStateEntity.java": "931699da0c17b38e4ccea4aeb9adc5002331a1ae",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/FolderSyncStateRepository.java": "ab4af60e3ea5f6590a8352d8d25885ce90cd4ded"
     },
     "acknowledgements": [
       {
@@ -98,6 +100,10 @@
       {
         "date": "2026-12-15",
         "note": "#971, written up by its author as audit 2.5 (§1, §4h, §4n, §4v), which this acknowledgement does not replace: the pass over 2.5 re-verifies it. Under feature/mail/service: the Inbox watch over IDLE (InboxIdleService, InboxIdleWatcher, IdleCrashGuard), a third connection per account opened by ImapConnectionManager.openIdleStore through the lanes' createNewConnectedStore, read-only on the Inbox, sending no FETCH, STORE or EXPUNGE; ImapCapabilities.advertisesIdle; SyncLockManager's run-after for a requested Inbox cycle and MailSyncService's listener for it; MailSyncScheduler starting the watches; BoundedImapStore.install and BoundedImapProtocol carrying the open-folder budget's setting name, which the refusal and the half-budget warning print, with no bound or charge changed; MailConnectionProbe passing the lanes' budget explicitly. Under core/config/mail: ImapIdleProperties and the key constant in ImapProperties. application.properties: the watch's keys. HostileImapResponseIT holds the watch's folder budget and the retained heap of an EXISTS at MAX_MESSAGES during an IDLE, each failing without its guard, run and seen. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-16",
+        "note": "The first message into a folder empty at its first sync was never announced as arrived: MessageDownloader, MailSyncService, FlagSyncService and SyncStateService under feature/mail/service, FolderSyncStateEntity and FolderSyncStateRepository. takesInitialWindow now reads a folder with no recorded uid but a completed cycle (last_sync_at set) as mirrored, so a folder that had never held a message (UIDNEXT 1) continues with a UID range from 1 instead of the sequence window; that range is the same downloadRangeInternal every incremental sync runs, with its local-window bound (B1-14). The UIDVALIDITY reset of §3 ('UIDVALIDITY is cross-checked') now also clears last_sync_at, in the single UPDATE of resetForUidValidityChange and in memory, and the pass that resets no longer stamps it, so the rebuild still starts from the initial window; the reset still runs at the start of each cycle and still clears the local cache, as the audit states. setLastSyncAt takes a nullable value. No IMAP command, bound, timeout, lock, retry, lane or transaction boundary moves (MailSyncGreenMailIT, FolderSyncStateRepositoryIT). Every changed line was read. Verdict unchanged."
       }
     ]
   },

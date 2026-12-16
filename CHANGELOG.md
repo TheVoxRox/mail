@@ -33,6 +33,15 @@ Entries before 2026-09-17 predate that split and are left as written.
   `mail.client.imap.idle.enabled=false` turns it off. The privacy policy says
   so (docs/DECISIONS.md, "New Inbox mail is watched over IDLE, beside the
   scheduled pass"; IMAP/SMTP audit 2.5) (#971).
+- The first message delivered into an Inbox or Newsletters folder that had
+  never held a message when the app first synced it is now announced, in the
+  app and with a Windows notification. Such a folder left its first sync no
+  message number to record, which is also how a folder never synced looks, so
+  the next sync took that message for a first sync's window, the mailbox's
+  history, which is never announced. A new address's Inbox and a newly created
+  Newsletters folder are where it happened. A first sync's window is still
+  never announced, nor is the one that rebuilds a folder after its server
+  renumbered it (#1134).
 
 ### Repo
 
@@ -40,6 +49,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   installation of 0.2.2-beta.3 on the beta channel took this release through
   its updater after publishing, with no migration to run and a clean log scan
   (#1132).
+- `InboxIdleGreenMailIT` no longer delivers a message before the account's
+  first sync. That seed only worked around the empty-Inbox fault fixed under
+  Backend; without it, the first test to deliver checks the fix over IDLE
+  (#1134).
 
 ## [0.2.2] - 2026-12-15
 

@@ -58,7 +58,13 @@ public class FolderSyncStateEntity {
     @Column(name = "last_known_modseq")
     private @Nullable Long lastKnownModseq;
 
-    /** NULL until the folder completes its first sync cycle. */
+    /**
+     * NULL until the folder completes its first sync cycle, and again once a
+     * UIDVALIDITY change has discarded its mirror. Besides recording when, it says
+     * that the folder has been mirrored when {@code lastKnownUid} cannot: a folder
+     * empty at its first sync has no uid to record (see
+     * {@code MessageDownloader.takesInitialWindow}).
+     */
     @Column(name = "last_sync_at")
     private @Nullable LocalDateTime lastSyncAt;
 
@@ -171,7 +177,7 @@ public class FolderSyncStateEntity {
         return lastSyncAt;
     }
 
-    public void setLastSyncAt(LocalDateTime lastSyncAt) {
+    public void setLastSyncAt(@Nullable LocalDateTime lastSyncAt) {
         this.lastSyncAt = lastSyncAt;
     }
 

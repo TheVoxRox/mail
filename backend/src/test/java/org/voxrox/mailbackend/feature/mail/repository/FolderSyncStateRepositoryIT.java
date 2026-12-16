@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -32,7 +33,9 @@ import org.voxrox.mailbackend.feature.mail.entity.FolderSyncStateEntity;
  * that does not bump {@code @Version}; saving the loaded entity would write the
  * old value back with nothing to stop it, which is why the role has its own
  * UPDATE. The same holds for
- * {@link FolderSyncStateRepository#forgetModseqBaseline}.
+ * {@link FolderSyncStateRepository#forgetModseqBaseline}. And
+ * {@link FolderSyncStateRepository#resetForUidValidityChange}, the one UPDATE
+ * that clears several columns, clears each of them.
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -103,6 +106,29 @@ class FolderSyncStateRepositoryIT {
         assertThat(reloaded.getRole()).isEqualTo(FolderRole.USER);
         assertThat(reloaded.getLastKnownUid()).isEqualTo(42L);
         assertThat(repository.findFolderNamesByRole(account.getId(), FolderRole.TRASH)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("resetForUidValidityChange leaves the state of a folder never synced, under the new validity")
+    void resetForUidValidityChangeForgetsTheMirror() {
+        AccountEntity account = newAccount();
+        Long id = repository.saveAndFlush(new FolderSyncStateEntity(account, "INBOX", FolderRole.INBOX)).getId();
+        repository.updateUidValidity(id, 1L);
+        repository.updateLastKnownUid(id, 42L);
+        repository.updateLastKnownModseq(id, 900L);
+        repository.updateLastSyncAt(id, LocalDateTime.of(2026, 12, 1, 8, 0));
+
+        repository.resetForUidValidityChange(id, 2L);
+        em.clear();
+
+        FolderSyncStateEntity reset = repository.findById(id).orElseThrow();
+        assertThat(reset.getUidValidity()).isEqualTo(2L);
+        assertThat(reset.getLastKnownUid()).isZero();
+        assertThat(reset.getLastKnownModseq()).isNull();
+        // The completed cycle goes too: beside the zero uid it would read as a folder
+        // mirrored empty, and the rebuilt window as mail that arrived.
+        assertThat(reset.getLastSyncAt()).isNull();
+        assertThat(reset.getRole()).isEqualTo(FolderRole.INBOX);
     }
 
     private AccountEntity newAccount() {
