@@ -58,6 +58,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- docs/DECISIONS.md records that Junk and Trash stay in search now that the
+  header fill of #1128 mirrors them up to the local window limit, the
+  question the independent pass of IMAP/SMTP audit 2.8 left to the owner
+  (#1139).
 - The `v0.2.2` update record: a finding on the 2026-12-15 sheet that an
   installation of 0.2.2-beta.3 on the beta channel took this release through
   its updater after publishing, with no migration to run and a clean log scan
