@@ -116,6 +116,16 @@ public class SyncLockManager {
     }
 
     /**
+     * Whether someone is waiting for the report of the account's running pass: its
+     * own caller pressed Synchronise, or a press met it running and was absorbed
+     * ({@link #tryLock}). Read by work the pass does after its folders, which gives
+     * way so the answer is not held back for it (#1128).
+     */
+    public boolean reportAwaited(Long accountId) {
+        return Boolean.TRUE.equals(activeSyncs.get(accountId));
+    }
+
+    /**
      * Attempts to acquire the per-folder cycle lock. Callers skip the cycle when
      * this returns {@code false} — an identical cycle is already running and will
      * deliver the same result.

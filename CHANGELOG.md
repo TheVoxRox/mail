@@ -42,6 +42,19 @@ Entries before 2026-09-17 predate that split and are left as written.
   Newsletters folder are where it happened. A first sync's window is still
   never announced, nor is the one that rebuilds a folder after its server
   renumbered it (#1134).
+- Search finds older mail in the folders the app syncs. Search reads the copy
+  of each folder kept on the computer, which held its newest 100 messages
+  after the first sync and grew only as the user paged down, so an older
+  message went unfound while it was in a folder the app showed. Every
+  five-minute sync now adds 500 more messages below that copy, headers only,
+  to the Inbox, Sent, Drafts, Junk, Trash, Newsletters and Archive, until it
+  holds the whole folder or 10,000 messages; a body still comes down when the
+  message is opened. The Archive is synced from now on, since archived mail
+  leaves the Inbox; Gmail's All Mail is not, as it would show every Inbox
+  message twice in the results. A sync the user starts does no filling, and
+  one pressed during the fill ends it, so the answer is not held back
+  (docs/DECISIONS.md, "The scheduled pass fills the
+  headers of the folders it syncs"; IMAP/SMTP audit 2.7) (#1128).
 
 ### Repo
 

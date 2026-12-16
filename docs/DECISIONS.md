@@ -765,6 +765,56 @@ the interactive lane; or the guard's restarts at each start are seen in the
 field, in which case the stop is kept across starts with a way back in the
 UI.
 
+### The scheduled pass fills the headers of the folders it syncs
+
+**Decided 2026-12-16** (#1128). Search reads the local mirror, and a folder's
+mirror held its newest 100 messages after the first sync and grew only as the
+user paged down or opened the folder again, 30 messages an opening. A search
+for an older message answered "Žádné zprávy neodpovídají dotazu." while the
+message was in a folder the app showed.
+
+- **Headers of the whole folder, bodies on open.** After its folders' cycles,
+  the scheduled pass extends each one's mirror by
+  `mail.client.sync.header-fill-batch-size` (500) messages below its edge,
+  until it holds the folder or `local-window-limit` (10,000). Headers only,
+  through the download the page-0 backfill already used: envelope, structure
+  and threading headers, as every other message in the mirror. It is the
+  descriptor-only synchronization of RFC 4549 §4.4; Thunderbird downloads
+  the headers of a whole folder the same way. A body still comes down when
+  the message is opened.
+- **One step a pass, after every cycle.** New mail in any folder is checked
+  before history is filled, and a folder of 10,000 messages is complete
+  after some twenty passes rather than in one that holds the sync for
+  minutes. Each step is one open folder, charged some 8.5 MB against its
+  64 MB budget. The fill stops before the next folder when a user is waiting
+  for the pass's report, and a pass the user started fills nothing.
+- **The folders the pass syncs, with the archive added to them.** Archiving
+  takes a message out of the Inbox and the sync deletes its row, so archived
+  mail went unfound until the user opened the archive. Gmail's All Mail stays
+  out: its `\All` attribute maps to no role, and it holds a copy of every
+  Inbox message, which search would list twice. A folder of the user's own
+  is still filled 30 messages an opening, as before.
+- **The cost it moves to every cycle.** A server without CONDSTORE (Exchange
+  Online, seznam.cz) reports the flags of every mirrored message at every
+  cycle, and its UIDs, so a folder mirrored whole costs that at every pass:
+  at the limit, 10,000 flags in 50 commands of 200, where the first window
+  cost one (computed, not measured). The open-folder budget was sized for a
+  mirror at the limit already (IMAP/SMTP audit §4n), which the user's own
+  paging could reach; the fill makes it the ordinary case.
+- **No change to [PRIVACY.md](../PRIVACY.md).** The policy already says the
+  database holds message headers and bodies, and nothing new leaves the
+  computer; it states no number of messages, and more headers at rest are
+  the same kind of data in the same unencrypted database ("The mail database
+  is not encrypted at rest").
+
+**Revisit when:** search reaches the server (#972), and a hit outside the
+mirror can be opened without it; a user's folders above the limit make
+search miss what they look for; All Mail can be filled without its Inbox
+copies showing twice in the results; or a pass on a server without CONDSTORE
+is measured slow enough to notice, in which case the older part of the
+mirror has its flags compared on a slower cadence, as the UID enumeration
+already is on a QRESYNC server.
+
 ### Remote images: trust is per sender, revocable, and not applied in junk
 
 **Decided 2026-11-10**, after comparing the blocked-images banner with Gmail,

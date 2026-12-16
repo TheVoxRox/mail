@@ -113,7 +113,7 @@ class ImapActionServiceTest {
 
     private ImapActionService service(FolderListCache folderListCache) {
         SyncProperties sync = new SyncProperties(100, 2, Duration.ofMinutes(5), Duration.ofSeconds(10), 50, 30, 300, 4,
-                256, 200, Duration.ofMinutes(30), Duration.ofSeconds(30), Duration.ofHours(1));
+                256, 200, Duration.ofMinutes(30), Duration.ofSeconds(30), Duration.ofHours(1), 500);
         // ImapActionService reads only mailProps.sync().batchSize().
         return new ImapActionService(folderExecutor, connectionManager, metrics, folderListCache, pendingFlagWrites,
                 pendingMoves, syncStateService, messageService, new MailClientProperties(null, null, sync, null),

@@ -172,8 +172,16 @@ public class MailSyncService {
              */
             imapActionService.replayAllPendingMoves(account.getId());
 
+            /*
+             * The archive since #1128: archiving takes a message out of the Inbox, whose
+             * cycle then deletes its row, and search reads the mirror, so archived mail
+             * went unfound until the user opened the archive. Gmail's All Mail stays out:
+             * its \All attribute maps to no role, and it holds a copy of every Inbox
+             * message, which search would list twice (docs/DECISIONS.md, "The scheduled
+             * pass fills the headers of the folders it syncs").
+             */
             List<FolderRole> rolesToSync = List.of(FolderRole.INBOX, FolderRole.SENT, FolderRole.DRAFTS,
-                    FolderRole.JUNK, FolderRole.TRASH, FolderRole.NEWSLETTERS);
+                    FolderRole.JUNK, FolderRole.TRASH, FolderRole.NEWSLETTERS, FolderRole.ARCHIVE);
 
             /*
              * Forward the FolderRole carried by FolderResponse — detected by
@@ -186,6 +194,8 @@ public class MailSyncService {
             boolean allSucceeded = true;
             // Whether the pass synced every folder itself, for the crash guard.
             boolean everyFolderSynced = true;
+            // The folders this pass cycled cleanly, in order, with the count each saw.
+            Map<String, Long> cycled = new LinkedHashMap<>();
             for (FolderResponse f : toSync) {
                 /*
                  * Folder-level skip-if-running: a user-triggered cycle (GET /emails →
@@ -203,6 +213,9 @@ public class MailSyncService {
                 try {
                     FolderSyncOutcome outcome = runFolderCycle(account, f.folderRef(), f.role());
                     allSucceeded &= outcome.succeeded();
+                    if (outcome.succeeded()) {
+                        cycled.put(f.folderRef(), outcome.serverCount());
+                    }
                     /*
                      * Only mail that arrived for the user counts. SENT, DRAFTS, JUNK and TRASH are
                      * synced by the same loop, and a first pass mirrors all of them — reporting
@@ -217,6 +230,12 @@ public class MailSyncService {
                 }
             }
             replayPendingFlagsElsewhere(account, folders, toSync);
+            /*
+             * After every folder's cycle, so new mail anywhere is not held up by history,
+             * and before passCompleted: the fill reads from the server as the cycles do,
+             * and a process that ends in it has to count for the crash guard.
+             */
+            fillHeadersBelowMirrors(account, cycled);
             allFoldersSynced = allSucceeded;
             if (everyFolderSynced) {
                 crashGuard.passCompleted(account);
@@ -281,6 +300,70 @@ public class MailSyncService {
         for (String folderName : waiting) {
             if (!cycledRefs.contains(folderName) && listed.contains(folderName)) {
                 imapActionService.replayPendingFlags(account.getId(), folderName);
+            }
+        }
+    }
+
+    /**
+     * Extends the mirror of each folder the pass has just cycled one step further
+     * into its past, headers only, until it holds the whole folder or reaches the
+     * local window limit (#1128). Search reads the mirror, which held the newest
+     * {@code window-size} messages after a first sync and grew only as the user
+     * paged down, so a message below its edge was not found. Bodies still come down
+     * when a message is opened.
+     * <p>
+     * One {@code header-fill-batch-size} step per folder and pass, on the
+     * background lane, through the same extension the first page's backfill uses
+     * ({@link #backfillOlderMessages}): one open folder each, inside the
+     * open-folder budget, and the lane's fair lock lets a cycle the Inbox watch
+     * asked for in between the folders. A folder the cycle saw mirrored whole, or
+     * to the limit, is not opened again.
+     * <p>
+     * Gives way to a user. A press of Synchronise during the fill is waiting for
+     * this pass's report, so the fill stops before the next folder; a manual pass
+     * fills nothing at all. A folder whose own cycle has started since is skipped,
+     * and its next pass continues from wherever the mirror then ends.
+     * <p>
+     * Never fails the pass: the regular cycles have run, and whatever stopped the
+     * fill stops at the next pass's cycles if it lasts, and is recorded there. A
+     * failure to open a folder ends the fill for this pass, since the next folder
+     * would meet the same connection.
+     *
+     * @param cycled
+     *            the folders the pass cycled cleanly, in its order, each with the
+     *            message count its cycle saw
+     */
+    private void fillHeadersBelowMirrors(AccountEntity account, Map<String, Long> cycled) {
+        for (Map.Entry<String, Long> entry : cycled.entrySet()) {
+            String folderName = entry.getKey();
+            if (lockManager.reportAwaited(account.getId())) {
+                log.debug("{} Header fill of {} gives way: a user is waiting for the pass.", LogCategory.SYNC,
+                        LogMasker.maskEmail(account.getEmail()));
+                return;
+            }
+            try {
+                long known = entry.getValue();
+                if (known != FolderSyncOutcome.COUNT_UNKNOWN) {
+                    // Mirrored whole, or to the limit, when the cycle looked: nothing to open.
+                    long local = messageRepository.countByAccountIdAndFolderName(account.getId(), folderName);
+                    if (local >= known || local >= listingDepth()) {
+                        continue;
+                    }
+                }
+                if (!lockManager.tryLockFolder(account.getId(), folderName)) {
+                    continue;
+                }
+                try {
+                    backfillOlderMessages(account, folderName, BackfillKind.HEADER_FILL);
+                } finally {
+                    lockManager.unlockFolder(account.getId(), folderName);
+                }
+            } catch (RuntimeException e) {
+                log.warn("{} Header fill of {} stopped at folder {}: {}", LogCategory.SYNC,
+                        LogMasker.maskEmail(account.getEmail()), folderName, e.getMessage());
+                AuditLog.failure("sync_header_fill", LogMasker.maskEmail(account.getEmail()),
+                        "folder=" + folderName + " " + e.getClass().getSimpleName());
+                return;
             }
         }
     }
@@ -446,15 +529,22 @@ public class MailSyncService {
      * has a standing error use {@link #performFullSyncCycle}; the whole-account
      * pass needs the count as well, because the completion it reports to a waiting
      * user is about the pass, not about a single folder.
+     *
+     * @param serverCount
+     *            the folder's message count as the cycle left it, or
+     *            {@link #COUNT_UNKNOWN}; the header fill reads it to leave a folder
+     *            mirrored whole unopened (#1128)
      */
-    private record FolderSyncOutcome(boolean succeeded, int newMessagesCount) {
+    private record FolderSyncOutcome(boolean succeeded, int newMessagesCount, long serverCount) {
+
+        private static final long COUNT_UNKNOWN = -1;
 
         private static FolderSyncOutcome failed(int newMessagesCount) {
-            return new FolderSyncOutcome(false, newMessagesCount);
+            return new FolderSyncOutcome(false, newMessagesCount, COUNT_UNKNOWN);
         }
 
         private FolderSyncOutcome plusDownloaded(int extra) {
-            return extra == 0 ? this : new FolderSyncOutcome(succeeded, newMessagesCount + extra);
+            return extra == 0 ? this : new FolderSyncOutcome(succeeded, newMessagesCount + extra, serverCount);
         }
     }
 
@@ -608,14 +698,16 @@ public class MailSyncService {
             // extra IMAP roundtrip for at least the cache TTL. Wrapped so a failure to
             // read the count does not pollute last_error after an otherwise successful
             // cycle.
+            long serverCount = FolderSyncOutcome.COUNT_UNKNOWN;
             try {
-                folderCountCache.put(account.getId(), folderName, folder.getMessageCount());
+                serverCount = folder.getMessageCount();
+                folderCountCache.put(account.getId(), folderName, serverCount);
             } catch (MessagingException e) {
                 log.debug("{} Failed to refresh folder count cache for {} ({}); read path will refresh next time.",
                         LogCategory.SYNC, folderName, e.getMessage());
             }
 
-            return new FolderSyncOutcome(true, totalDownloaded);
+            return new FolderSyncOutcome(true, totalDownloaded, serverCount);
         } catch (Exception e) {
             outcome = MailMetrics.OUTCOME_FAILURE;
             if (TransientMailErrors.isTransient(e)) {
@@ -1112,7 +1204,7 @@ public class MailSyncService {
             performFullSyncCycle(account, folderName);
 
             if (backfill) {
-                backfillOlderMessages(account, folderName);
+                backfillOlderMessages(account, folderName, BackfillKind.FIRST_PAGE);
             }
         } finally {
             if (guarded) {
@@ -1123,10 +1215,38 @@ public class MailSyncService {
     }
 
     /**
-     * Extends the local mirror one batch further back in history. Private because
-     * the only caller is {@link #syncAndBackfill}, which already holds the
-     * per-folder lock that this body assumes — an outside caller could not honour
-     * that precondition.
+     * Why the mirror is extended into the past, which sets the step and names the
+     * extension in the log.
+     */
+    private enum BackfillKind {
+        /** The first page of a folder was listed ({@link #syncAndBackfill}). */
+        FIRST_PAGE("History backfill", "sync_backfill"),
+        /** The scheduled pass fills what it syncs (#1128). */
+        HEADER_FILL("Header fill", "sync_header_fill");
+
+        private final String label;
+        private final String auditEvent;
+
+        BackfillKind(String label, String auditEvent) {
+            this.label = label;
+            this.auditEvent = auditEvent;
+        }
+    }
+
+    /**
+     * Extends the local mirror one step further back in history: the
+     * {@code backfill-batch-size} messages below its edge when the first page of a
+     * folder is listed, the {@code header-fill-batch-size} ones when the scheduled
+     * pass fills it, and never past the local window limit. Private because both
+     * callers, {@link #syncFolder} and {@link #fillHeadersBelowMirrors}, hold the
+     * per-folder lock this body assumes — an outside caller could not honour that
+     * precondition.
+     * <p>
+     * In windows of {@code window-size}, newest first, as the lazy page fetch takes
+     * its range: one {@code getMessages} and one FETCH hold a window, and a step
+     * cut short (a refused budget, a dropped connection) has stored the windows
+     * next to the mirror, so it stays contiguous and the next step goes on from its
+     * new edge.
      * <p>
      * The batch is addressed by IMAP sequence number, not by a UID window below the
      * oldest local UID. The UID space is sparse — messages moved or deleted years
@@ -1135,18 +1255,21 @@ public class MailSyncService {
      * the local minimum does not move, and the next folder open computes the very
      * same empty range: an IMAP round trip per folder open that can never make
      * progress, and never reaches the older mail it is supposed to fetch. Sequence
-     * numbers are dense and contiguous (RFC 3501), so a batch below the local edge
-     * always covers exactly {@code mail.client.sync.backfill-batch-size} real
-     * messages and the mirror grows on every pass. Same reasoning, and the same
-     * fix, as {@code MessageDownloader.downloadInitialWindowBySequence}, which
-     * moved the initial window off UIDs for this exact reason.
+     * numbers are dense and contiguous (RFC 3501), so a step below the local edge
+     * always covers exactly as many real messages as it asks for, and the mirror
+     * grows on every pass. Same reasoning, and the same fix, as
+     * {@code MessageDownloader.downloadInitialWindowBySequence}, which moved the
+     * initial window off UIDs for this exact reason.
      * <p>
      * The local edge sits at sequence {@code messageCount - localCount}: the read
      * path maintains "local = the newest localCount server positions, contiguous"
      * (see {@link #fetchServerCountAndEnsurePageLocally}), so the position directly
      * below the mirror is where history continues.
      */
-    private void backfillOlderMessages(AccountEntity account, String folderName) {
+    private void backfillOlderMessages(AccountEntity account, String folderName, BackfillKind why) {
+        int step = why == BackfillKind.HEADER_FILL
+                ? mailProps.sync().headerFillBatchSize()
+                : mailProps.sync().backfillBatchSize();
         imapFolderService.executeInFolder(account.getId(), Lane.BACKGROUND, folderName, Folder.READ_ONLY,
                 (folder, uidFolder) -> {
                     /*
@@ -1155,26 +1278,31 @@ public class MailSyncService {
                      * computation, or the range overlaps UIDs that are already saved.
                      */
                     long localCount = messageRepository.countByAccountIdAndFolderName(account.getId(), folderName);
-                    int windowLimit = mailProps.sync().localWindowLimit();
-                    if (localCount >= windowLimit) {
+                    long depth = listingDepth();
+                    if (localCount >= depth) {
                         /*
                          * At the cap, MailboxMaintenanceService prunes the oldest rows after every
                          * folder cycle. Backfilling past it would hand the pruner exactly the batch
                          * just downloaded, and the two would trade the same messages back and forth for
-                         * as long as the user keeps opening the folder.
+                         * as long as the user keeps opening the folder, or the pass keeps filling it.
                          */
-                        log.debug("{} Backfill of {} stops at the local window limit ({} rows).", LogCategory.SYNC,
-                                folderName, windowLimit);
+                        log.debug("{} {} of {} stops at the local window limit ({} rows).", LogCategory.SYNC, why.label,
+                                folderName, depth);
                         return null;
                     }
 
                     try {
-                        long endSeq = folder.getMessageCount() - localCount;
+                        long count = folder.getMessageCount();
+                        long endSeq = count - localCount;
                         if (endSeq < 1) {
                             // The mirror already reaches the oldest message on the server.
                             return null;
                         }
-                        long startSeq = Math.max(1L, endSeq - mailProps.sync().backfillBatchSize() + 1L);
+                        // How many of the newest positions are local after the step: the step, the
+                        // folder and the limit, whichever ends first. Below the limit for the same
+                        // reason the guard above stops at it.
+                        long target = Math.min(Math.min(localCount + step, count), depth);
+                        long startSeq = Math.max(1L, count - target + 1L);
 
                         // USER = "do not change the existing role". Backfill targets an
                         // already-synced folder whose role was set by performFullSyncCycle.
@@ -1183,13 +1311,18 @@ public class MailSyncService {
                         FolderSyncContext ctx = new FolderSyncContext(account, folderName, folder, uidFolder,
                                 syncState);
 
-                        int fetched = messageDownloader.downloadSequenceRange(ctx, (int) startSeq, (int) endSeq);
-                        log.info("{} History backfill of {}: sequence {}-{}, {} message(s) added.", LogCategory.SYNC,
+                        int window = mailProps.sync().windowSize();
+                        int fetched = 0;
+                        for (long high = endSeq; high >= startSeq; high -= window) {
+                            long low = Math.max(startSeq, high - window + 1L);
+                            fetched += messageDownloader.downloadSequenceRange(ctx, (int) low, (int) high);
+                        }
+                        log.info("{} {} of {}: sequence {}-{}, {} message(s) added.", LogCategory.SYNC, why.label,
                                 folderName, startSeq, endSeq, fetched);
                     } catch (MessagingException e) {
-                        log.error("{} Error during folder backfill {}: {}", LogCategory.SYNC, folderName,
+                        log.error("{} Error during {} of folder {}: {}", LogCategory.SYNC, why.label, folderName,
                                 e.getMessage());
-                        AuditLog.failure("sync_backfill", LogMasker.maskEmail(account.getEmail()),
+                        AuditLog.failure(why.auditEvent, LogMasker.maskEmail(account.getEmail()),
                                 "folder=" + folderName + " " + e.getClass().getSimpleName());
                     }
                     return null;

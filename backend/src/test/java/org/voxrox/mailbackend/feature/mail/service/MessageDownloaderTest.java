@@ -93,7 +93,7 @@ class MessageDownloaderTest {
         syncState.setUidValidity(1L);
 
         SyncProperties sync = new SyncProperties(100, 200, Duration.ofMinutes(5), Duration.ofSeconds(10), 50, 30, 300,
-                4, 256, 200, Duration.ofMinutes(30), Duration.ofSeconds(30), java.time.Duration.ofHours(1));
+                4, 256, 200, Duration.ofMinutes(30), Duration.ofSeconds(30), java.time.Duration.ofHours(1), 500);
         // lenient — tests with an empty folder / no download never ask for sync
         // properties or the transaction template. Strict would flag them as unused.
         lenient().when(mailProps.sync()).thenReturn(sync);
@@ -272,7 +272,7 @@ class MessageDownloaderTest {
 
         /** Windows of two UIDs and a local window of three messages. */
         private final SyncProperties small = new SyncProperties(2, 200, Duration.ofMinutes(5), Duration.ofSeconds(10),
-                50, 30, 3, 4, 256, 200, Duration.ofMinutes(30), Duration.ofSeconds(30), Duration.ofHours(1));
+                50, 30, 3, 4, 256, 200, Duration.ofMinutes(30), Duration.ofSeconds(30), Duration.ofHours(1), 500);
 
         @Test
         @DisplayName("Past the window only the newest new messages come down, and the rows below them go")
@@ -642,7 +642,7 @@ class MessageDownloaderTest {
 
         /** A local window of three messages, batches of 50. */
         private final SyncProperties small = new SyncProperties(2, 200, Duration.ofMinutes(5), Duration.ofSeconds(10),
-                50, 30, 3, 4, 256, 200, Duration.ofMinutes(30), Duration.ofSeconds(30), Duration.ofHours(1));
+                50, 30, 3, 4, 256, 200, Duration.ofMinutes(30), Duration.ofSeconds(30), Duration.ofHours(1), 500);
 
         /**
          * B1-14: a gap as wide as the folder — a catch-up that ended mid-way, or
@@ -705,7 +705,7 @@ class MessageDownloaderTest {
 
         /** A local window of three messages, batches of 50. */
         private final SyncProperties small = new SyncProperties(2, 200, Duration.ofMinutes(5), Duration.ofSeconds(10),
-                50, 30, 3, 4, 256, 200, Duration.ofMinutes(30), Duration.ofSeconds(30), Duration.ofHours(1));
+                50, 30, 3, 4, 256, 200, Duration.ofMinutes(30), Duration.ofSeconds(30), Duration.ofHours(1), 500);
 
         @Test
         @DisplayName("A message whose move waits is not stored again, under the UIDVALIDITY it was fetched with")
