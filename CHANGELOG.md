@@ -26,6 +26,18 @@ Entries before 2026-09-17 predate that split and are left as written.
   its updater after publishing, with no migration to run and a clean log scan
   (#1132).
 
+### Backend
+
+- The first message delivered into an Inbox or Newsletters folder that had
+  never held a message when the app first synced it is now announced, in the
+  app and with a Windows notification. Such a folder left its first sync no
+  message number to record, which is also how a folder never synced looks, so
+  the next sync took that message for a first sync's window, the mailbox's
+  history, which is never announced. A new address's Inbox and a newly created
+  Newsletters folder are where it happened. A first sync's window is still
+  never announced, nor is the one that rebuilds a folder after its server
+  renumbered it.
+
 ## [0.2.2] - 2026-12-15
 
 ### Tauri / Release

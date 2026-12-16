@@ -76,8 +76,10 @@
   },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "af71eda90b60b7450fb819fd8db6bb055929300f",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "28c7df50021f48115594b4c3aeaf263749d5ba0c"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "60da8cccbaf082f0282fda6c5f341668b6d6813e",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "28c7df50021f48115594b4c3aeaf263749d5ba0c",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/entity/FolderSyncStateEntity.java": "931699da0c17b38e4ccea4aeb9adc5002331a1ae",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/FolderSyncStateRepository.java": "ab4af60e3ea5f6590a8352d8d25885ce90cd4ded"
     },
     "acknowledgements": [
       {
@@ -87,6 +89,10 @@
       {
         "date": "2026-12-13",
         "note": "#1118: FlagSyncService, FolderSyncContext and MailSyncService under feature/mail/service, and MessageRepository. The folder cycle counts the local rows it changed without downloading them, the flag updates and the deletions it already ran, and publishes the count with MailSyncCompletedEvent, so the listener broadcasts sync_completed for such a cycle too. updateFlagsIfChanged and deleteAllByAccountIdAndFolderNameAndUidIn return their row counts, and the reconciliation's WHERE now skips a row whose only differing flag is one pending_flag_writes holds: those rows were written with the values they had, so the values every cycle leaves are the same, and the count says whether the user's copy changed (MessageRepositoryIT). No IMAP command, bound, timeout, lock, retry, lane or transaction boundary moves; a cycle that changed nothing broadcasts nothing, as before (MailSyncGreenMailIT). Every changed line was read. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-16",
+        "note": "The first message into a folder empty at its first sync was never announced as arrived: MessageDownloader, MailSyncService, FlagSyncService and SyncStateService under feature/mail/service, FolderSyncStateEntity and FolderSyncStateRepository. takesInitialWindow now reads a folder with no recorded uid but a completed cycle (last_sync_at set) as mirrored, so a folder that had never held a message (UIDNEXT 1) continues with a UID range from 1 instead of the sequence window; that range is the same downloadRangeInternal every incremental sync runs, with its local-window bound (B1-14). The UIDVALIDITY reset of §3 ('UIDVALIDITY is cross-checked') now also clears last_sync_at, in the single UPDATE of resetForUidValidityChange and in memory, and the pass that resets no longer stamps it, so the rebuild still starts from the initial window; the reset still runs at the start of each cycle and still clears the local cache, as the audit states. setLastSyncAt takes a nullable value. No IMAP command, bound, timeout, lock, retry, lane or transaction boundary moves (MailSyncGreenMailIT, FolderSyncStateRepositoryIT). Every changed line was read. Verdict unchanged."
       }
     ]
   },

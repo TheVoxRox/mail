@@ -890,7 +890,13 @@ class MailSyncServiceTest {
         void noBackfillAtLocalWindowLimit() throws Exception {
             Folder folder = mock(Folder.class);
             stubSyncProperties();
-            stubExecuteInFolderRunCallback(folder);
+            // The backfill's open alone: a cycle that runs to its end refreshes the cached
+            // server count from the folder, and only the backfill's guard is under test.
+            when(imapFolderService.executeInFolder(eq(ACCOUNT_ID), any(), any(String.class), anyInt(), any()))
+                    .thenAnswer(inv -> {
+                        org.voxrox.mailbackend.feature.mail.service.ImapFolderAction<?> action = inv.getArgument(4);
+                        return action.apply(folder, mock(UIDFolder.class));
+                    });
             when(messageRepository.countByAccountIdAndFolderName(ACCOUNT_ID, "INBOX")).thenReturn(300L);
 
             service.syncAndBackfill(account, "INBOX", 0);
@@ -1632,6 +1638,42 @@ class MailSyncServiceTest {
                     3, 0);
 
             assertThat(event.arrivedMessagesCount()).isEqualTo(3);
+        }
+
+        @Test
+        @DisplayName("An inbox mirrored empty has a mirror all the same: the first mail into it has arrived")
+        void firstMailIntoAnInboxMirroredEmptyHasArrived() throws Exception {
+            // A folder that has never held a message (UIDNEXT 1) records no uid at its
+            // first sync; the completed cycle is what says it has been mirrored.
+            FolderSyncStateEntity mirroredEmpty = state("INBOX", FolderRole.INBOX, 0L);
+            mirroredEmpty.setLastSyncAt(LocalDateTime.now().minusMinutes(5));
+
+            MailSyncCompletedEvent event = runCycle(mirroredEmpty, FolderRole.INBOX, 1, 0);
+
+            assertThat(event.arrivedMessagesCount()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("A pass that discards the mirror after a UIDVALIDITY change leaves the folder as never synced")
+        void uidValidityResetLeavesTheFolderUnsynced() throws Exception {
+            FolderSyncStateEntity state = state("INBOX", FolderRole.INBOX, MIRRORED_UP_TO);
+            state.setLastSyncAt(LocalDateTime.now().minusMinutes(5));
+            stubExecuteInFolderRunCallback(mock(Folder.class));
+            stubTransactionTemplateExecuteRunCallback();
+            when(syncStateService.getOrCreateState(ACCOUNT_ID, "INBOX", FolderRole.INBOX)).thenReturn(state);
+            when(flagSyncService.handleUidValidity(any())).thenAnswer(invocation -> {
+                // The reset as FlagSyncService leaves the state it was handed.
+                FolderSyncStateEntity reset = invocation.<FolderSyncContext>getArgument(0).syncState();
+                reset.setLastKnownUid(0L);
+                reset.setLastSyncAt(null);
+                return false;
+            });
+
+            assertThat(service.performFullSyncCycle(account, "INBOX", FolderRole.INBOX)).isTrue();
+
+            verify(syncStateService, never()).touchLastSyncAt(any(), any());
+            assertThat(MessageDownloader.takesInitialWindow(state)).as("the next pass rebuilds from the initial window")
+                    .isTrue();
         }
 
         @Test

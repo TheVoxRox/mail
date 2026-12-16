@@ -106,10 +106,15 @@ public interface FolderSyncStateRepository extends JpaRepository<FolderSyncState
     void forgetModseqBaseline(@Param("accountId") Long accountId, @Param("folderName") String folderName);
 
     /**
-     * Resets the folder after a server-side UIDValidity change: new UIDValidity +
-     * zero {@code lastKnownUid}. Atomic, a single UPDATE.
+     * Resets the folder after a server-side UIDValidity change: new UIDValidity,
+     * and otherwise the state of a folder never synced — zero {@code lastKnownUid},
+     * no MODSEQ baseline, no completed cycle. Atomic, a single UPDATE. The cycle is
+     * what {@code MessageDownloader.takesInitialWindow} reads beside the uid, so
+     * the rebuilt mirror's first download is its initial window and not mail that
+     * has arrived.
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("UPDATE FolderSyncStateEntity s SET s.uidValidity = :v, s.lastKnownUid = 0, s.lastKnownModseq = NULL WHERE s.id = :id")
+    @Query("UPDATE FolderSyncStateEntity s SET s.uidValidity = :v, s.lastKnownUid = 0, s.lastKnownModseq = NULL, "
+            + "s.lastSyncAt = NULL WHERE s.id = :id")
     void resetForUidValidityChange(@Param("id") Long id, @Param("v") Long uidValidity);
 }

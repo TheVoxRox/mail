@@ -65,6 +65,7 @@ public class FlagSyncService {
             ctx.syncState().setLastKnownUid(0L);
             ctx.syncState().setUidValidity(serverUidValidity);
             ctx.syncState().setLastKnownModseq(null);
+            ctx.syncState().setLastSyncAt(null);
             return false;
         }
 

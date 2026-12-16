@@ -141,8 +141,9 @@ public class SyncStateService {
     }
 
     /**
-     * Resets the state after a server UIDValidity change: new validity + reset of
-     * {@code lastKnownUid} to 0 in a single UPDATE.
+     * Resets the state after a server UIDValidity change to that of a folder never
+     * synced, under the new validity, in a single UPDATE (see
+     * {@link FolderSyncStateRepository#resetForUidValidityChange}).
      */
     @Transactional
     public void resetForUidValidityChange(Long syncStateId, Long newUidValidity) {

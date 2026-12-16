@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import jakarta.mail.FetchProfile;
@@ -178,6 +179,7 @@ class FlagSyncServiceTest {
             when(uidFolder.getUIDValidity()).thenReturn(999999L);
             syncState.setUidValidity(123456L);
             syncState.setLastKnownModseq(42L);
+            syncState.setLastSyncAt(LocalDateTime.now());
 
             boolean ok = service.handleUidValidity(ctx);
 
@@ -185,6 +187,9 @@ class FlagSyncServiceTest {
             assertThat(syncState.getLastKnownUid()).isEqualTo(0L); // reset (in-memory mirror)
             assertThat(syncState.getUidValidity()).isEqualTo(999999L); // new validity (in-memory mirror)
             assertThat(syncState.getLastKnownModseq()).isNull(); // modseq is reset as well
+            // ...and the completed cycle, so the rebuilt window is not mail that arrived
+            assertThat(syncState.getLastSyncAt()).isNull();
+            assertThat(MessageDownloader.takesInitialWindow(syncState)).isTrue();
             verify(maintenanceService).clearLocalCache(ACCOUNT_ID, FOLDER);
             verify(syncStateService).resetForUidValidityChange(SYNC_STATE_ID, 999999L);
         }

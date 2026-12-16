@@ -580,14 +580,21 @@ public class MailSyncService {
             }
 
             /*
-             * Targeted UPDATE — last_sync_at is purely informational and sync is serialized
-             * per (account, folder) via SyncLockManager. Calling save(detached) would fail
-             * on the optimistic lock because the version was already bumped in
-             * handleUidValidity / saveMessagesBatchAtomic earlier in the cycle.
+             * Targeted UPDATE — sync is serialized per (account, folder) via
+             * SyncLockManager. Calling save(detached) would fail on the optimistic lock
+             * because the version was already bumped in handleUidValidity /
+             * saveMessagesBatchAtomic earlier in the cycle.
+             *
+             * Not after a UIDVALIDITY reset: that pass has discarded the mirror and left
+             * the state of a folder never synced, and a completed cycle is what tells a
+             * folder mirrored empty from one never mirrored (takesInitialWindow). Stamped
+             * here, the rebuilt window the next pass downloads would count as arrived.
              */
-            LocalDateTime now = LocalDateTime.now();
-            syncStateService.touchLastSyncAt(ctx.syncState().getId(), now);
-            ctx.syncState().setLastSyncAt(now);
+            if (uidValidityOk) {
+                LocalDateTime now = LocalDateTime.now();
+                syncStateService.touchLastSyncAt(ctx.syncState().getId(), now);
+                ctx.syncState().setLastSyncAt(now);
+            }
 
             maintenanceService.enforceLocalWindowLimitAsync(ctx.getAccountId(), ctx.folderName());
 

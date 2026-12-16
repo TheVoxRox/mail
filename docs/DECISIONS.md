@@ -666,9 +666,10 @@ tray kept announcing new messages.
 - **What counts:** only mail that has arrived, `arrivedMessagesCount` on
   `sync_completed`: downloaded above the folder's existing mirror into a folder
   whose stored role delivers new mail (`FolderRole.deliversNewMail`: Inbox,
-  Newsletters). Never a first sync's window or the rebuild after a UIDVALIDITY
-  change, a mirror of Sent, Drafts, Junk or Trash, or holes refilled inside the
-  mirror. The in-app toast counted every download until the follow-up the
+  Newsletters). An empty mirror is a mirror too: the first message into a
+  folder that had never held one when it was first synced has arrived. Never a
+  first sync's window or the rebuild after a UIDVALIDITY change, a mirror of
+  Sent, Drafts, Junk or Trash, or holes refilled inside the mirror. The in-app toast counted every download until the follow-up the
   same day, and now counts the same: inside the window it said "1 nová
   zpráva" in Sent for the message the user had just sent, and read a first
   sync out folder by folder.
