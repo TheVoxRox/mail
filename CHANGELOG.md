@@ -21,9 +21,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Backend
 
-- New mail in the Inbox is downloaded and announced within seconds of
-  arriving, where the server supports IMAP IDLE (Gmail and Outlook do), instead
-  of at the next five-minute sync, which came on average two and a half minutes
+- New mail in the Inbox is downloaded and announced within about half a
+  minute of arriving, where the server supports IMAP IDLE (Gmail and Outlook
+  do, Seznam does not), instead of at the next five-minute sync, which came on average two and a half minutes
   late: too late for a sign-in code, and for a screen-reader user an
   announcement that interrupts whatever they moved on to. Each such account
   keeps one more connection open to its server, on which the server announces
@@ -53,6 +53,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   first sync. That seed only worked around the empty-Inbox fault fixed under
   Backend; without it, the first test to deliver checks the fix over IDLE
   (#1134).
+- The Inbox watch measured on real accounts: Gmail announces new mail over
+  IDLE 24 to 30 seconds after receiving it, and Seznam does not advertise IDLE
+  even after sign-in. The changelog entry and the privacy policy now say
+  "within about half a minute" instead of "within seconds", and
+  `docs/DECISIONS.md` records the measurement (#1135).
 
 ## [0.2.2] - 2026-12-15
 

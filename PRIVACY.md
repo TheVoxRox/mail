@@ -1,6 +1,6 @@
 # Zásady ochrany soukromí — VoxRox Mail
 
-_Verze: 2026-12-15. Tato verze je předběžná: ještě nebyla schválena právníkem —
+_Verze: 2026-12-16. Tato verze je předběžná: ještě nebyla schválena právníkem —
 viz sekce „Otevřené body“ na konci dokumentu._
 
 _English version: [PRIVACY.en.md](PRIVACY.en.md)._
@@ -99,8 +99,8 @@ Aplikace zahájí síťovou komunikaci jen v těchto případech:
    na účtu, který přidáte (Gmail, Outlook, Seznam, vlastní server). Pokud to
    server umí (IMAP IDLE), drží aplikace ke stejnému serveru pro každý účet
    ještě jedno spojení otevřené, kterým jí server ohlašuje novou poštu ve
-   složce Doručené, aby dorazila během několika sekund, a ne až při
-   příští synchronizaci. Nic dalšího tím spojením neputuje.
+   složce Doručené, aby dorazila zhruba do půl minuty, a ne až při příští
+   synchronizaci. Nic dalšího tím spojením neputuje.
 2. **OAuth přihlášení (Google, Microsoft)** — pokud zvolíte tento způsob
    přihlášení místo aplikačního hesla. Aplikace otevře váš výchozí prohlížeč
    na přihlašovací stránce poskytovatele, obdrží access token + refresh

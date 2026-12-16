@@ -720,6 +720,15 @@ else.
   connection; neither Gmail nor Outlook advertised it (checked 2026-11-19).
 - **The pass stays**, every five minutes, for the other folders, servers
   without IDLE, and the time a watch is down.
+- **Within about half a minute, not seconds** (measured 2026-12-16 on the
+  dev build). Gmail announced each of three test messages over IDLE 24 to 30
+  seconds after it received them, always on the minute or the half minute,
+  though each was sent from another provider and reached Gmail within a
+  second. From that announcement the app took about six seconds to the
+  Windows notification: the two-second debounce, the Inbox cycle, and the
+  frontend. Gmail's part passes before the announcement leaves the server.
+  Seznam does not advertise IDLE even after sign-in, so its mail still
+  comes with the pass. Outlook was not measured.
 - **No read timeout of its own.** The issue expected one longer than the
   re-issue interval; Angus 2.0.5 already ignores a read timeout while an IDLE
   runs and applies it only after `DONE` (read from its bytecode, held by
