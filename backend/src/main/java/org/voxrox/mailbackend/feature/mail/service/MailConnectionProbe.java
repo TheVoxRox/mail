@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.voxrox.mailbackend.core.config.MailClientProperties;
+import org.voxrox.mailbackend.core.config.mail.ImapProperties;
 import org.voxrox.mailbackend.exception.MailAuthenticationException;
 import org.voxrox.mailbackend.exception.MailConnectionException;
 import org.voxrox.mailbackend.feature.account.dto.AccountConnectionDetails;
@@ -72,7 +73,8 @@ public class MailConnectionProbe {
             Session session = Session.getInstance(props);
             // The same bounded store the connection pool uses — see BoundedImapStore —
             // with a budget of its own: the probe's one connection shares nothing.
-            BoundedImapStore.install(session, protocol, mailProperties.imap(),
+            BoundedImapStore.install(session, protocol, mailProperties.imap().openFolderBudget(),
+                    ImapProperties.OPEN_FOLDER_BUDGET_KEY,
                     new AccountMemoryBudget(mailProperties.imap().accountBudget().toBytes(), accountId));
             store = session.getStore(protocol);
             if (details.authType() == AuthType.OAUTH2) {

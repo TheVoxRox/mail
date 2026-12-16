@@ -105,6 +105,17 @@ public class AccountEntity {
     @Column(name = "sync_paused", nullable = false, insertable = false, updatable = false)
     private boolean syncPaused = false;
 
+    /*
+     * The Inbox watch's crash guard (V5__Idle_watch_crash_guard.sql), read-only
+     * here for the same reason: written only through AccountRepository, from
+     * IdleCrashGuard.
+     */
+    @Column(name = "idle_started_at", insertable = false, updatable = false)
+    private @Nullable LocalDateTime idleStartedAt;
+
+    @Column(name = "idle_crashes", nullable = false, insertable = false, updatable = false)
+    private int idleCrashes = 0;
+
     @OneToOne(mappedBy = "account", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private AccountCredentialEntity credentials;
 
@@ -309,6 +320,18 @@ public class AccountEntity {
 
     public void setSyncPaused(boolean syncPaused) {
         this.syncPaused = syncPaused;
+    }
+
+    public @Nullable LocalDateTime getIdleStartedAt() {
+        return idleStartedAt;
+    }
+
+    public int getIdleCrashes() {
+        return idleCrashes;
+    }
+
+    public void setIdleCrashes(int idleCrashes) {
+        this.idleCrashes = idleCrashes;
     }
 
     public AccountCredentialEntity getCredentials() {

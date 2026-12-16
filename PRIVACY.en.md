@@ -1,6 +1,6 @@
 # Privacy Policy — VoxRox Mail
 
-_Version: 2026-11-24. This version is preliminary: it has not yet been
+_Version: 2026-12-15. This version is preliminary: it has not yet been
 reviewed by a lawyer — see "Open items" at the bottom._
 
 _Česká verze: [PRIVACY.md](PRIVACY.md)._
@@ -101,6 +101,10 @@ The application initiates network traffic only in these cases:
 1. **Connection to your e-mail server (IMAP and SMTP)** — fetching mail,
    sending, folder synchronization. Where exactly the application connects
    depends on the account you add (Gmail, Outlook, Seznam, custom server).
+   Where the server supports it (IMAP IDLE), the application also keeps one
+   connection per account open to that same server, on which the server
+   announces new mail in the Inbox, so that it arrives within seconds rather
+   than at the next synchronization. Nothing else travels over it.
 2. **OAuth login (Google, Microsoft)** — if you choose this login method
    instead of an app password. The application opens your default browser
    on the provider's login page, receives an access token + refresh token,
@@ -156,8 +160,9 @@ stops with it. If you switch **Settings → Appearance → Closing the window** 
 "keep running in the notification area", points 1 and 2 above continue after you
 close the window: the application is only hidden, so it can keep fetching mail
 and announcing new messages (with a Windows notification, see "Windows
-notifications for new mail" above), which means it is still running and still
-connecting to your e-mail server at regular intervals. **The update check
+notifications for new mail" above), which means it is still running, still
+connecting to your e-mail server at regular intervals, and still holding open
+the connection on which the server announces new mail (point 1). **The update check
 (point 3) is not among them** — it runs at most once at startup (and not at
 all if you turned it off) and does not repeat while the application runs,
 whether the window is closed or not. Quit the application

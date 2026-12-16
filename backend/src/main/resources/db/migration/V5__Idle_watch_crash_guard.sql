@@ -1,0 +1,25 @@
+-- =====================================================================
+-- V5 — The crash guard of the Inbox watch (#971).
+--
+-- The backend watches each account's Inbox over IMAP IDLE on a connection
+-- of its own, which stays open and reads whatever the server sends. A
+-- response that ends the process there would end it again on every
+-- restart, and the sync's own guard (sync_started_at, sync_crashes and
+-- sync_paused in V1) cannot see it: the watch runs all the time, so
+-- bracketing it as a sync would count every crash against every account
+-- and pause them all.
+--
+-- idle_started_at / idle_crashes: the same pair for the watch
+-- (IdleCrashGuard in feature/mail/service), written only through targeted
+-- UPDATEs in AccountRepository. idle_started_at is set while the account's
+-- watch runs and cleared when it ends; still set at startup, the previous
+-- backend process ended during it. idle_crashes counts the processes in a
+-- row that ended that way when the shell restarted the backend after an
+-- exit it did not ask for. At the limit the Inbox is not watched, and its
+-- mail comes with the scheduled pass, as before the watch existed; the
+-- account's sync is not touched. It goes back to 0 once a watch has seen
+-- its connection answer the end of an IDLE, and at every start the shell
+-- did not report as a restart after a crash.
+-- =====================================================================
+ALTER TABLE accounts ADD COLUMN idle_started_at DATETIME;
+ALTER TABLE accounts ADD COLUMN idle_crashes INTEGER NOT NULL DEFAULT 0;

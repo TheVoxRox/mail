@@ -55,6 +55,9 @@ public class AccountReauthEventListener {
          */
         try {
             imapConnectionManager.removeConnection(event.accountId());
+            // And its Inbox watch's: the watcher finds the account no longer one to
+            // watch and ends, until a new sign-in brings it back to the scheduled pass.
+            imapConnectionManager.closeIdleStore(event.accountId());
             log.info("{} Closed pooled IMAP connections of account {}: it requires a new sign-in and nothing "
                     + "will connect for it until then.", LogCategory.IMAP, event.accountId());
         } catch (RuntimeException e) {

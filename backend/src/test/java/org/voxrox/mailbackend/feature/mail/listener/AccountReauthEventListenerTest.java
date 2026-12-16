@@ -24,13 +24,14 @@ class AccountReauthEventListenerTest {
     private AccountReauthEventListener listener;
 
     @Test
-    @DisplayName("account requires a new sign-in -> both lanes' connections are closed")
+    @DisplayName("account requires a new sign-in -> both lanes' connections and the Inbox watch's are closed")
     void closesConnectionsOfTheAccount() {
         listener.handleRequiresReauth(new AccountRequiresReauthEvent(42L));
 
         // removeConnection, not purgeAccount: the account still exists and can be
         // signed in again; only its connections are dead weight.
         verify(imapConnectionManager).removeConnection(42L);
+        verify(imapConnectionManager).closeIdleStore(42L);
     }
 
     @Test

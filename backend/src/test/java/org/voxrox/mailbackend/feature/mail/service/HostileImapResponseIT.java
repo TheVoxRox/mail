@@ -4,14 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 
 import jakarta.mail.FetchProfile;
 import jakarta.mail.Folder;
@@ -24,6 +29,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.event.EventListener;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.util.AopTestUtils;
 import org.voxrox.mailbackend.core.init.StorageContextInitializer;
@@ -32,6 +40,7 @@ import org.voxrox.mailbackend.feature.account.dto.MailServerSettings;
 import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
 import org.voxrox.mailbackend.feature.account.service.AccountService;
+import org.voxrox.mailbackend.feature.mail.event.FolderCycleRequestedEvent;
 import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
 
 /**
@@ -55,9 +64,15 @@ import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
         // A quarter of the default open-folder budget (B1-14), so the tests of it run
         // in seconds, and show that the configured value is the one in force.
         "mail.client.imap.open-folder-budget=16MB",
+        // The Inbox watch (#971) asks for a cycle at once, so its test can tell its
+        // requests apart, and opens its connection again within a second. Its folder's
+        // budget is a sixteenth of the lanes', so a test can tell the two apart.
+        "mail.client.imap.idle.debounce=1ms", "mail.client.imap.idle.reconnect-delay=200ms",
+        "mail.client.imap.idle.reconnect-max-delay=1s", "mail.client.imap.idle.open-folder-budget=1MB",
         // A context of its own, so the data dir above is the one in use.
         "mail.test-context=HostileImapResponseIT"})
 @ContextConfiguration(initializers = StorageContextInitializer.class)
+@Import(HostileImapResponseIT.CycleRequests.class)
 class HostileImapResponseIT {
 
     private static final Path DATA_DIR = Path.of("target", "test-tmp", "HostileImapResponseIT").toAbsolutePath()
@@ -104,6 +119,22 @@ class HostileImapResponseIT {
     private MailSyncService mailSyncService;
     @Autowired
     private ImapFolderService imapFolderService;
+    @Autowired
+    private InboxIdleService inboxIdleService;
+    @Autowired
+    private CycleRequests cycleRequests;
+
+    /** The cycles of the Inbox the watch asks for (#971). */
+    @TestConfiguration
+    static class CycleRequests {
+
+        final List<FolderCycleRequestedEvent> requests = new CopyOnWriteArrayList<>();
+
+        @EventListener
+        void record(FolderCycleRequestedEvent event) {
+            requests.add(event);
+        }
+    }
 
     private AccountEntity account;
 
@@ -114,6 +145,7 @@ class HostileImapResponseIT {
         SERVER.padUidListingWith();
         SERVER.authenticateWith();
         SERVER.answerFetchWith();
+        SERVER.offerNoIdle();
         account = accountRepository.findByEmail(EMAIL).orElseGet(() -> {
             MailServerSettings server = new MailServerSettings("127.0.0.1", SERVER.port(), true);
             accountService.createAccount(
@@ -663,6 +695,83 @@ class HostileImapResponseIT {
                     java.nio.charset.StandardCharsets.UTF_8);
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    @DisplayName("An IDLE that announces two million messages has the Inbox watch keep no object for each (#971)")
+    void anIdleAnnouncingMillionsKeepsNoMessageEach() throws Exception {
+        /*
+         * With a MessageCountListener on the folder, Angus makes a message object for
+         * every message an EXISTS announces and keeps each while the folder is open;
+         * here that is two million of them, some 400 MB. Without one the folder grows
+         * its two arrays, some 16 MB (B1-3). The count is the largest the protocol lets
+         * through.
+         */
+        SERVER.offerIdle("* " + BoundedImapProtocol.MAX_MESSAGES + " EXISTS");
+        long before = usedHeapAfterGc();
+        int requests = cycleRequests.requests.size();
+        try {
+            inboxIdleService.watch(List.of(account));
+            // The cycle the watch asks for when it opens the Inbox, then the IDLE.
+            awaitWithin(() -> cycleRequests.requests.size() > requests && SERVER.idlesStarted() > 0,
+                    "the watch to open the Inbox and idle");
+            SERVER.announceIdle();
+            // The folder handles the EXISTS before the watch's own handler asks for the
+            // second cycle, so the objects, if any, exist by then.
+            awaitWithin(() -> cycleRequests.requests.size() > requests + 1, "the cycle the EXISTS asks for");
+            long kept = usedHeapAfterGc() - before;
+
+            assertThat(kept).as("bytes the watch keeps after the announcement").isLessThan(100L * 1024 * 1024);
+            assertThat(inboxIdleService.isWatching(account.getId())).as("still watching").isTrue();
+        } finally {
+            SERVER.offerNoIdle();
+            inboxIdleService.stop(account.getId());
+            awaitWithin(() -> !inboxIdleService.isWatching(account.getId()), "the watch to end");
+        }
+    }
+
+    @Test
+    @DisplayName("The Inbox watch's folder keeps to a budget of its own, and its connection is opened again past it")
+    void theWatchKeepsToItsOwnBudget() throws Exception {
+        /*
+         * One flag change after another, 500 to 600 bytes charged each: some 3 MB, past
+         * the watch's 1 MB and well inside the lanes' 16 MB, so only the watch's own
+         * budget refuses them.
+         */
+        SERVER.answerOpenWith("* 10 EXISTS");
+        SERVER.offerIdle(Collections.nCopies(6_000, "* 1 FETCH (FLAGS (\\Seen))").toArray(String[]::new));
+        int idles = SERVER.idlesStarted();
+        try {
+            inboxIdleService.watch(List.of(account));
+            awaitWithin(() -> SERVER.idlesStarted() > idles, "the watch to idle");
+            SERVER.announceIdle();
+
+            // Refused, the connection is closed, and the watch opens another and idles.
+            awaitWithin(() -> SERVER.idlesStarted() > idles + 1, "the watch to open its connection again");
+            assertThat(inboxIdleService.isWatching(account.getId())).as("still watching").isTrue();
+        } finally {
+            SERVER.offerNoIdle();
+            inboxIdleService.stop(account.getId());
+            awaitWithin(() -> !inboxIdleService.isWatching(account.getId()), "the watch to end");
+        }
+    }
+
+    private static long usedHeapAfterGc() throws InterruptedException {
+        for (int i = 0; i < 3; i++) {
+            System.gc();
+            Thread.sleep(50);
+        }
+        return ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
+    }
+
+    private static void awaitWithin(BooleanSupplier condition, String what) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("Timed out waiting for " + what);
+            }
+            Thread.sleep(20);
         }
     }
 
