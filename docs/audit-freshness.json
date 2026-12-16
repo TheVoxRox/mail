@@ -51,7 +51,7 @@
   "docs/API_SURFACE_AUDIT.md": {
     "reviewedTrees": {
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "c45d2e8a352d745e3094d8e81f76c94cdb5865ee",
-      "backend/src/main/resources/application.properties": "05a01857a6e36ad39bcce68f5d1b87581bd63432"
+      "backend/src/main/resources/application.properties": "c413e3360b3a15e533090690a6108924b07d63a4"
     },
     "acknowledgements": [
       {
