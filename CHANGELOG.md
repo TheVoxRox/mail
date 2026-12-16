@@ -49,6 +49,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   installation of 0.2.2-beta.3 on the beta channel took this release through
   its updater after publishing, with no migration to run and a clean log scan
   (#1132).
+- `InboxIdleGreenMailIT` no longer delivers a message before the account's
+  first sync. That seed only worked around the empty-Inbox fault fixed under
+  Backend; without it, the first test to deliver checks the fix over IDLE.
 
 ## [0.2.2] - 2026-12-15
 

@@ -144,20 +144,22 @@ class InboxIdleGreenMailIT {
         proxy.restore();
         user = greenMail.setUser(EMAIL, LOGIN, PASSWORD);
         account = accountRepository.findByEmail(EMAIL).orElseGet(() -> {
-            // An Inbox that is empty when it is first synced records no uid, and the
-            // first mail into it is then the initial window rather than an arrival.
-            deliver("Before the watch");
+            /*
+             * The Inbox has never held a message when the account's first pass below syncs
+             * it, so whichever test delivers first delivers into a mirror that is empty:
+             * that mail has arrived as much as any later one.
+             */
             MailServerSettings server = new MailServerSettings("127.0.0.1", proxy.port(), true);
             accountService.createAccount(
                     new AccountCreateRequest("IDLE IT", null, EMAIL, null, server, server, LOGIN, PASSWORD));
             return accountRepository.findByEmail(EMAIL).orElseThrow();
         });
         /*
-         * The mirror exists before the watch begins, so what comes later is mail that
-         * arrived, not the first sync's window. Through the scheduled pass, on the
-         * service itself rather than its @Async proxy: that pass is what records the
-         * Inbox as the folder that delivers new mail, and only mail delivered there is
-         * announced.
+         * The mirror exists before the watch begins, empty or not, so what comes later
+         * is mail that arrived, not the first sync's window. Through the scheduled
+         * pass, on the service itself rather than its @Async proxy: that pass is what
+         * records the Inbox as the folder that delivers new mail, and only mail
+         * delivered there is announced.
          */
         MailSyncService direct = AopTestUtils.getUltimateTargetObject(mailSyncService);
         direct.syncAllFolders(accountRepository.findById(account.getId()).orElseThrow(), SyncTrigger.SCHEDULED);
