@@ -58,6 +58,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   even after sign-in. The changelog entry and the privacy policy now say
   "within about half a minute" instead of "within seconds", and
   `docs/DECISIONS.md` records the measurement (#1135).
+- The independent pass over the Inbox watch: IMAP/SMTP audit 2.6 re-verifies
+  2.5, #1101, #1118 and #1134 against `f5f70465`, clearing four
+  acknowledgements. One claim corrected, how soon a dead watch connection is
+  replaced (some eleven minutes, not ten), and two `InboxIdleServiceTest`
+  cases now hold the reconnect wait that doubles (#1136).
 
 ## [0.2.2] - 2026-12-15
 

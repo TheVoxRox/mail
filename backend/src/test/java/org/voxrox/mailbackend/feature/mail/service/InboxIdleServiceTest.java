@@ -3,6 +3,7 @@ package org.voxrox.mailbackend.feature.mail.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -21,6 +22,8 @@ import java.util.function.BooleanSupplier;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Store;
 
+import org.eclipse.angus.mail.imap.IMAPFolder;
+import org.eclipse.angus.mail.imap.IMAPStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,6 +45,7 @@ class InboxIdleServiceTest {
     private static final Long ACCOUNT_ID = 3L;
     private static final Duration LONG = Duration.ofHours(1);
     private static final Duration DEBOUNCE = Duration.ofMillis(50);
+    private static final Duration RECONNECT = Duration.ofMillis(100);
 
     private final ImapConnectionManager connections = mock(ImapConnectionManager.class);
     private final AccountRepository accountRepository = mock(AccountRepository.class);
@@ -187,6 +191,64 @@ class InboxIdleServiceTest {
         assertThat(published).hasSize(2).allSatisfy(
                 event -> assertThat(event).isEqualTo(new FolderCycleRequestedEvent(ACCOUNT_ID, FolderConstants.INBOX)));
         verify(connections, never()).openIdleStore(ACCOUNT_ID);
+    }
+
+    @Test
+    @DisplayName("A server that refuses the connection is asked again after a wait that doubles")
+    void aRefusedConnectionWaitsLongerEachTime() throws Exception {
+        List<Long> attempts = new CopyOnWriteArrayList<>();
+        when(connections.openIdleStore(ACCOUNT_ID)).thenAnswer(_ -> {
+            attempts.add(System.nanoTime());
+            throw new MessagingException("connection refused");
+        });
+        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account()));
+
+        reconnectingService().watch(List.of(account()));
+
+        assertWaitsDouble(attempts);
+    }
+
+    @Test
+    @DisplayName("A server that drops the connection before an IDLE is answered is asked again as rarely as one that refuses it")
+    void aConnectionDroppedAtOnceWaitsLongerEachTime() throws Exception {
+        List<Long> attempts = new CopyOnWriteArrayList<>();
+        IMAPStore store = mock(IMAPStore.class);
+        IMAPFolder inbox = mock(IMAPFolder.class);
+        when(store.hasCapability("IDLE")).thenReturn(true);
+        when(store.getFolder(FolderConstants.INBOX)).thenReturn(inbox);
+        // Signed in and the Inbox open, then the connection goes before the first
+        // IDLE is answered: no better than one that was never opened.
+        doThrow(new MessagingException("connection dropped")).when(inbox).idle();
+        when(connections.openIdleStore(ACCOUNT_ID)).thenAnswer(_ -> {
+            attempts.add(System.nanoTime());
+            return store;
+        });
+        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account()));
+
+        reconnectingService().watch(List.of(account()));
+
+        assertWaitsDouble(attempts);
+    }
+
+    /** A watch whose failed connection is opened again after {@link #RECONNECT}. */
+    private InboxIdleService reconnectingService() {
+        service = new InboxIdleService(connections, accountRepository, published::add,
+                new IdleCrashGuard(accountRepository, mock(Environment.class)), new ImapIdleProperties(true,
+                        Duration.ofMinutes(9), LONG, DEBOUNCE, RECONNECT, LONG, DataSize.ofMegabytes(4)));
+        return service;
+    }
+
+    /**
+     * The waits between the first four attempts are at least one, two and four
+     * times {@link #RECONNECT}. Lower bounds only, so a slow machine cannot fail
+     * it; a wait that did not grow would be about {@link #RECONNECT} each time.
+     */
+    private static void assertWaitsDouble(List<Long> attempts) {
+        await(() -> attempts.size() >= 4, "four attempts");
+        long reconnect = RECONNECT.toNanos();
+        assertThat(attempts.get(1) - attempts.get(0)).as("the first wait").isGreaterThanOrEqualTo(reconnect);
+        assertThat(attempts.get(2) - attempts.get(1)).as("the second wait").isGreaterThanOrEqualTo(2 * reconnect);
+        assertThat(attempts.get(3) - attempts.get(2)).as("the third wait").isGreaterThanOrEqualTo(4 * reconnect);
     }
 
     private static void await(BooleanSupplier condition, String what) {
