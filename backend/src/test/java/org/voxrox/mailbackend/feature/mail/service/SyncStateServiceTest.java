@@ -154,6 +154,36 @@ class SyncStateServiceTest {
     }
 
     @Nested
+    @DisplayName("mirrorName")
+    class MirrorName {
+
+        @Test
+        @DisplayName("Gives INBOX, in any case, the name the sync recorded for the account's Inbox")
+        void givesTheInboxItsRecordedName() {
+            when(syncStateRepository.findFolderNamesByRole(ACCOUNT_ID, FolderRole.INBOX)).thenReturn(List.of("Inbox"));
+
+            assertThat(service.mirrorName(ACCOUNT_ID, "INBOX")).isEqualTo("Inbox");
+            assertThat(service.mirrorName(ACCOUNT_ID, "inbox")).isEqualTo("Inbox");
+        }
+
+        @Test
+        @DisplayName("Keeps INBOX while the sync has recorded no Inbox")
+        void keepsInboxWithNoneRecorded() {
+            when(syncStateRepository.findFolderNamesByRole(ACCOUNT_ID, FolderRole.INBOX)).thenReturn(List.of());
+
+            assertThat(service.mirrorName(ACCOUNT_ID, "INBOX")).isEqualTo("INBOX");
+        }
+
+        @Test
+        @DisplayName("Keeps any other name without asking the database")
+        void keepsOtherNames() {
+            assertThat(service.mirrorName(ACCOUNT_ID, "Inbox/Receipts")).isEqualTo("Inbox/Receipts");
+            assertThat(service.mirrorName(ACCOUNT_ID, "Sent")).isEqualTo("Sent");
+            verify(syncStateRepository, never()).findFolderNamesByRole(any(), any());
+        }
+    }
+
+    @Nested
     @DisplayName("Targeted updates delegate to the repository")
     class TargetedUpdates {
 

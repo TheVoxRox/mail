@@ -797,6 +797,21 @@ class MailSyncServiceTest {
         void activeAccount() {
             account.setActive(true);
             lenient().when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
+            lenient().when(syncStateService.mirrorName(eq(ACCOUNT_ID), any())).thenAnswer(call -> call.getArgument(1));
+        }
+
+        @Test
+        @DisplayName("syncs the Inbox under the name its mirror has, not the INBOX the watch asks for")
+        void syncsTheInboxUnderItsMirrorName() {
+            when(syncStateService.mirrorName(ACCOUNT_ID, "INBOX")).thenReturn("Inbox");
+            when(lockManager.tryLockFolderOrRunAfter(ACCOUNT_ID, "Inbox")).thenReturn(true);
+
+            service.onFolderCycleRequested(new FolderCycleRequestedEvent(ACCOUNT_ID, "INBOX"));
+
+            verify(imapFolderService).executeInFolderResynced(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq("Inbox"), any(),
+                    any());
+            verify(lockManager, never()).tryLockFolderOrRunAfter(ACCOUNT_ID, "INBOX");
+            verify(lockManager).unlockFolder(ACCOUNT_ID, "Inbox");
         }
 
         @Test

@@ -108,5 +108,16 @@
         "note": "#1124: windows-signed-release.yml moves only the pin of actions/setup-node, 7.1.0 to 7.2.0, in its two Setup Node steps (the build job's and the signing job's); 8fccf151 is the commit the upstream v7.2.0 tag names, checked through the GitHub API. The inputs stay node-version 26, with the npm cache in the build job and none in the signing job. 7.2.0 changes how the action resolves Node versions (no prereleases for latest and current aliases, the manifest fetched without hitting the API rate limit, the GitHub token sent to GitHub endpoints) and adds an allow-alpha input this workflow does not set. No signing key, signature, manifest, tag or provenance step moves. Verdict unchanged."
       }
     ]
+  },
+  "docs/IMAP_SMTP_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "39ff1ae57c5522cc4711c114cccf0d26d07f01de"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-16",
+        "note": "#1140: MailSyncService and SyncStateService alone moved under feature/mail/service. A cycle asked for through FolderCycleRequestedEvent now runs under SyncStateService.mirrorName, which gives INBOX in any case the folder name the sync recorded with role INBOX (one read of findFolderNamesByRole in a read-only transaction) and returns any other name unchanged. Before it, the Inbox watch's request for INBOX made an Outlook.com account, whose server lists the Inbox as 'Inbox', sync a second mirror under 'INBOX' with role USER, under a folder lock of its own, so neither the lock's run-after nor the arrival count held for it; measured on a live Outlook.com account the same day. The cycle runs on the same lane and the same lock as before, now the Inbox's own. No connection, lane, timeout, bound, budget, IMAP command, credential or TLS path moves, and the watch is unchanged. Every changed line was read. Verdict unchanged."
+      }
+    ]
   }
 }
