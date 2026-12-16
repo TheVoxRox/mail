@@ -85,14 +85,14 @@
   },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "ca6e87949fea56506001ee6792e47309c92d081a",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "0c4bcf8d3f1b891ea132049f3e02a01f02920b09",
       "backend/src/main/java/org/voxrox/mailbackend/core/config/mail": "89bef2ceeb02b2f77bfa2c84d7a117c70c327feb",
       "backend/src/main/resources/application.properties": "05a01857a6e36ad39bcce68f5d1b87581bd63432"
     },
     "acknowledgements": [
       {
         "date": "2026-12-16",
-        "note": "#1128, recorded by its author as IMAP/SMTP audit 2.7 (§4i): the scheduled pass fills the headers of the folders it syncs, one step of header-fill-batch-size a folder after every cycle, through backfillOlderMessages, now capped at the local window limit and in windows newest first; SyncLockManager.reportAwaited lets the fill give way to a user waiting for the pass; the archive joins the pass's folders; SyncProperties gains the key. No new IMAP command, no change to what a message download parses or keeps. Waits for a separate pass to re-verify it against the code; until then the anchor stays at f5f70465."
+        "note": "#1128, recorded by its author as IMAP/SMTP audit 2.7 (§4i): the scheduled pass fills the headers of the folders it syncs, one step of header-fill-batch-size a folder after every cycle, through backfillOlderMessages, now capped at the local window limit and in windows newest first; SyncLockManager.reportAwaited lets the fill give way to a user waiting for the pass; the archive joins the pass's folders; SyncProperties gains the key; a step that fails is a warning in the log, not an error, since the pass repeats it every five minutes. No new IMAP command, no change to what a message download parses or keeps. Waits for a separate pass to re-verify it against the code; until then the anchor stays at f5f70465."
       }
     ]
   },

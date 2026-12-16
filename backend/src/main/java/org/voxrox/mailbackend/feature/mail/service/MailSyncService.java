@@ -1320,8 +1320,15 @@ public class MailSyncService {
                         log.info("{} {} of {}: sequence {}-{}, {} message(s) added.", LogCategory.SYNC, why.label,
                                 folderName, startSeq, endSeq, fetched);
                     } catch (MessagingException e) {
-                        log.error("{} Error during {} of folder {}: {}", LogCategory.SYNC, why.label, folderName,
-                                e.getMessage());
+                        if (why == BackfillKind.HEADER_FILL) {
+                            // A warning: the pass tries again in five minutes, and a step that keeps
+                            // failing would put an error in the log at every pass.
+                            log.warn("{} Error during {} of folder {}: {}", LogCategory.SYNC, why.label, folderName,
+                                    e.getMessage());
+                        } else {
+                            log.error("{} Error during {} of folder {}: {}", LogCategory.SYNC, why.label, folderName,
+                                    e.getMessage());
+                        }
                         AuditLog.failure(why.auditEvent, LogMasker.maskEmail(account.getEmail()),
                                 "folder=" + folderName + " " + e.getClass().getSimpleName());
                     }
