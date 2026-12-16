@@ -108,5 +108,16 @@
         "note": "#1124: windows-signed-release.yml moves only the pin of actions/setup-node, 7.1.0 to 7.2.0, in its two Setup Node steps (the build job's and the signing job's); 8fccf151 is the commit the upstream v7.2.0 tag names, checked through the GitHub API. The inputs stay node-version 26, with the npm cache in the build job and none in the signing job. 7.2.0 changes how the action resolves Node versions (no prereleases for latest and current aliases, the manifest fetched without hitting the API rate limit, the GitHub token sent to GitHub endpoints) and adds an allow-alpha input this workflow does not set. No signing key, signature, manifest, tag or provenance step moves. Verdict unchanged."
       }
     ]
+  },
+  "docs/IMAP_SMTP_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "ecb00240fecee6ecd8fcbcc3dbb7e39732075fa9"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-16",
+        "note": "#1141, recorded by its author as IMAP/SMTP audit 2.9: ImapFolderExecutor and MailSyncService moved under feature/mail/service, and TransientMailErrors in its javadoc alone. The folder open's BYE, which Angus reports as a plain MessagingException around iap.ConnectionException, is now a StoreClosedException keeping it as its cause, and logged as a warning; runFolderCycle retries an isClosedConnection error met before its action under the same max-attempts, dropping both lanes' connections between attempts, and records an exhausted one as the folder's failure. isClosedConnection is unchanged, so a connect refused with a BYE greeting, the same Angus shape, is still left to the connect retry (#739). The retry reconnects as the cycle's transient retry already did; no lane, timeout, bound, budget, IMAP command, credential or TLS path moves. Every changed line was read. Verdict unchanged."
+      }
+    ]
   }
 }

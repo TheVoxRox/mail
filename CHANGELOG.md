@@ -55,6 +55,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   one pressed during the fill ends it, so the answer is not held back
   (docs/DECISIONS.md, "The scheduled pass fills the
   headers of the folders it syncs"; IMAP/SMTP audit 2.7) (#1128).
+- A connection the mail server closes just as the sync opens a folder no
+  longer leaves the account showing a sync error for five minutes. The sync
+  reconnected when a connection closed while it read a folder, but not when
+  it closed while the folder was being opened: the sync of the whole account
+  stopped there, the folders after it went unsynced, and the error stood until
+  the next sync. Seen on Outlook.com, which ends a connection once its sign-in
+  token has expired, and on Seznam. The sync now reconnects, with a fresh
+  token, and goes on (IMAP/SMTP audit 2.9) (#1141).
 
 ### Repo
 

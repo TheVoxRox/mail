@@ -1,9 +1,11 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -23,6 +25,8 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.Store;
 import jakarta.mail.UIDFolder;
 
+import org.eclipse.angus.mail.iap.BadCommandException;
+import org.eclipse.angus.mail.iap.ConnectionException;
 import org.eclipse.angus.mail.imap.ResyncData;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,6 +37,7 @@ import org.voxrox.mailbackend.exception.MailOperationException;
 import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
 import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.StoreAction;
+import org.voxrox.mailbackend.util.Throwables;
 
 @ExtendWith(MockitoExtension.class)
 class ImapFolderExecutorTest {
@@ -71,6 +76,49 @@ class ImapFolderExecutorTest {
         MailOperationException ex = assertThrows(MailOperationException.class,
                 () -> executor.executeReadOnly(7L, Lane.BACKGROUND, "INBOX", (_, _) -> null));
         assertEquals(ErrorCode.MAIL_CONNECTION_ERROR, ex.getCode());
+    }
+
+    /**
+     * What {@code IMAPFolder.open} throws when the server ends the session under
+     * the EXAMINE, as Outlook.com did on 2026-12-16 once the OAuth token had
+     * expired: a plain MessagingException around the BYE. The sync retries only a
+     * closed connection, so the open has to report it as one.
+     */
+    @Test
+    void aConnectionClosedUnderTheOpenIsReportedAsAClosedConnection() throws Exception {
+        runActionAgainstStore();
+        when(store.getFolder("Drafts")).thenReturn(folder);
+        when(folder.exists()).thenReturn(true);
+        ConnectionException bye = new ConnectionException("* BYE Session invalidated - AccessTokenExpired");
+        doThrow(new MessagingException(bye.getMessage(), bye)).when(folder).open(anyInt());
+
+        ImapFolderExecutor executor = new ImapFolderExecutor(connectionManager);
+
+        MailOperationException ex = assertThrows(MailOperationException.class,
+                () -> executor.executeReadOnlyResynced(7L, Lane.BACKGROUND, "Drafts", null, (_, _, _) -> null));
+        assertEquals(ErrorCode.MAIL_CONNECTION_ERROR, ex.getCode());
+        assertTrue(TransientMailErrors.isClosedConnection(ex), "a closed connection");
+        // The server's words stay in the chain, for the log and for the cause recorded.
+        assertTrue(Throwables.causalChain(ex).contains(bye), "the BYE kept as a cause");
+    }
+
+    /**
+     * A BAD to the EXAMINE goes the same way through the open, and is a command the
+     * server refused, not a connection it closed.
+     */
+    @Test
+    void aRefusedOpenIsNotAClosedConnection() throws Exception {
+        runActionAgainstStore();
+        when(store.getFolder("INBOX")).thenReturn(folder);
+        when(folder.exists()).thenReturn(true);
+        BadCommandException bad = new BadCommandException("A3 BAD Invalid arguments");
+        doThrow(new MessagingException(bad.getMessage(), bad)).when(folder).open(anyInt());
+
+        ImapFolderExecutor executor = new ImapFolderExecutor(connectionManager);
+
+        MailOperationException ex = assertThrows(MailOperationException.class,
+                () -> executor.executeReadOnlyResynced(7L, Lane.BACKGROUND, "INBOX", null, (_, _, _) -> null));
+        assertFalse(TransientMailErrors.isClosedConnection(ex), "not a closed connection");
     }
 
     @Test
