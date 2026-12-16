@@ -13,7 +13,7 @@ import org.eclipse.angus.mail.imap.IMAPStore;
 import org.eclipse.angus.mail.imap.protocol.IMAPProtocol;
 import org.eclipse.angus.mail.imap.protocol.ListInfo;
 import org.jspecify.annotations.Nullable;
-import org.voxrox.mailbackend.core.config.mail.ImapProperties;
+import org.springframework.util.unit.DataSize;
 
 /**
  * Angus's IMAP store, except that every connection it opens is a
@@ -39,16 +39,18 @@ public final class BoundedImapStore extends IMAPStore {
 
     /**
      * Makes this class the session's store for {@code protocol}, and hands its
-     * connections the open-folder budget (B1-14) and the account's
-     * {@link AccountMemoryBudget} the way Angus hands them everything else, as
-     * session properties they read when they open. Called on every session that
-     * opens an IMAP store, before its {@code getStore}; every session of one
-     * account gets the same {@code account}.
+     * connections the open-folder budget (B1-14) with the name of the setting it
+     * came from, and the account's {@link AccountMemoryBudget} the way Angus hands
+     * them everything else, as session properties they read when they open. Called
+     * on every session that opens an IMAP store, before its {@code getStore}; every
+     * session of one account gets the same {@code account}.
      */
-    static void install(Session session, String protocol, ImapProperties imap, AccountMemoryBudget account)
-            throws NoSuchProviderException {
+    static void install(Session session, String protocol, DataSize openFolderBudget, String openFolderBudgetKey,
+            AccountMemoryBudget account) throws NoSuchProviderException {
         session.getProperties().put("mail." + protocol + "." + BoundedImapProtocol.OPEN_FOLDER_BUDGET_PROPERTY,
-                String.valueOf(imap.openFolderBudget().toBytes()));
+                String.valueOf(openFolderBudget.toBytes()));
+        session.getProperties().put("mail." + protocol + "." + BoundedImapProtocol.OPEN_FOLDER_BUDGET_KEY_PROPERTY,
+                openFolderBudgetKey);
         session.getProperties().put("mail." + protocol + "." + BoundedImapProtocol.ACCOUNT_BUDGET_PROPERTY, account);
         session.setProvider(
                 new Provider(Provider.Type.STORE, protocol, BoundedImapStore.class.getName(), "VoxRox Mail", null));

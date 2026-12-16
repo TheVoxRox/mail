@@ -1,6 +1,6 @@
 # Zásady ochrany soukromí — VoxRox Mail
 
-_Verze: 2026-11-24. Tato verze je předběžná: ještě nebyla schválena právníkem —
+_Verze: 2026-12-15. Tato verze je předběžná: ještě nebyla schválena právníkem —
 viz sekce „Otevřené body“ na konci dokumentu._
 
 _English version: [PRIVACY.en.md](PRIVACY.en.md)._
@@ -96,7 +96,11 @@ Aplikace zahájí síťovou komunikaci jen v těchto případech:
 
 1. **Připojení k vašemu e-mailovému serveru (IMAP a SMTP)** — stahování pošty,
    odesílání, synchronizace složek. Kam přesně se aplikace připojuje záleží
-   na účtu, který přidáte (Gmail, Outlook, Seznam, vlastní server).
+   na účtu, který přidáte (Gmail, Outlook, Seznam, vlastní server). Pokud to
+   server umí (IMAP IDLE), drží aplikace ke stejnému serveru pro každý účet
+   ještě jedno spojení otevřené, kterým jí server ohlašuje novou poštu ve
+   složce Doručené, aby dorazila během několika sekund, a ne až při
+   příští synchronizaci. Nic dalšího tím spojením neputuje.
 2. **OAuth přihlášení (Google, Microsoft)** — pokud zvolíte tento způsob
    přihlášení místo aplikačního hesla. Aplikace otevře váš výchozí prohlížeč
    na přihlašovací stránce poskytovatele, obdrží access token + refresh
@@ -149,8 +153,9 @@ Ve výchozím nastavení zavření okna aplikaci ukončí a síťová komunikace
 spolu s ní. Přepnete-li **Nastavení → Vzhled → Zavření okna** na „nechat běžet
 v oznamovací oblasti“, probíhají body 1 a 2 výše i po zavření okna: aplikace
 se jen skryje, aby dál stahovala poštu a hlásila nové zprávy (oznámením
-Windows, viz „Oznámení Windows o nové poště“ výše) — pořád tedy běží
-a pořád se v pravidelných intervalech připojuje k vašemu e-mailovému serveru.
+Windows, viz „Oznámení Windows o nové poště“ výše) — pořád tedy běží,
+pořád se v pravidelných intervalech připojuje k vašemu e-mailovému serveru
+a pořád drží otevřené spojení, kterým jí server ohlašuje novou poštu (bod 1).
 **Kontrola aktualizací (bod 3) mezi ně nepatří** — ta proběhne nanejvýš jednou
 při spuštění (a vůbec ne, pokud ji máte vypnutou) a za běhu se neopakuje, ať je
 okno zavřené, nebo ne.

@@ -26,6 +26,7 @@ import org.eclipse.angus.mail.util.MailLogger;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.voxrox.mailbackend.core.config.mail.ImapProperties;
 import org.voxrox.mailbackend.exception.MailFailureCause;
 import org.voxrox.mailbackend.util.LogCategory;
 
@@ -424,6 +425,14 @@ final class BoundedImapProtocol extends IMAPProtocol implements AccountMemoryBud
     static final String OPEN_FOLDER_BUDGET_PROPERTY = "voxrox.openfolderbudget";
 
     /**
+     * The session property, under {@code mail.<protocol>.}, that names the setting
+     * the open-folder budget was read from, for the log lines that tell the owner
+     * what to raise: {@code mail.client.imap.open-folder-budget}, or the Inbox
+     * watch's own (#971). {@link BoundedImapStore#install} writes it.
+     */
+    static final String OPEN_FOLDER_BUDGET_KEY_PROPERTY = "voxrox.openfolderbudgetkey";
+
+    /**
      * The session property, under {@code mail.<protocol>.}, that carries the
      * account's {@link AccountMemoryBudget} to the protocol: the object itself, not
      * a string, so that every session of the account hands its connections the same
@@ -467,6 +476,12 @@ final class BoundedImapProtocol extends IMAPProtocol implements AccountMemoryBud
      */
     private final long configuredOpenFolderBudget;
     /*
+     * The setting configuredOpenFolderBudget was read from. Null while the
+     * constructor reads the greeting, like the budget; openFolderBudgetKey() reads
+     * the lanes' then.
+     */
+    private final @Nullable String configuredOpenFolderBudgetKey;
+    /*
      * The account this connection's holdings count against, or null for a session
      * that carries none. Null too while the constructor reads the greeting, which
      * is charged to no account: the connection registers once it exists.
@@ -484,6 +499,7 @@ final class BoundedImapProtocol extends IMAPProtocol implements AccountMemoryBud
             throws IOException, ProtocolException {
         super(name, host, port, props, isSSL, logger);
         configuredOpenFolderBudget = openFolderBudget(props, name);
+        configuredOpenFolderBudgetKey = props.getProperty("mail." + name + "." + OPEN_FOLDER_BUDGET_KEY_PROPERTY);
         account = accountBudget(props, "mail." + name);
         if (account != null) {
             account.opened(this);
@@ -533,6 +549,11 @@ final class BoundedImapProtocol extends IMAPProtocol implements AccountMemoryBud
     private long openFolderBudget() {
         long configured = configuredOpenFolderBudget;
         return configured > 0 ? configured : DEFAULT_OPEN_FOLDER_BUDGET;
+    }
+
+    private String openFolderBudgetKey() {
+        String configured = configuredOpenFolderBudgetKey;
+        return configured != null ? configured : ImapProperties.OPEN_FOLDER_BUDGET_KEY;
     }
 
     /**
@@ -711,7 +732,8 @@ final class BoundedImapProtocol extends IMAPProtocol implements AccountMemoryBud
             if (response instanceof FetchResponse fetch && !oneAtATime) {
                 long budget = openFolderBudget();
                 long before = folder.kept();
-                String overkept = folder.chargeKept(keptBytes(fetch, read.wireSize(), fetchingContent), budget);
+                String overkept = folder.chargeKept(keptBytes(fetch, read.wireSize(), fetchingContent), budget,
+                        openFolderBudgetKey());
                 charged = true;
                 if (overkept != null) {
                     throw refused(overkept);
@@ -719,9 +741,10 @@ final class BoundedImapProtocol extends IMAPProtocol implements AccountMemoryBud
                 // Once per selection, so an honest folder nearing the budget shows in the
                 // log before it is refused.
                 if (before <= budget / 2 && folder.kept() > budget / 2) {
-                    log.warn("{} A folder open on IMAP server {} keeps over half of its {}-byte budget from FETCH "
-                            + "responses (mail.client.imap.open-folder-budget); past it the connection is closed.",
-                            LogCategory.IMAP, host, budget);
+                    log.warn(
+                            "{} A folder open on IMAP server {} keeps over half of its {}-byte budget from FETCH "
+                                    + "responses ({}); past it the connection is closed.",
+                            LogCategory.IMAP, host, budget, openFolderBudgetKey());
                 }
             }
         }
@@ -1674,15 +1697,15 @@ final class BoundedImapProtocol extends IMAPProtocol implements AccountMemoryBud
         }
 
         /**
-         * Charges what one FETCH leaves in the folder against {@code budget}: the
-         * reason to refuse it, or null.
+         * Charges what one FETCH leaves in the folder against {@code budget}, read from
+         * the setting {@code key}: the reason to refuse it, or null.
          */
         @Nullable
-        String chargeKept(long bytes, long budget) {
+        String chargeKept(long bytes, long budget, String key) {
             kept += bytes;
             return kept > budget
                     ? "the FETCH responses kept since the folder was selected passed its budget of " + budget
-                            + " bytes (mail.client.imap.open-folder-budget)"
+                            + " bytes (" + key + ")"
                     : null;
         }
 

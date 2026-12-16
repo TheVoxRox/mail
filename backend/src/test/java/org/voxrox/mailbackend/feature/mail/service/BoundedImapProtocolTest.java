@@ -682,14 +682,14 @@ class BoundedImapProtocolTest {
         }
 
         @Test
-        @DisplayName("What a folder keeps adds up to its budget, and the FETCH that passes it is refused")
+        @DisplayName("What a folder keeps adds up to its budget, and the FETCH that passes it is refused, naming the setting")
         void keptAddsUpToTheBudget() {
             BoundedImapProtocol.SelectionBudget budget = new BoundedImapProtocol.SelectionBudget();
+            String key = "mail.client.imap.idle.open-folder-budget";
 
-            assertThat(budget.chargeKept(600, 1000)).isNull();
-            assertThat(budget.chargeKept(400, 1000)).isNull();
-            assertThat(budget.chargeKept(1, 1000)).contains("budget of 1000 bytes")
-                    .contains("mail.client.imap.open-folder-budget");
+            assertThat(budget.chargeKept(600, 1000, key)).isNull();
+            assertThat(budget.chargeKept(400, 1000, key)).isNull();
+            assertThat(budget.chargeKept(1, 1000, key)).contains("budget of 1000 bytes").contains("(" + key + ")");
         }
 
         /**

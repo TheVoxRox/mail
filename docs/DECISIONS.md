@@ -669,10 +669,10 @@ tray kept announcing new messages.
   Newsletters). An empty mirror is a mirror too: the first message into a
   folder that had never held one when it was first synced has arrived. Never a
   first sync's window or the rebuild after a UIDVALIDITY change, a mirror of
-  Sent, Drafts, Junk or Trash, or holes refilled inside the mirror. The in-app toast counted every download until the follow-up the
-  same day, and now counts the same: inside the window it said "1 nová
-  zpráva" in Sent for the message the user had just sent, and read a first
-  sync out folder by folder.
+  Sent, Drafts, Junk or Trash, or holes refilled inside the mirror. The in-app
+  toast counted every download until the follow-up the same day, and now
+  counts the same: inside the window it said "1 nová zpráva" in Sent for the
+  message the user had just sent, and read a first sync out folder by folder.
 - **What it says:** the count, the account's name and the folder; no sender,
   no subject. The account's address is added only where another account has
   the same name — the default name is the capitalised domain, so two Gmail
@@ -698,6 +698,63 @@ the notification centre would need a COM activator the installer registers.
 opt-in of its own, given the lock screen), the click from the notification
 centre turns out to be needed, or notifications for Newsletters prove
 unwanted.
+
+### New Inbox mail is watched over IDLE, beside the scheduled pass
+
+**Decided 2026-12-15** (#971). The notification of #886 came as late as the
+five-minute pass behind it, about two and a half minutes after the message
+reached the server on average, which someone waiting for a sign-in code
+notices, and a screen-reader user hears once they have moved on to something
+else.
+
+- **Mechanism:** one more IMAP connection per account, where the server
+  advertises IDLE after sign-in, that holds the Inbox open read-only and idles
+  on it (`InboxIdleService`). It downloads nothing: on new mail it asks for a
+  cycle of the Inbox, the same cycle the pass runs, so what counts as arrived
+  and the notification stay on one path. A request that meets that cycle
+  running runs once more after it rather than being dropped, since the
+  running one may have listed the folder before the message came.
+- **The Inbox only.** IDLE watches one selected folder, so each folder would
+  cost a connection of its own against the provider's limit, and Newsletters
+  receives mail nobody waits for. NOTIFY (RFC 5465) watches several on one
+  connection; neither Gmail nor Outlook advertised it (checked 2026-11-19).
+- **The pass stays**, every five minutes, for the other folders, servers
+  without IDLE, and the time a watch is down.
+- **No read timeout of its own.** The issue expected one longer than the
+  re-issue interval; Angus 2.0.5 already ignores a read timeout while an IDLE
+  runs and applies it only after `DONE` (read from its bytecode, held by
+  `InboxIdleGreenMailIT`). So the IDLE is ended and sent again every nine
+  minutes, well inside RFC 2177's 29, and that is also when a connection that
+  died over sleep or a network change is found out; a jump of the wall clock
+  ends every IDLE at once.
+- **A failure waits**, 30 s doubling to 15 min, and the wait starts over only
+  after a connection has idled through a whole IDLE. A server that refuses the
+  extra connection, at its limit of sessions, leaves the account on the pass
+  without an error; one that does not advertise IDLE is not asked again until
+  the backend restarts.
+- **A budget of its own** for what the watched folder keeps, 4 MB
+  (`mail.client.imap.idle.open-folder-budget`): the folder stays open for as
+  long as the connection lives, so what it keeps, it keeps for good (IMAP/SMTP
+  audit 2.5, §4n).
+- **A crash guard of its own** (`IdleCrashGuard`, `accounts.idle_started_at`
+  and `idle_crashes`, V5). The sync's guard counts a crash against every
+  account whose sync was running, and a watch always runs, so it would pause
+  every account's sync at any three crashes. The watch's guard stops only the
+  watch, and starts over at every start of the app that is not a restart
+  after a crash: a watch stopped by a loop another account caused comes back
+  at the next start, and an account whose server ends the process costs the
+  shell's three restarts at each start, which the sync's guard costs once
+  (audit 2.5, §4v). Kept for good instead, the stop would need a way back the
+  user can see, which nothing shows for a watch.
+- **No setting in the UI.** `mail.client.imap.idle.enabled` turns it off.
+  Kept in the notification area, the app now also holds a connection open,
+  which [PRIVACY.md](../PRIVACY.md) says.
+
+**Revisit when:** a provider users have offers NOTIFY, or users want another
+folder watched; a provider's session limit makes the extra connection cost
+the interactive lane; or the guard's restarts at each start are seen in the
+field, in which case the stop is kept across starts with a way back in the
+UI.
 
 ### Remote images: trust is per sender, revocable, and not applied in junk
 

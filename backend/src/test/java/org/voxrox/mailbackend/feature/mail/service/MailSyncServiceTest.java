@@ -13,6 +13,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -57,6 +58,7 @@ import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
 import org.voxrox.mailbackend.feature.mail.dto.FolderResponse;
 import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
 import org.voxrox.mailbackend.feature.mail.entity.FolderSyncStateEntity;
+import org.voxrox.mailbackend.feature.mail.event.FolderCycleRequestedEvent;
 import org.voxrox.mailbackend.feature.mail.event.MailSyncCompletedEvent;
 import org.voxrox.mailbackend.feature.mail.event.MailSyncCycleCompletedEvent;
 import org.voxrox.mailbackend.feature.mail.event.MailSyncErrorStateChangedEvent;
@@ -779,6 +781,55 @@ class MailSyncServiceTest {
             verify(eventPublisher, org.mockito.Mockito.atLeastOnce()).publishEvent(events.capture());
             return events.getAllValues().stream().filter(eventType::isInstance).map(eventType::cast).findFirst()
                     .orElseThrow(() -> new AssertionError("No " + eventType.getSimpleName() + " was published"));
+        }
+    }
+
+    @Nested
+    @DisplayName("A cycle asked for from outside the sync (#971)")
+    class RequestedCycle {
+
+        @BeforeEach
+        void activeAccount() {
+            account.setActive(true);
+            lenient().when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
+        }
+
+        @Test
+        @DisplayName("runs one cycle of the folder, with no backfill, under a lock that queues rather than skips")
+        void runsOneCycleUnderTheQueuingLock() {
+            when(lockManager.tryLockFolderOrRunAfter(ACCOUNT_ID, "INBOX")).thenReturn(true);
+
+            service.onFolderCycleRequested(new FolderCycleRequestedEvent(ACCOUNT_ID, "INBOX"));
+
+            verify(imapFolderService).executeInFolderResynced(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq("INBOX"), any(),
+                    any());
+            verify(imapFolderService, never()).executeInFolder(anyLong(), any(), any(), anyInt(), any());
+            verify(lockManager, never()).tryLockFolder(anyLong(), any(String.class));
+            verify(lockManager).unlockFolder(ACCOUNT_ID, "INBOX");
+        }
+
+        @Test
+        @DisplayName("left to the running cycle, which the lock has recorded it is owed one after")
+        void leftToTheRunningCycle() {
+            when(lockManager.tryLockFolderOrRunAfter(ACCOUNT_ID, "INBOX")).thenReturn(false);
+
+            service.onFolderCycleRequested(new FolderCycleRequestedEvent(ACCOUNT_ID, "INBOX"));
+
+            verifyNoInteractions(imapFolderService);
+            verify(lockManager, never()).unlockFolder(anyLong(), any(String.class));
+        }
+
+        @Test
+        @DisplayName("skipped for an account that has since left the set anything syncs")
+        void skippedForAnAccountThatLeft() {
+            account.setRequiresReauth(true);
+
+            service.onFolderCycleRequested(new FolderCycleRequestedEvent(ACCOUNT_ID, "INBOX"));
+            when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.empty());
+            service.onFolderCycleRequested(new FolderCycleRequestedEvent(ACCOUNT_ID, "INBOX"));
+
+            verifyNoInteractions(imapFolderService);
+            verify(lockManager, never()).tryLockFolderOrRunAfter(anyLong(), any(String.class));
         }
     }
 

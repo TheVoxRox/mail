@@ -1,12 +1,13 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.voxrox.mailbackend.feature.mail.event.FolderCycleRequestedEvent;
 import org.voxrox.mailbackend.util.LogCategory;
 
 /**
@@ -28,11 +29,18 @@ import org.voxrox.mailbackend.util.LogCategory;
  * are calling rather than this paragraph: the running <em>folder</em> cycle
  * publishes the same {@code sync_completed} event the skipped one would have,
  * so the client still refreshes; a dropped <em>account</em> pass is not
- * discarded but absorbed, see {@link #tryLock}.
+ * discarded but absorbed, see {@link #tryLock}. One folder-level caller may not
+ * be skipped and is queued once instead: {@link #tryLockFolderOrRunAfter}.
  */
 @Component
 public class SyncLockManager {
     private static final Logger log = LoggerFactory.getLogger(SyncLockManager.class);
+
+    private final ApplicationEventPublisher eventPublisher;
+
+    public SyncLockManager(ApplicationEventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
+    }
 
     /**
      * Accounts with a pass in flight, mapped to whether that pass has to report its
@@ -43,7 +51,13 @@ public class SyncLockManager {
      * nothing to carry it.
      */
     private final ConcurrentMap<Long, Boolean> activeSyncs = new ConcurrentHashMap<>();
-    private final Set<FolderKey> activeFolderSyncs = ConcurrentHashMap.newKeySet();
+    /**
+     * Folders with a cycle in flight, mapped to whether another cycle is due once
+     * it ends ({@link #tryLockFolderOrRunAfter}). In the lock's own entry for the
+     * reason {@link #activeSyncs} carries its flag: recorded anywhere else, the
+     * request could land after the release and be left with no cycle to follow.
+     */
+    private final ConcurrentMap<FolderKey, Boolean> activeFolderSyncs = new ConcurrentHashMap<>();
 
     /**
      * Attempts to acquire the lock for an account.
@@ -107,7 +121,7 @@ public class SyncLockManager {
      * deliver the same result.
      */
     public boolean tryLockFolder(Long accountId, String folderName) {
-        boolean acquired = activeFolderSyncs.add(new FolderKey(accountId, folderName));
+        boolean acquired = activeFolderSyncs.putIfAbsent(new FolderKey(accountId, folderName), Boolean.FALSE) == null;
         if (!acquired) {
             log.debug("{} Folder cycle for account id={} folder {} already running; skipping.", LogCategory.SYNC,
                     accountId, folderName);
@@ -115,8 +129,53 @@ public class SyncLockManager {
         return acquired;
     }
 
+    /**
+     * {@link #tryLockFolder} for a caller whose cycle the running one cannot stand
+     * in for: one asked for because mail arrived (#971). The running cycle may have
+     * read the server before the message got there, so skipping would leave the
+     * message for the next scheduled pass, the wait the request exists to avoid.
+     * When the lock is held, the request is recorded on it instead, and
+     * {@link #unlockFolder} publishes a {@link FolderCycleRequestedEvent} once the
+     * running cycle ends. Requests that meet the same running cycle make one cycle
+     * after it, not one each.
+     *
+     * @return whether the lock was acquired; {@code false} when the request was
+     *         recorded for after the running cycle.
+     */
+    public boolean tryLockFolderOrRunAfter(Long accountId, String folderName) {
+        boolean[] acquired = {false};
+        activeFolderSyncs.compute(new FolderKey(accountId, folderName), (_, running) -> {
+            if (running == null) {
+                acquired[0] = true;
+                return Boolean.FALSE;
+            }
+            return Boolean.TRUE;
+        });
+        if (!acquired[0]) {
+            log.debug("{} Folder cycle for account id={} folder {} already running; another follows it.",
+                    LogCategory.SYNC, accountId, folderName);
+        }
+        return acquired[0];
+    }
+
+    /**
+     * Releases the folder lock, and asks for the cycle a request recorded on it is
+     * owed ({@link #tryLockFolderOrRunAfter}). The event goes out after the lock is
+     * free, so the cycle it starts can take it. Its failure is logged and goes no
+     * further: the callers release in a {@code finally}, where an exception would
+     * replace the one that sent them there, and the next scheduled pass syncs the
+     * folder anyway.
+     */
     public void unlockFolder(Long accountId, String folderName) {
-        activeFolderSyncs.remove(new FolderKey(accountId, folderName));
+        Boolean runAfter = activeFolderSyncs.remove(new FolderKey(accountId, folderName));
+        if (Boolean.TRUE.equals(runAfter)) {
+            try {
+                eventPublisher.publishEvent(new FolderCycleRequestedEvent(accountId, folderName));
+            } catch (RuntimeException e) {
+                log.warn("{} Could not ask for the cycle of folder {} of account id={} that was due after this one: {}",
+                        LogCategory.SYNC, folderName, accountId, e.getMessage());
+            }
+        }
     }
 
     private record FolderKey(Long accountId, String folderName) {

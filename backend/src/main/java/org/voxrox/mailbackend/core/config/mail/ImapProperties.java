@@ -66,12 +66,17 @@ public record ImapProperties(@Min(1) @Max(65535) @DefaultValue("993") int defaul
         @NotNull @DefaultValue("64MB") DataSize openFolderBudget,
         @NotNull @DefaultValue("96MB") DataSize accountBudget) {
 
+    /**
+     * The key of {@link #openFolderBudget}, for the log lines that name it; the
+     * Inbox watch's connection has its own ({@code ImapIdleProperties}).
+     */
+    public static final String OPEN_FOLDER_BUDGET_KEY = "mail.client.imap.open-folder-budget";
+
     public ImapProperties {
         // Zero would refuse every FETCH, so every folder; a startup failure says so
         // where a silent fallback to the default would not.
         if (openFolderBudget.toBytes() <= 0) {
-            throw new IllegalArgumentException(
-                    "mail.client.imap.open-folder-budget must be positive, was " + openFolderBudget);
+            throw new IllegalArgumentException(OPEN_FOLDER_BUDGET_KEY + " must be positive, was " + openFolderBudget);
         }
         // Zero would refuse every response an account's connections are charged for.
         if (accountBudget.toBytes() <= 0) {

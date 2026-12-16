@@ -30,6 +30,8 @@ class MailSyncSchedulerTest {
     private AccountRepository accountRepository;
     @Mock
     private MailSyncService mailSyncService;
+    @Mock
+    private InboxIdleService inboxIdleService;
     @InjectMocks
     private MailSyncScheduler scheduler;
 
@@ -76,5 +78,31 @@ class MailSyncSchedulerTest {
 
         verify(mailSyncService).syncAllFolders(failing, SyncTrigger.SCHEDULED);
         verify(mailSyncService).syncAllFolders(healthy, SyncTrigger.SCHEDULED);
+    }
+
+    @Test
+    @DisplayName("The Inbox watch is given the accounts the pass syncs, and none when there are none")
+    void theWatchFollowsThePass() {
+        AccountEntity account = accountWithEmail("first@example.com");
+        when(accountRepository.findByActiveTrueAndRequiresReauthFalse()).thenReturn(List.of(account), List.of());
+
+        scheduler.syncAccounts();
+        scheduler.syncAccounts();
+
+        verify(inboxIdleService).watch(List.of(account));
+        // The last account switched off loses its watch as well.
+        verify(inboxIdleService).watch(List.of());
+    }
+
+    @Test
+    @DisplayName("A watch that cannot start does not cost the pass")
+    void aFailedWatchDoesNotCostThePass() {
+        AccountEntity account = accountWithEmail("first@example.com");
+        when(accountRepository.findByActiveTrueAndRequiresReauthFalse()).thenReturn(List.of(account));
+        doThrow(new IllegalStateException("no thread")).when(inboxIdleService).watch(List.of(account));
+
+        scheduler.syncAccounts();
+
+        verify(mailSyncService).syncAllFolders(account, SyncTrigger.SCHEDULED);
     }
 }

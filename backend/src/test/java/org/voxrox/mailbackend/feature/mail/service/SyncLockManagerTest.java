@@ -1,6 +1,10 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +17,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
+import org.voxrox.mailbackend.feature.mail.event.FolderCycleRequestedEvent;
 
 /**
  * Unit tests for {@link SyncLockManager} — the per-account in-memory guard that
@@ -23,7 +29,8 @@ import org.junit.jupiter.api.Test;
  */
 class SyncLockManagerTest {
 
-    private final SyncLockManager manager = new SyncLockManager();
+    private final List<Object> published = new ArrayList<>();
+    private final SyncLockManager manager = new SyncLockManager(published::add);
 
     @Test
     @DisplayName("First tryLock acquires; a second, overlapping attempt is rejected")
@@ -105,6 +112,49 @@ class SyncLockManagerTest {
         assertThat(manager.tryLockFolder(2L, "INBOX")).isTrue();
         // The account-level lock is a separate namespace.
         assertThat(manager.tryLock(1L, false)).isTrue();
+    }
+
+    @Test
+    @DisplayName("A request that finds the folder's cycle running gets one cycle after it, however many arrive")
+    void aRequestMeetingTheRunningCycleGetsOneAfterIt() {
+        assertThat(manager.tryLockFolder(1L, "INBOX")).isTrue();
+
+        assertThat(manager.tryLockFolderOrRunAfter(1L, "INBOX")).isFalse();
+        assertThat(manager.tryLockFolderOrRunAfter(1L, "INBOX")).isFalse();
+        assertThat(published).isEmpty();
+        manager.unlockFolder(1L, "INBOX");
+
+        assertThat(published).containsExactly(new FolderCycleRequestedEvent(1L, "INBOX"));
+        // Released before the event: the cycle it asks for can take the lock.
+        assertThat(manager.tryLockFolderOrRunAfter(1L, "INBOX")).isTrue();
+        manager.unlockFolder(1L, "INBOX");
+        assertThat(published).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("A request that finds the folder free takes the lock, and a skipped cycle asks for none after")
+    void aFreeFolderIsTakenAndASkipAsksForNothing() {
+        assertThat(manager.tryLockFolderOrRunAfter(1L, "INBOX")).isTrue();
+        // The read path's and the pass's cycles are skipped, as before.
+        assertThat(manager.tryLockFolder(1L, "INBOX")).isFalse();
+        manager.unlockFolder(1L, "INBOX");
+
+        assertThat(published).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A failure to ask for the cycle after does not escape the release")
+    void aFailedRequestDoesNotEscapeTheRelease() {
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        doThrow(new IllegalStateException("executor shut down")).when(publisher).publishEvent(any(Object.class));
+        SyncLockManager failing = new SyncLockManager(publisher);
+        assertThat(failing.tryLockFolder(1L, "INBOX")).isTrue();
+        assertThat(failing.tryLockFolderOrRunAfter(1L, "INBOX")).isFalse();
+
+        failing.unlockFolder(1L, "INBOX");
+
+        verify(publisher).publishEvent(any(Object.class));
+        assertThat(failing.tryLockFolder(1L, "INBOX")).isTrue();
     }
 
     @Test

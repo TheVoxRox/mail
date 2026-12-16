@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.scheduling.annotation.Async;
@@ -25,6 +26,7 @@ import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
 import org.voxrox.mailbackend.feature.mail.dto.FolderResponse;
 import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
 import org.voxrox.mailbackend.feature.mail.entity.FolderSyncStateEntity;
+import org.voxrox.mailbackend.feature.mail.event.FolderCycleRequestedEvent;
 import org.voxrox.mailbackend.feature.mail.event.MailSyncCompletedEvent;
 import org.voxrox.mailbackend.feature.mail.event.MailSyncCycleCompletedEvent;
 import org.voxrox.mailbackend.feature.mail.event.MailSyncErrorStateChangedEvent;
@@ -1026,6 +1028,50 @@ public class MailSyncService {
     }
 
     public void syncAndBackfill(AccountEntity account, String folderName, int page) {
+        syncFolder(account, folderName, page == 0, false);
+    }
+
+    /**
+     * Runs a cycle that something outside the sync asked for
+     * ({@link FolderCycleRequestedEvent}): the Inbox's IDLE connection saw mail
+     * arrive (#971), or such a request met the folder's cycle running and is due
+     * now that it has ended. On the sync executor, as the read path's cycles are.
+     * An account that has left the set anything syncs since the request was made
+     * (deleted, switched off, waiting for a new sign-in) is skipped.
+     */
+    @Async("mailSyncExecutor")
+    @EventListener
+    public void onFolderCycleRequested(FolderCycleRequestedEvent event) {
+        Optional<AccountEntity> found = accountRepository.findById(event.accountId())
+                .filter(a -> a.isActive() && !a.isRequiresReauth());
+        if (found.isEmpty()) {
+            return;
+        }
+        AccountEntity account = found.get();
+        try {
+            syncFolder(account, event.folderName(), false, true);
+        } catch (Exception e) {
+            log.error("{} Requested sync of folder {} for account {} failed: {}", LogCategory.SYNC, event.folderName(),
+                    LogMasker.maskEmail(account.getEmail()), e.getMessage(), e);
+            AuditLog.failure("sync_on_request", LogMasker.maskEmail(account.getEmail()),
+                    "folder=" + event.folderName() + " " + e.getClass().getSimpleName());
+            accountRepository.updateLastErrorUnlessReauth(account.getId(), buildFolderSyncError(event.folderName(), e),
+                    LocalDateTime.now());
+        }
+    }
+
+    /**
+     * One cycle of a folder outside the scheduled pass, under the folder's lock.
+     *
+     * @param backfill
+     *            whether to extend the mirror one batch further back afterwards,
+     *            which the read path does when the first page is listed
+     * @param runAfterRunning
+     *            whether a cycle that finds the folder's own running is owed one
+     *            once it ends ({@link SyncLockManager#tryLockFolderOrRunAfter})
+     *            rather than skipped
+     */
+    private void syncFolder(AccountEntity account, String folderName, boolean backfill, boolean runAfterRunning) {
         /*
          * A paused account (SyncCrashGuard) is not synced from the read path either:
          * opening the folder is what the restarted app does first, so this is the route
@@ -1042,8 +1088,15 @@ public class MailSyncService {
          * identical cycles that serialize on the per-account IMAP lock and hold
          * executor permits doing duplicate work. The already-running cycle publishes
          * the same sync_completed event on finish, so the client still refreshes.
+         *
+         * Not for a cycle asked for because mail arrived: the running cycle may have
+         * read the server before the message got there. That one is recorded on the
+         * lock and runs once the running cycle has ended.
          */
-        if (!lockManager.tryLockFolder(account.getId(), folderName)) {
+        boolean locked = runAfterRunning
+                ? lockManager.tryLockFolderOrRunAfter(account.getId(), folderName)
+                : lockManager.tryLockFolder(account.getId(), folderName);
+        if (!locked) {
             return;
         }
         boolean guarded = false;
@@ -1058,7 +1111,7 @@ public class MailSyncService {
             }
             performFullSyncCycle(account, folderName);
 
-            if (page == 0) {
+            if (backfill) {
                 backfillOlderMessages(account, folderName);
             }
         } finally {
