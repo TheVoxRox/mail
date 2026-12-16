@@ -41,7 +41,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   history, which is never announced. A new address's Inbox and a newly created
   Newsletters folder are where it happened. A first sync's window is still
   never announced, nor is the one that rebuilds a folder after its server
-  renumbered it.
+  renumbered it (#1134).
 
 ### Repo
 
@@ -51,7 +51,8 @@ Entries before 2026-09-17 predate that split and are left as written.
   (#1132).
 - `InboxIdleGreenMailIT` no longer delivers a message before the account's
   first sync. That seed only worked around the empty-Inbox fault fixed under
-  Backend; without it, the first test to deliver checks the fix over IDLE.
+  Backend; without it, the first test to deliver checks the fix over IDLE
+  (#1134).
 
 ## [0.2.2] - 2026-12-15
 
