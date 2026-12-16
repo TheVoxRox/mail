@@ -794,6 +794,11 @@ message was in a folder the app showed.
   out: its `\All` attribute maps to no role, and it holds a copy of every
   Inbox message, which search would list twice. A folder of the user's own
   is still filled 30 messages an opening, as before.
+- **Junk and Trash stay in search.** They are among the folders filled, so
+  search lists up to 10,000 of each beside the user's mail, where it listed
+  their newest hundred or so; each result names its folder in the Folder
+  column. The independent pass of IMAP/SMTP audit 2.8 left this to the owner,
+  who kept them in search the same day.
 - **The cost it moves to every cycle.** A server without CONDSTORE (Exchange
   Online, seznam.cz) reports the flags of every mirrored message at every
   cycle, and its UIDs, so a folder mirrored whole costs that at every pass:
@@ -810,7 +815,9 @@ message was in a folder the app showed.
 **Revisit when:** search reaches the server (#972), and a hit outside the
 mirror can be opened without it; a user's folders above the limit make
 search miss what they look for; All Mail can be filled without its Inbox
-copies showing twice in the results; or a pass on a server without CONDSTORE
+copies showing twice in the results; users find Junk or Trash crowding their
+results, in which case search gets a way to leave them out; or a pass on a
+server without CONDSTORE
 is measured slow enough to notice, in which case the older part of the
 mirror has its flags compared on a slower cadence, as the UID enumeration
 already is on a QRESYNC server.
