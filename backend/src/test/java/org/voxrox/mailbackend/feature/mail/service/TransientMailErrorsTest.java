@@ -15,6 +15,7 @@ import jakarta.mail.FolderClosedException;
 import jakarta.mail.MessagingException;
 import jakarta.mail.StoreClosedException;
 
+import org.eclipse.angus.mail.iap.ConnectionException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -126,6 +127,22 @@ class TransientMailErrorsTest {
         assertThat(
                 TransientMailErrors.isClosedConnection(new MessagingException("failed to create new store connection")))
                 .isFalse();
+    }
+
+    @Test
+    @DisplayName("A BYE in a plain MessagingException is not read as a closed connection: a refused connect looks so too")
+    void byeInAPlainMessagingExceptionIsNotAClosedConnection() {
+        // IMAPStore.protocolConnect wraps a BYE greeting this way, after the connect
+        // retry has had it (#739).
+        ConnectionException greeting = new ConnectionException("* BYE Too many connections");
+        assertThat(TransientMailErrors.isClosedConnection(new MessagingException(greeting.getMessage(), greeting)))
+                .isFalse();
+        // IMAPFolder.open wraps its BYE the same way; ImapFolderExecutor, which knows
+        // the connection was there, reports it as a StoreClosedException.
+        ConnectionException bye = new ConnectionException("* BYE Session invalidated - AccessTokenExpired");
+        assertThat(TransientMailErrors.isClosedConnection(
+                new StoreClosedException(null, bye.getMessage(), new MessagingException(bye.getMessage(), bye))))
+                .isTrue();
     }
 
     @Test
