@@ -1,6 +1,10 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.voxrox.mailbackend.feature.mail.event.FolderCycleRequestedEvent;
 
 /**
@@ -140,14 +145,15 @@ class SyncLockManagerTest {
     @Test
     @DisplayName("A failure to ask for the cycle after does not escape the release")
     void aFailedRequestDoesNotEscapeTheRelease() {
-        SyncLockManager failing = new SyncLockManager(_ -> {
-            throw new IllegalStateException("executor shut down");
-        });
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        doThrow(new IllegalStateException("executor shut down")).when(publisher).publishEvent(any(Object.class));
+        SyncLockManager failing = new SyncLockManager(publisher);
         assertThat(failing.tryLockFolder(1L, "INBOX")).isTrue();
         assertThat(failing.tryLockFolderOrRunAfter(1L, "INBOX")).isFalse();
 
         failing.unlockFolder(1L, "INBOX");
 
+        verify(publisher).publishEvent(any(Object.class));
         assertThat(failing.tryLockFolder(1L, "INBOX")).isTrue();
     }
 
