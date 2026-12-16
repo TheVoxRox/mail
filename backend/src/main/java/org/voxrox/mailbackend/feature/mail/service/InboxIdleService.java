@@ -39,8 +39,8 @@ import module java.base;
  * ({@link ImapIdleProperties#reissueInterval()}), or at once when the wall
  * clock jumps, which is the computer waking from sleep: Angus ignores the read
  * timeout while an IDLE runs (it reads on past a timeout that transferred
- * nothing), so the first read that can time out is the one after the client's
- * {@code DONE}.
+ * nothing), so the first read that can time out is one that begins after the
+ * client's {@code DONE} ({@link BoundedImapProtocol#readIdleResponse}).
  *
  * <p>
  * Which accounts are watched follows the scheduled pass: {@link #watch} is

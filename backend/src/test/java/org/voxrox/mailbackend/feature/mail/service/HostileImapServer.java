@@ -9,6 +9,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -45,9 +46,10 @@ import org.jspecify.annotations.Nullable;
  * builds itself, from the first byte or behind STARTTLS ({@link #implicitTls},
  * {@link #startTls}): the server that sends its leaf without the intermediate
  * ({@code LeafOnlyChainIT}). On request it offers IDLE and announces whatever
- * the test hands it during one ({@link #offerIdle}). The mailbox it describes
- * is always INBOX, empty unless the lines say otherwise; every command it does
- * not know gets a plain {@code OK}, which is enough for the handful the backend
+ * the test hands it during one ({@link #offerIdle}), and answers the end of one
+ * late or never ({@link #answerIdleEndAfter}). The mailbox it describes is
+ * always INBOX, empty unless the lines say otherwise; every command it does not
+ * know gets a plain {@code OK}, which is enough for the handful the backend
  * sends around a sync.
  */
 final class HostileImapServer implements AutoCloseable {
@@ -72,6 +74,8 @@ final class HostileImapServer implements AutoCloseable {
     /** What an IDLE is answered with; {@code null} while IDLE is not offered. */
     private volatile @Nullable List<String> idleResponse;
     private volatile CountDownLatch idleAnnouncement = new CountDownLatch(0);
+    /** How long the answer to DONE waits; {@code null} for one that never comes. */
+    private volatile @Nullable Duration idleEndDelay = Duration.ZERO;
     private final AtomicInteger idlesStarted = new AtomicInteger();
 
     HostileImapServer() throws IOException {
@@ -138,6 +142,15 @@ final class HostileImapServer implements AutoCloseable {
     /** Stops offering {@code IDLE}, from the next connection on. */
     void offerNoIdle() {
         idleResponse = null;
+    }
+
+    /**
+     * Answers the client's {@code DONE} that long after it arrives, or, with
+     * {@code null}, never: a server slow to end an IDLE, and one whose connection
+     * died while it idled. At once until a test says otherwise.
+     */
+    void answerIdleEndAfter(@Nullable Duration delay) {
+        idleEndDelay = delay;
     }
 
     /** IDLE commands the server has sent its continuation for. */
@@ -256,7 +269,11 @@ final class HostileImapServer implements AutoCloseable {
             while ((line = in.readLine()) != null) {
                 if (idling != null) {
                     // The client's DONE; nothing else may follow an IDLE (RFC 2177).
-                    send(out, List.of(idling + " OK IDLE terminated"));
+                    Duration delay = idleEndDelay;
+                    if (delay != null) {
+                        Thread.sleep(delay);
+                        send(out, List.of(idling + " OK IDLE terminated"));
+                    }
                     idling = null;
                     continue;
                 }
