@@ -94,6 +94,29 @@ class SyncLockManagerTest {
     }
 
     @Test
+    @DisplayName("A report is awaited once a press meets the silent pass, and no longer after its release (#1128)")
+    void aReportIsAwaitedFromThePressToTheRelease() {
+        assertThat(manager.reportAwaited(1L)).isFalse();
+        assertThat(manager.tryLock(1L, false)).isTrue();
+        assertThat(manager.reportAwaited(1L)).isFalse();
+
+        assertThat(manager.tryLock(1L, true)).isFalse();
+        assertThat(manager.reportAwaited(1L)).isTrue();
+        // Another account's pass waits for nothing.
+        assertThat(manager.reportAwaited(2L)).isFalse();
+
+        manager.unlock(1L);
+        assertThat(manager.reportAwaited(1L)).isFalse();
+    }
+
+    @Test
+    @DisplayName("A pass the user started awaits its report from the start")
+    void aManualPassAwaitsItsReport() {
+        assertThat(manager.tryLock(1L, true)).isTrue();
+        assertThat(manager.reportAwaited(1L)).isTrue();
+    }
+
+    @Test
     @DisplayName("Folder locks: first acquire wins, duplicate is rejected, release re-opens")
     void folderLockAcquireRejectRelease() {
         assertThat(manager.tryLockFolder(1L, "INBOX")).isTrue();

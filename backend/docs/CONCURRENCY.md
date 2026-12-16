@@ -17,7 +17,9 @@ one of these, re-read its row first.
      `Lane.INTERACTIVE` carries work a user is blocked on — message body and
      attachment fetches, a cold folder listing, the server count behind "page X
      of Y", reading a draft to send it. `Lane.BACKGROUND` carries sync cycles,
-     backfill, maintenance, and the server-side half of actions whose local
+     backfill (a folder's first page, and the scheduled pass's header fill of
+     #1128, one step per folder, so the lane's fair lock lets other work in
+     between), maintenance, and the server-side half of actions whose local
      write already happened. A wrong lane is not a compile error and shows up
      only as latency, so the parameter is mandatory rather than defaulted.
    - **What a lane must not carry.** Anything long-running belongs on

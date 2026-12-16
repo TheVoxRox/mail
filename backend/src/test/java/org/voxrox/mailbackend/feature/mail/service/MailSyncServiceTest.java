@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -190,7 +191,7 @@ class MailSyncServiceTest {
         }
 
         @Test
-        @DisplayName("Synchronizes only the 5 role-matched folders (INBOX/SENT/DRAFTS/JUNK/TRASH)")
+        @DisplayName("Synchronizes only the role-matched folders, the archive among them since #1128")
         void syncsOnlyRoleMatchedFolders() {
             when(lockManager.tryLock(eq(ACCOUNT_ID), anyBoolean())).thenReturn(true);
             when(imapFolderService.getFolders(ACCOUNT_ID))
@@ -205,7 +206,10 @@ class MailSyncServiceTest {
             service.syncAllFolders(account, SyncTrigger.SCHEDULED);
 
             // runFolderCycle -> executeInFolderResynced once per role-matched folder.
-            verify(imapFolderService, times(5)).executeInFolderResynced(eq(ACCOUNT_ID), any(), any(), any(), any());
+            verify(imapFolderService, times(6)).executeInFolderResynced(eq(ACCOUNT_ID), any(), any(), any(), any());
+            verify(imapFolderService).executeInFolderResynced(eq(ACCOUNT_ID), any(), eq("All"), any(), any());
+            verify(imapFolderService, never()).executeInFolderResynced(eq(ACCOUNT_ID), any(), eq("MyCustom"), any(),
+                    any());
             verify(lockManager).unlock(ACCOUNT_ID);
         }
 
@@ -215,12 +219,13 @@ class MailSyncServiceTest {
             when(lockManager.tryLock(eq(ACCOUNT_ID), anyBoolean())).thenReturn(true);
             when(imapFolderService.getFolders(ACCOUNT_ID))
                     .thenReturn(List.of(new FolderResponse("INBOX", "INBOX", FolderRole.INBOX),
-                            new FolderResponse("Archive", "Archive", FolderRole.ARCHIVE)));
-            when(imapActionService.foldersWithPendingFlags(ACCOUNT_ID)).thenReturn(List.of("Archive", "Gone", "INBOX"));
+                            new FolderResponse("Projects", "Projects", FolderRole.USER)));
+            when(imapActionService.foldersWithPendingFlags(ACCOUNT_ID))
+                    .thenReturn(List.of("Projects", "Gone", "INBOX"));
 
             service.syncAllFolders(account, SyncTrigger.SCHEDULED);
 
-            verify(imapActionService).replayPendingFlags(ACCOUNT_ID, "Archive");
+            verify(imapActionService).replayPendingFlags(ACCOUNT_ID, "Projects");
             verify(imapActionService, never()).replayPendingFlags(ACCOUNT_ID, "Gone");
             // INBOX replays in its own cycle, and only there.
             verify(imapActionService, times(1)).replayPendingFlags(ACCOUNT_ID, "INBOX");
@@ -228,7 +233,7 @@ class MailSyncServiceTest {
              * The replay takes no cycle lock: syncAndBackfill skips a folder whose lock is
              * held, and a user opening the folder meanwhile would get no sync at all.
              */
-            verify(lockManager, never()).tryLockFolder(ACCOUNT_ID, "Archive");
+            verify(lockManager, never()).tryLockFolder(ACCOUNT_ID, "Projects");
         }
 
         @Test
@@ -844,7 +849,7 @@ class MailSyncServiceTest {
         private void stubSyncProperties() {
             when(mailProps.sync()).thenReturn(new SyncProperties(100, 200, java.time.Duration.ofMinutes(5),
                     java.time.Duration.ofSeconds(10), 50, 30, 300, 4, 256, 200, java.time.Duration.ofMinutes(30),
-                    java.time.Duration.ofSeconds(30), java.time.Duration.ofHours(1)));
+                    java.time.Duration.ofSeconds(30), java.time.Duration.ofHours(1), 500));
         }
 
         @Test
@@ -1064,6 +1069,213 @@ class MailSyncServiceTest {
         }
     }
 
+    /**
+     * The scheduled pass extends the mirror of the folders it cycled, one step
+     * each, until search finds the whole folder (#1128).
+     */
+    @Nested
+    @DisplayName("header fill after the pass (#1128)")
+    class HeaderFill {
+
+        private static final FolderResponse INBOX = new FolderResponse("INBOX", "INBOX", FolderRole.INBOX);
+        private static final FolderResponse SENT = new FolderResponse("Sent", "[Gmail]/Sent", FolderRole.SENT);
+
+        private final Folder folder = mock(Folder.class);
+
+        /** A window of 100, a fill step of 500 and the given local window limit. */
+        private void stubSyncProperties(int localWindowLimit) {
+            lenient().when(mailProps.sync())
+                    .thenReturn(new SyncProperties(100, 200, java.time.Duration.ofMinutes(5),
+                            java.time.Duration.ofSeconds(10), 50, 30, localWindowLimit, 4, 256, 200,
+                            java.time.Duration.ofMinutes(30), java.time.Duration.ofSeconds(30),
+                            java.time.Duration.ofHours(1), 500));
+        }
+
+        /**
+         * A scheduled pass over the folders, each holding {@code serverCount} messages,
+         * whose cycles get as far as {@code handleUidValidity} lets them.
+         */
+        private void passOver(int serverCount, FolderResponse... folders) throws Exception {
+            when(lockManager.tryLock(eq(ACCOUNT_ID), anyBoolean())).thenReturn(true);
+            when(imapFolderService.getFolders(ACCOUNT_ID)).thenReturn(List.of(folders));
+            stubExecuteInFolderRunCallback(folder);
+            stubTransactionTemplateExecuteRunCallback();
+            when(syncStateService.getOrCreateState(eq(ACCOUNT_ID), any(), any()))
+                    .thenReturn(new FolderSyncStateEntity());
+            when(folder.getMessageCount()).thenReturn(serverCount);
+        }
+
+        private static FolderSyncContext in(String folderName) {
+            return argThat(ctx -> ctx != null && folderName.equals(ctx.folderName()));
+        }
+
+        private void verifyFillOpened(String folderName) {
+            verify(imapFolderService).executeInFolder(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(folderName),
+                    eq(Folder.READ_ONLY), any());
+        }
+
+        private void verifyFillNeverOpened(String folderName) {
+            verify(imapFolderService, never()).executeInFolder(eq(ACCOUNT_ID), any(), eq(folderName), anyInt(), any());
+        }
+
+        @Test
+        @DisplayName("After every cycle, each folder gains one step below its edge, newest window first")
+        void fillsEachFolderOneStepAfterAllCycles() throws Exception {
+            stubSyncProperties(10_000);
+            passOver(2000, INBOX, SENT);
+            when(flagSyncService.handleUidValidity(any())).thenReturn(true);
+            when(messageRepository.countByAccountIdAndFolderName(eq(ACCOUNT_ID), any())).thenReturn(100L);
+
+            service.syncAllFolders(account, SyncTrigger.SCHEDULED);
+
+            // Both cycles ran before either folder was filled.
+            InOrder order = inOrder(imapFolderService);
+            order.verify(imapFolderService).executeInFolderResynced(eq(ACCOUNT_ID), any(), eq("INBOX"), any(), any());
+            order.verify(imapFolderService).executeInFolderResynced(eq(ACCOUNT_ID), any(), eq("[Gmail]/Sent"), any(),
+                    any());
+            order.verify(imapFolderService).executeInFolder(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq("INBOX"),
+                    eq(Folder.READ_ONLY), any());
+            order.verify(imapFolderService).executeInFolder(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq("[Gmail]/Sent"),
+                    eq(Folder.READ_ONLY), any());
+            // The edge at 2000 - 100 = 1900, a step of 500 below it in windows of 100.
+            InOrder windows = inOrder(messageDownloader);
+            for (int high = 1900; high > 1400; high -= 100) {
+                windows.verify(messageDownloader).downloadSequenceRange(in("INBOX"), eq(high - 99), eq(high));
+            }
+            verify(messageDownloader, times(5)).downloadSequenceRange(in("[Gmail]/Sent"), anyInt(), anyInt());
+            // The fill holds each folder's lock, as its cycle did.
+            verify(lockManager, times(2)).unlockFolder(ACCOUNT_ID, "INBOX");
+        }
+
+        @Test
+        @DisplayName("A folder its cycle saw mirrored whole is not opened again")
+        void aFolderMirroredWholeIsNotOpened() throws Exception {
+            stubSyncProperties(10_000);
+            passOver(52, INBOX);
+            when(flagSyncService.handleUidValidity(any())).thenReturn(true);
+            when(messageRepository.countByAccountIdAndFolderName(ACCOUNT_ID, "INBOX")).thenReturn(52L);
+
+            service.syncAllFolders(account, SyncTrigger.SCHEDULED);
+
+            verifyFillNeverOpened("INBOX");
+        }
+
+        @Test
+        @DisplayName("The step stops at the local window limit, so the pruner is never handed what it brought")
+        void theStepStopsAtTheLimit() throws Exception {
+            stubSyncProperties(1000);
+            passOver(5000, INBOX);
+            when(flagSyncService.handleUidValidity(any())).thenReturn(true);
+            when(messageRepository.countByAccountIdAndFolderName(ACCOUNT_ID, "INBOX")).thenReturn(800L);
+
+            service.syncAllFolders(account, SyncTrigger.SCHEDULED);
+
+            // 800 + 500 would pass the limit of 1000: only 200, sequence 4001-4200.
+            verify(messageDownloader).downloadSequenceRange(in("INBOX"), eq(4101), eq(4200));
+            verify(messageDownloader).downloadSequenceRange(in("INBOX"), eq(4001), eq(4100));
+            verify(messageDownloader, times(2)).downloadSequenceRange(any(), anyInt(), anyInt());
+        }
+
+        @Test
+        @DisplayName("A folder at the local window limit is not opened again")
+        void aFolderAtTheLimitIsNotOpened() throws Exception {
+            stubSyncProperties(1000);
+            passOver(5000, INBOX);
+            when(flagSyncService.handleUidValidity(any())).thenReturn(true);
+            when(messageRepository.countByAccountIdAndFolderName(ACCOUNT_ID, "INBOX")).thenReturn(1000L);
+
+            service.syncAllFolders(account, SyncTrigger.SCHEDULED);
+
+            verifyFillNeverOpened("INBOX");
+        }
+
+        @Test
+        @DisplayName("A user waiting for the pass ends the fill before the next folder")
+        void givesWayToAWaitingUser() throws Exception {
+            stubSyncProperties(10_000);
+            passOver(2000, INBOX, SENT);
+            when(flagSyncService.handleUidValidity(any())).thenReturn(true);
+            when(messageRepository.countByAccountIdAndFolderName(eq(ACCOUNT_ID), any())).thenReturn(100L);
+            // Synchronise is pressed while the Inbox is being filled.
+            when(lockManager.reportAwaited(ACCOUNT_ID)).thenReturn(false, true);
+
+            service.syncAllFolders(account, SyncTrigger.SCHEDULED);
+
+            verifyFillOpened("INBOX");
+            verifyFillNeverOpened("[Gmail]/Sent");
+        }
+
+        @Test
+        @DisplayName("A folder whose own cycle has started since is skipped, and the next one is filled")
+        void aFolderCycledElsewhereIsSkipped() throws Exception {
+            stubSyncProperties(10_000);
+            passOver(2000, INBOX, SENT);
+            when(flagSyncService.handleUidValidity(any())).thenReturn(true);
+            when(messageRepository.countByAccountIdAndFolderName(eq(ACCOUNT_ID), any())).thenReturn(100L);
+            // The pass's cycle takes the Inbox; a cycle the watch asked for has it by the
+            // fill.
+            when(lockManager.tryLockFolder(ACCOUNT_ID, "INBOX")).thenReturn(true, false);
+
+            service.syncAllFolders(account, SyncTrigger.SCHEDULED);
+
+            verifyFillNeverOpened("INBOX");
+            verify(lockManager, times(1)).unlockFolder(ACCOUNT_ID, "INBOX");
+            verifyFillOpened("[Gmail]/Sent");
+        }
+
+        @Test
+        @DisplayName("A folder whose cycle failed is not filled")
+        void aFailedCycleIsNotFilled() throws Exception {
+            stubSyncProperties(10_000);
+            passOver(2000, INBOX, SENT);
+            when(flagSyncService.handleUidValidity(any())).thenThrow(new RuntimeException("IMAP timeout"))
+                    .thenReturn(true);
+            when(messageRepository.countByAccountIdAndFolderName(ACCOUNT_ID, "[Gmail]/Sent")).thenReturn(100L);
+
+            service.syncAllFolders(account, SyncTrigger.SCHEDULED);
+
+            verifyFillNeverOpened("INBOX");
+            verifyFillOpened("[Gmail]/Sent");
+        }
+
+        @Test
+        @DisplayName("A fill that fails ends the fill and leaves the pass clean")
+        void aFailedFillLeavesThePassClean() throws Exception {
+            stubSyncProperties(10_000);
+            passOver(2000, INBOX, SENT);
+            when(flagSyncService.handleUidValidity(any())).thenReturn(true);
+            when(messageRepository.countByAccountIdAndFolderName(eq(ACCOUNT_ID), any())).thenReturn(100L);
+            doThrow(new IllegalStateException("connection dropped")).when(imapFolderService)
+                    .executeInFolder(eq(ACCOUNT_ID), any(), eq("INBOX"), anyInt(), any());
+
+            service.syncAllFolders(account, SyncTrigger.SCHEDULED);
+
+            verify(accountRepository, never()).updateLastErrorUnlessReauth(anyLong(), any(AccountLastError.class),
+                    any(LocalDateTime.class));
+            verify(accountRepository).clearLastError(eq(ACCOUNT_ID), any(LocalDateTime.class));
+            verify(crashGuard).passCompleted(account);
+            verify(lockManager, times(2)).unlockFolder(ACCOUNT_ID, "INBOX");
+            // The next folder would meet the same connection.
+            verifyFillNeverOpened("[Gmail]/Sent");
+        }
+
+        @Test
+        @DisplayName("The crash count starts over only once the fill has ended, since a crash in it is the pass's")
+        void theCrashCountStartsOverAfterTheFill() throws Exception {
+            stubSyncProperties(10_000);
+            passOver(2000, INBOX);
+            when(flagSyncService.handleUidValidity(any())).thenReturn(true);
+            when(messageRepository.countByAccountIdAndFolderName(ACCOUNT_ID, "INBOX")).thenReturn(100L);
+
+            service.syncAllFolders(account, SyncTrigger.SCHEDULED);
+
+            InOrder order = inOrder(imapFolderService, crashGuard);
+            order.verify(imapFolderService).executeInFolder(eq(ACCOUNT_ID), any(), eq("INBOX"), anyInt(), any());
+            order.verify(crashGuard).passCompleted(account);
+            order.verify(crashGuard).exit(ACCOUNT_ID);
+        }
+    }
+
     @Nested
     @DisplayName("fetchServerCountAndEnsurePageLocally")
     class FetchServerCountAndEnsurePageLocally {
@@ -1080,7 +1292,7 @@ class MailSyncServiceTest {
         private SyncProperties syncProperties(int localWindowLimit) {
             return new SyncProperties(100, 200, java.time.Duration.ofMinutes(5), java.time.Duration.ofSeconds(10), 50,
                     30, localWindowLimit, 4, 256, 200, java.time.Duration.ofMinutes(30),
-                    java.time.Duration.ofSeconds(30), java.time.Duration.ofHours(1));
+                    java.time.Duration.ofSeconds(30), java.time.Duration.ofHours(1), 500);
         }
 
         @Test
