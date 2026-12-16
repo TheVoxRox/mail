@@ -76,6 +76,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   acknowledgements. One claim corrected, how soon a dead watch connection is
   replaced (some eleven minutes, not ten), and two `InboxIdleServiceTest`
   cases now hold the reconnect wait that doubles (#1136).
+- The independent pass over the header fill: IMAP/SMTP audit 2.8 re-verifies
+  2.7 (#1128) against `94d3781a`, clearing one acknowledgement. One claim
+  corrected, when the fill stops (a failure inside a step moves on to the next
+  folder), two Low items recorded, and two `MailSyncServiceTest` cases now
+  hold how a failed window and a failed step end. `main` had been red since
+  #1137 because the API surface ledger entry named a pre-squash blob of
+  `application.properties` that a clone cannot read; it now names the merged
+  one (#1138).
 
 ## [0.2.2] - 2026-12-15
 
