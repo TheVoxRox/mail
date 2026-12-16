@@ -1130,6 +1130,11 @@ public class MailSyncService {
      * now that it has ended. On the sync executor, as the read path's cycles are.
      * An account that has left the set anything syncs since the request was made
      * (deleted, switched off, waiting for a new sign-in) is skipped.
+     *
+     * <p>
+     * The folder is synced under the name its mirror has
+     * ({@link SyncStateService#mirrorName}): the watch asks for the Inbox as INBOX,
+     * which the mirror keeps as "Inbox" for an Outlook.com account.
      */
     @Async("mailSyncExecutor")
     @EventListener
@@ -1140,14 +1145,16 @@ public class MailSyncService {
             return;
         }
         AccountEntity account = found.get();
+        String folderName = event.folderName();
         try {
-            syncFolder(account, event.folderName(), false, true);
+            folderName = syncStateService.mirrorName(account.getId(), folderName);
+            syncFolder(account, folderName, false, true);
         } catch (Exception e) {
-            log.error("{} Requested sync of folder {} for account {} failed: {}", LogCategory.SYNC, event.folderName(),
+            log.error("{} Requested sync of folder {} for account {} failed: {}", LogCategory.SYNC, folderName,
                     LogMasker.maskEmail(account.getEmail()), e.getMessage(), e);
             AuditLog.failure("sync_on_request", LogMasker.maskEmail(account.getEmail()),
-                    "folder=" + event.folderName() + " " + e.getClass().getSimpleName());
-            accountRepository.updateLastErrorUnlessReauth(account.getId(), buildFolderSyncError(event.folderName(), e),
+                    "folder=" + folderName + " " + e.getClass().getSimpleName());
+            accountRepository.updateLastErrorUnlessReauth(account.getId(), buildFolderSyncError(folderName, e),
                     LocalDateTime.now());
         }
     }

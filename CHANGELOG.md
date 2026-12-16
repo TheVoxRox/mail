@@ -88,6 +88,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   #1137 because the API surface ledger entry named a pre-squash blob of
   `application.properties` that a clone cannot read; it now names the merged
   one (#1138).
+- The Inbox watch measured on Outlook.com, which announces new mail over IDLE
+  within a second of receiving it. The run found that the cycle the watch asks
+  for ran on `INBOX` while the app keeps an Outlook.com Inbox as `Inbox`, so
+  it filled a second copy of the Inbox that announced nothing, and the mail
+  was announced only by the five-minute sync; the cycle now runs under the
+  name the Inbox is kept by. No release carried the watch (#1140).
 
 ## [0.2.2] - 2026-12-15
 
