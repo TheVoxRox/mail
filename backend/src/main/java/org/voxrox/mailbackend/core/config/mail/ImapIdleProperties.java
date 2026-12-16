@@ -26,9 +26,10 @@ import org.springframework.validation.annotation.Validated;
  *            (sleep, a network change, a router that dropped the mapping) is
  *            found out: Angus ignores the read timeout while an IDLE runs, so
  *            the first read that can time out is the one after the client's
- *            {@code DONE}. A dead connection is replaced within this plus
- *            {@code mail.client.imap.read-timeout}, and meanwhile the scheduled
- *            pass still brings the mail in.
+ *            {@code DONE}. A dead connection is found out within this plus one
+ *            {@code checkInterval} and {@code mail.client.imap.read-timeout},
+ *            and replaced after {@code reconnectDelay} or more; meanwhile the
+ *            scheduled pass still brings the mail in.
  * @param checkInterval
  *            how often the timer looks for an IDLE that is due to be re-issued,
  *            and for a gap in the wall clock that says the computer slept, in
