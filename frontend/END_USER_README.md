@@ -203,10 +203,11 @@ zpráv v něm nejsou a e-mailové adresy jsou zamaskované. Co přesně obsahuje
 popisuje [PRIVACY.md](../PRIVACY.md) v části „Diagnostický balíček“.
 
 Chybu, problém nebo nápad nám nejsnáz pošlete z **Nastavení → Napište nám**.
-Formulář připraví zprávu na **info@voxrox.org**, na přání i s diagnostikou, a
-otevře ji v okně nové zprávy; odešlete ji vy, ze svého účtu. Když účet nemáte
-nebo odesílání nefunguje, formulář nabídne zprávu zkopírovat a diagnostiku
-uložit do souboru, abyste je poslali z webové pošty.
+Formulář pošle zprávu na **info@voxrox.org** z vašeho účtu, na přání i s
+diagnostikou; před odesláním ukáže, z kterého účtu odejde a jaké technické
+údaje se k ní připojí. Když účet nemáte nebo odesílání nefunguje, formulář
+nabídne zprávu zkopírovat a diagnostiku uložit do souboru, abyste je poslali
+z webové pošty.
 
 Pokud se aplikace nespustí a ukáže chybu, stiskněte na té obrazovce **Uložit
 logy**. Do složky Stažené soubory se uloží ZIP s logy aplikace a aplikace

@@ -970,8 +970,10 @@ function messageRoutes(
 		}
 		if (segments[3] === 'send' && method === 'POST')
 			return request.json().then((body) => {
-				// Rejected before it is accepted, so the composer keeps the message.
-				if ((body as MailRequest).subject === '__FAIL_SEND__') {
+				// Rejected before it is accepted, so the sender keeps the message. The
+				// marker may stand anywhere in the subject: the Contact us form puts
+				// its own prefix in front of what the user typed.
+				if ((body as MailRequest).subject.includes('__FAIL_SEND__')) {
 					return problem(500, 'Zprávu se nepodařilo odeslat.', 'INTERNAL_ERROR');
 				}
 				// Recorded so the SSE bridge can mirror the backend contract: delete

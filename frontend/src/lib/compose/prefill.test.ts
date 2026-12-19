@@ -91,8 +91,7 @@ describe('loadComposePrefill for ?draft=', () => {
 			...draft,
 			replacesDraftId: 'saved-later',
 			fromNewestSave: true,
-			accountId: 2,
-			onlyCopy: false
+			accountId: 2
 		});
 		expect(getMessageDetailMock).not.toHaveBeenCalled();
 		expect(getMessageContentMock).not.toHaveBeenCalled();

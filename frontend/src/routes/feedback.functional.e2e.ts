@@ -1,23 +1,40 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 import { openApp, setMockFlags, setPrefs } from './e2e-helpers';
 
 test.beforeEach(async ({ page }) => {
 	await setPrefs(page, { locale: 'cs', readingPane: 'right' });
 });
 
-async function fillReport(page: Page): Promise<void> {
+async function fillReport(page: Page, summary = 'Přesunutá zpráva zmizí'): Promise<void> {
 	await page.getByRole('radio', { name: 'Chyba v aplikaci' }).check();
-	await page.getByRole('textbox', { name: 'Shrnutí jednou větou' }).fill('Přesunutá zpráva zmizí');
+	await page.getByRole('textbox', { name: 'Shrnutí jednou větou' }).fill(summary);
 	await page
 		.getByRole('textbox', { name: 'Popis' })
 		.fill('Přesunu zprávu do Archivu a není ani tam, ani v Doručené.');
 }
 
+/** The send requests the page makes, in order. */
+function recordSends(page: Page): Request[] {
+	const sends: Request[] = [];
+	page.on('request', (request) => {
+		if (
+			request.method() === 'POST' &&
+			/\/api\/v1\/messages\/account\/\d+\/send$/.test(request.url())
+		) {
+			sends.push(request);
+		}
+	});
+	return sends;
+}
+
+const sendButton = (page: Page) => page.getByRole('button', { name: 'Odeslat', exact: true });
+
 test.describe('Napište nám', () => {
 	test('prázdný formulář označí všechna pole a fokus dá na první z nich', async ({ page }) => {
+		const sends = recordSends(page);
 		await openApp(page, '/settings/feedback');
 
-		await page.getByRole('button', { name: 'Pokračovat k odeslání' }).click();
+		await sendButton(page).click();
 
 		const firstRadio = page.getByRole('radio', { name: 'Chyba v aplikaci' });
 		await expect(firstRadio).toBeFocused();
@@ -30,7 +47,7 @@ test.describe('Napište nám', () => {
 		);
 		// Only the field focus went to speaks up; the others are read with their fields.
 		await expect(page.getByRole('alert')).toHaveText('Vyberte, o co jde.');
-		await expect(page).toHaveURL(/\/settings\/feedback$/);
+		expect(sends).toHaveLength(0);
 	});
 
 	test('nápověda k popisu se řídí typem hlášení', async ({ page }) => {
@@ -42,58 +59,81 @@ test.describe('Napište nám', () => {
 		await expect(description).toHaveAccessibleDescription('Co by aplikace měla umět a proč?');
 	});
 
-	test('hlášení přejde do nové zprávy i s diagnostikou a uloží se jako koncept', async ({
-		page
-	}) => {
-		const draftBodies: { to?: string; subject?: string; attachments?: { fileName: string }[] }[] =
-			[];
-		page.on('request', (request) => {
-			if (request.method() === 'POST' && request.url().includes('/api/v1/accounts/1/drafts')) {
-				draftBodies.push(request.postDataJSON());
-			}
-		});
+	test('hlášení odejde i s diagnostikou z formuláře, který se pak vyprázdní', async ({ page }) => {
+		const sends = recordSends(page);
 		await openApp(page, '/settings/feedback');
+
+		// What the body ends with is listed before the user sends it.
+		const technical = page.getByRole('list', {
+			name: 'Na konec zprávy se připojí tyto technické údaje:'
+		});
+		await expect(technical.getByRole('listitem')).toHaveCount(4);
+		await expect(technical).toContainText('Jazyk rozhraní: Čeština');
 
 		await fillReport(page);
 		await page.getByRole('checkbox', { name: 'Přiložit diagnostiku' }).check();
-		await page.getByRole('button', { name: 'Pokračovat k odeslání' }).click();
+		await sendButton(page).click();
 
-		await page.waitForURL(/\/compose\?feedback=/);
-		await expect(page.getByText('info@voxrox.org', { exact: true })).toBeVisible();
-		await expect(page.locator('#compose-subject')).toHaveValue(
-			'[VoxRox Mail] Chyba: Přesunutá zpráva zmizí'
-		);
-		const body = page.locator('#compose-body');
-		await expect(body).toHaveValue(
-			/^Přesunu zprávu do Archivu a není ani tam, ani v Doručené\.\n\nTechnické údaje:\n- Verze aplikace: .+\n- Verze služby pošty: /
-		);
-		await expect(body).toHaveValue(/\n- Jazyk rozhraní: Čeština/);
-		await expect(page.getByText('mail-diagnostic.zip')).toBeVisible();
-
-		// Nothing else holds the report now, so it saves itself without an edit.
-		await expect.poll(() => draftBodies.length).toBeGreaterThan(0);
-		expect(draftBodies[0]).toMatchObject({
+		await expect.poll(() => sends.length).toBe(1);
+		expect(sends[0].url()).toMatch(/\/messages\/account\/1\/send$/);
+		const sent = sends[0].postDataJSON() as {
+			to: string;
+			subject: string;
+			body: string;
+			attachments?: { fileName: string; base64Data: string }[];
+		};
+		expect(sent).toMatchObject({
 			to: 'info@voxrox.org',
 			subject: '[VoxRox Mail] Chyba: Přesunutá zpráva zmizí',
 			attachments: [expect.objectContaining({ fileName: 'mail-diagnostic.zip' })]
 		});
+		expect(sent.attachments?.[0].base64Data).not.toBe('');
+		expect(sent.body).toMatch(
+			/^Přesunu zprávu do Archivu a není ani tam, ani v Doručené\.\n\nTechnické údaje:\n- Verze aplikace: .+\n- Verze služby pošty: /
+		);
+		expect(sent.body).toMatch(/\n- Jazyk rozhraní: Čeština$/);
 
-		// The form handed the report over and starts empty again.
-		await page.goBack();
-		await page.waitForURL(/\/settings\/feedback$/);
+		const notifications = page.getByRole('region', { name: 'Oznámení' });
+		await expect(notifications.getByText('Odesílá se příjemci info@voxrox.org')).toBeVisible();
+		await expect(page).toHaveURL(/\/settings\/feedback$/);
 		await expect(page.getByRole('textbox', { name: 'Shrnutí jednou větou' })).toHaveValue('');
+		await expect(page.getByRole('textbox', { name: 'Popis' })).toHaveValue('');
+		await expect(page.getByRole('radio', { name: 'Chyba v aplikaci' })).not.toBeChecked();
+		await expect(page.getByRole('checkbox', { name: 'Přiložit diagnostiku' })).not.toBeChecked();
+
+		await page.waitForFunction(() => typeof window.__MAIL_MSW__?.pushSendCompleted === 'function');
+		await page.evaluate(() => window.__MAIL_MSW__?.pushSendCompleted());
+		await expect(
+			notifications.getByText('Zpráva odeslána příjemci info@voxrox.org.')
+		).toBeVisible();
 	});
 
-	test('zahození předaného hlášení se zeptá', async ({ page }) => {
+	test('hlášení odejde z účtu vybraného ve formuláři', async ({ page }) => {
+		const sends = recordSends(page);
 		await openApp(page, '/settings/feedback');
 		await fillReport(page);
-		await page.getByRole('button', { name: 'Pokračovat k odeslání' }).click();
-		await page.waitForURL(/\/compose\?feedback=/);
-		await expect(page.locator('#compose-subject')).toHaveValue(/Přesunutá zpráva zmizí/);
 
-		await page.getByRole('button', { name: 'Zahodit', exact: true }).click();
+		await page
+			.getByRole('combobox', { name: 'Odeslat z účtu' })
+			.selectOption({ label: 'personal@another.test' });
+		await sendButton(page).click();
 
-		await expect(page.getByRole('dialog', { name: 'Zahodit rozepsanou zprávu?' })).toBeVisible();
+		await expect.poll(() => sends.length).toBe(1);
+		expect(sends[0].url()).toMatch(/\/messages\/account\/2\/send$/);
+		expect(sends[0].postDataJSON()).not.toHaveProperty('attachments');
+	});
+
+	test('odmítnuté odeslání řekne proč a text nechá ve formuláři', async ({ page }) => {
+		await openApp(page, '/settings/feedback');
+		await fillReport(page, '__FAIL_SEND__');
+
+		await sendButton(page).click();
+
+		await expect(page.getByRole('alert')).toContainText('Zprávu se nepodařilo odeslat.');
+		await expect(page.getByRole('textbox', { name: 'Shrnutí jednou větou' })).toHaveValue(
+			'__FAIL_SEND__'
+		);
+		await expect(page.getByRole('radio', { name: 'Chyba v aplikaci' })).toBeChecked();
 	});
 
 	test('rozepsaný text vydrží odchod na jinou stránku Nastavení', async ({ page }) => {
@@ -116,8 +156,9 @@ test.describe('Napište nám', () => {
 		await openApp(page, '/settings/feedback');
 
 		await expect(page.getByText(/Nemáte nastavený žádný poštovní účet/)).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Pokračovat k odeslání' })).toHaveCount(0);
+		await expect(sendButton(page)).toHaveCount(0);
 		await expect(page.getByRole('checkbox', { name: 'Přiložit diagnostiku' })).toHaveCount(0);
+		await expect(page.getByRole('combobox', { name: 'Odeslat z účtu' })).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'Zkopírovat zprávu' })).toBeVisible();
 	});
 

@@ -1,6 +1,6 @@
 # Privacy Policy — VoxRox Mail
 
-_Version: 2026-12-16. This version is preliminary: it has not yet been
+_Version: 2026-12-19. This version is preliminary: it has not yet been
 reviewed by a lawyer — see "Open items" at the bottom._
 
 _Česká verze: [PRIVACY.md](PRIVACY.md)._
@@ -224,15 +224,15 @@ internal API key are replaced. This ZIP is not sent anywhere by itself either.
 
 ### The Contact us form
 
-The **Contact us** form (Settings → Contact us) prepares a message to the
-developers at **info@voxrox.org** and opens it in the new message window. It
-sends nothing itself: you send the message, from your own e-mail account
-through your provider, and until then you can edit or discard it. The end of
-the text holds technical details (the app's version, the update channel and
-the interface language), which you can delete. The diagnostic bundle is
-attached only if you tick it in the form. Like any other message, the prepared
-one is saved as a draft in your account's Drafts folder, attachment included,
-and once sent it stays in Sent.
+The **Contact us** form (Settings → Contact us) sends a message to the
+developers at **info@voxrox.org** from your own e-mail account through your
+provider, and only when you press **Send**. Before that, the form shows which
+account the message goes from (you can choose if you have several) and the
+technical details added at the end of the text: the app's version, the update
+channel and the interface language. The diagnostic bundle is attached only if
+you tick it in the form. Like any other message, the sent one stays in your
+account's Sent folder. If it cannot be delivered, it is saved in Drafts,
+attachment included.
 
 ## Third parties
 

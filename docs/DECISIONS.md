@@ -1082,37 +1082,47 @@ shown or not, or the foot of the rail is wanted for something else.
 
 ### Feedback goes out by the user's own mail, not to an endpoint of ours
 
-_Decided 2026-11-24._
+_Decided 2026-11-24; revised 2026-12-19_ by the maintainer: the report is
+sent from the page itself, no longer through the composer.
 
-The **Napište nám** page in Settings prepares a message to info@voxrox.org and
-opens it in the composer, where the user reads it and sends it from their own
-account. The page itself never sends anything.
+The **Napište nám** page in Settings sends a message to info@voxrox.org from
+the user's own mail account, with the send endpoint the composer uses
+([FeedbackForm.svelte](../frontend/src/lib/components/settings/FeedbackForm.svelte)).
 
 - VoxRox runs no server for the app, and the privacy policy says so. An
   endpoint that took reports would be the first, with spam protection, a
   processor of personal data and a policy rewrite behind it.
-- The user sees what leaves, the diagnostics included as an ordinary
-  attachment, and sends it themselves: the promise the diagnostic bundle has
-  always made.
-- The composer already does the rest (the From account, the send outcome, the
-  copy in Sent). A second way of sending would have to do all of it again.
+- The user sees what leaves before pressing Send: what they typed, the
+  account it goes from (a choice when there are several), and the technical
+  lines the body ends with, listed by the same function that writes them.
+  The diagnostics go only when the user ticks them, and the hint says what
+  the file holds: the promise the diagnostic bundle has always made.
+- The backend does what a send needs, whoever asks for it: it delivers in the
+  background, reports the outcome as a notification, files the copy in Sent,
+  and parks a report whose delivery failed in Drafts. The page needs nothing
+  of the composer's own.
 - A prefilled GitHub issue was turned down as the main route: it needs a
   GitHub account, it is public, and a URL cannot carry the diagnostics. The
   page links to Issues and Discussions for those who have an account.
 
-The report reaches the composer through an in-memory handoff
-([handoff.ts](../frontend/src/lib/feedback/handoff.ts)), since neither the
-body nor the ZIP fits a URL. Nothing else holds it once the composer has taken
-it, so the composer starts its draft session from an empty message rather than
-from the report (`ComposePrefill.onlyCopy`): the report autosaves to Drafts
-without an edit, and the leave guard and Discard ask until then.
+Until 2026-12-19 the page prepared the message and opened it in the composer,
+where the user sent it. Two screens and two presses for one report was more
+than reporting a problem should take, and it cost the composer a mode of its
+own: the report reached it through an in-memory handoff, held the only copy,
+and needed its draft session started from an empty message so that leaving
+did not lose it. What the composer added over the form was editing the
+technical lines before sending; they hold the app's versions, update channel
+and interface language, nothing personal. The decision record of 2026-11-24
+weighed the composer against a server of ours and against GitHub, not against
+sending from the page.
 
 The weak spot is the report that matters most: an account that cannot be
 added, or cannot send, has nothing to send from. The page then offers to copy
 the message and save the diagnostics to a file, for webmail.
 
 **Revisit when** reports show the no-account case is common enough to need a
-route of its own, or the project comes to run a server for another reason.
+route of its own, the project comes to run a server for another reason, or
+users ask to edit a report before it goes.
 
 ### A system language without a translation starts the app in English
 

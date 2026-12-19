@@ -64,6 +64,18 @@ Entries before 2026-09-17 predate that split and are left as written.
   token has expired, and on Seznam. The sync now reconnects, with a fresh
   token, and goes on (IMAP/SMTP audit 2.9) (#1141).
 
+### Frontend
+
+- **Napište nám** sends the report itself. It used to prepare the message and
+  open it in the new message window, where the user sent it: two screens and
+  two presses for one report. The form now shows the account the report goes
+  from, with a choice when there are several, and the technical details added
+  at the end, and **Odeslat** sends it from that account the way the new
+  message window does: the outcome comes as a notification, the copy stays in
+  Sent, and a report that cannot be delivered is kept in Drafts. The privacy
+  policy says so (docs/DECISIONS.md, "Feedback goes out by the user's own
+  mail, not to an endpoint of ours").
+
 ### Repo
 
 - The Inbox watch measured on Outlook.com with #1140 to #1142: a notification
