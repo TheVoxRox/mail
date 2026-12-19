@@ -4,7 +4,9 @@ import {
 	FEEDBACK_ADDRESS,
 	FEEDBACK_SUMMARY_MAX_LENGTH,
 	feedbackErrors,
+	feedbackMailRequest,
 	feedbackMessageAsText,
+	feedbackTechnicalLines,
 	type FeedbackTechnicalInfo,
 	type FeedbackTranslate
 } from './message.js';
@@ -97,6 +99,42 @@ describe('buildFeedbackMessage', () => {
 		expect(body).toContain(
 			'- <settings.feedback.message.technical.backendVersion|version=<settings.feedback.message.technical.backendUnavailable>>'
 		);
+	});
+});
+
+describe('feedbackTechnicalLines', () => {
+	it('lists the same lines the body ends with, without the list markers', () => {
+		const { body } = buildFeedbackMessage(
+			{ category: 'bug', summary: 's', description: 'd' },
+			technical,
+			t
+		);
+		const lines = feedbackTechnicalLines(technical, t);
+
+		expect(lines).toHaveLength(4);
+		expect(body.endsWith(lines.map((line) => `- ${line}`).join('\n'))).toBe(true);
+	});
+});
+
+describe('feedbackMailRequest', () => {
+	const message = { subject: 'Subj', body: 'Body' };
+
+	it('addresses the report to the support address', () => {
+		expect(feedbackMailRequest(message, null)).toEqual({
+			to: FEEDBACK_ADDRESS,
+			subject: 'Subj',
+			body: 'Body',
+			attachments: undefined
+		});
+	});
+
+	it('attaches the diagnostics when there are any', () => {
+		const diagnostics = {
+			fileName: 'mail-diagnostic.zip',
+			contentType: 'application/zip',
+			base64Data: 'QUJD'
+		};
+		expect(feedbackMailRequest(message, diagnostics).attachments).toEqual([diagnostics]);
 	});
 });
 

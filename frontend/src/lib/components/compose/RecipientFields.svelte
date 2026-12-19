@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { _ } from '#lib/i18n/index.js';
 	import AddressTokenField from '#lib/components/compose/AddressTokenField.svelte';
+	import { fromAccountLabel } from '#lib/components/compose/controller.js';
 	import { Select } from '#lib/components/ui/select/index.js';
 	import type { AccountResponse } from '#lib/types.js';
 	import { focusRingInset } from '#lib/components/ui/focus-ring/index.js';
@@ -43,11 +44,6 @@
 		subjectErrorId = 'compose-subject-error',
 		autofocusTo = true
 	}: Props = $props();
-
-	function formatAccountLabel(account: AccountResponse): string {
-		const display = account.displayName?.trim();
-		return display ? `${display} <${account.email}>` : account.email;
-	}
 </script>
 
 <div class="flex flex-col border-b border-border">
@@ -66,7 +62,7 @@
 				)}
 			>
 				{#each accounts as account (account.id)}
-					<option value={account.id}>{formatAccountLabel(account)}</option>
+					<option value={account.id}>{fromAccountLabel(account)}</option>
 				{/each}
 			</Select>
 		</div>

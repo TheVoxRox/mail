@@ -894,11 +894,14 @@
 		},
 		"feedback": {
 			"pageTitle": "Mail – Settings – Contact us",
-			"intro": "The message goes from your own mail account to {address}. You will see it in a new message window before it is sent.",
+			"intro": "The message goes from your own mail account to {address}, and a copy stays in your Sent folder.",
 			"form": {
 				"heading": "Message to the developers",
-				"continue": "Continue to sending",
-				"preparing": "Preparing the message…",
+				"fromLabel": "Send from",
+				"fromSingle": "The message is sent from {account}.",
+				"technical": "These technical details are added at the end of the message:",
+				"send": "Send",
+				"sending": "Sending…",
 				"noAccount": "You have no mail account the message could go from. Send it another way, as described below."
 			},
 			"category": {
@@ -933,7 +936,8 @@
 				"summaryRequired": "Write a short summary.",
 				"summaryTooLong": "The summary has {length} characters; it can have at most {max}.",
 				"descriptionRequired": "Write a description.",
-				"diagnosticsTooLarge": "The diagnostics are {size}, too large to attach (at most {limit}). Save them to a file with the button below and send them another way, or continue without them."
+				"diagnosticsTooLarge": "The diagnostics are {size}, too large to attach (at most {limit}). Save them to a file with the button below and send them another way, or send the message without them.",
+				"accountsNotLoaded": "Your accounts have not loaded yet, so the message cannot be sent. Try again in a moment."
 			},
 			"fallback": {
 				"heading": "Cannot send from the app?",

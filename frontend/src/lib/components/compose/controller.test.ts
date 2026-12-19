@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveComposeFromAccount } from './controller.js';
+import { fromAccountLabel, resolveComposeFromAccount } from './controller.js';
 import type { AccountResponse } from '#lib/types.js';
 
 function account(id: number): AccountResponse {
@@ -28,5 +28,19 @@ describe('resolveComposeFromAccount', () => {
 
 	it('returns null while the account list is empty (accounts not ready)', () => {
 		expect(resolveComposeFromAccount(1, [], 1)).toBeNull();
+	});
+});
+
+describe('fromAccountLabel', () => {
+	const named = (displayName: string | null) =>
+		({ id: 1, email: 'jan.novak@example.com', displayName }) as AccountResponse;
+
+	it('puts the display name in front of the address', () => {
+		expect(fromAccountLabel(named('Jan Novak'))).toBe('Jan Novak <jan.novak@example.com>');
+	});
+
+	it('gives the address alone when the display name is missing or blank', () => {
+		expect(fromAccountLabel(named(null))).toBe('jan.novak@example.com');
+		expect(fromAccountLabel(named('  '))).toBe('jan.novak@example.com');
 	});
 });

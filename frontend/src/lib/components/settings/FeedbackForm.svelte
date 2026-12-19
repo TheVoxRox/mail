@@ -1,33 +1,44 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import { get } from 'svelte/store';
 	import { tick } from 'svelte';
 	import { downloadDiagnosticDump } from '#lib/api/diagnostics.js';
 	import { toErrorMessage } from '#lib/api/errors.js';
+	import { sendMail } from '#lib/api/mailWrite.js';
+	import { blobToBase64 } from '#lib/base64.js';
+	import {
+		fromAccountLabel,
+		resolveComposeFromAccount
+	} from '#lib/components/compose/controller.js';
 	import { saveBlobAsFile } from '#lib/download.js';
 	import { formatSize } from '#lib/formatters.js';
 	import { _, appLocale, LOCALE_LABELS } from '#lib/i18n/index.js';
-	import { accountsState } from '#lib/stores/accounts.js';
+	import { accountsState, activeAccountId } from '#lib/stores/accounts.js';
 	import { clientConfig } from '#lib/stores/clientConfig.js';
+	import { refreshFolders } from '#lib/stores/folders.js';
+	import { registerPendingSend } from '#lib/stores/notifications.js';
 	import { sessionState } from '#lib/stores/session.js';
 	import { updateChannel } from '#lib/stores/updateChannel.js';
 	import { CLIENT_VERSION } from '#lib/version.js';
-	import { emptyFeedbackForm, feedbackForm, stageFeedback } from '#lib/feedback/handoff.js';
+	import { emptyFeedbackForm, feedbackForm } from '#lib/feedback/form.js';
 	import {
 		buildFeedbackMessage,
 		FEEDBACK_ADDRESS,
 		FEEDBACK_CATEGORIES,
 		FEEDBACK_SUMMARY_MAX_LENGTH,
 		feedbackErrors,
+		feedbackMailRequest,
 		feedbackMessageAsText,
+		feedbackTechnicalLines,
 		type FeedbackCategory,
 		type FeedbackField,
-		type FeedbackMessage
+		type FeedbackMessage,
+		type FeedbackTechnicalInfo
 	} from '#lib/feedback/message.js';
+	import type { AccountResponse, AttachmentRequest } from '#lib/types.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Field, RequiredFieldsNote, RequiredMark } from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { Select } from '#lib/components/ui/select/index.js';
 	import { Surface } from '#lib/components/ui/surface/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import {
@@ -56,7 +67,7 @@
 	let fieldErrors = $state<Partial<Record<FeedbackField, string>>>({});
 	let announcedField = $state<FeedbackField | null>(null);
 	let formError = $state('');
-	let preparing = $state(false);
+	let sending = $state(false);
 	let copyStatus = $state('');
 	let copyFailed = $state(false);
 	let saveBusy = $state(false);
@@ -67,12 +78,32 @@
 	});
 
 	const sessionReady = $derived($sessionState.status === 'ready');
-	// Nothing to send from: the copy and the file below are the way, so the form
-	// does not offer a step the composer would refuse. While accounts load the
-	// step stays, and the composer says so if none turns up.
-	const noAccount = $derived(
-		$accountsState.status === 'ready' && $accountsState.accounts.length === 0
+	const accounts = $derived<AccountResponse[]>(
+		$accountsState.status === 'ready' ? $accountsState.accounts : []
 	);
+	// Nothing to send from: the copy and the file below are the way, so the form
+	// does not offer a send it could not make. While accounts load the button
+	// stays, and says so if it is pressed before they arrive.
+	const noAccount = $derived($accountsState.status === 'ready' && accounts.length === 0);
+
+	/**
+	 * The account the report goes from, chosen as the composer chooses its From
+	 * account: the user's pick while it exists, else the account they were
+	 * viewing, else the first.
+	 */
+	let chosenAccountId = $state<number | null>(null);
+	const fromAccountId = $derived(
+		resolveComposeFromAccount(chosenAccountId, accounts, $activeAccountId)
+	);
+	const fromAccount = $derived(accounts.find((account) => account.id === fromAccountId) ?? null);
+
+	const technical = $derived<FeedbackTechnicalInfo>({
+		clientVersion: CLIENT_VERSION,
+		backendVersion: $sessionState.status === 'ready' ? $sessionState.session.appVersion : null,
+		channel: $updateChannel,
+		languageLabel: LOCALE_LABELS[$appLocale ?? 'cs']
+	});
+	const technicalLines = $derived(feedbackTechnicalLines(technical, $_));
 	const descriptionHintKey = $derived(`settings.feedback.description.hints.${category ?? 'none'}`);
 
 	function clearFieldError(field: FeedbackField): void {
@@ -103,52 +134,84 @@
 	function currentMessage(): FeedbackMessage {
 		return buildFeedbackMessage(
 			{ category: category ?? 'other', summary, description },
-			{
-				clientVersion: CLIENT_VERSION,
-				backendVersion: $sessionState.status === 'ready' ? $sessionState.session.appVersion : null,
-				channel: $updateChannel,
-				languageLabel: LOCALE_LABELS[$appLocale ?? 'cs']
-			},
+			technical,
 			$_
 		);
 	}
 
+	/** The diagnostic ZIP as an attachment, or the error that keeps it out. */
+	async function diagnosticsAttachment(): Promise<AttachmentRequest | string> {
+		const dump = await downloadDiagnosticDump();
+		const limit = $clientConfig.attachmentMaxBytes;
+		if (dump.blob.size > limit) {
+			return $_('settings.feedback.errors.diagnosticsTooLarge', {
+				values: {
+					size: formatSize(dump.blob.size, $appLocale),
+					limit: formatSize(limit, $appLocale)
+				}
+			});
+		}
+		return {
+			fileName: dump.filename,
+			contentType: dump.blob.type || 'application/zip',
+			base64Data: await blobToBase64(dump.blob)
+		};
+	}
+
+	function clearForm(): void {
+		const empty = emptyFeedbackForm();
+		category = empty.category;
+		summary = empty.summary;
+		description = empty.description;
+		includeDiagnostics = empty.includeDiagnostics;
+		fieldErrors = {};
+		announcedField = null;
+		copyStatus = '';
+	}
+
 	/*
-	 * The button stays enabled while the diagnostics download: a disabled button
+	 * The button stays enabled while the report goes out: a disabled button
 	 * drops its focus onto <body>, and a failure would then leave the user
 	 * nowhere. A second press is ignored instead.
+	 *
+	 * The backend accepts the report and delivers it on its own, as it does for
+	 * the composer: the outcome arrives as a notification, the copy lands in
+	 * Sent, and a failed delivery keeps the report in Drafts. So the form
+	 * empties as soon as the report is accepted, and keeps it when it is not.
 	 */
 	async function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();
-		if (preparing || noAccount) return;
+		if (sending || noAccount) return;
 		formError = '';
 		if (!validate()) return;
-		preparing = true;
+		const accountId = fromAccountId;
+		if (accountId == null) {
+			formError = $_('settings.feedback.errors.accountsNotLoaded');
+			return;
+		}
+		sending = true;
 		try {
-			let diagnostics: { blob: Blob; fileName: string } | null = null;
+			let diagnostics: AttachmentRequest | null = null;
 			// A checkbox ticked before the backend went away stays ticked but disabled.
 			if (includeDiagnostics && sessionReady) {
-				const dump = await downloadDiagnosticDump();
-				const limit = $clientConfig.attachmentMaxBytes;
-				if (dump.blob.size > limit) {
-					formError = $_('settings.feedback.errors.diagnosticsTooLarge', {
-						values: {
-							size: formatSize(dump.blob.size, $appLocale),
-							limit: formatSize(limit, $appLocale)
-						}
-					});
+				const attachment = await diagnosticsAttachment();
+				if (typeof attachment === 'string') {
+					formError = attachment;
 					return;
 				}
-				diagnostics = { blob: dump.blob, fileName: dump.filename };
+				diagnostics = attachment;
 			}
-			const id = stageFeedback({ ...currentMessage(), diagnostics });
-			// The composer holds the report from here on, as a draft once saved.
-			feedbackForm.set(emptyFeedbackForm());
-			await goto(`${resolve('compose')}?feedback=${encodeURIComponent(id)}`);
+			const accepted = await sendMail(
+				accountId,
+				feedbackMailRequest(currentMessage(), diagnostics)
+			);
+			registerPendingSend(accepted.sendId, FEEDBACK_ADDRESS);
+			void refreshFolders(accountId);
+			clearForm();
 		} catch (err) {
 			formError = toErrorMessage(err);
 		} finally {
-			preparing = false;
+			sending = false;
 		}
 	}
 
@@ -192,6 +255,7 @@
 				</legend>
 				{#each FEEDBACK_CATEGORIES as option (option)}
 					<label for={`feedback-category-${option}`} class={cn(nativeChoiceClass, 'text-sm')}>
+						<!-- svelte-ignore a11y_role_supports_aria_props_implicit (ARIA 1.2 leaves aria-invalid off a radio, but Chromium marks a required radio with nothing checked invalid by itself, so NVDA read every option as invalid on a form nobody had sent yet, and this is the override Chromium honours; required stays on each option, where docs/DECISIONS.md "A required field carries an asterisk" puts it, so the group cannot carry the state instead) -->
 						<input
 							id={`feedback-category-${option}`}
 							type="radio"
@@ -201,6 +265,7 @@
 							required
 							onchange={() => clearFieldError('category')}
 							aria-describedby={fieldErrors.category ? errorIdOf('category') : undefined}
+							aria-invalid={fieldErrors.category ? 'true' : 'false'}
 							class={nativeChoiceControlClass}
 						/>
 						<span class="text-foreground">
@@ -287,10 +352,46 @@
 					</p>
 				</div>
 
+				{#if accounts.length > 1}
+					<Field for="feedback-from" label={$_('settings.feedback.form.fromLabel')}>
+						{#snippet children(control)}
+							<Select
+								id="feedback-from"
+								value={fromAccountId}
+								onchange={(event) => (chosenAccountId = Number(event.currentTarget.value))}
+								width="full"
+								{...control}
+							>
+								{#each accounts as account (account.id)}
+									<option value={account.id}>{fromAccountLabel(account)}</option>
+								{/each}
+							</Select>
+						{/snippet}
+					</Field>
+				{:else if fromAccount}
+					<p class="text-sm text-foreground">
+						{$_('settings.feedback.form.fromSingle', {
+							values: { account: fromAccountLabel(fromAccount) }
+						})}
+					</p>
+				{/if}
+
+				<div class="space-y-1">
+					<p id="feedback-technical-heading" class="text-sm text-foreground">
+						{$_('settings.feedback.form.technical')}
+					</p>
+					<ul
+						aria-labelledby="feedback-technical-heading"
+						class="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground"
+					>
+						{#each technicalLines as line (line)}
+							<li>{line}</li>
+						{/each}
+					</ul>
+				</div>
+
 				<Button type="submit">
-					{preparing
-						? $_('settings.feedback.form.preparing')
-						: $_('settings.feedback.form.continue')}
+					{sending ? $_('settings.feedback.form.sending') : $_('settings.feedback.form.send')}
 				</Button>
 			{/if}
 

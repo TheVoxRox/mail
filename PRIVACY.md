@@ -1,6 +1,6 @@
 # Zásady ochrany soukromí — VoxRox Mail
 
-_Verze: 2026-12-16. Tato verze je předběžná: ještě nebyla schválena právníkem —
+_Verze: 2026-12-19. Tato verze je předběžná: ještě nebyla schválena právníkem —
 viz sekce „Otevřené body“ na konci dokumentu._
 
 _English version: [PRIVACY.en.md](PRIVACY.en.md)._
@@ -213,14 +213,15 @@ neodesílá sám.
 
 ### Formulář Napište nám
 
-Formulář **Napište nám** (Nastavení → Napište nám) připraví zprávu pro
-vývojáře na adresu **info@voxrox.org** a otevře ji v okně nové zprávy. Sám nic
-neodesílá: zprávu odešlete vy, ze svého e-mailového účtu přes svého
-poskytovatele, a do té doby ji můžete upravit nebo zahodit. Na konci textu jsou
-technické údaje (verze aplikace, kanál aktualizací a jazyk rozhraní), které
-můžete smazat. Diagnostický balíček se přiloží, jen když to ve formuláři
-zaškrtnete. Připravená zpráva se jako každá jiná ukládá jako koncept do složky
-Koncepty vašeho účtu, i s přílohou, a odeslaná zůstane ve složce Odeslané.
+Formulář **Napište nám** (Nastavení → Napište nám) pošle zprávu pro vývojáře
+na adresu **info@voxrox.org** z vašeho e-mailového účtu přes vašeho
+poskytovatele, a to teprve tehdy, když stisknete **Odeslat**. Před odesláním
+formulář ukáže, z kterého účtu zpráva odejde (máte-li jich víc, můžete si
+vybrat), a technické údaje, které se připojí na konec textu: verzi aplikace,
+kanál aktualizací a jazyk rozhraní. Diagnostický balíček se přiloží, jen když
+to ve formuláři zaškrtnete. Odeslaná zpráva zůstane jako každá jiná ve složce
+Odeslané vašeho účtu. Když se ji nepodaří doručit, uloží se i s přílohou do
+složky Rozepsané.
 
 ## Třetí strany
 

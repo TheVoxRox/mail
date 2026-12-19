@@ -894,11 +894,14 @@
 		},
 		"feedback": {
 			"pageTitle": "Pošta – Nastavení – Napište nám",
-			"intro": "Zpráva odejde z vašeho poštovního účtu na {address}. Před odesláním ji uvidíte v okně nové zprávy.",
+			"intro": "Zpráva odejde z vašeho poštovního účtu na {address} a její kopie zůstane ve složce Odeslané.",
 			"form": {
 				"heading": "Zpráva pro vývojáře",
-				"continue": "Pokračovat k odeslání",
-				"preparing": "Připravuji zprávu…",
+				"fromLabel": "Odeslat z účtu",
+				"fromSingle": "Zpráva se odešle z účtu {account}.",
+				"technical": "Na konec zprávy se připojí tyto technické údaje:",
+				"send": "Odeslat",
+				"sending": "Odesílám…",
 				"noAccount": "Nemáte nastavený žádný poštovní účet, ze kterého by zpráva mohla odejít. Pošlete ji jinou cestou, jak je popsáno níže."
 			},
 			"category": {
@@ -933,7 +936,8 @@
 				"summaryRequired": "Napište stručné shrnutí.",
 				"summaryTooLong": "Shrnutí má {length} znaků, může mít nejvýš {max}.",
 				"descriptionRequired": "Napište popis.",
-				"diagnosticsTooLarge": "Diagnostika má {size} a do přílohy se nevejde (nejvýš {limit}). Uložte ji do souboru tlačítkem níže a pošlete ji jinou cestou, nebo pokračujte bez ní."
+				"diagnosticsTooLarge": "Diagnostika má {size} a do přílohy se nevejde (nejvýš {limit}). Uložte ji do souboru tlačítkem níže a pošlete ji jinou cestou, nebo zprávu odešlete bez ní.",
+				"accountsNotLoaded": "Vaše účty se ještě nenačetly, takže zprávu zatím nejde odeslat. Zkuste to za chvíli znovu."
 			},
 			"fallback": {
 				"heading": "Nemůžete odeslat z aplikace?",

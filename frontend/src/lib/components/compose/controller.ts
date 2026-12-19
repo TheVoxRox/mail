@@ -14,7 +14,6 @@ type ComposePrefillValues = {
 	attachments: ComposeAttachment[];
 	fromNewestSave: boolean;
 	accountId: number | null;
-	onlyCopy: boolean;
 };
 
 type ComposeShortcutHandlers = {
@@ -40,8 +39,7 @@ export function mapComposePrefill(prefill: ComposePrefill | null): ComposePrefil
 		replacesDraftId: prefill.replacesDraftId,
 		attachments: prefill.attachments,
 		fromNewestSave: prefill.fromNewestSave,
-		accountId: prefill.accountId,
-		onlyCopy: prefill.onlyCopy
+		accountId: prefill.accountId
 	};
 }
 
@@ -125,4 +123,14 @@ export function resolveComposeFromAccount(
 	if (current != null && accounts.some((account) => account.id === current)) return current;
 	if (activeId != null && accounts.some((account) => account.id === activeId)) return activeId;
 	return accounts[0]?.id ?? null;
+}
+
+/**
+ * An account as a From choice names it: `Name <address>`, or the address alone
+ * when the account has no display name. The composer and the Contact us form
+ * both offer the choice.
+ */
+export function fromAccountLabel(account: AccountResponse): string {
+	const display = account.displayName?.trim();
+	return display ? `${display} <${account.email}>` : account.email;
 }
