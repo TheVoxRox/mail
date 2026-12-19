@@ -1,6 +1,7 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -30,6 +31,7 @@ import jakarta.mail.StoreClosedException;
 import jakarta.mail.UIDFolder;
 import jakarta.mail.event.MailEvent;
 
+import org.eclipse.angus.mail.iap.ConnectionException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,8 +51,10 @@ import org.voxrox.mailbackend.core.config.MailClientProperties;
 import org.voxrox.mailbackend.core.config.mail.RetryProperties;
 import org.voxrox.mailbackend.core.config.mail.SyncProperties;
 import org.voxrox.mailbackend.core.metrics.MailMetrics;
+import org.voxrox.mailbackend.exception.ErrorCode;
 import org.voxrox.mailbackend.exception.MailAuthenticationException;
 import org.voxrox.mailbackend.exception.MailConnectionException;
+import org.voxrox.mailbackend.exception.MailOperationException;
 import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.feature.account.AccountLastError;
 import org.voxrox.mailbackend.feature.account.AccountLastErrorCode;
@@ -495,6 +499,35 @@ class MailSyncServiceTest {
             verify(imapFolderService, never()).invalidateConnection(anyLong());
             verify(accountRepository).updateLastErrorUnlessReauth(eq(ACCOUNT_ID), any(AccountLastError.class),
                     any(LocalDateTime.class));
+        }
+
+        @Test
+        @DisplayName("A connection closed under a folder's open is rebuilt within the pass, which goes on to the next folder")
+        void retriesAFolderOpenTheServerClosedTheConnectionUnder() {
+            /*
+             * The shape of 2026-12-16 21:21: seznam.cz had cycled three folders on the
+             * pooled connection and dropped it at the EXAMINE of spam. The pass ended there
+             * and recorded MAIL_SYNC_ACCOUNT_FAILED, leaving the folders after it unsynced
+             * and the error standing until the next pass, five minutes later.
+             */
+            when(lockManager.tryLock(eq(ACCOUNT_ID), anyBoolean())).thenReturn(true);
+            when(imapFolderService.getFolders(ACCOUNT_ID))
+                    .thenReturn(List.of(new FolderResponse("INBOX", "INBOX", FolderRole.INBOX),
+                            new FolderResponse("spam", "spam", FolderRole.JUNK),
+                            new FolderResponse("trash", "trash", FolderRole.TRASH)));
+            // Lenient: the other folders' cycles call it too, and get the default.
+            lenient().when(imapFolderService.executeInFolderResynced(eq(ACCOUNT_ID), any(), eq("spam"), any(), any()))
+                    .thenThrow(closedAtTheOpen()).thenReturn(null);
+
+            service.syncAllFolders(account, SyncTrigger.SCHEDULED);
+
+            verify(imapFolderService, times(2)).executeInFolderResynced(eq(ACCOUNT_ID), any(), eq("spam"), any(),
+                    any());
+            verify(imapFolderService).invalidateConnection(ACCOUNT_ID);
+            verify(imapFolderService).executeInFolderResynced(eq(ACCOUNT_ID), any(), eq("trash"), any(), any());
+            verify(accountRepository, never()).updateLastErrorUnlessReauth(anyLong(), any(AccountLastError.class),
+                    any());
+            verify(lockManager).unlock(ACCOUNT_ID);
         }
 
         @Test
@@ -1891,6 +1924,85 @@ class MailSyncServiceTest {
                     any(LocalDateTime.class));
             assertThat(captor.getValue().code()).isEqualTo(AccountLastErrorCode.MAIL_SYNC_FOLDER_FAILED);
         }
+
+        @Test
+        @DisplayName("A connection the server closed while the folder was being opened is rebuilt, and the cycle succeeds")
+        void connectionClosedAtTheOpenIsRetriedThenSucceeds() throws Exception {
+            Folder folder = mock(Folder.class);
+            stubTransactionTemplateExecuteRunCallback();
+            when(syncStateService.getOrCreateState(eq(ACCOUNT_ID), eq("INBOX"), eq(FolderRole.INBOX)))
+                    .thenReturn(new FolderSyncStateEntity());
+            when(flagSyncService.handleUidValidity(any())).thenReturn(true);
+            // The first open meets the BYE before the action runs; the second opens.
+            when(imapFolderService.executeInFolderResynced(eq(ACCOUNT_ID), any(), eq("INBOX"), any(), any()))
+                    .thenThrow(closedAtTheOpen()).thenAnswer(inv -> {
+                        ImapResyncFolderAction<?> action = inv.getArgument(4);
+                        return action.apply(folder, mock(UIDFolder.class), null);
+                    });
+
+            boolean result = service.performFullSyncCycle(account, "INBOX", FolderRole.INBOX);
+
+            assertThat(result).isTrue();
+            verify(imapFolderService, times(2)).executeInFolderResynced(eq(ACCOUNT_ID), any(), eq("INBOX"), any(),
+                    any());
+            verify(imapFolderService).invalidateConnection(ACCOUNT_ID);
+            verify(accountRepository, never()).updateLastErrorUnlessReauth(anyLong(), any(AccountLastError.class),
+                    any(LocalDateTime.class));
+        }
+
+        @Test
+        @DisplayName("A server that keeps closing the connection at the open is recorded as the folder's failure once")
+        void connectionClosedAtEveryOpenExhaustsRetriesThenRecorded() {
+            when(imapFolderService.executeInFolderResynced(eq(ACCOUNT_ID), any(), eq("INBOX"), any(), any()))
+                    .thenThrow(closedAtTheOpen());
+
+            boolean result = service.performFullSyncCycle(account, "INBOX", FolderRole.INBOX);
+
+            assertThat(result).isFalse();
+            verify(imapFolderService, times(3)).executeInFolderResynced(eq(ACCOUNT_ID), any(), eq("INBOX"), any(),
+                    any());
+            verify(imapFolderService, times(2)).invalidateConnection(ACCOUNT_ID);
+            ArgumentCaptor<AccountLastError> captor = ArgumentCaptor.forClass(AccountLastError.class);
+            verify(accountRepository).updateLastErrorUnlessReauth(eq(ACCOUNT_ID), captor.capture(),
+                    any(LocalDateTime.class));
+            assertThat(captor.getValue().code()).isEqualTo(AccountLastErrorCode.MAIL_SYNC_FOLDER_FAILED);
+            assertThat(captor.getValue().args()).containsEntry("folder", "INBOX")
+                    .containsEntry(AccountLastErrorCode.CAUSE, "CONNECTION");
+        }
+
+        @Test
+        @DisplayName("A server refusing the connection with a BYE greeting is left to the connect retry, not retried here")
+        void refusedConnectionIsNotRetriedByTheCycle() {
+            /*
+             * The same Angus shape as the open's BYE, a MessagingException around a
+             * ConnectionException, met in the connect step (IMAPStore.protocolConnect)
+             * rather than under a command. Connecting has a retry of its own; retrying it
+             * again here would spend this budget on every refusal, which #739 took out of
+             * the listing for the same reason.
+             */
+            ConnectionException greeting = new ConnectionException("* BYE Too many connections");
+            when(imapFolderService.executeInFolderResynced(eq(ACCOUNT_ID), any(), eq("INBOX"), any(), any()))
+                    .thenThrow(new MailConnectionException("Critical IMAP error for account 7",
+                            new MessagingException(greeting.getMessage(), greeting)));
+
+            assertThatThrownBy(() -> service.performFullSyncCycle(account, "INBOX", FolderRole.INBOX))
+                    .isInstanceOf(MailConnectionException.class);
+
+            verify(imapFolderService).executeInFolderResynced(eq(ACCOUNT_ID), any(), eq("INBOX"), any(), any());
+            verify(imapFolderService, never()).invalidateConnection(anyLong());
+        }
+    }
+
+    /**
+     * What {@link ImapFolderExecutor} throws when the server ends the session under
+     * a folder's EXAMINE: Outlook.com's line once the OAuth token had expired
+     * (2026-12-16), in the StoreClosedException the executor reports it as.
+     */
+    private static MailOperationException closedAtTheOpen() {
+        ConnectionException bye = new ConnectionException("* BYE Session invalidated - AccessTokenExpired");
+        return new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR, "Failed to communicate with the server",
+                new StoreClosedException(mock(Store.class), bye.getMessage(),
+                        new MessagingException(bye.getMessage(), bye)));
     }
 
     /**

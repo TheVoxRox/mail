@@ -107,6 +107,15 @@ final class TransientMailErrors {
      * the server closed is what that retry cannot see, because the connection was
      * there when it was handed out. An authentication failure anywhere in the chain
      * wins, as in {@link #isTransient}.
+     *
+     * <p>
+     * Angus's {@code iap.ConnectionException} on its own is not read as one, though
+     * it is what a {@code BYE} becomes: wrapped in a plain
+     * {@code MessagingException} it is also how a server refuses a new connection,
+     * with a {@code BYE} greeting. The one command that reports a closed connection
+     * that way, the folder open, is turned into a {@link StoreClosedException}
+     * where it is known to be one
+     * ({@code ImapFolderExecutor.closedConnectionAsStoreClosed}).
      */
     static boolean isClosedConnection(Throwable error) {
         List<Throwable> chain = Throwables.causalChain(error);

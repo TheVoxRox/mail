@@ -589,16 +589,41 @@ public class MailSyncService {
                 return outcome != null
                         ? outcome.plusDownloaded(downloadedInAbandonedAttempts)
                         : FolderSyncOutcome.failed(downloadedInAbandonedAttempts);
-            } catch (TransientImapException e) {
-                downloadedInAbandonedAttempts += e.downloadedBeforeFailure();
+            } catch (RuntimeException e) {
+                Throwable cause;
+                String reason;
+                if (e instanceof TransientImapException transientError) {
+                    downloadedInAbandonedAttempts += transientError.downloadedBeforeFailure();
+                    cause = transientError.originalCause();
+                    reason = e.getMessage();
+                } else if (TransientMailErrors.isClosedConnection(e)) {
+                    /*
+                     * The server closed the connection before the action ran, while the folder was
+                     * being opened (ImapFolderExecutor): the connection passed the pool's liveness
+                     * probe, and the EXAMINE met a BYE. On 2026-12-16 that failed the whole pass of
+                     * two accounts, Outlook.com's once its OAuth token had expired, and each showed
+                     * an error until the next pass five minutes later. Reconnecting takes a fresh
+                     * token, since the cache counts an expired one as stale.
+                     *
+                     * Only a closed connection, as for the listing: a server that cannot be reached
+                     * fails in the connect step, which has its own retry (#739).
+                     */
+                    cause = e;
+                    // The wrapper says only that the server could not be talked to; its
+                    // cause carries the server's BYE.
+                    Throwable closed = e.getCause();
+                    reason = closed == null ? e.getMessage() : closed.getMessage();
+                } else {
+                    throw e;
+                }
                 if (attempt >= maxAttempts) {
                     log.error("{} Folder sync {} still failing after {} transient-retry attempt(s); recording it: {}",
-                            LogCategory.SYNC, folderName, attempt, e.getMessage(), e.originalCause());
-                    recordFolderSyncFailure(account, folderName, e.originalCause());
+                            LogCategory.SYNC, folderName, attempt, reason, cause);
+                    recordFolderSyncFailure(account, folderName, cause);
                     return FolderSyncOutcome.failed(downloadedInAbandonedAttempts);
                 }
                 log.warn("{} Transient IMAP error during folder sync {} (attempt {}/{}); reconnecting and retrying: {}",
-                        LogCategory.SYNC, folderName, attempt, maxAttempts, e.getMessage());
+                        LogCategory.SYNC, folderName, attempt, maxAttempts, reason);
                 imapFolderService.invalidateConnection(account.getId());
                 if (!sleepBeforeRetry(attempt)) {
                     return FolderSyncOutcome.failed(downloadedInAbandonedAttempts);
