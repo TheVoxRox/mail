@@ -371,7 +371,12 @@ this boundary and would run the acknowledgement cap down:
   same `max-attempts`: an SSL or I/O error, an unknown host, a store or folder
   the server closed, Angus's "failed to create new store connection", or since
   1.97 the provider's "authenticated but not connected" (1.9–1.15 said "an SSL
-  or I/O error"). Since 1.69 the folder listing a sync
+  or I/O error"). Those are what the cycle's action raises; since 2.9 a store
+  or folder the server closed before the action, while `ImapFolderExecutor`
+  opened the folder, is retried too (`isClosedConnection`), and the open's
+  `BYE`, which Angus reports as a plain `MessagingException` around
+  `iap.ConnectionException`, is turned into a `StoreClosedException` there,
+  where the connection is known to have been up. Since 1.69 the folder listing a sync
   pass starts with is retried too, by
   `MailSyncService.listFoldersRetryingClosedConnection`, under the same bound,
   dropping both lanes' connections between attempts as the folder cycle does
@@ -412,8 +417,10 @@ this boundary and would run the acknowledgement cap down:
     listing's own retry asks `isClosedConnection`, which says no to it. The
     folder cycle's retry multiplies no connect either: a connect that fails
     inside a cycle ends as a `MailConnectionException`, which `runFolderCycle`
-    does not catch, so the pass ends there too, and only a failure after the
-    connection is up reaches `isTransient`, under `max-attempts`.
+    does not retry (since 2.9 it retries a closed connection met before the
+    action, and a failed connect is not one), so the pass ends there too, and
+    only a failure after the connection is up reaches `isTransient`, under
+    `max-attempts`.
   - Read: no rejected sign-in escapes the flag for good. The marker skips the
     early invalidation of the cached access token, nothing else. Every
     connect attempt still takes its token from
@@ -6743,7 +6750,7 @@ gives. Read or run as follows:
 ## 7. Change log
 
 - **2.10** (2026-12-16) — **the end of an IDLE timed from its `DONE`** (§1),
-  by the author of #1142. Numbered after #1141's 2.9, which lands first. The
+  by the author of #1142. Numbered after #1141's 2.9, which landed first. The
   Inbox watch's connection to Outlook.com died twice in an evening on the dev
   build, each time when the IDLE was ended exactly nine minutes in (540,125
   and 540,121 ms): a synthetic BYE carrying
@@ -6780,6 +6787,65 @@ gives. Read or run as follows:
   connection grows by up to one read timeout, eleven to twelve minutes by
   default. No STRIDE row moves. Waits for its pass, anchor `94d3781a`
   unchanged. Verdict unchanged: **PASS, two findings accepted**.
+- **2.9** (2026-12-16) — **a connection closed while a folder is opened is
+  retried** (§1), by the author of #1141. On 2026-12-16, measuring #971 on the
+  dev build, two passes failed whole at a folder's open: seznam.cz dropped a
+  pooled connection at the EXAMINE of its spam folder after three folders had
+  synced on the same lane (Angus's own `BYE` for the end of the stream,
+  `Connection dropped by server?`), and Outlook.com answered the EXAMINE of
+  Drafts with `* BYE Session invalidated - AccessTokenExpired` after the
+  account's access token had expired, Inbox and Sent having synced on the same
+  lane a second before. That measures what 2.6 recorded and did not chase for the
+  watch: Exchange Online ends a session whose token has expired, and a lane's
+  pooled connection meets it too. `IMAPFolder.open` reports a `BYE` as a plain
+  `MessagingException` around `iap.ConnectionException` (`logoutAndThrow`),
+  where any other command reports a `StoreClosedException` or
+  `FolderClosedException` (`doCommand`); and the folder cycle's retry caught
+  only what its action raised, so a closed connection met before the action,
+  at the open or at `exists()` (a `StoreClosedException`, seznam.cz on
+  2026-12-13), ended the pass as `MAIL_SYNC_ACCOUNT_FAILED` until the next one.
+  `ImapFolderExecutor` now reports the open's `BYE` as a `StoreClosedException`
+  that keeps it as its cause, and `runFolderCycle` retries an
+  `isClosedConnection` error met before the action under the same
+  `max-attempts`, dropping both lanes' connections between attempts; the
+  connect that follows takes a fresh token, since `OAuth2TokenService`
+  refreshes one within 60 s of its expiry. An exhausted retry is now the
+  folder's failure (`MAIL_SYNC_FOLDER_FAILED`, cause `CONNECTION`), and the
+  pass goes on to the next folder. Not widened past a closed connection
+  (#739): the same Angus shape is how `IMAPStore.protocolConnect` reports a
+  server refusing a connect with a `BYE` greeting, so `isClosedConnection` is
+  unchanged and still says no to it; the open's is converted where the
+  connection is known to have been up, since a connection the store cannot
+  open for the folder arrives as `"connection failure"`, with no cause. The
+  degradation of `openForSync` is unchanged: a `BYE` at its QRESYNC or
+  CONDSTORE step still opens the folder again, on another connection from the
+  store. The executor logs a closed connection as a warning, without a stack.
+  The watch's connection is not touched: it is not pooled and has its own
+  reconnect. A response `BoundedImapProtocol` refuses at the open (§4c's
+  bounds, §4h's budget) ends the connection with the same synthetic `BYE`, so
+  it is retried too, as a refusal under the cycle's own commands already was:
+  `doCommand` reports that one as a `FolderClosedException`, which
+  `isTransient` counts (read, not run: no test refuses a response inside a
+  pass's action). The open is then read again under the same bounds, at most
+  `max-attempts` times, before the folder is recorded with cause
+  `REFUSED_RESPONSE` and the pass goes on. What a hostile server gets from a
+  pass is therefore what it already got by answering the open plainly and its
+  first FETCH past the budget: `max-attempts` reads of a command's budget for
+  each folder, on a connection dropped between them, so the heap bound of
+  §4h, per connection, does not move. `HostileImapResponseIT`'s refusals at
+  the open pass unchanged and log the three attempts, run and seen; its
+  server lists one folder, so that folder's failure is the pass's. Tests: four `MailSyncServiceTest` cases (the retry, the exhausted
+  retry, the pass that goes on to the next folder, a `BYE` greeting left to
+  the connect retry), two `ImapFolderExecutorTest` cases, one
+  `TransientMailErrorsTest` case, and `SessionEndedAtFolderOpenIT`, whose
+  `HostileImapServer` answers an EXAMINE with Outlook's `BYE` and closes the
+  connection. With the fix reverted the three retry cases, the conversion case
+  and the IT fail, the IT on `MAIL_SYNC_ACCOUNT_FAILED`, and the IT fails with
+  either half of the fix alone, run and seen; the `BYE`-greeting, refused-open
+  and classifier cases pass either way, as the boundary. No STRIDE row moves.
+  **Written by the author of the change**, so the anchor stays at 2.8's and
+  the drift is acknowledged in `docs/audit-freshness.json` until a pass
+  re-verifies it. Verdict unchanged: **PASS, two findings accepted**.
 - **2.8** (2026-12-16) — **the pass over 2.7, re-verified against
   `94d3781a`**, the squash commit of #1137 (#1128), clearing one
   acknowledgement, by a session that wrote none of the code it read. Under

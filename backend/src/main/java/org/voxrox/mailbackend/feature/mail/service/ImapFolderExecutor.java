@@ -5,11 +5,14 @@ import java.util.Locale;
 
 import jakarta.mail.AuthenticationFailedException;
 import jakarta.mail.Folder;
+import jakarta.mail.FolderClosedException;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Store;
+import jakarta.mail.StoreClosedException;
 import jakarta.mail.UIDFolder;
 import jakarta.mail.event.MailEvent;
 
+import org.eclipse.angus.mail.iap.ConnectionException;
 import org.eclipse.angus.mail.imap.IMAPFolder;
 import org.eclipse.angus.mail.imap.ResyncData;
 import org.jspecify.annotations.Nullable;
@@ -140,7 +143,12 @@ public class ImapFolderExecutor {
                             "error.folder.notFoundOnServer");
                 }
 
-                List<MailEvent> resyncEvents = opener.open(store, folder);
+                List<MailEvent> resyncEvents;
+                try {
+                    resyncEvents = opener.open(store, folder);
+                } catch (MessagingException e) {
+                    throw closedConnectionAsStoreClosed(store, e);
+                }
 
                 if (!(folder instanceof UIDFolder uidFolder)) {
                     throw new MailOperationException(ErrorCode.INTERNAL_ERROR,
@@ -165,8 +173,18 @@ public class ImapFolderExecutor {
                  * ResourceNotFoundException that carries no cause or a MailOperationException
                  * that keeps it, so on the first path this is the last place the original stack
                  * is visible.
+                 *
+                 * Except a connection the server closed: the sync's retry reconnects and logs
+                 * it again, and an ERROR with a stack for a drop it recovers from reads as a
+                 * failure in the log. The MailOperationException below keeps the cause for
+                 * whoever records a failure that lasts.
                  */
-                log.error("{} IMAP error in folder {}: {}", LogCategory.IMAP, folderName, e.getMessage(), e);
+                if (TransientMailErrors.isClosedConnection(e)) {
+                    log.warn("{} The server closed the connection in folder {}: {}", LogCategory.IMAP, folderName,
+                            e.getMessage());
+                } else {
+                    log.error("{} IMAP error in folder {}: {}", LogCategory.IMAP, folderName, e.getMessage(), e);
+                }
 
                 /*
                  * Best-effort classification from the server message. JavaMail does not expose
@@ -224,6 +242,42 @@ public class ImapFolderExecutor {
                 }
             }
         });
+    }
+
+    /**
+     * The open's report of a connection the server closed, in the type every other
+     * IMAP command reports one with.
+     *
+     * <p>
+     * Under any other command Angus turns a {@code BYE}, sent by the server or read
+     * as the end of the stream, into a {@link StoreClosedException} or a
+     * {@link FolderClosedException} ({@code IMAPFolder.doCommand}), and
+     * {@link TransientMailErrors#isClosedConnection} reads those. The open alone
+     * reports it as a plain {@link MessagingException} around the
+     * {@link ConnectionException} ({@code IMAPFolder.logoutAndThrow}). That shape
+     * is also the one a server refusing a new connection takes, with a {@code BYE}
+     * greeting ({@code IMAPStore.protocolConnect}), so the classification cannot
+     * read it without retrying refused connections too, which connecting retries
+     * already (#739). Here it means only the first: the open had its connection
+     * before the EXAMINE or SELECT the {@code BYE} answered, and a connection the
+     * store could not open for it arrives as {@code "connection failure"}, with no
+     * cause.
+     *
+     * <p>
+     * Measured on 2026-12-16: seznam.cz dropped a pooled connection at the EXAMINE
+     * ({@code Connection dropped by server?}), and Outlook.com ended a session
+     * whose OAuth token had expired
+     * ({@code Session invalidated - AccessTokenExpired}). Both failed the whole
+     * pass until the next one, five minutes later.
+     *
+     * @return {@code e} itself unless it is that shape
+     */
+    private static MessagingException closedConnectionAsStoreClosed(Store store, MessagingException e) {
+        if (e instanceof StoreClosedException || e instanceof FolderClosedException
+                || !(e.getCause() instanceof ConnectionException)) {
+            return e;
+        }
+        return new StoreClosedException(store, e.getMessage(), e);
     }
 
     /**

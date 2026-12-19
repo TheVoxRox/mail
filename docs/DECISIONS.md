@@ -728,7 +728,11 @@ else.
   Windows notification: the two-second debounce, the Inbox cycle, and the
   frontend. Gmail's part passes before the announcement leaves the server.
   Seznam does not advertise IDLE even after sign-in, so its mail still
-  comes with the pass. Outlook was not measured.
+  comes with the pass. Outlook.com, measured the same evening, announced each
+  of three test messages over IDLE within a second of receiving it. That run
+  also found the cycle the watch asked for syncing a second copy of the Inbox,
+  which announces nothing, so Outlook.com mail was announced only by the pass;
+  #1140 fixed it. The time to an Outlook.com notification is not measured yet.
 - **No read timeout of its own.** The issue expected one longer than the
   re-issue interval; Angus 2.0.5 already ignores a read timeout while an IDLE
   runs (read from its bytecode, held by `InboxIdleGreenMailIT`). So the IDLE

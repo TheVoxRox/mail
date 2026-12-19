@@ -46,8 +46,9 @@ import org.jspecify.annotations.Nullable;
  * builds itself, from the first byte or behind STARTTLS ({@link #implicitTls},
  * {@link #startTls}): the server that sends its leaf without the intermediate
  * ({@code LeafOnlyChainIT}). On request it offers IDLE and announces whatever
- * the test hands it during one ({@link #offerIdle}), and answers the end of one
- * late or never ({@link #answerIdleEndAfter}). The mailbox it describes is
+ * the test hands it during one ({@link #offerIdle}), answers the end of one
+ * late or never ({@link #answerIdleEndAfter}), or ends the session under a
+ * folder open ({@link #endSessionAtNextOpen}). The mailbox it describes is
  * always INBOX, empty unless the lines say otherwise; every command it does not
  * know gets a plain {@code OK}, which is enough for the handful the backend
  * sends around a sync.
@@ -73,6 +74,12 @@ final class HostileImapServer implements AutoCloseable {
     private volatile Map<String, List<String>> fetchResponseOf = Map.of();
     /** What an IDLE is answered with; {@code null} while IDLE is not offered. */
     private volatile @Nullable List<String> idleResponse;
+    /**
+     * The text of the BYE the next open ends its session with; {@code null} when
+     * none waits.
+     */
+    private @Nullable String openBye;
+    private final AtomicInteger opens = new AtomicInteger();
     private volatile CountDownLatch idleAnnouncement = new CountDownLatch(0);
     /** How long the answer to DONE waits; {@code null} for one that never comes. */
     private volatile @Nullable Duration idleEndDelay = Duration.ZERO;
@@ -117,6 +124,30 @@ final class HostileImapServer implements AutoCloseable {
      */
     void answerOpenWith(String... lines) {
         openResponse = List.of(lines);
+    }
+
+    /**
+     * Answers the next EXAMINE or SELECT, on whichever connection it comes, with
+     * {@code * BYE text} and nothing else, and closes that connection: a server
+     * ending the session under the open, as Outlook.com does to a session whose
+     * OAuth token has expired. Opens after it are answered as usual.
+     */
+    synchronized void endSessionAtNextOpen(String text) {
+        openBye = text;
+    }
+
+    /**
+     * EXAMINE and SELECT commands received so far, the ones ended by a BYE
+     * included.
+     */
+    int opens() {
+        return opens.get();
+    }
+
+    private synchronized @Nullable String takeOpenBye() {
+        String text = openBye;
+        openBye = null;
+        return text;
     }
 
     /**
@@ -323,6 +354,15 @@ final class HostileImapServer implements AutoCloseable {
                     authenticating = tag;
                     send(out, List.of("+ "));
                     continue;
+                }
+                if (command.equals("EXAMINE") || command.equals("SELECT")) {
+                    opens.incrementAndGet();
+                    String bye = takeOpenBye();
+                    if (bye != null) {
+                        // No tagged answer: the session ends here, and the finally closes it.
+                        send(out, List.of("* BYE " + bye));
+                        return;
+                    }
                 }
                 send(out, answer(tag, command, arguments, socket));
                 if (command.equals("LOGOUT")) {
