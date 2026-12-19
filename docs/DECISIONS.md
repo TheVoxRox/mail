@@ -732,7 +732,11 @@ else.
   of three test messages over IDLE within a second of receiving it. That run
   also found the cycle the watch asked for syncing a second copy of the Inbox,
   which announces nothing, so Outlook.com mail was announced only by the pass;
-  #1140 fixed it. The time to an Outlook.com notification is not measured yet.
+  #1140 fixed it. Measured again 2026-12-19 on the dev build with #1140 to
+  #1142, three more test messages each reached the Windows notification 3.0
+  to 3.7 seconds after Outlook.com announced it, the two-second debounce
+  included, against 82 to 293 seconds through the pass before; each went to
+  the Inbox's own mirror and nothing to a second one.
 - **No read timeout of its own.** The issue expected one longer than the
   re-issue interval; Angus 2.0.5 already ignores a read timeout while an IDLE
   runs (read from its bytecode, held by `InboxIdleGreenMailIT`). So the IDLE
@@ -753,7 +757,23 @@ else.
   timeout from the `DONE`, so the server has one to two read timeouts to
   answer it. Reopen if Angus starts counting the timeout from `DONE` itself,
   lets a live connection's timeout be changed, or stops reading on past a
-  timeout during IDLE.
+  timeout during IDLE. On Outlook.com on 2026-12-19, seven ends in a row were
+  answered, one of them at 540 seconds, where both of the 2026-12-16 failures
+  had fallen.
+- **Exchange Online ends the watch about hourly**, measured 2026-12-19 on
+  Outlook.com. The account's access token expired at 20:45:14, and
+  `* BYE Session invalidated - AccessTokenExpired` came at 20:50:43, the
+  moment the watch ended that IDLE for its nine-minute re-issue. A pooled
+  connection of the sync met the same `BYE` on 2026-12-16, five minutes after
+  that day's expiry. The watch connected again 30 seconds later
+  (`reconnect-delay`) with a fresh token and asked for an Inbox cycle, as it
+  does on every new connection, so mail from that gap is announced then. The
+  `BYE` is handled as any failure of the watch, with a warning in the log
+  (IMAP/SMTP audit 2.6 records it, with taking it for an expected end as the
+  upgrade path). Not known: whether Exchange still announces new mail between
+  ending the session and the client's next command. If it does not, the Inbox
+  can go unwatched for up to the rest of one IDLE, nine minutes at most, once
+  an hour.
 - **A failure waits**, 30 s doubling to 15 min, and the wait starts over only
   after a connection has idled through a whole IDLE. A server that refuses the
   extra connection, at its limit of sessions, leaves the account on the pass
@@ -781,7 +801,7 @@ else.
 folder watched; a provider's session limit makes the extra connection cost
 the interactive lane; or the guard's restarts at each start are seen in the
 field, in which case the stop is kept across starts with a way back in the
-UI.
+UI; or Exchange is seen to announce nothing on a session it has ended.
 
 ### The scheduled pass fills the headers of the folders it syncs
 
