@@ -75,6 +75,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   Sent, and a report that cannot be delivered is kept in Drafts. The privacy
   policy says so (docs/DECISIONS.md, "Feedback goes out by the user's own
   mail, not to an endpoint of ours") (#1144).
+- A screen reader no longer reads every option of **Čeho se zpráva týká** in
+  **Napište nám** as an invalid entry on a form nobody has sent yet. The
+  options are required, and the app's browser engine marks a required choice
+  with nothing chosen invalid by itself; they now say invalid only once a send
+  finds no option chosen. Heard with NVDA (#1144).
 
 ### Repo
 

@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Request } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test';
 import { openApp, setMockFlags, setPrefs } from './e2e-helpers';
 
 test.beforeEach(async ({ page }) => {
@@ -29,6 +29,31 @@ function recordSends(page: Page): Request[] {
 
 const sendButton = (page: Page) => page.getByRole('button', { name: 'Odeslat', exact: true });
 
+/**
+ * The `invalid` state Chromium hands a screen reader for the element, read from the
+ * accessibility tree rather than from `aria-invalid`: Chromium marks a required radio
+ * group with nothing checked invalid by itself, which the attribute does not show.
+ */
+async function exposedInvalid(page: Page, control: Locator): Promise<unknown> {
+	const id = await control.evaluate((element) => element.id);
+	const cdp = await page.context().newCDPSession(page);
+	try {
+		await cdp.send('Accessibility.enable');
+		const { root } = await cdp.send('DOM.getDocument');
+		const { nodeId } = await cdp.send('DOM.querySelector', {
+			nodeId: root.nodeId,
+			selector: `#${id}`
+		});
+		const { nodes } = await cdp.send('Accessibility.getPartialAXTree', {
+			nodeId,
+			fetchRelatives: false
+		});
+		return nodes[0].properties?.find((property) => property.name === 'invalid')?.value.value;
+	} finally {
+		await cdp.detach();
+	}
+}
+
 test.describe('Napište nám', () => {
 	test('prázdný formulář označí všechna pole a fokus dá na první z nich', async ({ page }) => {
 		const sends = recordSends(page);
@@ -48,6 +73,25 @@ test.describe('Napište nám', () => {
 		// Only the field focus went to speaks up; the others are read with their fields.
 		await expect(page.getByRole('alert')).toHaveText('Vyberte, o co jde.');
 		expect(sends).toHaveLength(0);
+	});
+
+	test('typ hlášení není neplatný, dokud ho odeslání nenajde prázdný', async ({ page }) => {
+		await openApp(page, '/settings/feedback');
+		const radios = page.getByRole('group', { name: 'Čeho se zpráva týká' }).getByRole('radio');
+		await expect(radios).toHaveCount(4);
+		const options = await radios.all();
+
+		for (const option of options) {
+			await expect.poll(() => exposedInvalid(page, option)).toBe('false');
+		}
+		await sendButton(page).click();
+		for (const option of options) {
+			await expect.poll(() => exposedInvalid(page, option)).toBe('true');
+		}
+		await options[1].check();
+		for (const option of options) {
+			await expect.poll(() => exposedInvalid(page, option)).toBe('false');
+		}
 	});
 
 	test('nápověda k popisu se řídí typem hlášení', async ({ page }) => {

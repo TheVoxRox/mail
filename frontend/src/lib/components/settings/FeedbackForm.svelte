@@ -255,6 +255,7 @@
 				</legend>
 				{#each FEEDBACK_CATEGORIES as option (option)}
 					<label for={`feedback-category-${option}`} class={cn(nativeChoiceClass, 'text-sm')}>
+						<!-- svelte-ignore a11y_role_supports_aria_props_implicit (ARIA 1.2 leaves aria-invalid off a radio, but Chromium marks a required radio with nothing checked invalid by itself, so NVDA read every option as invalid on a form nobody had sent yet, and this is the override Chromium honours; required stays on each option, where docs/DECISIONS.md "A required field carries an asterisk" puts it, so the group cannot carry the state instead) -->
 						<input
 							id={`feedback-category-${option}`}
 							type="radio"
@@ -264,6 +265,7 @@
 							required
 							onchange={() => clearFieldError('category')}
 							aria-describedby={fieldErrors.category ? errorIdOf('category') : undefined}
+							aria-invalid={fieldErrors.category ? 'true' : 'false'}
 							class={nativeChoiceControlClass}
 						/>
 						<span class="text-foreground">
