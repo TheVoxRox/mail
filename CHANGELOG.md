@@ -74,7 +74,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   message window does: the outcome comes as a notification, the copy stays in
   Sent, and a report that cannot be delivered is kept in Drafts. The privacy
   policy says so (docs/DECISIONS.md, "Feedback goes out by the user's own
-  mail, not to an endpoint of ours").
+  mail, not to an endpoint of ours") (#1144).
 
 ### Repo
 
