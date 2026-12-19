@@ -72,10 +72,11 @@ final class InboxIdleWatcher {
     private volatile boolean endRequested;
     /**
      * Whether a request to end an IDLE is on its way, so the timer sends no second
-     * one meanwhile; over a connection that died it waits out the read timeout.
-     * Held for the request only, not for the IDLE it was meant for: a request that
-     * lands just before the IDLE begins ends nothing, and the IDLE, still due, is
-     * asked again at the next check.
+     * one meanwhile; over a connection that died it waits out one to two read
+     * timeouts ({@link BoundedImapProtocol#readIdleResponse}). Held for the request
+     * only, not for the IDLE it was meant for: a request that lands just before the
+     * IDLE begins ends nothing, and the IDLE, still due, is asked again at the next
+     * check.
      */
     private final AtomicBoolean ending = new AtomicBoolean();
     private final Object pause = new Object();
@@ -129,7 +130,8 @@ final class InboxIdleWatcher {
      * Ends the IDLE in progress, unless no IDLE runs or a request to end one is
      * still on its way. On a thread of its own: {@code doCommand} returns once the
      * server has answered the {@code DONE}, which on a connection that died is
-     * after the read timeout, and the caller is the timer every watcher shares.
+     * after one to two read timeouts, and the caller is the timer every watcher
+     * shares.
      */
     private void endIdle() {
         IMAPFolder folder = idling;

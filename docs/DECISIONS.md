@@ -735,11 +735,25 @@ else.
   #1140 fixed it. The time to an Outlook.com notification is not measured yet.
 - **No read timeout of its own.** The issue expected one longer than the
   re-issue interval; Angus 2.0.5 already ignores a read timeout while an IDLE
-  runs and applies it only after `DONE` (read from its bytecode, held by
-  `InboxIdleGreenMailIT`). So the IDLE is ended and sent again every nine
-  minutes, well inside RFC 2177's 29, and that is also when a connection that
-  died over sleep or a network change is found out; a jump of the wall clock
-  ends every IDLE at once.
+  runs (read from its bytecode, held by `InboxIdleGreenMailIT`). So the IDLE
+  is ended and sent again every nine minutes, well inside RFC 2177's 29, and
+  that is also when a connection that died over sleep or a network change is
+  found out; a jump of the wall clock ends every IDLE at once.
+  **Amended 2026-12-16** (#1142). This said Angus applies the timeout only
+  after `DONE`; the read already running when `DONE` goes out keeps its own
+  deadline, and the nine-minute end, nine read timeouts, met it within a
+  round trip about every other time on Outlook.com, which ended the
+  connection. The longer timeout of its own was weighed again then and kept
+  out: it only moves where the end can meet a deadline (after sleep, or a
+  timer held up), and Angus keeps the socket private, so the long timeout
+  would also bound the answer to `DONE` and a dead connection would be found
+  out that much later. A client that owns its socket sets a long timeout for
+  the IDLE and the normal one for that answer; here
+  `BoundedImapProtocol.readIdleResponse` gets the same by counting the
+  timeout from the `DONE`, so the server has one to two read timeouts to
+  answer it. Reopen if Angus starts counting the timeout from `DONE` itself,
+  lets a live connection's timeout be changed, or stops reading on past a
+  timeout during IDLE.
 - **A failure waits**, 30 s doubling to 15 min, and the wait starts over only
   after a connection has idled through a whole IDLE. A server that refuses the
   extra connection, at its limit of sessions, leaves the account on the pass

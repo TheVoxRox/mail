@@ -66,6 +66,13 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The Inbox watch's connection no longer dies when it ends an IDLE just before
+  a read timeout runs out. The timeout for the server's answer to `DONE`
+  counted from the read already running, which could end milliseconds later,
+  so on Outlook.com about every other nine-minute re-issue cost the connection,
+  a reconnect and an extra Inbox cycle; the server now has a whole read
+  timeout from the `DONE` (IMAP/SMTP audit 2.10). No release carried the watch
+  (#1142).
 - docs/DECISIONS.md records that Junk and Trash stay in search now that the
   header fill of #1128 mirrors them up to the local window limit, the
   question the independent pass of IMAP/SMTP audit 2.8 left to the owner
