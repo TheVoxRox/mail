@@ -66,6 +66,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The Inbox watch measured on Outlook.com with #1140 to #1142: a notification
+  3 to 4 seconds after the server announces new mail, nine-minute IDLE
+  re-issues that keep their connection, and Exchange Online ending the watch
+  about five minutes after each hourly token expiry. Recorded in
+  docs/DECISIONS.md, "New Inbox mail is watched over IDLE, beside the
+  scheduled pass" (#1143).
 - The Inbox watch's connection no longer dies when it ends an IDLE just before
   a read timeout runs out. The timeout for the server's answer to `DONE`
   counted from the read already running, which could end milliseconds later,
