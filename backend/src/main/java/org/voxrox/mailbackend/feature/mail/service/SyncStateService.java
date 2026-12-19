@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
+import org.voxrox.mailbackend.feature.mail.dto.FolderConstants;
 import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
 import org.voxrox.mailbackend.feature.mail.entity.FolderSyncStateEntity;
 import org.voxrox.mailbackend.feature.mail.repository.FolderSyncStateRepository;
@@ -91,6 +92,24 @@ public class SyncStateService {
     @Transactional(readOnly = true)
     public Optional<FolderSyncStateEntity> findState(Long accountId, String folderName) {
         return syncStateRepository.findByAccountIdAndFolderName(accountId, folderName);
+    }
+
+    /**
+     * The name the mirror keeps {@code folderName} under. IMAP takes INBOX in any
+     * case for the Inbox (RFC 3501, section 5.1), but the mirror keeps the Inbox
+     * under the name the server lists, and Outlook.com lists it as "Inbox". A cycle
+     * asked for under another spelling would start a second mirror of the same
+     * folder, one with no role, so mail it downloads would not count as arrived.
+     * Any other name, and an Inbox the sync has not recorded yet, comes back as it
+     * is.
+     */
+    @Transactional(readOnly = true)
+    public String mirrorName(Long accountId, String folderName) {
+        if (!FolderConstants.INBOX.equalsIgnoreCase(folderName)) {
+            return folderName;
+        }
+        List<String> inboxes = syncStateRepository.findFolderNamesByRole(accountId, FolderRole.INBOX);
+        return inboxes.isEmpty() ? folderName : inboxes.getFirst();
     }
 
     /**

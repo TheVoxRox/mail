@@ -111,12 +111,16 @@
   },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "ecb00240fecee6ecd8fcbcc3dbb7e39732075fa9"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "78ac42e8ea3c9e45fa36360f9ca817ef219e65d5"
     },
     "acknowledgements": [
       {
         "date": "2026-12-16",
-        "note": "#1141, recorded by its author as IMAP/SMTP audit 2.9: ImapFolderExecutor and MailSyncService moved under feature/mail/service, and TransientMailErrors in its javadoc alone. The folder open's BYE, which Angus reports as a plain MessagingException around iap.ConnectionException, is now a StoreClosedException keeping it as its cause, and logged as a warning; runFolderCycle retries an isClosedConnection error met before its action under the same max-attempts, dropping both lanes' connections between attempts, and records an exhausted one as the folder's failure. isClosedConnection is unchanged, so a connect refused with a BYE greeting, the same Angus shape, is still left to the connect retry (#739). The retry reconnects as the cycle's transient retry already did; no lane, timeout, bound, budget, IMAP command, credential or TLS path moves. Every changed line was read. Verdict unchanged."
+        "note": "#1140: MailSyncService and SyncStateService alone moved under feature/mail/service. A cycle asked for through FolderCycleRequestedEvent now runs under SyncStateService.mirrorName, which gives INBOX in any case the folder name the sync recorded with role INBOX (one read of findFolderNamesByRole in a read-only transaction) and returns any other name unchanged. Before it, the Inbox watch's request for INBOX made an Outlook.com account, whose server lists the Inbox as 'Inbox', sync a second mirror under 'INBOX' with role USER, under a folder lock of its own, so neither the lock's run-after nor the arrival count held for it; measured on a live Outlook.com account the same day. The cycle runs on the same lane and the same lock as before, now the Inbox's own. No connection, lane, timeout, bound, budget, IMAP command, credential or TLS path moves, and the watch is unchanged. Every changed line was read. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-16",
+        "note": "#1141, recorded by its author as IMAP/SMTP audit 2.9: ImapFolderExecutor and MailSyncService moved under feature/mail/service, and TransientMailErrors in its javadoc alone. The folder open's BYE, which Angus reports as a plain MessagingException around iap.ConnectionException, is now a StoreClosedException keeping it as its cause, and logged as a warning; runFolderCycle retries an isClosedConnection error met before its action under the same max-attempts, dropping both lanes' connections between attempts, and records an exhausted one as the folder's failure. isClosedConnection is unchanged, so a connect refused with a BYE greeting, the same Angus shape, is still left to the connect retry (#739). A response BoundedImapProtocol refuses at the open ends the connection the same way and is retried with it, as one refused under the cycle's own commands already was, so a hostile server gets the same max-attempts reads of a command's budget per folder and the per-connection heap bound holds. The retry reconnects as the cycle's transient retry already did; no lane, timeout, bound, budget, IMAP command, credential or TLS path moves. Every changed line was read. Verdict unchanged."
       }
     ]
   }
