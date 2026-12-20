@@ -1223,6 +1223,51 @@ an `OutgoingMimeMessage`, whose `Message-ID` is a random UUID under
 **Revisit when** a server refuses `EHLO [127.0.0.1]`, or a user asks that a
 sent message not name the application.
 
+### A server that files sent mail itself gets no copy from the app
+
+_Decided 2026-12-20_ by the maintainer, on a message sent from an Outlook.com
+account that showed up in Sent twice (#1145).
+
+After a send the backend appended its own copy to the account's Sent folder,
+for every account. Gmail and Exchange Online file every message submitted over
+SMTP into Sent themselves, so the backend now appends a copy only where the
+servers do not: `MailProviderCatalog` marks Google and Microsoft with
+`filesSentCopy`, and `SmtpMessageService` asks before each send, a new
+message's and an untouched draft's.
+
+- Per provider rather than a look into Sent after the send: Exchange Online
+  replaces the `Message-ID` of a submitted message with one of its own and
+  keeps ours in `X-Microsoft-Original-Message-ID`, so a search for ours finds
+  nothing on exactly the server that needed it, and a search for the newest
+  message races the server's own filing.
+- Gmail as well, though it collapses an appended copy into its own by
+  `Message-ID` (measured 2026-07-14, which is why the append ran for every
+  account until now): there the append uploaded the whole message again,
+  attachments included, for nothing.
+- Seznam keeps the append, since it files nothing itself (measured
+  2026-12-19). So does an account with its own server settings, and a provider
+  row the catalog does not list: a server nobody has measured is better shown
+  twice in Sent than not at all, which is the other way to be wrong.
+- For Exchange the server's copy is the right one as well: it carries the
+  `Message-ID` the recipient got, so a reply threads with it, where the
+  appended copy carried one nobody had.
+- Measured 2026-12-20 in the dev app with the change, a new message and an
+  untouched draft from each of Outlook.com and Gmail and a new message from
+  Seznam: one copy in Sent each time, and the draft gone from Drafts. The
+  Seznam recipient of the Outlook.com messages got the `Message-ID` of
+  Exchange's copy in Sent, not ours; Gmail and Seznam keep ours. Gmail would
+  collapse an appended copy anyway, so its result shows that nothing is lost;
+  that the append is left out is shown by Outlook.com, which takes the same
+  route.
+- Asked before the send, so a failure to find out fails the send before
+  anything goes out, rather than choosing between a duplicate and no copy
+  after one.
+
+**Revisit when** a provider joins the catalog (measure whether its server files
+sent mail before setting the flag), a Gmail or Microsoft account shows a sent
+message missing from Sent, or a user with their own server settings reports
+duplicates, which would call for a setting per account.
+
 ### Signed mail is labelled, not verified
 
 _Decided 2026-12-08_ by the maintainer, after weighing OpenPGP and S/MIME

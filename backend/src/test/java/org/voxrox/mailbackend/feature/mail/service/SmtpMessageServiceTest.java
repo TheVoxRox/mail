@@ -2,6 +2,7 @@ package org.voxrox.mailbackend.feature.mail.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -388,6 +389,7 @@ class SmtpMessageServiceTest {
 
             when(connectionDetailsService.getSmtpConnectionDetails(ACCOUNT_ID)).thenReturn(CONNECTION_DETAILS);
             when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
+            when(accountService.serverFilesSentCopy(ACCOUNT_ID)).thenReturn(false);
             when(transportFactory.createSession(CONNECTION_DETAILS)).thenReturn(session);
             when(transportFactory.openTransport(eq(ACCOUNT_ID), eq(session), eq(CONNECTION_DETAILS)))
                     .thenReturn(transport);
@@ -418,6 +420,119 @@ class SmtpMessageServiceTest {
             // Success outcome on the metric, and the transport is handed back.
             verify(mailMetrics).recordSmtpSend(any(), eq(MailMetrics.OUTCOME_SUCCESS));
             verify(transportFactory).closeQuietly(transport, ACCOUNT_ID);
+        }
+    }
+
+    /**
+     * #1145. Gmail and Exchange Online file every message submitted over SMTP into
+     * Sent themselves, so the copy the send appended was a second one on
+     * Outlook.com, under a Message-ID the recipient never got.
+     */
+    @Nested
+    @DisplayName("The Sent copy — appended only where the server files none itself")
+    class SentCopy {
+
+        private MimeMessage directSend(boolean serverFilesSentCopy) throws Exception {
+            AccountEntity account = new AccountEntity();
+            account.setId(ACCOUNT_ID);
+            account.setEmail("sender@example.com");
+            MimeMessage message = mock(MimeMessage.class);
+            when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
+            when(accountService.serverFilesSentCopy(ACCOUNT_ID)).thenReturn(serverFilesSentCopy);
+            when(mimeMessageBuilder.build(any(), any(), any(), any(), any())).thenReturn(message);
+            when(transportFactory.openTransport(eq(ACCOUNT_ID), any(), any())).thenReturn(mock(Transport.class));
+
+            service.sendEmailAsync(ACCOUNT_ID,
+                    new MailRequest("to@example.com", null, null, "subj", "body", null, null, null), SEND_ID,
+                    STABLE_ID);
+            return message;
+        }
+
+        private MimeMessage draftSend(boolean serverFilesSentCopy) throws Exception {
+            AccountEntity account = new AccountEntity();
+            account.setId(ACCOUNT_ID);
+            account.setEmail("sender@example.com");
+            MessageEntity draft = new MessageEntity();
+            draft.setStableId(STABLE_ID);
+            draft.setMessageId(MESSAGE_ID);
+            draft.setAccount(account);
+            draft.setFolderName("Drafts");
+            draft.setUid(42L);
+            draft.setRecipientsTo("to@example.com");
+
+            Session session = Session.getInstance(new Properties());
+            MimeMessage onServer = new MimeMessage(session);
+            onServer.setRecipients(Message.RecipientType.TO, "to@example.com");
+            onServer.setText("body");
+            onServer.saveChanges();
+
+            when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(draft));
+            when(connectionDetailsService.getSmtpConnectionDetails(ACCOUNT_ID)).thenReturn(CONNECTION_DETAILS);
+            when(transportFactory.createSession(CONNECTION_DETAILS)).thenReturn(session);
+            when(transportFactory.openTransport(ACCOUNT_ID, session, CONNECTION_DETAILS))
+                    .thenReturn(mock(Transport.class));
+            when(appendService.fetchAndDetachMime(ACCOUNT_ID, "Drafts", 42L, session))
+                    .thenReturn(Optional.of(onServer));
+            when(accountService.serverFilesSentCopy(ACCOUNT_ID)).thenReturn(serverFilesSentCopy);
+
+            service.sendDraftAsync(ACCOUNT_ID, STABLE_ID, SEND_ID);
+            return onServer;
+        }
+
+        @Test
+        @DisplayName("A message from an account whose server files the copy is not appended, and the rest still runs")
+        void serverFiledSendIsNotAppended() throws Exception {
+            directSend(true);
+
+            verify(appendService, never()).appendByRole(anyLong(), any(), any(), anyBoolean());
+            verify(draftPersistenceService).deleteSupersededDraft(ACCOUNT_ID, STABLE_ID);
+            verify(accountRepository).clearLastErrorIfCodeIn(ACCOUNT_ID, AccountLastErrorCode.SEND_PIPELINE_CODES);
+        }
+
+        @Test
+        @DisplayName("A message from any other account is appended to Sent")
+        void otherSendIsAppended() throws Exception {
+            MimeMessage message = directSend(false);
+
+            verify(appendService).appendByRole(ACCOUNT_ID, FolderRole.SENT, message, true);
+        }
+
+        @Test
+        @DisplayName("A draft from an account whose server files the copy is not appended, and is still deleted")
+        void serverFiledDraftSendIsNotAppended() throws Exception {
+            draftSend(true);
+
+            verify(appendService, never()).appendByRole(anyLong(), any(), any(), anyBoolean());
+            verify(imapActionService).hardDelete(ACCOUNT_ID, "Drafts", 42L);
+            verify(messageService).deleteByStableId(STABLE_ID);
+        }
+
+        @Test
+        @DisplayName("A draft from any other account is appended to Sent")
+        void otherDraftSendIsAppended() throws Exception {
+            MimeMessage sent = draftSend(false);
+
+            verify(appendService).appendByRole(ACCOUNT_ID, FolderRole.SENT, sent, true);
+        }
+
+        /*
+         * Asked before the send: asked after it, a failure would land in the
+         * bookkeeping's catch, and the choice between a duplicate and no copy would be
+         * made by whatever that catch skipped.
+         */
+        @Test
+        @DisplayName("A failure to find out whether the server files the copy fails the send before anything goes out")
+        void lookupFailureFailsTheSendBeforeDelivery() throws Exception {
+            when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(new AccountEntity());
+            when(accountService.serverFilesSentCopy(ACCOUNT_ID)).thenThrow(new RuntimeException("database locked"));
+
+            service.sendEmailAsync(ACCOUNT_ID,
+                    new MailRequest("to@example.com", null, null, "subj", "body", null, null, null), SEND_ID, null);
+
+            verify(transportFactory, never()).openTransport(anyLong(), any(), any());
+            ArgumentCaptor<SendNotification> sent = ArgumentCaptor.forClass(SendNotification.class);
+            verify(sseNotificationService).broadcast(sent.capture());
+            assertThat(sent.getValue().type()).isEqualTo(SendNotification.TYPE_FAILED);
         }
     }
 

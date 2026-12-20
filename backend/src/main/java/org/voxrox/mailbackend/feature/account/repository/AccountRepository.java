@@ -77,6 +77,16 @@ public interface AccountRepository extends JpaRepository<AccountEntity, Long> {
     Optional<String> findEmailIfRequiresReauth(@Param("id") Long id);
 
     /**
+     * Name of the provider template the account was set up from, empty for an
+     * account with its own server settings (or no such account). Read as a
+     * projection because the provider is a lazy association and the send path that
+     * asks runs outside any transaction.
+     */
+    @Transactional(readOnly = true)
+    @Query("SELECT p.name FROM AccountEntity a JOIN a.provider p WHERE a.id = :id")
+    Optional<String> findProviderName(@Param("id") Long id);
+
+    /**
      * Standing error code of the account, read back after a sync pass to decide
      * whether the account's error state <em>changed</em>. The slot is written
      * through {@code @Modifying} queries that bypass the persistence context, so a

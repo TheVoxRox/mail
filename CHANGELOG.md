@@ -63,6 +63,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   the next sync. Seen on Outlook.com, which ends a connection once its sign-in
   token has expired, and on Seznam. The sync now reconnects, with a fresh
   token, and goes on (IMAP/SMTP audit 2.9) (#1141).
+- A message sent from an Outlook account is in Sent once, not twice. After
+  every send the app filed its own copy in Sent, while Outlook and Gmail file
+  one themselves: Gmail merged the two, Outlook kept both, the app's under a
+  message identifier the recipient never got, so a reply did not thread with
+  it. The app now files a copy only where the server does not, for Seznam and
+  for an account with its own server settings, and a send from Gmail no longer
+  uploads the whole message a second time (docs/DECISIONS.md, "A server that
+  files sent mail itself gets no copy from the app") (#1145).
 
 ### Frontend
 

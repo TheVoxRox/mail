@@ -975,4 +975,26 @@ class AccountServiceTest {
         }
     }
 
+    /** #1145: whether the send appends its own copy to Sent. */
+    @Nested
+    @DisplayName("serverFilesSentCopy")
+    class ServerFilesSentCopy {
+
+        @Test
+        @DisplayName("An account set up from a template that files the copy says so")
+        void templateThatFilesTheCopy() {
+            when(accountRepository.findProviderName(ACCOUNT_ID)).thenReturn(Optional.of("Microsoft"));
+
+            assertThat(service.serverFilesSentCopy(ACCOUNT_ID)).isTrue();
+        }
+
+        @Test
+        @DisplayName("An account with its own server settings does not, and keeps the appended copy")
+        void accountWithItsOwnServers() {
+            when(accountRepository.findProviderName(ACCOUNT_ID)).thenReturn(Optional.empty());
+
+            assertThat(service.serverFilesSentCopy(ACCOUNT_ID)).isFalse();
+        }
+    }
+
 }
