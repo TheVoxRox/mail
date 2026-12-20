@@ -66,6 +66,11 @@
 					scopeKey: 'settings.shortcuts.scopes.mailOrSettings'
 				},
 				{
+					shortcut: SHORTCUT_LABELS.syncMail,
+					actionKey: 'settings.shortcuts.actions.syncMail',
+					scopeKey: 'settings.shortcuts.scopes.globalIncludingInputs'
+				},
+				{
 					shortcut: SHORTCUT_LABELS.reply,
 					actionKey: 'settings.shortcuts.actions.reply',
 					scopeKey: 'settings.shortcuts.scopes.openMessage'

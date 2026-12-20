@@ -72,6 +72,24 @@ test('Backspace s focusem uvnitř těla zprávy přesune otevřenou zprávu do a
 	await expect(page.locator('[role="row"][data-stable-id="msg-01"]')).toHaveCount(0);
 });
 
+test('Ctrl+M s fokusem uvnitř těla zprávy spustí synchronizaci', async ({ page }) => {
+	const syncTriggers: string[] = [];
+	page.on('request', (r) => {
+		if (r.method() === 'POST' && /\/api\/v1\/messages\/account\/1\/sync$/.test(r.url())) {
+			syncTriggers.push(r.url());
+		}
+	});
+
+	// The reading cursor in the frame, as after any open: the frame cancels the
+	// key and relays it, and the parent synchronises as from anywhere else.
+	await openHtmlMessage(page);
+
+	await page.keyboard.press('Control+m');
+
+	await expect(page.locator('#live-region')).toContainText('Synchronizace zahájena.');
+	expect(syncTriggers).toHaveLength(1);
+});
+
 test('Backspace na fokusovaném řádku seznamu přesune tu zprávu do archivu', async ({ page }) => {
 	const moved: string[] = [];
 	page.on('request', (r) => {

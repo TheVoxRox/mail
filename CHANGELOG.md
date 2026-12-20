@@ -88,6 +88,16 @@ Entries before 2026-09-17 predate that split and are left as written.
   options are required, and the app's browser engine marks a required choice
   with nothing chosen invalid by itself; they now say invalid only once a send
   finds no option chosen. Heard with NVDA (#1144).
+- **Ctrl+M** synchronises the active account, as Outlook's Send/Receive All
+  does; a message leaves when it is sent, so there is no outbox and receiving
+  is all of it. It works anywhere in the window, a text field and the message
+  body included, and is listed in **Klávesové zkratky** and beside
+  **Synchronizovat teď** in the command palette. That palette command now does
+  what the **Synchronizovat** button does: it says the sync started, the button
+  shows it running until it ends, a sync that cannot start is reported as the
+  button reports it, and the palette no longer stays open waiting for a folder
+  refresh that queued behind the sync it had just started. Pressing the key
+  again while a sync runs says so rather than nothing (#1147).
 
 ### Repo
 

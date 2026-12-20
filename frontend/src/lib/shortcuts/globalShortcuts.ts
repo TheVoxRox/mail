@@ -21,6 +21,8 @@ export interface GlobalShortcutHandlers {
 	goToInbox: () => Promise<void> | void;
 	/** Ctrl+Y: into the workspace pane, sliding it out first when the window has folded it away. */
 	goToPane: () => void;
+	/** Ctrl+M: synchronise the active account, the Synchronise button's action. */
+	syncMail: () => Promise<void> | void;
 	/** Whether a message is open, which is what the message actions below need. */
 	isMessageOpen: () => boolean;
 	reply: () => void;
@@ -86,8 +88,9 @@ export function isEditableTarget(target: EventTarget | null): boolean {
  *  0) A closer handler already claimed the key (defaultPrevented) → stay out.
  *  1) Ctrl/Cmd+K opens the palette (even in inputs).
  *  2) Palette open → handler hands the key to the palette component.
- *  3) Ctrl+1/2/3 (workspace), Ctrl+N (new item), Ctrl+Shift+I (Inbox) and
- *     Ctrl+P (print the open message or the ticked rows) — also in inputs.
+ *  3) Ctrl+1/2/3 (workspace), Ctrl+N (new item), Ctrl+Shift+I (Inbox),
+ *     Ctrl+P (print the open message or the ticked rows) and Ctrl+M
+ *     (synchronise) — also in inputs.
  *  4) Cursor in an editable element → handler stays out.
  *  5) Ctrl+Y into the workspace pane.
  *  6) Outlook-style actions on the open message (reply, forward, flag, the
@@ -101,8 +104,9 @@ export function handleGlobalKeydown(event: KeyboardEvent, handlers: GlobalShortc
 	 * the thing twice. That holds for the window-level commands too: "they work
 	 * wherever the cursor is" means no editable field swallows them, not that a
 	 * component cannot bind one of them on purpose (Outlook's compose binds
-	 * Ctrl+K to insert a link). Nothing in the app claims Ctrl+K, Ctrl+P, Ctrl+N
-	 * or Ctrl+1-3 today, and bits-ui menus skip modified keys in their typeahead.
+	 * Ctrl+K to insert a link). Nothing in the app claims Ctrl+K, Ctrl+P, Ctrl+M,
+	 * Ctrl+N or Ctrl+1-3 today, and bits-ui menus skip modified keys in their
+	 * typeahead.
 	 */
 	if (event.defaultPrevented) return;
 
@@ -179,6 +183,26 @@ export function handleGlobalKeydown(event: KeyboardEvent, handlers: GlobalShortc
 		else if (handlers.hasPrintableSelection()) handlers.printSelection();
 		else if (messageOpen) handlers.printOpenMessage();
 		else handlers.announceNothingToPrint();
+		return;
+	}
+
+	/*
+	 * Ctrl+M is Outlook's Send/Receive All. Here it synchronises the active
+	 * account, which is what the Synchronise button does: there is no outbox for
+	 * the "send" half, because a message leaves when it is sent. A window-level
+	 * command ahead of the editable bail, like Ctrl+P: it does not edit text, and
+	 * no field in the app gives it a meaning (the compose body is plain text, so
+	 * Outlook's indent has nothing to land on). Matched by `key` like the other
+	 * letters, which the frame relay in mailFrame.ts mirrors.
+	 */
+	if (
+		(event.ctrlKey || event.metaKey) &&
+		!event.altKey &&
+		!event.shiftKey &&
+		event.key.toLowerCase() === 'm'
+	) {
+		event.preventDefault();
+		void handlers.syncMail();
 		return;
 	}
 

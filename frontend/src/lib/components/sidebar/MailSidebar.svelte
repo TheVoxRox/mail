@@ -6,10 +6,9 @@
 	import { accountsState, activeAccount } from '#lib/stores/accounts.js';
 	import { folders, foldersState } from '#lib/stores/folders.js';
 	import { failingSyncAccounts } from '#lib/stores/syncHealth.js';
-	import { abandonManualSync, beginManualSync, syncingAccountIds } from '#lib/stores/manualSync.js';
-	import { announcePolite } from '#lib/stores/toasts.js';
-	import { triggerAccountSync } from '#lib/api/mailAction.js';
-	import { pushErrorToast, toErrorMessage } from '#lib/api/errors.js';
+	import { syncingAccountIds } from '#lib/stores/manualSync.js';
+	import { toErrorMessage } from '#lib/api/errors.js';
+	import { syncCurrentAccount } from '#lib/mail/actions.js';
 	import ErrorRemedyLink from '#lib/components/ErrorRemedyLink.svelte';
 	import SearchBar from '#lib/components/SearchBar.svelte';
 	import AccountSwitcher from '#lib/components/AccountSwitcher.svelte';
@@ -59,29 +58,14 @@
 		$activeAccount != null && $syncingAccountIds.includes($activeAccount.id)
 	);
 
-	async function handleSync() {
-		const acc = get(activeAccount);
-		if (!acc || syncing) return;
-		beginManualSync(acc.id);
-		try {
-			await triggerAccountSync(acc.id);
-		} catch (err) {
-			// Nothing was accepted, so no pass is coming to report the end and
-			// the button would otherwise wait out its whole timeout.
-			abandonManualSync(acc.id);
-			pushErrorToast(err);
-			return;
-		}
-		/*
-		 * Announce on the 202. "Started" becomes true the moment the trigger is
-		 * accepted, and there is nothing left to wait for: this used to be
-		 * followed by a folder refresh, which fetched the counts as they were
-		 * *before* the sync it had just started — and queued behind the IMAP
-		 * lock that sync was already holding, putting the announcement ~3.7 s
-		 * late (measured). The counts now arrive with `sync_cycle_completed`,
-		 * at the moment they mean something.
-		 */
-		announcePolite($_('nav.syncStarted'));
+	/*
+	 * The same path as Ctrl+M and the palette command. A press while the pass
+	 * runs stays silent here: the button already says "Synchronising…" and is
+	 * aria-disabled, so it is not the press the shared refusal speaks for.
+	 */
+	function handleSync() {
+		if (!get(activeAccount) || syncing) return;
+		void syncCurrentAccount();
 	}
 
 	function openCompose() {
