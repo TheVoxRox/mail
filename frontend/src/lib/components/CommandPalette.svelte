@@ -121,16 +121,26 @@
 		return $_('palette.resultsLive', { values: { count: filteredCommands.length } });
 	});
 
-	$effect(() => {
-		if (!$paletteOpen) {
-			query = '';
-			selectedCommandId = '';
-			chosenCommandId = null;
-			executionError = '';
-			return;
-		}
+	/*
+	 * A palette opens empty, and it is emptied as it opens, before the dialog
+	 * renders, not as it closes (#1148). The result count is a live region
+	 * inside the dialog: clearing the query on close rewrote it to the count for
+	 * an empty query a moment before the dialog left the DOM, and a screen
+	 * reader that noticed in time said "43 commands found" after the command's
+	 * own announcement, with the palette gone. `.pre` is what keeps the opening
+	 * quiet too: the dialog renders with the empty query's count, rather than
+	 * with the last query's and a correction a frame later.
+	 */
+	$effect.pre(() => {
+		if (!$paletteOpen) return;
+		query = '';
+		selectedCommandId = '';
+		chosenCommandId = null;
+		executionError = '';
+	});
 
-		void tick().then(() => inputElement?.focus());
+	$effect(() => {
+		if ($paletteOpen) void tick().then(() => inputElement?.focus());
 	});
 
 	/*

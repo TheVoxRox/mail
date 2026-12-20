@@ -98,6 +98,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   button reports it, and the palette no longer stays open waiting for a folder
   refresh that queued behind the sync it had just started. Pressing the key
   again while a sync runs says so rather than nothing (#1147).
+- A screen reader no longer says how many commands the palette holds after
+  the palette has closed. Running a command used to be followed, now and then,
+  by "43 nalezených příkazů" after the command's own announcement: the palette
+  cleared its search as it closed, which rewrote its result count a moment
+  before it left the screen. It now clears the search as it opens. Heard with
+  NVDA (#1148, #1149).
 
 ### Repo
 
