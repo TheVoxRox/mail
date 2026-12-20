@@ -23,14 +23,27 @@ export function openPalette(): void {
 /** The element Ctrl+K was pressed on, kept for the dialog's own close (below). */
 let restoreTarget: HTMLElement | null = null;
 
-export function closePalette(options?: { restoreFocus?: boolean }): void {
-	const restoreFocus = options?.restoreFocus ?? true;
+/**
+ * When closing gives focus back to the element Ctrl+K was pressed on:
+ *
+ * - `now`: at once, and again as the dialog unmounts (below). Escape, and a
+ *   command that has already run.
+ * - `onUnmount`: only as the dialog unmounts, for a command that runs after
+ *   the close and starts from there.
+ * - `never`: not at all, for a command that opens another page. The element
+ *   is about to be replaced, and focus given to it a moment before was
+ *   announced as a heading with no name (#1150).
+ */
+export type PaletteFocusReturn = 'now' | 'onUnmount' | 'never';
+
+export function closePalette(options?: { returnFocus?: PaletteFocusReturn }): void {
+	const returnFocus = options?.returnFocus ?? 'now';
 	paletteOpenState.set(false);
 
 	const target = previouslyFocusedElement;
 	previouslyFocusedElement = null;
-	restoreTarget = target;
-	if (!restoreFocus || !browser || !target) return;
+	restoreTarget = returnFocus === 'never' ? null : target;
+	if (returnFocus !== 'now' || !browser || !target) return;
 
 	queueMicrotask(() => {
 		// The target may have been removed while the palette was open
@@ -49,8 +62,9 @@ export function closePalette(options?: { restoreFocus?: boolean }): void {
  * later, and focus fell to <body>. The order is not ours to fix, so this
  * does bits-ui's move with the element meant: the one Ctrl+K was pressed on,
  * whether or not closePalette restored to it. A command that runs after the
- * close (restoreFocus: false) starts from there as it always did, and printing
- * relies on it to leave focus where the palette was opened.
+ * close (`onUnmount`) starts from there as it always did, and printing relies
+ * on it to leave focus where the palette was opened. After `never` it moves
+ * nothing, and the page the command opens places focus.
  */
 export function paletteCloseAutoFocus(event: Event): void {
 	event.preventDefault();

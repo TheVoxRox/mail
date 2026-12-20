@@ -23,7 +23,7 @@ async function flushFocusRestore(): Promise<void> {
 }
 
 afterEach(async () => {
-	closePalette({ restoreFocus: false });
+	closePalette({ returnFocus: 'never' });
 	await flushFocusRestore();
 	document.body.innerHTML = '';
 });
@@ -65,14 +65,14 @@ describe('palette store', () => {
 		expect(document.activeElement).toBe(button);
 	});
 
-	it('restoreFocus: false leaves focus alone and clears the memory', async () => {
+	it('onUnmount leaves focus alone at once and clears the memory', async () => {
 		const button = mountButton();
 		const other = mountButton();
 
 		button.focus();
 		openPalette();
 		other.focus();
-		closePalette({ restoreFocus: false });
+		closePalette({ returnFocus: 'onUnmount' });
 		await flushFocusRestore();
 
 		expect(document.activeElement).toBe(other);
@@ -118,7 +118,7 @@ describe('palette store', () => {
 		});
 
 		it('still returns focus for a command that runs after the close', async () => {
-			// restoreFocus: false skips the immediate restore only. The command
+			// onUnmount skips the immediate restore only. The command
 			// runs once the dialog is gone and starts from where the palette was
 			// opened, as it did when bits-ui made this move: printing relies on it.
 			const button = mountButton();
@@ -127,7 +127,7 @@ describe('palette store', () => {
 			button.focus();
 			openPalette();
 			paletteInput.focus();
-			closePalette({ restoreFocus: false });
+			closePalette({ returnFocus: 'onUnmount' });
 			await flushFocusRestore();
 			expect(document.activeElement).toBe(paletteInput);
 
@@ -136,6 +136,27 @@ describe('palette store', () => {
 
 			expect(event.defaultPrevented).toBe(true);
 			expect(document.activeElement).toBe(button);
+		});
+
+		it('returns nothing for a command that opens a page', async () => {
+			// The element is about to be replaced by the next page, and focus
+			// given to it a moment before was announced as a heading with no
+			// name (#1150). bits-ui's own move is still prevented.
+			const button = mountButton();
+			const paletteInput = document.createElement('input');
+			document.body.appendChild(paletteInput);
+			button.focus();
+			openPalette();
+			paletteInput.focus();
+			closePalette({ returnFocus: 'never' });
+			await flushFocusRestore();
+			expect(document.activeElement).toBe(paletteInput);
+
+			const event = closeEvent();
+			paletteCloseAutoFocus(event);
+
+			expect(event.defaultPrevented).toBe(true);
+			expect(document.activeElement).toBe(paletteInput);
 		});
 
 		it('moves nothing when the element left the DOM', async () => {

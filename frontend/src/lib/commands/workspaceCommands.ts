@@ -11,6 +11,7 @@ export function createWorkspaceCommands(): Command[] {
 			shortcut: SHORTCUT_LABELS.workspaceMail,
 			icon: 'inbox',
 			priority: 90,
+			focusAfter: 'page',
 			available: () => true,
 			run: () => goToWorkspaceMode('mail')
 		},
@@ -21,6 +22,7 @@ export function createWorkspaceCommands(): Command[] {
 			shortcut: SHORTCUT_LABELS.workspaceContacts,
 			icon: 'users',
 			priority: 90,
+			focusAfter: 'page',
 			available: () => true,
 			run: () => goToWorkspaceMode('contacts')
 		},
@@ -31,6 +33,7 @@ export function createWorkspaceCommands(): Command[] {
 			shortcut: SHORTCUT_LABELS.workspaceSettings,
 			icon: 'cog',
 			priority: 90,
+			focusAfter: 'page',
 			available: () => true,
 			run: () => goToWorkspaceMode('settings')
 		},
@@ -45,6 +48,7 @@ export function createWorkspaceCommands(): Command[] {
 			groupKey: 'other',
 			icon: 'envelope',
 			priority: 20,
+			focusAfter: 'page',
 			available: () => true,
 			run: () => goToFeedback()
 		}

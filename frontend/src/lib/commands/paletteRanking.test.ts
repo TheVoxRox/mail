@@ -26,6 +26,7 @@ function makeCommand(opts: {
 		contexts: opts.contexts,
 		routePrefixes: opts.routePrefixes,
 		priority: opts.priority,
+		focusAfter: 'restore',
 		available: () => true,
 		run: () => {}
 	};

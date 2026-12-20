@@ -104,6 +104,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   cleared its search as it closed, which rewrote its result count a moment
   before it left the screen. It now clears the search as it opens. Heard with
   NVDA (#1148, #1149).
+- A palette command that opens another page, such as a folder, Contacts or a
+  reply, no longer has a screen reader announce a heading with no name before
+  the new page's heading. The palette gave focus back to where it had been
+  opened, on the old page, a moment before the command replaced that page.
+  It now leaves focus to the new page, as a keyboard shortcut does. Each
+  palette command now has to say where focus goes after it, so a new one
+  cannot leave this to a default (#1150, #1152).
 
 ### Repo
 
