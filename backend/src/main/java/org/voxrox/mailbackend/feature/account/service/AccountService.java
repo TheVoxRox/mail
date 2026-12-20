@@ -366,6 +366,17 @@ public class AccountService {
         return accountRepository.findById(accountId).orElseThrow(() -> new AccountNotFoundException(accountId));
     }
 
+    /**
+     * Whether the account's servers file every message it sends over SMTP into its
+     * Sent folder themselves, so the send must not append a copy of its own
+     * (#1145). Decided by the provider template the account was set up from; an
+     * account with its own server settings gets {@code false}
+     * ({@link MailProviderCatalog#filesSentCopy}).
+     */
+    public boolean serverFilesSentCopy(Long accountId) {
+        return accountRepository.findProviderName(accountId).map(MailProviderCatalog::filesSentCopy).orElse(false);
+    }
+
     private static boolean isEmailChanged(String current, String next) {
         return current == null || !current.equalsIgnoreCase(next);
     }

@@ -35,20 +35,18 @@ import org.voxrox.mailbackend.util.LogCategory;
  * {@code false} on any failure instead. For the Sent archive a failed append is
  * tolerated because a false 500 on an already-delivered message would be worse;
  * note this leaves NO server-side copy of the sent mail (sync cannot reconcile
- * a copy that was never appended), so callers should at least log it. On
- * providers that auto-file SMTP-submitted mail into Sent (e.g. Gmail) the copy
- * still exists regardless. For a draft <em>replace</em> the caller MUST gate
- * the delete of the previous revision on a {@code true} return — otherwise a
- * failed append would destroy the only remaining copy of the user's content.
+ * a copy that was never appended), so callers should at least log it. For a
+ * draft <em>replace</em> the caller MUST gate the delete of the previous
+ * revision on a {@code true} return — otherwise a failed append would destroy
+ * the only remaining copy of the user's content.
  *
  * <p>
- * The Sent append is deliberately NOT gated per provider. Auto-filing providers
- * would suggest a duplicate, but Gmail collapses our append into its own copy
- * by Message-ID, so gating would guard a problem that does not exist. Measured
- * live on 2026-07-14 against a real Gmail account: both the direct send and the
- * draft-send path left exactly one copy in Sent, with no append failure in the
- * log (a failure would WARN below). Re-check before claiming the same for a
- * provider that auto-files but does not dedupe.
+ * The Sent append is not asked for at all on an account whose servers file
+ * SMTP-submitted mail into Sent themselves ({@code SmtpMessageService}, #1145).
+ * It used to run for every account, on the ground that Gmail collapses our
+ * append into its own copy by Message-ID (measured 2026-07-14). Exchange Online
+ * does not: it files its own copy under a Message-ID it mints, and an
+ * Outlook.com send showed up in Sent twice (2026-12-19).
  */
 @Component
 public class ImapAppendService {

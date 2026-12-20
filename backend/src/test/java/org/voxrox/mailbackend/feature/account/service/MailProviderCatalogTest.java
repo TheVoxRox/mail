@@ -1,5 +1,6 @@
 package org.voxrox.mailbackend.feature.account.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -35,8 +36,31 @@ class MailProviderCatalogTest {
     @DisplayName("a template that takes neither a password nor OAuth2 is refused")
     void templateWithoutAnySignInRefused() {
         assertThatThrownBy(() -> new SystemProviderTemplate("Nowhere", ",nowhere.test,", "imap.nowhere.test", 993, true,
-                "smtp.nowhere.test", 465, true, false, null, false)).isInstanceOf(IllegalArgumentException.class)
+                "smtp.nowhere.test", 465, true, false, null, false, false)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Nowhere");
+    }
+
+    /*
+     * #1145: Gmail and Exchange Online file every message submitted over SMTP into
+     * Sent themselves, so the send appends no copy of its own for their accounts.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"Google", "Microsoft"})
+    @DisplayName("Google and Microsoft file the Sent copy themselves")
+    void googleAndMicrosoftFileTheSentCopy(String name) {
+        assertThat(MailProviderCatalog.filesSentCopy(name)).isTrue();
+    }
+
+    /*
+     * Seznam was measured to file nothing (#1145), and a row the catalog does not
+     * list is a server nobody has measured: its account keeps the appended copy,
+     * since a duplicate in Sent is the smaller mistake than none.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"Seznam", "Retired provider"})
+    @DisplayName("Seznam and a provider outside the catalog keep the appended Sent copy")
+    void otherProvidersKeepTheAppendedSentCopy(String name) {
+        assertThat(MailProviderCatalog.filesSentCopy(name)).isFalse();
     }
 
     private static MailProviderEntity named(String name) {

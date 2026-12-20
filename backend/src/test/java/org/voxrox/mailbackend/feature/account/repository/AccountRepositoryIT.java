@@ -142,6 +142,31 @@ class AccountRepositoryIT {
                 .isInstanceOf(DataAccessException.class).hasMessageContaining("accounts.email");
     }
 
+    /*
+     * The send asks this outside any transaction, where the lazy provider of a
+     * loaded account could not be read (#1145).
+     */
+    @Test
+    @DisplayName("The provider name is read by account id, and an account with its own servers has none")
+    void providerNameIsReadByAccountId() {
+        MailProviderEntity provider = new MailProviderEntity();
+        provider.setName("Microsoft");
+        provider.setDomains(",outlook.com,");
+        provider.setImapConfig(new MailServerConfig("outlook.office365.com", 993, true));
+        provider.setSmtpConfig(new MailServerConfig("smtp.office365.com", 587, false));
+        provider = providerRepository.saveAndFlush(provider);
+
+        AccountEntity fromTemplate = account("jan.novak@outlook.com");
+        fromTemplate.setProvider(provider);
+        Long templated = accountRepository.saveAndFlush(fromTemplate).getId();
+        Long custom = accountRepository.saveAndFlush(account("jan.novak@example.com")).getId();
+        em.clear();
+
+        assertThat(accountRepository.findProviderName(templated)).contains("Microsoft");
+        assertThat(accountRepository.findProviderName(custom)).isEmpty();
+        assertThat(accountRepository.findProviderName(custom + templated + 1)).isEmpty();
+    }
+
     private static AccountEntity account(String email) {
         AccountEntity account = new AccountEntity();
         account.setAccountName("Test Account");

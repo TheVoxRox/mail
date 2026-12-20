@@ -87,6 +87,7 @@ public class SmtpMessageService {
         try {
             AccountConnectionDetails details = connectionDetailsService.getSmtpConnectionDetails(accountId);
             AccountEntity account = accountService.getAccountOrThrow(accountId);
+            boolean serverFilesSentCopy = accountService.serverFilesSentCopy(accountId);
 
             Session session = transportFactory.createSession(details);
             transport = transportFactory.openTransport(accountId, session, details);
@@ -104,7 +105,7 @@ public class SmtpMessageService {
                 log.info("{} E-mail sent successfully from account ID: {}", LogCategory.SMTP, accountId);
                 AuditLog.success("mail_send", LogMasker.maskEmail(account.getEmail()),
                         "to=" + LogMasker.maskEmail(request.to()));
-                appendService.appendByRole(accountId, FolderRole.SENT, message, true);
+                fileSentCopy(accountId, serverFilesSentCopy, message);
                 if (supersedesDraftId != null && !supersedesDraftId.isBlank()) {
                     draftPersistenceService.deleteSupersededDraft(accountId, supersedesDraftId);
                 }
@@ -146,7 +147,8 @@ public class SmtpMessageService {
      * and the original MIME structure (multipart, encoding, attachments).</li>
      * <li>Clear the {@code \Draft} flag, set the current Date.</li>
      * <li>SMTP send.</li>
-     * <li>Append into the Sent folder (best-effort).</li>
+     * <li>Append into the Sent folder (best-effort), unless the account's server
+     * files the copy itself.</li>
      * <li>Hard delete the original draft from Drafts (best-effort).</li>
      * </ol>
      *
@@ -223,6 +225,7 @@ public class SmtpMessageService {
             detached.setSentDate(Date.from(Instant.now()));
             detached.saveChanges();
 
+            boolean serverFilesSentCopy = accountService.serverFilesSentCopy(accountId);
             transport = transportFactory.openTransport(accountId, session, details);
             transport.sendMessage(detached, detached.getAllRecipients());
 
@@ -233,7 +236,7 @@ public class SmtpMessageService {
             log.info("{} Draft {} sent successfully from account ID: {}", LogCategory.SMTP, stableId, accountId);
             AuditLog.success("mail_send", maskedAccountEmail, "draft=" + stableId);
             try {
-                appendService.appendByRole(accountId, FolderRole.SENT, detached, true);
+                fileSentCopy(accountId, serverFilesSentCopy, detached);
                 /*
                  * Hard-delete the old draft from Drafts. The message has already been sent, so
                  * a duplicate is a smaller evil than a false failure.
@@ -256,6 +259,24 @@ public class SmtpMessageService {
             transportFactory.closeQuietly(transport, accountId);
             metrics.recordSmtpSend(sample, outcome);
         }
+    }
+
+    /**
+     * Files the Sent copy of a delivered message, unless the account's servers file
+     * one themselves (#1145). Gmail and Exchange Online put every message submitted
+     * over SMTP into Sent on their own, Exchange under a {@code Message-ID} it
+     * mints in place of ours, so an appended copy was a second one there and
+     * carried an ID the recipient never saw. Asked before the send, so a failure to
+     * find out is a failed send rather than a guess made after one. Best-effort
+     * like the rest of the bookkeeping: the append never throws.
+     */
+    private void fileSentCopy(Long accountId, boolean filedByServer, MimeMessage message) {
+        if (filedByServer) {
+            log.debug("{} The server of account {} files the Sent copy itself; none appended.", LogCategory.SMTP,
+                    accountId);
+            return;
+        }
+        appendService.appendByRole(accountId, FolderRole.SENT, message, true);
     }
 
     /**

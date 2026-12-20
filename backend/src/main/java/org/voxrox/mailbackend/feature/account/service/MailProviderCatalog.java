@@ -56,10 +56,16 @@ final class MailProviderCatalog {
      * all; see {@link #requirePasswordSignIn}. It is not projected into the table,
      * which would take a migration for a fact only this class reads. A template
      * without it must support OAuth2, or nothing could sign in.
+     *
+     * <p>
+     * {@code filesSentCopy} says whether the provider's servers file every message
+     * submitted over SMTP into the account's Sent folder themselves; see
+     * {@link #filesSentCopy}. Not projected into the table either, for the same
+     * reason.
      */
     record SystemProviderTemplate(String name, String domains, String imapHost, int imapPort, boolean imapSsl,
             String smtpHost, int smtpPort, boolean smtpSsl, boolean supportsOauth2,
-            @Nullable String oauth2RegistrationId, boolean passwordSignIn) {
+            @Nullable String oauth2RegistrationId, boolean passwordSignIn, boolean filesSentCopy) {
 
         SystemProviderTemplate {
             if (supportsOauth2 == (oauth2RegistrationId == null)) {
@@ -81,14 +87,23 @@ final class MailProviderCatalog {
      * Microsoft 365 tenant by the end of 2022, past any admin's reach, so the
      * password form must never be offered for it (docs/DECISIONS.md). The
      * frontend's preset says the same as {@code imapPassword: 'none'}.
+     *
+     * <p>
+     * Google and Microsoft file a message submitted over SMTP into Sent themselves;
+     * Seznam does not, and its account keeps the copy the application appends
+     * (#1145). For Microsoft the server's copy is also the right one: Exchange
+     * Online replaces the {@code Message-ID} of a submitted message with its own,
+     * so the copy it files carries the ID the recipient got, and an appended copy
+     * would carry one nobody replies to.
      */
     static final List<SystemProviderTemplate> SYSTEM_TEMPLATES = List.of(
             new SystemProviderTemplate("Google", ",gmail.com,googlemail.com,", "imap.gmail.com", 993, true,
-                    "smtp.gmail.com", 465, true, true, "google", true),
+                    "smtp.gmail.com", 465, true, true, "google", true, true),
             new SystemProviderTemplate("Seznam", ",seznam.cz,email.cz,post.cz,spoluzaci.cz,", "imap.seznam.cz", 993,
-                    true, "smtp.seznam.cz", 465, true, false, null, true),
+                    true, "smtp.seznam.cz", 465, true, false, null, true, false),
             new SystemProviderTemplate("Microsoft", ",outlook.com,hotmail.com,live.com,msn.com,",
-                    "outlook.office365.com", 993, true, "smtp.office365.com", 587, false, true, "microsoft", false));
+                    "outlook.office365.com", 993, true, "smtp.office365.com", 587, false, true, "microsoft", false,
+                    true));
 
     /**
      * Refuses a password sign-in on a provider whose servers take none: creating a
@@ -107,6 +122,19 @@ final class MailProviderCatalog {
             throw new ValidationException("Provider " + name + " takes no password; its accounts sign in with OAuth2.",
                     "validation.account.passwordNotAccepted", name);
         }
+    }
+
+    /**
+     * Whether the servers of the provider named file every message submitted over
+     * SMTP into the account's Sent folder themselves, so that a copy the
+     * application appended after the send would be a second one (#1145). Rows are
+     * matched by name, as in {@link #requirePasswordSignIn}. A row outside the
+     * catalog gets {@code false} and its account keeps the appended copy: a server
+     * nobody has measured is better shown twice in Sent than not at all.
+     */
+    static boolean filesSentCopy(String name) {
+        return SYSTEM_TEMPLATES.stream().filter(template -> template.name().equals(name)).findFirst()
+                .map(SystemProviderTemplate::filesSentCopy).orElse(false);
     }
 
     private MailProviderCatalog() {
