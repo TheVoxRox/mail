@@ -49,7 +49,12 @@
 		printOpenMessage,
 		type PrintJob
 	} from '#lib/mail/printMessages.js';
-	import { forwardMessage, goToInbox, replyToMessage } from '#lib/mail/actions.js';
+	import {
+		forwardMessage,
+		goToInbox,
+		replyToMessage,
+		syncCurrentAccount
+	} from '#lib/mail/actions.js';
 	import { remoteImageOffer } from '#lib/mail/remoteImageOffer.js';
 	import {
 		archiveMessage,
@@ -509,6 +514,7 @@
 			goToWorkspace,
 			goToInbox,
 			goToPane,
+			syncMail: syncCurrentAccount,
 			isMessageOpen: () =>
 				Boolean($selectedMessage?.stableId) && isOpenMessageRoute(page.url.pathname),
 			reply: () => runOnOpenMessage((id) => replyToMessage(id, false)),

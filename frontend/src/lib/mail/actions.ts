@@ -5,9 +5,13 @@
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { get } from 'svelte/store';
+import { pushErrorToast } from '#lib/api/errors.js';
 import { triggerAccountSync } from '#lib/api/mailAction.js';
-import { folders, loadFolders, refreshFolders } from '#lib/stores/folders.js';
+import { _ } from '#lib/i18n/index.js';
+import { folders, loadFolders } from '#lib/stores/folders.js';
 import { resolvedActiveAccountId, setActiveAccount } from '#lib/stores/accounts.js';
+import { abandonManualSync, beginManualSync, syncingAccountIds } from '#lib/stores/manualSync.js';
+import { announcePolite } from '#lib/stores/toasts.js';
 import {
 	clearSelection,
 	requestListFocusRestore,
@@ -84,11 +88,49 @@ export async function switchToAccount(accountId: number): Promise<void> {
 	await goto(workspaceHref(mode));
 }
 
+/**
+ * Synchronises the active account now: the Synchronise button, the palette
+ * command and Ctrl+M, Outlook's Send/Receive All. There is no outbox to send —
+ * a message leaves when it is sent — so receiving is all of it, and for the
+ * active account, as the button always did.
+ *
+ * One path for all three because the palette used to have its own: it said
+ * nothing when the sync started, left the button looking idle through the
+ * pass, and followed the trigger with the folder refresh the button had
+ * dropped (see below).
+ *
+ * "Is a sync running" lives in `manualSync`, which the end of the pass on the
+ * notification stream clears. A second press while it runs is refused and
+ * says so: the button shows the state, the key and the palette have nothing
+ * else to tell the user it landed.
+ */
 export async function syncCurrentAccount(): Promise<void> {
 	const accountId = get(resolvedActiveAccountId);
 	if (accountId == null) return;
-	await triggerAccountSync(accountId);
-	await refreshFolders(accountId);
+	if (get(syncingAccountIds).includes(accountId)) {
+		announcePolite(get(_)('nav.syncAlreadyRunning'));
+		return;
+	}
+	beginManualSync(accountId);
+	try {
+		await triggerAccountSync(accountId);
+	} catch (err) {
+		// Nothing was accepted, so no pass is coming to report the end and the
+		// button would otherwise wait out its whole timeout.
+		abandonManualSync(accountId);
+		pushErrorToast(err);
+		return;
+	}
+	/*
+	 * Announce on the 202. "Started" becomes true the moment the trigger is
+	 * accepted, and there is nothing left to wait for: this used to be followed
+	 * by a folder refresh, which fetched the counts as they were *before* the
+	 * sync it had just started — and queued behind the IMAP lock that sync was
+	 * already holding, putting the announcement ~3.7 s late (measured). The
+	 * counts now arrive with `sync_cycle_completed`, at the moment they mean
+	 * something.
+	 */
+	announcePolite(get(_)('nav.syncStarted'));
 }
 
 export async function closeCurrentMessageDetail(options?: {

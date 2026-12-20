@@ -15,6 +15,7 @@ function makeHandlers(overrides: Partial<GlobalShortcutHandlers> = {}): GlobalSh
 		goToWorkspace: vi.fn(),
 		goToInbox: vi.fn(),
 		goToPane: vi.fn(),
+		syncMail: vi.fn(),
 		// No open message by default — message-action tests opt in via overrides.
 		isMessageOpen: () => false,
 		reply: vi.fn(),
@@ -188,6 +189,7 @@ describe('handleGlobalKeydown', () => {
 	it.each([
 		{ name: 'Ctrl+K', init: { key: 'k', ctrlKey: true }, handler: 'openPalette' },
 		{ name: 'Ctrl+P', init: { key: 'p', ctrlKey: true }, handler: 'printOpenMessage' },
+		{ name: 'Ctrl+M', init: { key: 'm', ctrlKey: true }, handler: 'syncMail' },
 		{
 			name: 'Ctrl+N',
 			init: { key: 'n', ctrlKey: true, code: 'KeyN' },
@@ -266,6 +268,48 @@ describe('handleGlobalKeydown', () => {
 		handleGlobalKeydown(ev, h);
 		document.body.removeChild(input);
 		expect(h.goToPane).not.toHaveBeenCalled();
+		expect(ev.defaultPrevented).toBe(false);
+	});
+
+	it('Ctrl+M synchronises and consumes the key, with or without a message open', () => {
+		for (const isMessageOpen of [() => false, () => true]) {
+			const h = makeHandlers({ isMessageOpen });
+			const ev = makeEvent({ key: 'm', ctrlKey: true, code: 'KeyM' });
+			handleGlobalKeydown(ev, h);
+			expect(h.syncMail).toHaveBeenCalledOnce();
+			expect(ev.defaultPrevented).toBe(true);
+		}
+	});
+
+	it('Ctrl+M synchronises from a text field too, as a window-level command', () => {
+		// Nothing in the app types or edits with Ctrl+M, and a cursor left in the
+		// search box should not swallow Outlook's Send/Receive.
+		const h = makeHandlers();
+		const input = document.createElement('textarea');
+		document.body.appendChild(input);
+		const ev = makeEvent({ key: 'm', ctrlKey: true, code: 'KeyM' });
+		Object.defineProperty(ev, 'target', { value: input });
+		handleGlobalKeydown(ev, h);
+		document.body.removeChild(input);
+		expect(h.syncMail).toHaveBeenCalledOnce();
+		expect(ev.defaultPrevented).toBe(true);
+	});
+
+	it('Ctrl+M leaves the key to the open palette', () => {
+		const h = makeHandlers({ isPaletteOpen: () => true });
+		handleGlobalKeydown(makeEvent({ key: 'm', ctrlKey: true, code: 'KeyM' }), h);
+		expect(h.syncMail).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		{ name: 'M alone', init: { key: 'm', code: 'KeyM' } },
+		{ name: 'Ctrl+Shift+M', init: { key: 'M', ctrlKey: true, shiftKey: true, code: 'KeyM' } },
+		{ name: 'Ctrl+Alt+M', init: { key: 'm', ctrlKey: true, altKey: true, code: 'KeyM' } }
+	])('$name is not the sync shortcut', ({ init }) => {
+		const h = makeHandlers();
+		const ev = makeEvent(init);
+		handleGlobalKeydown(ev, h);
+		expect(h.syncMail).not.toHaveBeenCalled();
 		expect(ev.defaultPrevented).toBe(false);
 	});
 });

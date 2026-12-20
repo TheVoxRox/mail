@@ -188,6 +188,18 @@ test.describe('Settings – shortcuts', () => {
 		await expect(row).toContainText('Funguje při psaní nové zprávy.');
 	});
 
+	test('synchronizace na Ctrl+M je mezi zkratkami zpráv a platí i v textových polích', async ({
+		page
+	}) => {
+		await openApp(page, '/settings/shortcuts');
+
+		const row = page
+			.getByRole('listitem')
+			.filter({ hasText: 'Synchronizovat poštu aktivního účtu' });
+		await expect(row.locator('kbd')).toHaveText('Ctrl+M');
+		await expect(row).toContainText('Funguje kdekoli, i v textových polích.');
+	});
+
 	test('přidání přílohy zkratkou je mezi zkratkami psaní zprávy', async ({ page }) => {
 		await openApp(page, '/settings/shortcuts');
 

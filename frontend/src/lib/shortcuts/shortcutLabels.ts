@@ -13,6 +13,7 @@ export const SHORTCUT_LABELS = {
 	workspaceSettings: 'Ctrl+3',
 	workspacePane: 'Ctrl+Y',
 	goToInbox: 'Ctrl+Shift+I',
+	syncMail: 'Ctrl+M',
 	reply: 'Ctrl+R',
 	replyAll: 'Ctrl+Shift+R',
 	forward: 'Ctrl+F',

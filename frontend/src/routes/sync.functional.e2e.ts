@@ -52,6 +52,17 @@ async function newMailOnTopOfNextListing(page: Page, pathPart: string): Promise<
 	}, pathPart);
 }
 
+/** Collects the manual sync triggers the page sends for account 1. */
+function recordSyncTriggers(page: Page): string[] {
+	const triggers: string[] = [];
+	page.on('request', (request) => {
+		if (request.method() === 'POST' && request.url().includes('/messages/account/1/sync')) {
+			triggers.push(request.url());
+		}
+	});
+	return triggers;
+}
+
 test.describe('Sync notifications', () => {
 	test('zobrazí toast a aktualizuje unread badge po sync_completed eventu', async ({ page }) => {
 		await openApp(page, '/mail/1/INBOX');
@@ -209,6 +220,65 @@ test.describe('Sync notifications', () => {
 		await expect(page.locator('#live-region')).toContainText('Synchronizace zahájena.');
 	});
 
+	test('Ctrl+M synchronizuje aktivní účet jako tlačítko, i s kurzorem v textovém poli', async ({
+		page
+	}) => {
+		const syncTriggers = recordSyncTriggers(page);
+		await openApp(page, '/mail/1/INBOX');
+		await page.waitForFunction(() => window.__MAIL_MSW__?.syncStreamConnected() === true);
+
+		// Outlook's Send/Receive All. A window-level command like Ctrl+P: the
+		// cursor in the search box does not swallow it, and types nothing there.
+		const search = page.getByRole('searchbox').first();
+		await search.press('Control+m');
+
+		await expect(page.locator('#live-region')).toContainText('Synchronizace zahájena.');
+		await expect(page.getByRole('button', { name: 'Synchronizuji…' })).toBeVisible();
+		expect(syncTriggers).toHaveLength(1);
+		await expect(search).toBeFocused();
+		await expect(search).toHaveValue('');
+
+		await page.evaluate(() => window.__MAIL_MSW__?.pushSyncCycleCompleted(1, 0));
+		await expect(page.getByRole('button', { name: 'Synchronizovat' })).toBeEnabled();
+	});
+
+	test('Ctrl+M během běžícího průchodu řekne, že už běží, a druhý nespustí', async ({ page }) => {
+		const syncTriggers = recordSyncTriggers(page);
+		await openApp(page, '/mail/1/INBOX');
+		await page.waitForFunction(() => window.__MAIL_MSW__?.syncStreamConnected() === true);
+
+		const search = page.getByRole('searchbox').first();
+		await search.press('Control+m');
+		await expect(page.locator('#live-region')).toContainText('Synchronizace zahájena.');
+
+		// The button shows the running pass; a key has nothing on screen to say
+		// it landed, so the refusal is spoken.
+		await search.press('Control+m');
+		await expect(page.locator('#live-region')).toContainText('Synchronizace už běží.');
+		expect(syncTriggers).toHaveLength(1);
+	});
+
+	test('příkaz Synchronizovat teď z palety ohlásí zahájení a tlačítko počká na konec', async ({
+		page
+	}) => {
+		// The palette had a path of its own: it announced nothing, left the button
+		// idle through the pass and refreshed the folders behind the sync's lock.
+		await openApp(page, '/mail/1/INBOX');
+		await page.waitForFunction(() => window.__MAIL_MSW__?.syncStreamConnected() === true);
+		await page.waitForFunction(() => typeof window.__MAIL_E2E__?.openPalette === 'function');
+		await page.evaluate(() => window.__MAIL_E2E__?.openPalette());
+
+		const input = page.locator('#command-palette-input');
+		await expect(input).toBeFocused();
+		await input.fill('Synchronizovat teď');
+		const option = page.getByRole('option', { name: 'Synchronizovat teď' });
+		await expect(option).toContainText('Ctrl+M');
+		await input.press('Enter');
+
+		await expect(page.locator('#live-region')).toContainText('Synchronizace zahájena.');
+		await expect(page.getByRole('button', { name: 'Synchronizuji…' })).toBeVisible();
+	});
+
 	test('sync_cycle_completed ohlásí konec i bez nové pošty a uvolní tlačítko', async ({ page }) => {
 		await openApp(page, '/mail/1/INBOX');
 		await page.waitForFunction(() => window.__MAIL_MSW__?.syncStreamConnected() === true);
@@ -275,12 +345,7 @@ test.describe('Sync notifications', () => {
 	});
 
 	test('návrat sítě zkusí selhávající účet hned, ne až dalším cyklem', async ({ page }) => {
-		const syncTriggers: string[] = [];
-		page.on('request', (request) => {
-			if (request.method() === 'POST' && request.url().includes('/messages/account/1/sync')) {
-				syncTriggers.push(request.url());
-			}
-		});
+		const syncTriggers = recordSyncTriggers(page);
 
 		await openApp(page, '/mail/1/INBOX');
 		await page.waitForFunction(() => window.__MAIL_MSW__?.syncStreamConnected() === true);

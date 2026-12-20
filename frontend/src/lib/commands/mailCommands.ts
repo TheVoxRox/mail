@@ -87,6 +87,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			routePrefixes: ['/mail/', '/search/'],
 			priority: 18,
 			restoreFocus: true,
+			shortcut: SHORTCUT_LABELS.syncMail,
 			available: () => activeAccountId != null,
 			run: () => syncCurrentAccount()
 		}
