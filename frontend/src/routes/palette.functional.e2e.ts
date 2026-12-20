@@ -40,6 +40,28 @@ async function activeOptionOnScreen(
 	}, holder);
 }
 
+/** The palette's live region that says how many commands the query found. */
+function liveCount(page: Page) {
+	return page.getByRole('dialog', { name: 'Příkazy' }).locator('[aria-live="polite"]');
+}
+
+/** Records every text the palette's result count takes from now on. */
+async function recordLiveCountChanges(page: Page): Promise<void> {
+	await liveCount(page).evaluate((region) => {
+		const record = window as unknown as { __paletteCountChanges: string[] };
+		record.__paletteCountChanges = [];
+		new MutationObserver(() => {
+			record.__paletteCountChanges.push(region.textContent?.trim() ?? '');
+		}).observe(region, { subtree: true, childList: true, characterData: true });
+	});
+}
+
+async function liveCountChanges(page: Page): Promise<string[]> {
+	return page.evaluate(
+		() => (window as unknown as { __paletteCountChanges: string[] }).__paletteCountChanges
+	);
+}
+
 async function openPalette(page: Page): Promise<void> {
 	await page.waitForFunction(() => typeof window.__MAIL_E2E__?.openPalette === 'function');
 	await page.evaluate(() => {
@@ -451,6 +473,64 @@ test.describe('Command palette', () => {
 			await expect(page.locator('h1[data-e2e-previous]')).toHaveCount(0);
 		});
 	}
+
+	/*
+	 * #1148: the result count is a live region inside the dialog, and clearing
+	 * the query as the palette closed rewrote it to the count for an empty query
+	 * a moment before the dialog left the DOM. NVDA said "43 nalezených
+	 * příkazů" after the command's own announcement, with the palette gone.
+	 * Every change of the region's text is recorded, so a rewrite counts even
+	 * when the region is detached before the recorder looks.
+	 */
+	test('spuštěný příkaz nenechá paletu při zavírání přepsat počet výsledků', async ({ page }) => {
+		await openApp(page, `/mail/${fixture.accountId}/${fixture.folderName}`);
+		await openPalette(page);
+		const input = page.locator('#command-palette-input');
+		await input.fill('Synchronizovat teď');
+		await expect(page.getByRole('option', { name: /Synchronizovat teď/ })).toBeVisible();
+		await expect(liveCount(page)).toHaveText('1 nalezený příkaz');
+
+		await recordLiveCountChanges(page);
+		await input.press('Enter');
+		await expect(page.getByRole('dialog', { name: 'Příkazy' })).toBeHidden();
+		await expect(page.locator('#live-region')).toContainText('Synchronizace zahájena.');
+
+		expect(await liveCountChanges(page)).toEqual([]);
+	});
+
+	test('znovu otevřená paleta začne prázdná a počet výsledků po otevření nepřepisuje', async ({
+		page
+	}) => {
+		// The other half of #1148: the query is now cleared as the palette opens,
+		// and that has to happen before the dialog renders. A region rendered with
+		// the old query's count and corrected a frame later is a change a screen
+		// reader announces as the palette opens.
+		await openApp(page, `/mail/${fixture.accountId}/${fixture.folderName}`);
+		await openPalette(page);
+		const input = page.locator('#command-palette-input');
+		await input.fill('Synchronizovat teď');
+		await expect(liveCount(page)).toHaveText('1 nalezený příkaz');
+		await input.press('Escape');
+		await expect(page.getByRole('dialog', { name: 'Příkazy' })).toBeHidden();
+
+		await page.evaluate(() => {
+			const record = window as unknown as { __paletteCounts: string[] };
+			record.__paletteCounts = [];
+			new MutationObserver(() => {
+				const region = document.querySelector('[role="dialog"] [aria-live="polite"]');
+				const text = region?.textContent?.trim();
+				if (text && record.__paletteCounts.at(-1) !== text) record.__paletteCounts.push(text);
+			}).observe(document.body, { subtree: true, childList: true, characterData: true });
+		});
+		await openPalette(page);
+
+		await expect(input).toHaveValue('');
+		const counts = await page.evaluate(
+			() => (window as unknown as { __paletteCounts: string[] }).__paletteCounts
+		);
+		expect(counts).toHaveLength(1);
+		expect(counts[0]).toMatch(/^\d+ nalezených příkazů$/);
+	});
 
 	test('dvojité Ctrl+K nerozbije obnovu fokusu po Escape', async ({ page }) => {
 		await openApp(page, '/');
