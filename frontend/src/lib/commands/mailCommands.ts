@@ -64,6 +64,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			contexts: ['mail'],
 			routePrefixes: ['/mail/', '/search/'],
 			priority: 12,
+			focusAfter: 'page',
 			available: () => activeAccountId != null,
 			run: () => goToSearch()
 		},
@@ -75,6 +76,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			contexts: ['mail', 'contacts', 'settings'],
 			routePrefixes: ['/'],
 			priority: 26,
+			focusAfter: 'page',
 			available: () => true,
 			run: () => goToCompose()
 		},
@@ -86,7 +88,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			contexts: ['mail'],
 			routePrefixes: ['/mail/', '/search/'],
 			priority: 18,
-			restoreFocus: true,
+			focusAfter: 'restore',
 			shortcut: SHORTCUT_LABELS.syncMail,
 			available: () => activeAccountId != null,
 			run: () => syncCurrentAccount()
@@ -109,7 +111,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			contexts: ['mail'],
 			routePrefixes: ['/mail/'],
 			priority: 58,
-			restoreFocus: true,
+			focusAfter: 'restore',
 			available: () => true,
 			run: () => printableSelection.print()
 		});
@@ -131,6 +133,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			contexts: ['mail'],
 			routePrefixes: ['/mail/'],
 			priority: 50,
+			focusAfter: 'command',
 			available: () => true,
 			run: () => emptyFolder(activeAccountId, currentFolder)
 		});
@@ -143,7 +146,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 	 * above: an entry that would answer "nothing is blocked" for most messages
 	 * is noise in every search for "images". It loads outright, as the banner's
 	 * first button does, and then moves focus to the body itself — so it runs
-	 * after the palette has closed (no restoreFocus), or the dialog's focus trap
+	 * after the palette has closed (focusAfter 'command'), or the dialog's focus trap
 	 * would take that move back. No shortcut label: Ctrl+Shift+W goes to the
 	 * banner, it does not load. An offer left over from another message is not
 	 * this message's to make.
@@ -159,6 +162,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 						contexts: ['mail'],
 						routePrefixes: ['/mail/'],
 						priority: 56,
+						focusAfter: 'command',
 						available: () => true,
 						run: () => remoteImageOffer.load()
 					}
@@ -177,6 +181,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			contexts: ['mail'],
 			routePrefixes: ['/mail/'],
 			priority: 80,
+			focusAfter: 'page',
 			available: () => true,
 			run: () => replyToMessage(stableId, false)
 		},
@@ -189,6 +194,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			contexts: ['mail'],
 			routePrefixes: ['/mail/'],
 			priority: 76,
+			focusAfter: 'page',
 			available: () => true,
 			run: () => replyToMessage(stableId, true)
 		},
@@ -201,6 +207,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			contexts: ['mail'],
 			routePrefixes: ['/mail/'],
 			priority: 60,
+			focusAfter: 'command',
 			available: () => true,
 			run: () => printOpenMessage()
 		},
@@ -213,6 +220,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			contexts: ['mail'],
 			routePrefixes: ['/mail/'],
 			priority: 72,
+			focusAfter: 'page',
 			available: () => true,
 			run: () => forwardMessage(stableId)
 		},
@@ -225,7 +233,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			contexts: ['mail'],
 			routePrefixes: ['/mail/'],
 			priority: 64,
-			restoreFocus: true,
+			focusAfter: 'restore',
 			available: () => true,
 			run: () => toggleMessageFlag(stableId)
 		},
@@ -238,7 +246,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			contexts: ['mail'],
 			routePrefixes: ['/mail/'],
 			priority: 60,
-			restoreFocus: true,
+			focusAfter: 'restore',
 			available: () => true,
 			run: () => toggleMessageSeen(stableId)
 		},
@@ -251,6 +259,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			contexts: ['mail'],
 			routePrefixes: ['/mail/'],
 			priority: 52,
+			focusAfter: 'command',
 			available: () => true,
 			run: () => deleteMessages([stableId])
 		},
@@ -266,6 +275,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			contexts: ['mail'],
 			routePrefixes: ['/mail/'],
 			priority: 48,
+			focusAfter: 'command',
 			available: () => true,
 			run: () => moveMessages([stableId], folder.folderRef)
 		}))

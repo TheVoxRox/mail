@@ -19,6 +19,7 @@ export function createAccountCommands(state: AccountsState): Command[] {
 			contexts: ['settings'],
 			routePrefixes: ['/settings/accounts'],
 			priority: 24,
+			focusAfter: 'page',
 			available: () => true,
 			run: () => goToAccounts()
 		}
@@ -41,6 +42,7 @@ export function createAccountCommands(state: AccountsState): Command[] {
 			contexts: ['mail', 'contacts'],
 			routePrefixes: ['/mail/', '/contacts'],
 			priority: 8,
+			focusAfter: 'page',
 			available: () => true,
 			run: () => switchToAccount(account.id)
 		});
@@ -67,6 +69,7 @@ export function createFolderCommands(
 		contexts: ['mail'],
 		routePrefixes: ['/mail/', '/search/'],
 		priority: 10,
+		focusAfter: 'page',
 		available: () => true,
 		run: () => goToFolder(currentAccountId, folder.folderRef)
 	}));

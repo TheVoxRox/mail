@@ -233,13 +233,14 @@
 	}
 
 	/*
-	 * A command that does not restore focus navigates or moves focus itself
-	 * (delete, move), so it runs once the palette is gone. Run under the open
-	 * dialog, the dialog's focus trap pulled back every focus the command made
-	 * — the landing on the new page's heading among them — and then returned
-	 * focus to what was focused before the palette opened. When the command had
-	 * replaced that element, focus fell to <body> and a screen reader started
-	 * at the top of the window. Such a command reports a failure by toast
+	 * A command that opens a page or moves focus itself (focusAfter `page` or
+	 * `command`) runs once the palette is gone. Run under the open dialog, the
+	 * dialog's focus trap pulled back every focus the command made — the
+	 * landing on the new page's heading among them — and then returned focus to
+	 * what was focused before the palette opened. When the command had replaced
+	 * that element, focus fell to <body> and a screen reader started at the top
+	 * of the window. For a page, the palette does not return focus at all
+	 * (#1150); see CommandFocus. Such a command reports a failure by toast
 	 * alone, because the palette is closed by then.
 	 */
 	let runAfterClose: Command | null = null;
@@ -252,14 +253,14 @@
 
 	async function execute(command: Command): Promise<void> {
 		executionError = '';
-		if (!command.restoreFocus) {
+		if (command.focusAfter !== 'restore') {
 			runAfterClose = command;
-			closePalette({ restoreFocus: false });
+			closePalette({ returnFocus: command.focusAfter === 'page' ? 'never' : 'onUnmount' });
 			return;
 		}
 		try {
 			await command.run();
-			closePalette({ restoreFocus: true });
+			closePalette({ returnFocus: 'now' });
 		} catch (err) {
 			executionError = reportFailure(err);
 			await tick();

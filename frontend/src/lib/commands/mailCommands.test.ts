@@ -51,8 +51,8 @@ describe('createMailCommands — blocked remote images', () => {
 		);
 		void entry?.run();
 		expect(offer.load).toHaveBeenCalledOnce();
-		// It moves focus to the body itself, so the palette must not restore it.
-		expect(entry?.restoreFocus).toBeUndefined();
+		// It moves focus to the body itself, so it runs once the palette is gone.
+		expect(entry?.focusAfter).toBe('command');
 		// Ctrl+Shift+W goes to the banner; it does not load.
 		expect(entry?.shortcut).toBeUndefined();
 	});

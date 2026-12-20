@@ -21,7 +21,7 @@ const languageCommands: Command[] = SUPPORTED_LOCALES.map((targetLocale) => ({
 	contexts: ['settings'],
 	routePrefixes: ['/settings/language'],
 	priority: 22,
-	restoreFocus: true,
+	focusAfter: 'restore',
 	available: () => true,
 	run: () => switchLanguage(targetLocale)
 }));
@@ -36,7 +36,7 @@ export function createViewCommands(themePreference: ThemePreference): Command[] 
 			contexts: ['settings'],
 			routePrefixes: ['/settings/appearance'],
 			priority: 28,
-			restoreFocus: true,
+			focusAfter: 'restore',
 			available: () => true,
 			run: () => cycleTheme(themePreference)
 		},
@@ -48,7 +48,7 @@ export function createViewCommands(themePreference: ThemePreference): Command[] 
 			contexts: ['mail', 'settings'],
 			routePrefixes: ['/mail/', '/settings/appearance'],
 			priority: 14,
-			restoreFocus: true,
+			focusAfter: 'restore',
 			available: () => true,
 			run: () => setReadingPaneMode('right')
 		},
@@ -59,7 +59,7 @@ export function createViewCommands(themePreference: ThemePreference): Command[] 
 			contexts: ['mail', 'settings'],
 			routePrefixes: ['/mail/', '/settings/appearance'],
 			priority: 13,
-			restoreFocus: true,
+			focusAfter: 'restore',
 			available: () => true,
 			run: () => setReadingPaneMode('bottom')
 		},
@@ -70,7 +70,7 @@ export function createViewCommands(themePreference: ThemePreference): Command[] 
 			contexts: ['mail', 'settings'],
 			routePrefixes: ['/mail/', '/settings/appearance'],
 			priority: 12,
-			restoreFocus: true,
+			focusAfter: 'restore',
 			available: () => true,
 			run: () => setReadingPaneMode('off')
 		}

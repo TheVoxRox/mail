@@ -449,6 +449,11 @@ test.describe('Command palette', () => {
 	 * palette's input and left it alone; the dialog then returned focus to a
 	 * heading the new page had replaced, and focus ended on <body>. A reader
 	 * started at the top of the window instead of the new page's heading.
+	 *
+	 * #1150: nor may the palette hand focus back to the old page's heading on
+	 * its way out. It did, about 15 ms before the navigation replaced that
+	 * heading, and NVDA announced a heading with no name ahead of the new one.
+	 * Every focusin is counted, so a move undone a moment later counts too.
 	 */
 	for (const target of [
 		{ query: 'Přejít do složky Archiv', heading: 'Archiv' },
@@ -466,13 +471,47 @@ test.describe('Command palette', () => {
 			const input = page.locator('#command-palette-input');
 			await input.fill(target.query);
 			await expect(page.getByRole('option', { name: new RegExp(target.query) })).toBeVisible();
+			await page.evaluate(() => {
+				const record = window as unknown as { __previousHeadingFocus: number };
+				record.__previousHeadingFocus = 0;
+				document.addEventListener(
+					'focusin',
+					(event) => {
+						if ((event.target as Element).matches('h1[data-e2e-previous]')) {
+							record.__previousHeadingFocus++;
+						}
+					},
+					true
+				);
+			});
 			await input.press('Enter');
 
 			await expect(page.getByRole('dialog', { name: 'Příkazy' })).toBeHidden();
 			await expect(page.getByRole('heading', { level: 1, name: target.heading })).toBeFocused();
 			await expect(page.locator('h1[data-e2e-previous]')).toHaveCount(0);
+			const previousHeadingFocus = await page.evaluate(
+				() => (window as unknown as { __previousHeadingFocus: number }).__previousHeadingFocus
+			);
+			expect(previousHeadingFocus).toBe(0);
 		});
 	}
+
+	test('příkaz na stránku, kde už uživatel je, nechá fokus na jejím nadpisu', async ({ page }) => {
+		// The palette no longer returns focus before a page command (#1150), so
+		// the landing alone has to bring it back when the page stays the same.
+		await openApp(page, `/mail/${fixture.accountId}/${encodeURIComponent(fixture.folderName)}`);
+		const heading = page.getByRole('heading', { level: 1, name: /^Doručené/ });
+		await expect(heading).toBeFocused();
+
+		await openPalette(page);
+		const input = page.locator('#command-palette-input');
+		await input.fill('Přejít do složky Doručené');
+		await expect(page.getByRole('option', { name: /Přejít do složky Doručené/ })).toBeVisible();
+		await input.press('Enter');
+
+		await expect(page.getByRole('dialog', { name: 'Příkazy' })).toBeHidden();
+		await expect(heading).toBeFocused();
+	});
 
 	/*
 	 * #1148: the result count is a live region inside the dialog, and clearing
