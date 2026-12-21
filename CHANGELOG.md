@@ -119,6 +119,15 @@ Entries before 2026-09-17 predate that split and are left as written.
   command in that case: "2 nalezené příkazy, Přejít do složky Odeslané". When
   the selection moves, the count stays alone, because the reader names the new
   command itself (#1151, #1157).
+- A command palette command that opens another page no longer has NVDA read
+  a line of the page being left first. NVDA reads the line its cursor is on as
+  focus leaves the palette, and the palette used to close before the new page
+  had loaded, so Contacts opened with "Doručené" ahead of "Kontakty". The
+  palette now stays open until the new page is in, then gives focus straight
+  to its heading, or to the field the page focuses itself, such as "Komu" in a
+  new message. NVDA still says the new heading twice, as it does after Escape.
+  A page with unsaved work that asks before leaving gets focus in its question
+  (#1153).
 
 ### Repo
 

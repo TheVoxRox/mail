@@ -13,7 +13,7 @@ export function createWorkspaceCommands(): Command[] {
 			priority: 90,
 			focusAfter: 'page',
 			available: () => true,
-			run: () => goToWorkspaceMode('mail')
+			run: (navigation) => goToWorkspaceMode('mail', navigation)
 		},
 		{
 			id: 'workspace.contacts',
@@ -24,7 +24,7 @@ export function createWorkspaceCommands(): Command[] {
 			priority: 90,
 			focusAfter: 'page',
 			available: () => true,
-			run: () => goToWorkspaceMode('contacts')
+			run: (navigation) => goToWorkspaceMode('contacts', navigation)
 		},
 		{
 			id: 'workspace.settings',
@@ -35,7 +35,7 @@ export function createWorkspaceCommands(): Command[] {
 			priority: 90,
 			focusAfter: 'page',
 			available: () => true,
-			run: () => goToWorkspaceMode('settings')
+			run: (navigation) => goToWorkspaceMode('settings', navigation)
 		},
 		/*
 		 * Its own group, not Navigation: the palette orders whole groups by their
@@ -50,7 +50,7 @@ export function createWorkspaceCommands(): Command[] {
 			priority: 20,
 			focusAfter: 'page',
 			available: () => true,
-			run: () => goToFeedback()
+			run: (navigation) => goToFeedback(navigation)
 		}
 	];
 }
