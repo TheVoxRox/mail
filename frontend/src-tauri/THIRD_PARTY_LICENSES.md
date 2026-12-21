@@ -4,9 +4,9 @@ The Windows build of the Tauri runtime that ships with VoxRox Mail compiles the 
 
 Dual-licensed crates (e.g. `MIT OR Apache-2.0`) are listed under their canonical license expression — pick either license when redistributing.
 
-Counts: 283 crates total. 136 MIT OR Apache-2.0, 55 MIT, 34 Apache-2.0 OR MIT, 18 Unicode-3.0, 5 MPL-2.0, 4 MIT/Apache-2.0, 4 Unlicense OR MIT, 3 BSD-3-Clause, 2 Apache-2.0, 2 Apache-2.0 OR ISC OR MIT, 2 CC0-1.0 OR MIT-0 OR Apache-2.0, 2 ISC, 2 MIT OR Zlib OR Apache-2.0, 2 Unlicense/MIT, 1 (Apache-2.0 OR MIT) AND BSD-3-Clause, 1 (MIT OR Apache-2.0) AND Unicode-3.0, 1 0BSD OR MIT OR Apache-2.0, 1 Apache-2.0 / MIT, 1 Apache-2.0 AND ISC, 1 Apache-2.0 AND MIT, 1 Apache-2.0 OR BSL-1.0, 1 BSD-3-Clause AND MIT, 1 BSD-3-Clause/MIT, 1 CDLA-Permissive-2.0, 1 MIT OR Apache-2.0 OR Zlib, 1 Zlib.
+Counts: 282 crates total. 135 MIT OR Apache-2.0, 55 MIT, 34 Apache-2.0 OR MIT, 18 Unicode-3.0, 5 MPL-2.0, 4 MIT/Apache-2.0, 4 Unlicense OR MIT, 3 BSD-3-Clause, 2 Apache-2.0, 2 Apache-2.0 OR ISC OR MIT, 2 CC0-1.0 OR MIT-0 OR Apache-2.0, 2 ISC, 2 MIT OR Zlib OR Apache-2.0, 2 Unlicense/MIT, 1 (Apache-2.0 OR MIT) AND BSD-3-Clause, 1 (MIT OR Apache-2.0) AND Unicode-3.0, 1 0BSD OR MIT OR Apache-2.0, 1 Apache-2.0 / MIT, 1 Apache-2.0 AND ISC, 1 Apache-2.0 AND MIT, 1 Apache-2.0 OR BSL-1.0, 1 BSD-3-Clause AND MIT, 1 BSD-3-Clause/MIT, 1 CDLA-Permissive-2.0, 1 MIT OR Apache-2.0 OR Zlib, 1 Zlib.
 
-## MIT OR Apache-2.0 (136)
+## MIT OR Apache-2.0 (135)
 
 - **anyhow** 1.0.104 — [https://github.com/dtolnay/anyhow](https://github.com/dtolnay/anyhow)
 - **base64** 0.22.1 — [https://github.com/marshallpierce/rust-base64](https://github.com/marshallpierce/rust-base64)
@@ -83,9 +83,9 @@ Counts: 283 crates total. 136 MIT OR Apache-2.0, 55 MIT, 34 Apache-2.0 OR MIT, 1
 - **rustls-platform-verifier** 0.7.1 — [https://github.com/rustls/rustls-platform-verifier](https://github.com/rustls/rustls-platform-verifier)
 - **scopeguard** 1.2.0 — [https://github.com/bluss/scopeguard](https://github.com/bluss/scopeguard)
 - **semver** 1.0.28 — [https://github.com/dtolnay/semver](https://github.com/dtolnay/semver)
-- **serde** 1.0.229 — [https://github.com/serde-rs/serde](https://github.com/serde-rs/serde)
-- **serde_core** 1.0.229 — [https://github.com/serde-rs/serde](https://github.com/serde-rs/serde)
-- **serde_derive** 1.0.229 — [https://github.com/serde-rs/serde](https://github.com/serde-rs/serde)
+- **serde** 1.0.230 — [https://github.com/serde-rs/serde](https://github.com/serde-rs/serde)
+- **serde_core** 1.0.230 — [https://github.com/serde-rs/serde](https://github.com/serde-rs/serde)
+- **serde_derive** 1.0.230 — [https://github.com/serde-rs/serde](https://github.com/serde-rs/serde)
 - **serde_derive_internals** 0.29.1 — [https://github.com/serde-rs/serde](https://github.com/serde-rs/serde)
 - **serde_json** 1.0.157 — [https://github.com/serde-rs/json](https://github.com/serde-rs/json)
 - **serde_repr** 0.1.21 — [https://github.com/dtolnay/serde-repr](https://github.com/dtolnay/serde-repr)
@@ -101,7 +101,6 @@ Counts: 283 crates total. 136 MIT OR Apache-2.0, 55 MIT, 34 Apache-2.0 OR MIT, 1
 - **siphasher** 1.0.4 — [https://github.com/jedisct1/rust-siphash](https://github.com/jedisct1/rust-siphash)
 - **smallvec** 1.16.4 — [https://github.com/servo/rust-smallvec](https://github.com/servo/rust-smallvec)
 - **socket2** 0.6.5 — [https://github.com/rust-lang/socket2](https://github.com/rust-lang/socket2)
-- **softbuffer** 0.4.8 — [https://github.com/rust-windowing/softbuffer](https://github.com/rust-windowing/softbuffer)
 - **stable_deref_trait** 1.2.1 — [https://github.com/storyyeller/stable_deref_trait](https://github.com/storyyeller/stable_deref_trait)
 - **string_cache** 0.11.0 — [https://github.com/servo/string-cache](https://github.com/servo/string-cache)
 - **syn** 2.0.119 — [https://github.com/dtolnay/syn](https://github.com/dtolnay/syn)
@@ -219,9 +218,9 @@ Counts: 283 crates total. 136 MIT OR Apache-2.0, 55 MIT, 34 Apache-2.0 OR MIT, 1
 - **multiversion_no_op** 1.0.0 — [https://github.com/hsivonen/multiversion_no_op](https://github.com/hsivonen/multiversion_no_op)
 - **pin-project-lite** 0.2.17 — [https://github.com/taiki-e/pin-project-lite](https://github.com/taiki-e/pin-project-lite)
 - **rustc-hash** 2.1.3 — [https://github.com/rust-lang/rustc-hash](https://github.com/rust-lang/rustc-hash)
-- **tauri** 2.13.0 — [https://github.com/tauri-apps/tauri](https://github.com/tauri-apps/tauri)
-- **tauri-codegen** 2.8.0 — [https://github.com/tauri-apps/tauri](https://github.com/tauri-apps/tauri)
-- **tauri-macros** 2.8.0 — [https://github.com/tauri-apps/tauri](https://github.com/tauri-apps/tauri)
+- **tauri** 2.13.1 — [https://github.com/tauri-apps/tauri](https://github.com/tauri-apps/tauri)
+- **tauri-codegen** 2.8.1 — [https://github.com/tauri-apps/tauri](https://github.com/tauri-apps/tauri)
+- **tauri-macros** 2.8.1 — [https://github.com/tauri-apps/tauri](https://github.com/tauri-apps/tauri)
 - **tauri-plugin-fs** 2.8.0 — [https://github.com/tauri-apps/plugins-workspace](https://github.com/tauri-apps/plugins-workspace)
 - **tauri-plugin-http** 2.10.0 — [https://github.com/tauri-apps/plugins-workspace](https://github.com/tauri-apps/plugins-workspace)
 - **tauri-plugin-log** 2.10.2 — [https://github.com/tauri-apps/plugins-workspace](https://github.com/tauri-apps/plugins-workspace)
@@ -229,9 +228,9 @@ Counts: 283 crates total. 136 MIT OR Apache-2.0, 55 MIT, 34 Apache-2.0 OR MIT, 1
 - **tauri-plugin-shell** 2.6.0 — [https://github.com/tauri-apps/plugins-workspace](https://github.com/tauri-apps/plugins-workspace)
 - **tauri-plugin-single-instance** 2.5.5 — [https://github.com/tauri-apps/plugins-workspace](https://github.com/tauri-apps/plugins-workspace)
 - **tauri-plugin-updater** 2.14.1 — [https://github.com/tauri-apps/plugins-workspace](https://github.com/tauri-apps/plugins-workspace)
-- **tauri-runtime** 2.13.0 — [https://github.com/tauri-apps/tauri](https://github.com/tauri-apps/tauri)
-- **tauri-runtime-wry** 2.13.0 — [https://github.com/tauri-apps/tauri](https://github.com/tauri-apps/tauri)
-- **tauri-utils** 2.11.0 — [https://github.com/tauri-apps/tauri](https://github.com/tauri-apps/tauri)
+- **tauri-runtime** 2.13.1 — [https://github.com/tauri-apps/tauri](https://github.com/tauri-apps/tauri)
+- **tauri-runtime-wry** 2.14.0 — [https://github.com/tauri-apps/tauri](https://github.com/tauri-apps/tauri)
+- **tauri-utils** 2.11.1 — [https://github.com/tauri-apps/tauri](https://github.com/tauri-apps/tauri)
 - **utf_types** 1.0.0 — [https://github.com/hsivonen/utf_types](https://github.com/hsivonen/utf_types)
 - **utf8_iter** 1.1.0 — [https://github.com/hsivonen/utf8_iter](https://github.com/hsivonen/utf8_iter)
 - **uuid** 1.29.0 — [https://github.com/uuid-rs/uuid](https://github.com/uuid-rs/uuid)
