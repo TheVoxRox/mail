@@ -136,6 +136,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- GreenMail, the mail server of the integration tests, moves to 2.1.18, which
+  tightens its SMTP side to the RFCs (EHLO before any MAIL parameter, address
+  literals in the greeting, stricter path parsing) and adds SIZE and DSN. The
+  tests pass unchanged; nothing the app ships changes (#1159).
 - The CodeQL workflow and the vulnerability scan move to
   `github/codeql-action` 4.39.6, a release with no user-facing changes. Only
   the pins move, and neither workflow is under an audit's code paths (#1160).
