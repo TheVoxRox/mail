@@ -1006,6 +1006,7 @@
 		"noResultsLive": "No matching command was found.",
 		"commandFailed": "Command failed to run: {message}",
 		"resultsLive": "{count, plural, one {{count} matching command} other {{count} matching commands}}",
+		"resultsLiveWithCommand": "{results}, {command}",
 		"group_nav": "Navigation",
 		"group_mail": "Mail",
 		"group_account": "Accounts",
