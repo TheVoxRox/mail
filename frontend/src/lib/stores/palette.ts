@@ -22,6 +22,8 @@ export function openPalette(): void {
 
 /** The element Ctrl+K was pressed on, kept for the dialog's own close (below). */
 let restoreTarget: HTMLElement | null = null;
+/** Where focus lands after a page command, asked at the dialog's own close: closePaletteOnto. */
+let landingOnClose: (() => HTMLElement | null) | null = null;
 
 /**
  * When closing gives focus back to the element Ctrl+K was pressed on:
@@ -30,11 +32,10 @@ let restoreTarget: HTMLElement | null = null;
  *   command that has already run.
  * - `onUnmount`: only as the dialog unmounts, for a command that runs after
  *   the close and starts from there.
- * - `never`: not at all, for a command that opens another page. The element
- *   is about to be replaced, and focus given to it a moment before was
- *   announced as a heading with no name (#1150).
+ *
+ * A command that opens another page returns nothing: closePaletteOnto.
  */
-export type PaletteFocusReturn = 'now' | 'onUnmount' | 'never';
+export type PaletteFocusReturn = 'now' | 'onUnmount';
 
 export function closePalette(options?: { returnFocus?: PaletteFocusReturn }): void {
 	const returnFocus = options?.returnFocus ?? 'now';
@@ -42,7 +43,8 @@ export function closePalette(options?: { returnFocus?: PaletteFocusReturn }): vo
 
 	const target = previouslyFocusedElement;
 	previouslyFocusedElement = null;
-	restoreTarget = returnFocus === 'never' ? null : target;
+	restoreTarget = target;
+	landingOnClose = null;
 	if (returnFocus !== 'now' || !browser || !target) return;
 
 	queueMicrotask(() => {
@@ -51,6 +53,27 @@ export function closePalette(options?: { returnFocus?: PaletteFocusReturn }): vo
 		// element is a silent no-op, so skip it instead of pretending.
 		if (target.isConnected) target.focus();
 	});
+}
+
+/**
+ * Closes the palette after a command that opens another page (#1153): focus
+ * goes from the input to `landing(opener)`, asked as the dialog unmounts.
+ * Until then the dialog's focus trap takes back any focus outside it, so that
+ * is the first moment the new page can have it. Null moves focus nowhere, for
+ * a page that places focus itself once its data is in, or a dialog that took
+ * it. `opener` is the element Ctrl+K was pressed on, for a command that
+ * opened no page after all; after a new page it is no landing, as it left
+ * with the old page, and focus given to it while it was about to go was
+ * announced as a heading with no name (#1150).
+ */
+export function closePaletteOnto(
+	landing: (opener: HTMLElement | null) => HTMLElement | null
+): void {
+	paletteOpenState.set(false);
+	const opener = previouslyFocusedElement;
+	previouslyFocusedElement = null;
+	restoreTarget = null;
+	landingOnClose = () => landing(opener);
 }
 
 /**
@@ -63,12 +86,13 @@ export function closePalette(options?: { returnFocus?: PaletteFocusReturn }): vo
  * does bits-ui's move with the element meant: the one Ctrl+K was pressed on,
  * whether or not closePalette restored to it. A command that runs after the
  * close (`onUnmount`) starts from there as it always did, and printing relies
- * on it to leave focus where the palette was opened. After `never` it moves
- * nothing, and the page the command opens places focus.
+ * on it to leave focus where the palette was opened. After closePaletteOnto it
+ * moves focus to the landing of the page the command opened.
  */
 export function paletteCloseAutoFocus(event: Event): void {
 	event.preventDefault();
-	const target = restoreTarget;
+	const target = landingOnClose ? landingOnClose() : restoreTarget;
 	restoreTarget = null;
+	landingOnClose = null;
 	if (target?.isConnected) target.focus();
 }
