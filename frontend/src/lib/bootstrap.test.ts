@@ -213,4 +213,23 @@ describe('bootstrap — the startup update check', () => {
 		// One call, from the attempt that won; the stale one throws past it.
 		expect(updateCheckMock).toHaveBeenCalledOnce();
 	});
+
+	it('is left to the newer attempt when a forced retry supersedes one waiting for the start folder', async () => {
+		let firstWaiting = false;
+		openStartFolderMock.mockImplementationOnce(async ({ signal }) => {
+			firstWaiting = true;
+			// Superseded, it returns as on any abort, without opening a folder.
+			await new Promise((resolve) => signal.addEventListener('abort', resolve));
+		});
+		const { bootstrap, bootState } = await freshModules();
+
+		const first = bootstrap();
+		await vi.waitFor(() => expect(firstWaiting).toBe(true));
+		await bootstrap({ force: true });
+		await first;
+
+		expect(get(bootState).phase).toBe('ready');
+		// One call, from the attempt that won; the stale one stops at the wait.
+		expect(updateCheckMock).toHaveBeenCalledOnce();
+	});
 });

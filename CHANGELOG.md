@@ -254,6 +254,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   it filled a second copy of the Inbox that announced nothing, and the mail
   was announced only by the five-minute sync; the cycle now runs under the
   name the Inbox is kept by. No release carried the watch (#1140).
+- The start-up change of #1162 moves `bootstrap.ts`, which the updater audit
+  covers, and is acknowledged in its ledger. The audit's claims hold: the
+  startup update check still runs at the end of every boot, failed or not,
+  and an attempt that a retry supersedes while it waits for the start folder
+  stops before the check, which a new test holds (#1166).
 
 ## [0.2.2] - 2026-12-15
 

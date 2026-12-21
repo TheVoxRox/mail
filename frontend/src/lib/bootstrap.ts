@@ -211,6 +211,14 @@ async function runBootstrap({
 		 * phase of its own only when there is one.
 		 */
 		await openStartFolder({ signal, onWait: () => setBootPhase('loading-mail') });
+		/*
+		 * The start folder gives up quietly when this attempt is aborted, so a
+		 * retry that took over during the wait would otherwise find this one
+		 * carrying on below: notifications, the tray and the startup update
+		 * check belong to the attempt that won (UPDATER_AUDIT §5). A timeout
+		 * aborts the same attempt and carries on, leaving the folder to `/`.
+		 */
+		if (generation !== bootGeneration) return;
 
 		startNotifications();
 		/*

@@ -122,7 +122,8 @@
       "frontend/src/lib/components/settings/AboutSettings.svelte": "11bc14804ff237174179e2a4841ca32340e4bd2f",
       "frontend/src/lib/components/UpdatePromptDialog.svelte": "36dc8299935df2bb5a9d8112487e696af9863e0c",
       "frontend/src-tauri/src": "0a7d585f45e6ce334ec1867f480c1bca8bb8d32e",
-      ".github/workflows/windows-signed-release.yml": "5212a6f1a863a87b9219dc89c6b2c597abc3f126"
+      ".github/workflows/windows-signed-release.yml": "5212a6f1a863a87b9219dc89c6b2c597abc3f126",
+      "frontend/src/lib/bootstrap.ts": "8d0289b7b10f1a5142003890f38d6fb6e2b88276"
     },
     "acknowledgements": [
       {
@@ -140,6 +141,10 @@
       {
         "date": "2026-12-14",
         "note": "#1124: windows-signed-release.yml moves only the pin of actions/setup-node, 7.1.0 to 7.2.0, in its two Setup Node steps (the build job's and the signing job's); 8fccf151 is the commit the upstream v7.2.0 tag names, checked through the GitHub API. The inputs stay node-version 26, with the npm cache in the build job and none in the signing job. 7.2.0 changes how the action resolves Node versions (no prereleases for latest and current aliases, the manifest fetched without hitting the API rate limit, the GitHub token sent to GitHub endpoints) and adds an allow-alpha input this workflow does not set. No signing key, signature, manifest, tag or provenance step moves. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-21",
+        "note": "#1162 (#1166): bootstrap.ts alone moved. After the account list a boot now awaits openStartFolder (lib/mail/startFolder.ts), which opens the folder a start on / lands on before the shell is up and never rejects, and app.loadingApp is announced only on a forced attempt (a retry, the restart after a failed install, a sidecar recovery) rather than on the first start too. The startup update check still runs at the end of every boot, after a success and after a failure, and is still called once per attempt from the same two places; a timeout during the new wait lets the attempt complete, as it did when / waited for the folders. An attempt superseded during the wait returns at a generation check before notifications, the tray and the check, so a superseded attempt still does not call it (section 5); a new bootstrap.test.ts case holds that and fails without the check. updates.ts, its once-per-process guard and gates, the failed-install order and the restart through bootstrap({ restartSidecar: true }) are untouched, and the update dialogs stay outside the boot-gated block of +layout.svelte. Every changed line was read. Verdict unchanged."
       }
     ]
   }
