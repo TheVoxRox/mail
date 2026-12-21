@@ -159,7 +159,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   on the first start the page load is what the reader reads. The links that
   skip to the content and to the shortcuts come with the mailbox rather than
   over the loading screen. What NVDA still says once, the browser pane ("Obsah
-  webu") and the page's address, comes from the WebView2 engine (#1162).
+  webu") and the page's address, comes from the WebView2 engine (#1162, #1166).
 
 ### Tauri / Release
 
