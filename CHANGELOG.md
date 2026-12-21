@@ -118,7 +118,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   finding out what Enter would run took NVDA+Tab. The count now names the
   command in that case: "2 nalezené příkazy, Přejít do složky Odeslané". When
   the selection moves, the count stays alone, because the reader names the new
-  command itself (#1151, #1156).
+  command itself (#1151, #1157).
 
 ### Repo
 
