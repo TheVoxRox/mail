@@ -28,9 +28,14 @@ export async function waitForShell(page: Page): Promise<void> {
  * active item back to the first command. `waitForShell` only guarantees the
  * shell is mounted (accounts ready), not that the redirect has landed, so wait
  * for the mailbox URL before dispatching such interactions.
+ *
+ * And for the mailbox's heading after it. A start on `/` opens its folder while
+ * the boot screen is still up (lib/mail/startFolder.ts), so the URL can be the
+ * mailbox's a moment before the shell that shows it exists.
  */
 export async function waitForRootRedirect(page: Page): Promise<void> {
 	await page.waitForURL('**/mail/**');
+	await page.locator('main#main-content[aria-label] h1').waitFor();
 }
 
 /**

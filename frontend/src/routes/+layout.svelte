@@ -240,8 +240,13 @@
 	 * reader two more status changes on every start; which of them a slow start
 	 * hangs in is still in the boot timings the diagnostics report carries. Idle
 	 * is the same line, so the status region holds still when boot begins: the
-	 * text it starts with and the text boot sets are one, which leaves
-	 * bootstrap's own `app.loadingApp` the only thing pushed at that moment.
+	 * text it starts with and the text boot sets are one, so nothing is announced
+	 * at that moment but what a retry pushes itself (`app.loadingApp`, see
+	 * bootstrap).
+	 *
+	 * The folder list a start on `/` waits for says what `/` itself says while
+	 * it waits, because it is the same wait, now spent on the boot screen
+	 * (lib/mail/startFolder.ts).
 	 */
 	const bootPhaseTextKey = $derived.by(() => {
 		switch ($bootState.phase) {
@@ -249,6 +254,8 @@
 				return 'app.bootPhase.loadingClientConfig';
 			case 'loading-accounts':
 				return 'app.bootPhase.loadingAccounts';
+			case 'loading-mail':
+				return 'root.loadingMail';
 			case 'failed':
 				return 'app.bootFailed';
 			case 'ready':
@@ -286,8 +293,21 @@
 	 * for components to finish onMount — only then do we check
 	 * `document.activeElement` so we don't steal focus from an autofocused
 	 * input.
+	 *
+	 * Only in the shell. The boot and error views are not pages: whatever focus
+	 * lands on in them is thrown away when boot ends (see shellShown below).
+	 * Focus used to land on the boot screen's <main>, and NVDA, starting the
+	 * installed build, heard the start out several times over (#1162): the
+	 * <main> read whole when focus arrived, the same line again when the page
+	 * finished loading and NVDA read the line under its cursor, and once boot
+	 * was over, the document named a second time with the line under its
+	 * cursor, as focus fell back to it from the <main> that had gone. Left on
+	 * the document, the start is a page load like any other: NVDA names the
+	 * document and reads the line at the top, which is the boot's status, and
+	 * the status region says each phase after it.
 	 */
 	function focusLandingIfUnclaimed() {
+		if (!shellShown) return;
 		// A page that focuses once its data is in said so while it rendered.
 		if (takeLandingClaim()) return;
 		const active = document.activeElement;
@@ -346,22 +366,24 @@
 	}
 
 	/*
-	 * The boot and error views carry their own `<main id="main-content">`, so a
-	 * navigation that lands while the app is still booting focuses *that* one —
-	 * and when boot finishes, Svelte throws it away together with the branch it
-	 * lives in. Focus falls back to `<body>` and nothing brings it back, because
-	 * no navigation happened: the shell simply swapped underneath. A screen
-	 * reader user is then parked outside the content with the whole rail and
-	 * sidebar to tab through. Re-run the same check once the ready shell exists.
+	 * Whether the app itself is on screen, rather than the boot or an error
+	 * view. Those carry their own `<main id="main-content">` and are replaced
+	 * wholesale, with no navigation, when boot finishes or the backend stops, so
+	 * the landing after the navigation that started the app is skipped while
+	 * they show and made here instead, once the shell exists. Without it focus
+	 * would stay on `<body>`, and a keyboard user would have the whole rail and
+	 * pane to Tab through. The same goes for the shell coming back after the
+	 * backend recovered: the error view it replaces had no focus worth keeping.
 	 */
-	const shellReady = $derived(
-		$bootState.phase === 'ready' &&
+	const shellShown = $derived(
+		$backendSidecarState.status !== 'error' &&
+			$bootState.phase === 'ready' &&
 			$sessionState.status === 'ready' &&
 			$accountsState.status === 'ready'
 	);
 
 	$effect(() => {
-		if (!shellReady) return;
+		if (!shellShown) return;
 		requestAnimationFrame(focusLandingIfUnclaimed);
 	});
 
@@ -545,9 +567,21 @@
 <LiveAnnouncer />
 
 <div class="flex h-screen flex-col bg-background text-foreground antialiased">
-	<a href="#main-content" class="sr-only-focusable">{$_('app.skipToMain')}</a>
+	<!--
+		The skip links come with the shell: they skip its rail and pane, which the
+		boot and error views do not have, and the shortcuts page cannot open
+		before boot is over. They also stay out of what a screen reader reads at
+		the start. Focus is left on the document while the app boots, so NVDA
+		reads the line at the top of the page when the page loads, and that line
+		has to be the boot's status rather than a link (#1162).
+	-->
+	{#if shellShown}
+		<a href="#main-content" class="sr-only-focusable">{$_('app.skipToMain')}</a>
 
-	<a href={resolve('settings/shortcuts')} class="sr-only-focusable">{$_('app.skipToShortcuts')}</a>
+		<a href={resolve('settings/shortcuts')} class="sr-only-focusable">
+			{$_('app.skipToShortcuts')}
+		</a>
+	{/if}
 
 	<div class="flex flex-1 overflow-hidden bg-muted/30">
 		{#if $backendSidecarState.status === 'error'}
@@ -563,7 +597,7 @@
 				{diagnosticError}
 				{diagnosticUnavailable}
 			/>
-		{:else if $bootState.phase === 'ready' && $sessionState.status === 'ready' && $accountsState.status === 'ready'}
+		{:else if shellShown}
 			<AppRail />
 			{#if $paneFolded && $paneOpen}
 				<!--

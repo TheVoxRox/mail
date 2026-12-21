@@ -35,9 +35,11 @@
 
 	/*
 	 * Only the cold cases reach here: `+page.ts` redirects from cache before this
-	 * component is ever built, so what is left is the boot that has no folder
-	 * list yet and the account switch to a mailbox never opened. Both are a real
-	 * wait, which is why they get a status message rather than a silent one.
+	 * component is ever built, and a start on `/` has its folder opened by the
+	 * boot (lib/mail/startFolder.ts). What is left is the account switch to a
+	 * mailbox never opened, and a start whose folder list the boot could not
+	 * get. Both are a real wait, which is why they get a status message rather
+	 * than a silent one.
 	 */
 	async function redirect() {
 		const state = get(accountsState);

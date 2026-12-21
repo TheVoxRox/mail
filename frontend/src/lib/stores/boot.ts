@@ -8,6 +8,7 @@ type BootPhase =
 	| 'checking-readiness'
 	| 'loading-client-config'
 	| 'loading-accounts'
+	| 'loading-mail'
 	| 'ready'
 	| 'failed';
 

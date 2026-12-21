@@ -15,14 +15,20 @@ const {
 	readinessMock,
 	loadAccountsMock,
 	loadClientConfigMock,
-	updateCheckMock
+	updateCheckMock,
+	openStartFolderMock,
+	announcePoliteMock
 } = vi.hoisted(() => ({
 	ensureSidecarMock: vi.fn<() => Promise<void>>(),
 	initSessionMock: vi.fn<(options: { signal: AbortSignal }) => Promise<unknown>>(),
 	readinessMock: vi.fn(async () => {}),
 	loadAccountsMock: vi.fn(async () => {}),
 	loadClientConfigMock: vi.fn(async () => {}),
-	updateCheckMock: vi.fn(async () => {})
+	updateCheckMock: vi.fn(async () => {}),
+	openStartFolderMock: vi.fn<
+		(options: { onWait: () => void; signal: AbortSignal }) => Promise<void>
+	>(async () => {}),
+	announcePoliteMock: vi.fn()
 }));
 
 vi.mock('#lib/backend/sidecar.js', () => ({
@@ -51,7 +57,8 @@ vi.mock('#lib/stores/commands.js', () => ({ registerDefaultCommands: vi.fn() }))
 vi.mock('#lib/stores/notifications.js', () => ({ startNotifications: vi.fn() }));
 vi.mock('#lib/tray.js', () => ({ startTray: vi.fn() }));
 vi.mock('#lib/updates.js', () => ({ checkForUpdateAndPrompt: updateCheckMock }));
-vi.mock('#lib/stores/toasts.js', () => ({ announcePolite: vi.fn() }));
+vi.mock('#lib/mail/startFolder.js', () => ({ openStartFolder: openStartFolderMock }));
+vi.mock('#lib/stores/toasts.js', () => ({ announcePolite: announcePoliteMock }));
 vi.mock('#lib/i18n/index.js', async () => {
 	const { readable } = await import('svelte/store');
 	return { _: readable((key: string) => key) };
@@ -93,6 +100,58 @@ beforeEach(() => {
 	loadAccountsMock.mockClear();
 	loadClientConfigMock.mockClear();
 	updateCheckMock.mockClear();
+	openStartFolderMock.mockReset().mockResolvedValue(undefined);
+	announcePoliteMock.mockClear();
+});
+
+describe('bootstrap — what a screen reader is told (#1162)', () => {
+	it('announces nothing of its own on the first start, which the page load already reads', async () => {
+		const { bootstrap } = await freshModules();
+
+		await bootstrap();
+
+		expect(announcePoliteMock).not.toHaveBeenCalled();
+	});
+
+	it('announces a retry, which swaps the loading view in with no page load to read it', async () => {
+		const { bootstrap } = await freshModules();
+		await bootstrap();
+
+		await bootstrap({ force: true });
+
+		expect(announcePoliteMock).toHaveBeenCalledExactlyOnceWith('app.loadingApp');
+	});
+
+	it('opens the start folder before it is ready, naming the wait only when there is one', async () => {
+		const seen: string[] = [];
+		const { bootstrap, bootState } = await freshModules();
+		openStartFolderMock.mockImplementation(async ({ onWait }) => {
+			seen.push(get(bootState).phase);
+			onWait();
+			seen.push(get(bootState).phase);
+		});
+
+		await bootstrap();
+
+		expect(seen).toEqual(['loading-accounts', 'loading-mail']);
+		expect(get(bootState).phase).toBe('ready');
+	});
+
+	it('hands the start folder the signal it gives up by', async () => {
+		installLocalStorageStub({ 'mail.e2e': '1', 'mail.e2e.bootTimeoutMs': '20' });
+		let signal: AbortSignal | undefined;
+		openStartFolderMock.mockImplementation(async (options) => {
+			signal = options.signal;
+			// Given up on, it returns: the start is then left on `/`.
+			await new Promise((resolve) => options.signal.addEventListener('abort', resolve));
+		});
+		const { bootstrap, bootState } = await freshModules();
+
+		await bootstrap();
+
+		expect(signal?.aborted).toBe(true);
+		expect(get(bootState).phase).toBe('ready');
+	});
 });
 
 describe('bootstrap — the startup update check', () => {

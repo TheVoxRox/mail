@@ -1,6 +1,7 @@
 /**
- * Frontend startup sequence: handshake via session.json → account list →
- * automatic SSE notifications start. Called from the root `+layout.svelte`.
+ * Frontend startup sequence: handshake via session.json → account list → the
+ * folder a start on `/` opens → automatic SSE notifications start. Called from
+ * the root `+layout.svelte`.
  */
 
 import { get } from 'svelte/store';
@@ -15,6 +16,7 @@ import {
 import { registerDefaultCommands } from '#lib/stores/commands.js';
 import { startNotifications } from '#lib/stores/notifications.js';
 import { startTray } from '#lib/tray.js';
+import { openStartFolder } from '#lib/mail/startFolder.js';
 import { checkForUpdateAndPrompt } from '#lib/updates.js';
 import { waitForBackendReadiness } from '#lib/api/readiness.js';
 import { reportClientBootDiagnostics } from '#lib/api/clientBootDiagnostics.js';
@@ -95,6 +97,7 @@ export async function bootstrap(options: BootstrapOptions = {}): Promise<void> {
 
 	const attempt = runBootstrap({
 		generation,
+		announce: forceNewAttempt,
 		restartSidecar: options.restartSidecar === true,
 		signal: abortController.signal,
 		timeoutError
@@ -120,26 +123,35 @@ export async function bootstrap(options: BootstrapOptions = {}): Promise<void> {
 
 async function runBootstrap({
 	generation,
+	announce,
 	restartSidecar,
 	signal,
 	timeoutError
 }: {
 	generation: number;
+	announce: boolean;
 	restartSidecar: boolean;
 	signal: AbortSignal;
 	timeoutError: BootTimeoutError;
 }): Promise<void> {
 	beginBoot();
 	/*
-	 * Screen-reader-first: push one reliable polite announcement at boot start.
-	 * BootLoadingView's status is a role="status" region, which only announces
-	 * content CHANGES — its initial text is silent — so a SR user could get no
-	 * spoken feedback until the first phase transition. This guarantees an
-	 * immediate "loading" announcement; the role="status" region then announces
-	 * each subsequent phase change itself. i18n is initialised eagerly at module
-	 * import, so get(_) resolves synchronously here.
+	 * A retry, a restart or a recovery after the backend stopped says that the
+	 * app is loading again. Each of those swaps the loading view in under the
+	 * user, and its status region only announces changes, never the text it
+	 * comes with, so without this the new attempt would be silent until its
+	 * next phase.
+	 *
+	 * Not on the first start. That one is a page load, and a screen reader
+	 * reads a new page by itself: NVDA names the document and reads the line at
+	 * the top, which is the boot's status (the layout leaves focus there, see
+	 * focusLandingIfUnclaimed in routes/+layout.svelte). An announcement pushed
+	 * in the same instant was never heard: NVDA's Speech Viewer held no trace of
+	 * it on any of four starts of the installed build on 2026-12-21 (#1162). It
+	 * also sits in the live region as text for its 1.5 s, at the top of the
+	 * page, where it would be the line read instead of the status.
 	 */
-	announcePolite(get(_)('app.loadingApp'));
+	if (announce) announcePolite(get(_)('app.loadingApp'));
 	try {
 		const shouldRestartSidecar = restartSidecar && usesBackendSidecar();
 		registerDefaultCommands();
@@ -191,6 +203,14 @@ async function runBootstrap({
 				})();
 		await Promise.all([clientConfigPromise, accountsPromise]);
 		markBootTiming('accountsLoaded');
+
+		/*
+		 * A start on `/` opens its folder before the shell comes up, so the
+		 * shell's first page is the mailbox and not `/` on its way there
+		 * (#1162, lib/mail/startFolder.ts). The wait for the folder list is a
+		 * phase of its own only when there is one.
+		 */
+		await openStartFolder({ signal, onWait: () => setBootPhase('loading-mail') });
 
 		startNotifications();
 		/*
