@@ -127,7 +127,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   to its heading, or to the field the page focuses itself, such as "Komu" in a
   new message. NVDA still says the new heading twice, as it does after Escape.
   A page with unsaved work that asks before leaving gets focus in its question
-  (#1153).
+  (#1153, #1161).
 
 ### Repo
 
