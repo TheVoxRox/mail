@@ -70,3 +70,63 @@ describe('nsis-installer.nsi and the sidecar', () => {
 		);
 	});
 });
+
+describe('nsis-installer.nsi and the install folder', () => {
+	/*
+	 * The program goes two levels down, Programs\VoxRox\Mail, so uninstalling it
+	 * must not leave an empty VoxRox behind. The parent is removed by its name,
+	 * which has to be the middle segment of INSTALLDIRSUBPATH, and without /r:
+	 * /D= can put the program anywhere, and a folder that still holds anything
+	 * is not ours to empty.
+	 */
+	it('removes the install folder, then its VoxRox parent once that is empty', () => {
+		const [, subpath] = template.match(/!define INSTALLDIRSUBPATH "([^"]+)"/) ?? [];
+		const [, parentName] = subpath.split('\\');
+		const body = section('Uninstall');
+		const own = body.indexOf('RMDir "$INSTDIR"\n');
+		const guard = body.indexOf(`\${If} $R1 == "${parentName}"`);
+		const parent = body.indexOf('RMDir "$R0"');
+
+		expect(parentName).toBe('VoxRox');
+		expect(own, 'the install folder is removed').toBeGreaterThan(-1);
+		expect(guard, 'the parent is checked by its name').toBeGreaterThan(own);
+		expect(parent, 'the parent is removed after the check').toBeGreaterThan(guard);
+		expect(body).not.toMatch(/RMDir \/r "\$R0"/);
+	});
+});
+
+describe('nsis-installer.nsi and a screen reader', () => {
+	/*
+	 * MUI reads these defines when its first page and its language are inserted,
+	 * so a define after them is silently ignored and Cancel quits unasked again.
+	 */
+	it('asks before Cancel ends the installer or the uninstaller, with No as the default', () => {
+		const firstPage = template.search(/!insertmacro MUI_(UN)?PAGE_/);
+
+		for (const define of [
+			'MUI_ABORTWARNING',
+			'MUI_ABORTWARNING_CANCEL_DEFAULT',
+			'MUI_UNABORTWARNING',
+			'MUI_UNABORTWARNING_CANCEL_DEFAULT'
+		]) {
+			const at = template.indexOf(`!define ${define}\n`);
+			expect(at, `${define} is defined`).toBeGreaterThan(-1);
+			expect(at, `${define} comes before the first page`).toBeLessThan(firstPage);
+		}
+	});
+
+	/*
+	 * NVDA reads a page's labels and single-line fields before its focused
+	 * control. On the uninstaller's confirm page that was the folder, before the
+	 * checkbox focus starts on (#1163).
+	 */
+	it('takes the confirm page folder out of what is read before the checkbox', () => {
+		const start = template.indexOf('Function un.ConfirmPageShow\n');
+		const body = template.slice(start, template.indexOf('\nFunctionEnd', start));
+
+		expect(body).toContain('${NSD_GetText} $mui.UnConfirmPage.DirectoryText');
+		expect(body).toContain('${NSD_GetText} $mui.UnConfirmPage.Directory ');
+		expect(body).toContain("'user32::DestroyWindow(p $mui.UnConfirmPage.DirectoryText)'");
+		expect(body).toContain('ShowWindow $mui.UnConfirmPage.Directory ${SW_HIDE}');
+	});
+});

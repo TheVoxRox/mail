@@ -268,6 +268,18 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !define MUI_LANGDLL_REGISTRY_KEY "${MANUPRODUCTKEY}"
 !define MUI_LANGDLL_REGISTRY_VALUENAME "Installer Language"
 
+; Cancel, or Escape, asks before it ends the installer or the uninstaller,
+; with No as the default answer. Without the question the window closed at
+; once and nothing said so: with NVDA the next thing heard was the window
+; behind it, and the maintainer took the installation for done (heard
+; 2026-12-21, #1164). The question is MUI's own message box in MUI's own
+; words for each language. Passive and silent runs offer no Cancel, and the
+; script's own Quit does not ask.
+!define MUI_ABORTWARNING
+!define MUI_ABORTWARNING_CANCEL_DEFAULT
+!define MUI_UNABORTWARNING
+!define MUI_UNABORTWARNING_CANCEL_DEFAULT
+
 ; Installer pages, must be ordered as they appear
 ; 1. License Page (if defined)
 !if "${LICENSE}" != ""
@@ -509,6 +521,14 @@ FunctionEnd
 ; first, the branding line twice, the header and the folder (heard
 ; 2026-12-08). Enter still uninstalls, without deleting the data unless the
 ; box was ticked. un.ConfirmShow adds that checkbox first.
+;
+; The folder goes into the same field, after the paragraph that announces
+; it ("... from the following folder."), and the field takes the room of
+; both. Left as MUI's "Uninstalling from:" label and its single-line field,
+; NVDA read them as the page's description, before the checkbox (heard
+; 2026-12-21, #1163). The label is destroyed like the paragraph's. The
+; folder's own field is hidden rather than destroyed: it is a dialog item of
+; the page, and hidden it is neither read nor a Tab stop.
 Function un.ConfirmPageShow
   Call un.ConfirmShow
   Push $0
@@ -517,22 +537,35 @@ Function un.ConfirmPageShow
   Push $3
   Push $4
   Push $5
-  ; The label's rectangle in the page's client coordinates: left, top, width, height
+  Push $6
+  Push $7
+  ; The field's rectangle in the page's client coordinates: left, top, width,
+  ; height, from the paragraph's top to the folder field's bottom
   System::Call '*(i, i, i, i) p .r0'
   System::Call 'user32::GetWindowRect(p $mui.UnConfirmPage.Text, p r0)'
   System::Call 'user32::MapWindowPoints(p 0, p $mui.UnConfirmPage, p r0, i 2)'
   System::Call '*$0(i .r1, i .r2, i .r3, i .r4)'
+  System::Call 'user32::GetWindowRect(p $mui.UnConfirmPage.Directory, p r0)'
+  System::Call 'user32::MapWindowPoints(p 0, p $mui.UnConfirmPage, p r0, i 2)'
+  System::Call '*$0(i, i, i, i .r4)'
   System::Free $0
   IntOp $3 $3 - $1
   IntOp $4 $4 - $2
   ${NSD_GetText} $mui.UnConfirmPage.Text $5
+  ${NSD_GetText} $mui.UnConfirmPage.DirectoryText $6
+  ${NSD_GetText} $mui.UnConfirmPage.Directory $7
+  StrCpy $5 "$5$\r$\n$6 $7"
   System::Call 'user32::CreateWindowExW(i 0, w "EDIT", w r5, i ${DEFAULT_STYLES}|${WS_TABSTOP}|${ES_MULTILINE}|${ES_READONLY}|${ES_AUTOVSCROLL}, i r1, i r2, i r3, i r4, p $mui.UnConfirmPage, p 0, p 0, p 0) p .r0'
   SendMessage $mui.UnConfirmPage.Text ${WM_GETFONT} 0 0 $5
   SendMessage $0 ${WM_SETFONT} $5 1
   ; SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
   System::Call 'user32::SetWindowPos(p r0, p $mui.UnConfirmPage.Text, i 0, i 0, i 0, i 0, i 0x13)'
   System::Call 'user32::DestroyWindow(p $mui.UnConfirmPage.Text)'
+  System::Call 'user32::DestroyWindow(p $mui.UnConfirmPage.DirectoryText)'
+  ShowWindow $mui.UnConfirmPage.Directory ${SW_HIDE}
   SendMessage $HWNDPARENT ${WM_NEXTDLGCTL} $DeleteAppDataCheckbox 1
+  Pop $7
+  Pop $6
   Pop $5
   Pop $4
   Pop $3
@@ -934,6 +967,22 @@ Section Uninstall
   RMDir /REBOOTOK "$INSTDIR\\{{this}}"
   {{/each}}
   RMDir "$INSTDIR"
+
+  ; INSTALLDIRSUBPATH puts the program two levels down, Programs\VoxRox\Mail,
+  ; so its VoxRox folder is the app's too: remove it once it is empty, as the
+  ; data folder's parent is removed below. Only by that name, and never with
+  ; /r: /D= can put the program anywhere, and a folder that still holds
+  ; anything stays. During an update the program folder stays, so this does
+  ; nothing.
+  Push $R0
+  Push $R1
+  ${GetParent} "$INSTDIR" $R0
+  ${GetFileName} "$R0" $R1
+  ${If} $R1 == "VoxRox"
+    RMDir "$R0"
+  ${EndIf}
+  Pop $R1
+  Pop $R0
 
   ; Remove shortcuts if not updating
   ${If} $UpdateMode <> 1

@@ -163,6 +163,23 @@ Entries before 2026-09-17 predate that split and are left as written.
   publisher no longer makes the choice to uninstall the old version first fail
   with "Error launching installer". A local `npm run tauri:build` builds the
   installer with it (#1155).
+- Uninstalling no longer leaves an empty `VoxRox` folder in
+  `%LOCALAPPDATA%\Programs`. The program lives in `Programs\VoxRox\Mail`, and
+  the uninstaller removed only `Mail`, so a removed app left a folder with
+  its name behind. It now removes `VoxRox` too once that is empty, as it
+  already did for the data folder's parent. Found on the fresh install and
+  uninstall heard for #1155 (#1165).
+- Cancel, or Escape, now asks before it ends the installer or the
+  uninstaller: "Opravdu chcete instalaci programu VoxRox Mail ukončit?", with
+  No as the default answer. Before, the window closed at once and nothing said
+  so. A screen reader went on to the window behind it, and a press of Cancel
+  one Tab past "Další" could be taken for a finished installation (#1164,
+  #1165).
+- The uninstaller's confirm page no longer reads the folder before its
+  checkbox. NVDA read "Odinstalovat z:" and the full path as the page's
+  description before "Smazat data aplikace", the control that has focus. The
+  folder now follows the page's paragraph in its read-only field, where
+  Shift+Tab finds it (#1163, #1165).
 
 ### Repo
 
