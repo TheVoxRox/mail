@@ -1337,6 +1337,33 @@ the flag, never the text.
 ("Signed mail is labelled, not verified"); a draft it can then show opens as
 any other.
 
+### The webview builds its accessibility tree from the start
+
+_Decided 2026-12-21_ by the maintainer, on the fix heard for #1167.
+
+The shell starts WebView2 with `--force-renderer-accessibility`
+(`webview_browser_args` in
+[lib.rs](../frontend/src-tauri/src/lib.rs)). Without it, Chromium builds the
+page's accessibility tree only once an assistive technology answers the alert
+event the webview fires on start. On a start from the installer's finish page,
+NVDA looked at the window before that and held the start screen's document
+without the tree, reading its address. When the start landed focus on the Inbox
+heading, NVDA met the document again as a new one and announced the landing
+twice: on the focus, and again when it had finished reading the document. The
+app sent one focus event and nothing after it; a passive recorder of the
+window's accessibility events showed that. With the switch, the same start
+reads the document without its address and the landing once.
+
+- Not left to NVDA or WebView2: the gap is theirs, but the user who hears the
+  start twice is ours, and the switch closes it for every screen reader.
+- Not only when a screen reader is running at start (Windows'
+  `SPI_GETSCREENREADER`), though that would spare the users without one: the
+  check adds a Windows API call to the shell for a cost nobody has measured.
+
+**Revisit when** keeping the tree current shows up as a cost for users without
+an assistive technology (then: the switch only while `SPI_GETSCREENREADER` is
+set), or when WebView2 builds the tree before the first answer by itself.
+
 ## Release process
 
 ### The release runbook holds steps; the reasons for them live here

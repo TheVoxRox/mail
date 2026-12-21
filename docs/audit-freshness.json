@@ -121,7 +121,7 @@
     "reviewedTrees": {
       "frontend/src/lib/components/settings/AboutSettings.svelte": "11bc14804ff237174179e2a4841ca32340e4bd2f",
       "frontend/src/lib/components/UpdatePromptDialog.svelte": "36dc8299935df2bb5a9d8112487e696af9863e0c",
-      "frontend/src-tauri/src": "0a7d585f45e6ce334ec1867f480c1bca8bb8d32e",
+      "frontend/src-tauri/src": "802168c845bf49a2256c267a41465f010f647f7c",
       ".github/workflows/windows-signed-release.yml": "5212a6f1a863a87b9219dc89c6b2c597abc3f126",
       "frontend/src/lib/bootstrap.ts": "8d0289b7b10f1a5142003890f38d6fb6e2b88276"
     },
@@ -145,6 +145,10 @@
       {
         "date": "2026-12-21",
         "note": "#1162 (#1166): bootstrap.ts alone moved. After the account list a boot now awaits openStartFolder (lib/mail/startFolder.ts), which opens the folder a start on / lands on before the shell is up and never rejects, and app.loadingApp is announced only on a forced attempt (a retry, the restart after a failed install, a sidecar recovery) rather than on the first start too. The startup update check still runs at the end of every boot, after a success and after a failure, and is still called once per attempt from the same two places; a timeout during the new wait lets the attempt complete, as it did when / waited for the folders. An attempt superseded during the wait returns at a generation check before notifications, the tray and the check, so a superseded attempt still does not call it (section 5); a new bootstrap.test.ts case holds that and fails without the check. updates.ts, its once-per-process guard and gates, the failed-install order and the restart through bootstrap({ restartSidecar: true }) are untouched, and the update dialogs stay outside the boot-gated block of +layout.svelte. Every changed line was read. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-21",
+        "note": "#1167: lib.rs alone moved under src-tauri/src. webview_browser_args gains --force-renderer-accessibility, so WebView2 builds the page's accessibility tree from the start, with its doc comment and a unit test; the three --disable-features entries, --disable-component-update and the disk cache cap are unchanged. The string reaches only WebviewWindowBuilder::additional_browser_args. No update command, channel, endpoint, pubkey, signature verification, download, install or failure path is touched, and the capabilities are unchanged. Every changed line was read. Verdict unchanged."
       }
     ]
   }
