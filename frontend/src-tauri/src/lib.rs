@@ -170,11 +170,27 @@ const _: () = assert!(WEBVIEW_DISK_CACHE_BYTES > 0);
 /// opt-in remote image, and for those the profile's copy of the revocation list
 /// stops being refreshed — leaving the one compiled into the installed WebView2
 /// runtime, which Edge updates on its own schedule.
+///
+/// `--force-renderer-accessibility` has Chromium build the page's
+/// accessibility tree from the start. Without it, the webview first fires an
+/// alert event to find out whether an assistive technology is listening, and
+/// builds the tree only once one answers. A screen reader that looks at the
+/// window in that gap can get the start screen's document before the tree
+/// exists. NVDA then reads the document's address ("VoxRox Mail, dokument,
+/// http://tauri.localhost/"). When the start lands focus on the folder heading,
+/// it meets the document again as a new one and announces the landing twice:
+/// once on the focus, and again when it has finished reading the document
+/// (#1167). Heard on starts from the installer's finish page, whose timing
+/// falls into the gap.
+///
+/// What it costs: the tree is kept current for every user, not only while a
+/// screen reader is running.
 fn webview_browser_args() -> String {
     format!(
         "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
          --disable-component-update \
-         --disk-cache-size={WEBVIEW_DISK_CACHE_BYTES}"
+         --disk-cache-size={WEBVIEW_DISK_CACHE_BYTES} \
+         --force-renderer-accessibility"
     )
 }
 
@@ -644,6 +660,20 @@ mod tests {
         assert!(args.contains(" --disable-component-update"), "{args}");
         assert!(
             args.contains(&format!(" --disk-cache-size={WEBVIEW_DISK_CACHE_BYTES}")),
+            "{args}"
+        );
+    }
+
+    #[test]
+    fn webview_args_build_the_accessibility_tree_before_anyone_asks() {
+        let args = webview_browser_args();
+
+        // Without it the screen reader's first look at the start screen can
+        // come before the tree exists, and NVDA then announces the start's
+        // landing on the folder heading twice (#1167).
+        assert!(
+            args.split(' ')
+                .any(|arg| arg == "--force-renderer-accessibility"),
             "{args}"
         );
     }

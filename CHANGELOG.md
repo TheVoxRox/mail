@@ -158,8 +158,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   aplikace VoxRox Mail…" is now said only by a retry after a failed start;
   on the first start the page load is what the reader reads. The links that
   skip to the content and to the shortcuts come with the mailbox rather than
-  over the loading screen. What NVDA still says once, the browser pane ("Obsah
-  webu") and the page's address, comes from the WebView2 engine (#1162, #1166).
+  over the loading screen. What NVDA may still say once, the browser pane
+  ("Obsah webu"), comes from the WebView2 engine; the page's address it read
+  too is gone with #1167 (#1162, #1166).
 
 ### Tauri / Release
 
@@ -195,6 +196,18 @@ Entries before 2026-09-17 predate that split and are left as written.
   description before "Smazat data aplikace", the control that has focus. The
   folder now follows the page's paragraph in its read-only field, where
   Shift+Tab finds it (#1163, #1165).
+- A start from the installer's finish page no longer has NVDA announce the
+  Inbox twice. Right after "Pošta – Doručené, hlavní oblast, Doručené 4
+  nepřečtené, nadpis, úroveň 1" it said "Pošta – Doručené, dokument" and
+  "nadpis, úroveň 1, Doručené 4 nepřečtené" again, although the app moved
+  focus once. The embedded browser built the page's accessibility tree only
+  once a screen reader answered its first call. A start that the reader looked
+  at sooner left it with a document it later took for a new one, and with its
+  address read out ("http://tauri.localhost/"). The shell now has WebView2
+  build the tree from the start, so the address is no longer read and the
+  landing is said once. The cost is a tree kept current for users without a
+  screen reader too (docs/DECISIONS.md, "The webview builds its accessibility
+  tree from the start") (#1167).
 
 ### Repo
 
@@ -259,6 +272,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   startup update check still runs at the end of every boot, failed or not,
   and an attempt that a retry supersedes while it waits for the start folder
   stops before the check, which a new test holds (#1166).
+- The WebView2 switch of #1167 moves `lib.rs` under `frontend/src-tauri/src`,
+  which the updater audit covers, and is acknowledged in its ledger. The switch
+  changes how the page is exposed to assistive technologies; no update check,
+  channel, signature or install path moves (#1167).
 
 ## [0.2.2] - 2026-12-15
 
