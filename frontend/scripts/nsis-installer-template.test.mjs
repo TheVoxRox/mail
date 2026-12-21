@@ -94,3 +94,39 @@ describe('nsis-installer.nsi and the install folder', () => {
 		expect(body).not.toMatch(/RMDir \/r "\$R0"/);
 	});
 });
+
+describe('nsis-installer.nsi and a screen reader', () => {
+	/*
+	 * MUI reads these defines when its first page and its language are inserted,
+	 * so a define after them is silently ignored and Cancel quits unasked again.
+	 */
+	it('asks before Cancel ends the installer or the uninstaller, with No as the default', () => {
+		const firstPage = template.search(/!insertmacro MUI_(UN)?PAGE_/);
+
+		for (const define of [
+			'MUI_ABORTWARNING',
+			'MUI_ABORTWARNING_CANCEL_DEFAULT',
+			'MUI_UNABORTWARNING',
+			'MUI_UNABORTWARNING_CANCEL_DEFAULT'
+		]) {
+			const at = template.indexOf(`!define ${define}\n`);
+			expect(at, `${define} is defined`).toBeGreaterThan(-1);
+			expect(at, `${define} comes before the first page`).toBeLessThan(firstPage);
+		}
+	});
+
+	/*
+	 * NVDA reads a page's labels and single-line fields before its focused
+	 * control. On the uninstaller's confirm page that was the folder, before the
+	 * checkbox focus starts on (#1163).
+	 */
+	it('takes the confirm page folder out of what is read before the checkbox', () => {
+		const start = template.indexOf('Function un.ConfirmPageShow\n');
+		const body = template.slice(start, template.indexOf('\nFunctionEnd', start));
+
+		expect(body).toContain('${NSD_GetText} $mui.UnConfirmPage.DirectoryText');
+		expect(body).toContain('${NSD_GetText} $mui.UnConfirmPage.Directory ');
+		expect(body).toContain("'user32::DestroyWindow(p $mui.UnConfirmPage.DirectoryText)'");
+		expect(body).toContain('ShowWindow $mui.UnConfirmPage.Directory ${SW_HIDE}');
+	});
+});
