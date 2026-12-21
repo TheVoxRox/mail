@@ -1006,6 +1006,7 @@
 		"noResultsLive": "Nebyl nalezen žádný odpovídající příkaz.",
 		"commandFailed": "Příkaz se nepodařilo spustit: {message}",
 		"resultsLive": "{count, plural, one {{count} nalezený příkaz} few {{count} nalezené příkazy} other {{count} nalezených příkazů}}",
+		"resultsLiveWithCommand": "{results}, {command}",
 		"group_nav": "Navigace",
 		"group_mail": "Pošta",
 		"group_account": "Účty",
