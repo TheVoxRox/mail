@@ -139,6 +139,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   and a dialog keeps its focus trap while a menu opened inside it is open,
   which no dialog here does. Nothing is expected to change on screen; the
   license list and the notice follow the tree (#1154).
+- The frontend is built with Svelte 5.61.0 and SvelteKit 3.5.3, whose fixes
+  are to effect scheduling and teardown, to streamed data that fails during
+  hydration or navigation, and to history entries when going back and
+  forward. Nothing is expected to change on screen; the license list and the
+  notice follow the tree. The rest of the group is tooling: Playwright 1.66,
+  eslint, prettier, svelte-check, knip, msw and jsdom (#1155).
 
 ### Tauri / Release
 
@@ -148,6 +154,15 @@ Entries before 2026-09-17 predate that split and are left as written.
   crashes. The Wry runtime, now 2.14.0, runs its window and webview operations
   as closures on the main thread instead of messages, and no longer builds
   softbuffer. The license list and the notice follow the tree (#1156).
+- The installer takes the fixes of the Tauri 2.13.1 bundler, ported into the
+  app's own installer template. It reads its options only from its arguments:
+  started by a path written with forward slashes, such as
+  `C:/Projects/voxrox-mail-setup.exe`, a folder whose name began with P made
+  it install without its pages, as if `/P` had been passed. An upgrade now
+  finds the earlier installation through its uninstaller, so a change of
+  publisher no longer makes the choice to uninstall the old version first fail
+  with "Error launching installer". A local `npm run tauri:build` builds the
+  installer with it (#1155).
 
 ### Repo
 
