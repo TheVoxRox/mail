@@ -128,6 +128,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   new message. NVDA still says the new heading twice, as it does after Escape.
   A page with unsaved work that asks before leaving gets focus in its question
   (#1153, #1161).
+- bits-ui moves to 2.24.1. Of its fixes, two touch components the app uses:
+  menu typeahead now honours an item's `textValue`, which no menu here sets,
+  and a dialog keeps its focus trap while a menu opened inside it is open,
+  which no dialog here does. Nothing is expected to change on screen; the
+  license list and the notice follow the tree (#1154).
 
 ### Repo
 
