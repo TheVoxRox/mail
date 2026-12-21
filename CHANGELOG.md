@@ -145,6 +145,21 @@ Entries before 2026-09-17 predate that split and are left as written.
   forward. Nothing is expected to change on screen; the license list and the
   notice follow the tree. The rest of the group is tooling: Playwright 1.66,
   eslint, prettier, svelte-check, knip, msw and jsdom (#1155).
+- Starting the app no longer has a screen reader announce the start-up over
+  and over before the Inbox. NVDA used to read the loading screen whole as
+  it took focus, read it again with the page, say the window's document twice
+  more as the loading screen gave way to an empty mailbox page and that page
+  to the Inbox, and say "Načítám poštu…" twice on the way. The loading screen
+  no longer takes focus, so a reader hears each step once as it changes:
+  "Spouštím službu pošty…", "Načítám účty…", "Načítám poštu…". Start-up now
+  opens the Inbox itself rather than passing through the empty mailbox page,
+  so the window title changes once and focus goes straight to the Inbox
+  heading, or to **Přidat účet** when there is no account yet. "Načítání
+  aplikace VoxRox Mail…" is now said only by a retry after a failed start;
+  on the first start the page load is what the reader reads. The links that
+  skip to the content and to the shortcuts come with the mailbox rather than
+  over the loading screen. What NVDA still says once, the browser pane ("Obsah
+  webu") and the page's address, comes from the WebView2 engine (#1162, #1166).
 
 ### Tauri / Release
 
@@ -239,6 +254,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   it filled a second copy of the Inbox that announced nothing, and the mail
   was announced only by the five-minute sync; the cycle now runs under the
   name the Inbox is kept by. No release carried the watch (#1140).
+- The start-up change of #1162 moves `bootstrap.ts`, which the updater audit
+  covers, and is acknowledged in its ledger. The audit's claims hold: the
+  startup update check still runs at the end of every boot, failed or not,
+  and an attempt that a retry supersedes while it waits for the start folder
+  stops before the check, which a new test holds (#1166).
 
 ## [0.2.2] - 2026-12-15
 

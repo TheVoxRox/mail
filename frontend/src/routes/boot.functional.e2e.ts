@@ -789,10 +789,12 @@ test.describe('Vstup do Pošty', () => {
 	test('start na / neohlásí uvítací obrazovku účtu, který ji nemá', async ({ page }) => {
 		/*
 		 * The cold half, which the redirect above deliberately does not cover: with
-		 * no folder list loaded yet there is nothing to decide from, so the route is
-		 * rendered and the wait is real. It may still say it is loading - that is
-		 * true, and a wait the user is in deserves to be said - but it may not
-		 * introduce itself as the screen for an account that does not exist.
+		 * no folder list loaded yet there is nothing to decide from, and the wait is
+		 * real. It may still say it is loading - that is true, and a wait the user
+		 * is in deserves to be said - but it may not introduce itself as the screen
+		 * for an account that does not exist. A start now spends that wait on the
+		 * boot screen and never renders `/` (lib/mail/startFolder.ts, #1162), and
+		 * this still holds the line.
 		 */
 		await recordAnnouncements(page);
 		await openApp(page, '/');
@@ -806,13 +808,16 @@ test.describe('Vstup do Pošty', () => {
 
 	test('kdo z / odejde dřív, než dorazí složky, v Poště neskončí', async ({ page }) => {
 		/*
-		 * The same cold start, with the user not waiting for it: while `/` waits
-		 * for the folder list they go to Settings, and the list arriving afterwards
-		 * opened the mailbox over it. The command palette's way to Settings failed
-		 * that way once under a full suite. Here the list is held back until
-		 * Settings has loaded. The case where the list arrives while the navigation
-		 * away is still running is root-redirect.svelte.test.ts's, since it needs a
-		 * route chunk held, and the mock service worker serves those.
+		 * The same cold start, with the user not waiting for it: while the start
+		 * waits for the folder list they go to Settings, and the list arriving
+		 * afterwards opened the mailbox over it. The command palette's way to
+		 * Settings failed that way once under a full suite, back when the wait was
+		 * spent on `/`. It is spent on the boot screen now (#1162), where the
+		 * Ctrl+number keys are the way out, since there is no rail yet. Here the
+		 * list is held back until Settings has loaded. The case where the list
+		 * arrives while a navigation away from `/` is still running is
+		 * root-redirect.svelte.test.ts's, since it needs a route chunk held, and
+		 * the mock service worker serves those.
 		 */
 		type HeldWindow = Window & { __releaseFolders: () => void; __foldersDelivered: boolean };
 		await page.addInitScript(() => {
@@ -831,7 +836,8 @@ test.describe('Vstup do Pošty', () => {
 			};
 		});
 		await openApp(page, '/');
-		await page.getByRole('link', { name: 'Nastavení (Ctrl+3)' }).click();
+		await expect(page.getByRole('status').filter({ hasText: 'Načítám poštu…' })).toBeVisible();
+		await page.keyboard.press('Control+3');
 		await page.waitForURL('**/settings/appearance');
 
 		await page.evaluate(() => (window as unknown as HeldWindow).__releaseFolders());
@@ -842,5 +848,125 @@ test.describe('Vstup do Pošty', () => {
 		await page.waitForTimeout(500);
 		await expect(page).toHaveURL(/\/settings\/appearance$/);
 		await expect(page.locator('main h1')).toHaveText('Vzhled');
+	});
+});
+
+test.describe('Start pro čtečku obrazovky (#1162)', () => {
+	/*
+	 * What a screen reader is handed during a start, recorded from before any
+	 * app code runs: every element focus enters, every title the document takes,
+	 * every line the boot screen's status says, and what the polite live region
+	 * ever holds. NVDA on the installed build heard the start out several times
+	 * over on 2026-12-21, and every repetition it heard that was the page's came
+	 * from one of these: focus landing on the boot screen's <main> (read whole,
+	 * then read again with the page), that <main> thrown away under focus when
+	 * boot ended (the document named again), focus landing on `/` while it
+	 * waited for the folder list, and the redirect from `/` resetting focus to
+	 * the document (named again, with the line under the reader's cursor). No
+	 * test hears a screen reader; these are the causes, held one by one.
+	 */
+	type StartRecord = {
+		focus: string[];
+		titles: string[];
+		statuses: string[];
+		polite: string[];
+		skipLinksWhileBooting: boolean;
+	};
+	type StartWindow = Window & { __start: StartRecord };
+
+	async function recordStart(page: import('@playwright/test').Page): Promise<void> {
+		await page.addInitScript(() => {
+			const record: StartRecord = {
+				focus: [],
+				titles: [],
+				statuses: [],
+				polite: [],
+				skipLinksWhileBooting: false
+			};
+			(window as unknown as StartWindow).__start = record;
+			const text = (node: Node | null | undefined) =>
+				(node?.textContent ?? '').replace(/\s+/g, ' ').trim();
+			const pushChanged = (list: string[], value: string) => {
+				if (value && list[list.length - 1] !== value) list.push(value);
+			};
+
+			document.addEventListener(
+				'focusin',
+				(event) => {
+					const target = event.target as Element;
+					record.focus.push(
+						target === document.body ? 'BODY' : `${target.tagName} ${text(target)}`
+					);
+				},
+				true
+			);
+			new MutationObserver(() => {
+				pushChanged(record.titles, document.title);
+				pushChanged(record.polite, text(document.getElementById('live-region')));
+				// The boot screen's <main> is the one without a name.
+				const bootMain = document.querySelector('main#main-content:not([aria-label])');
+				pushChanged(record.statuses, text(bootMain?.querySelector('[role="status"]')));
+				if (bootMain && document.querySelector('a.sr-only-focusable')) {
+					record.skipLinksWhileBooting = true;
+				}
+			}).observe(document, { subtree: true, childList: true, characterData: true });
+		});
+	}
+
+	function readStart(page: import('@playwright/test').Page): Promise<StartRecord> {
+		return page.evaluate(() => (window as unknown as StartWindow).__start);
+	}
+
+	test.beforeEach(async ({ page }) => {
+		// A boot slow enough for the page to be read before it ends.
+		await setMockFlags(page, { sessionDelayMs: 300 });
+		await recordStart(page);
+	});
+
+	test('start s účtem: dokument, stav bootu a pak jen nadpis Doručených', async ({ page }) => {
+		await openApp(page, '/');
+		await expect(landingHeading(page, 'Pošta – Doručené')).toBeFocused();
+
+		const start = await readStart(page);
+		// Nothing takes focus until the shell is up; then the folder's heading.
+		// SvelteKit's own start focuses <body>, which is where focus is anyway.
+		expect(start.focus.filter((target) => target !== 'BODY')).toEqual([
+			'H1 Doručené 3 nepřečtené 3'
+		]);
+		// Renamed once, from the application to the mailbox: no stop on `/`.
+		expect(start.titles).toEqual(['VoxRox Mail', 'Pošta – Doručené']);
+		// Each wait said once, the folder list's included.
+		expect(start.statuses).toEqual(['Spouštím službu pošty…', 'Načítám účty…', 'Načítám poštu…']);
+		// The first line on the page while it loads is the status: no
+		// announcement above it, no skip link.
+		expect(start.polite).toEqual([]);
+		expect(start.skipLinksWhileBooting).toBe(false);
+	});
+
+	test('start bez účtu: dokument, stav bootu a pak jen tlačítko Přidat účet', async ({ page }) => {
+		await setMockFlags(page, { noAccounts: true });
+
+		await openApp(page, '/');
+		await expect(page.getByRole('button', { name: 'Přidat účet' })).toBeFocused();
+
+		const start = await readStart(page);
+		expect(start.focus.filter((target) => target !== 'BODY')).toEqual(['BUTTON Přidat účet']);
+		expect(start.titles).toEqual(['VoxRox Mail', 'Pošta – Žádný účet']);
+		// No account, so no folder list to wait for.
+		expect(start.statuses).toEqual(['Spouštím službu pošty…', 'Načítám účty…']);
+		expect(start.polite).toEqual([]);
+		expect(start.skipLinksWhileBooting).toBe(false);
+	});
+
+	test('opakovaný pokus po selhání startu se ohlásí, protože nemá načtení stránky', async ({
+		page
+	}) => {
+		await setMockFlags(page, { sidecarFailure: 'once' });
+
+		await openApp(page, '/');
+		await page.getByRole('button', { name: 'Zkusit znovu' }).click();
+		await expect(landingHeading(page, 'Pošta – Doručené')).toBeFocused();
+
+		expect((await readStart(page)).polite).toContain('Načítání aplikace VoxRox Mail…');
 	});
 });

@@ -21,8 +21,10 @@
  * takes - measured at up to 6.1 s while a sync pass held the IMAP lock. When
  * the cache is cold the component below keeps the job, because then the wait is
  * real and saying so beats saying nothing. Every in-app return to Mail finds it
- * warm; a cold one only happens before any folder list has been loaded, which
- * is the boot the shell is already narrating.
+ * warm. A start does not come here cold either: the boot opens the folder
+ * itself while its own screen still says what it waits for
+ * (lib/mail/startFolder.ts, #1162), so the component is left with an account
+ * switch to a mailbox not opened yet and a start whose folder list failed.
  */
 import { redirect } from '@sveltejs/kit';
 import { get } from 'svelte/store';
