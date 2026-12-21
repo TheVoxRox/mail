@@ -160,7 +160,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   skip to the content and to the shortcuts come with the mailbox rather than
   over the loading screen. What NVDA may still say once, the browser pane
   ("Obsah webu"), comes from the WebView2 engine; the page's address it read
-  too is gone with #1167 (#1162, #1166).
+  too is gone with #1168 (#1162, #1166).
 
 ### Tauri / Release
 
@@ -207,7 +207,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   build the tree from the start, so the address is no longer read and the
   landing is said once. The cost is a tree kept current for users without a
   screen reader too (docs/DECISIONS.md, "The webview builds its accessibility
-  tree from the start") (#1167).
+  tree from the start") (#1167, #1168).
 
 ### Repo
 
@@ -275,7 +275,7 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The WebView2 switch of #1167 moves `lib.rs` under `frontend/src-tauri/src`,
   which the updater audit covers, and is acknowledged in its ledger. The switch
   changes how the page is exposed to assistive technologies; no update check,
-  channel, signature or install path moves (#1167).
+  channel, signature or install path moves (#1168).
 
 ## [0.2.2] - 2026-12-15
 
