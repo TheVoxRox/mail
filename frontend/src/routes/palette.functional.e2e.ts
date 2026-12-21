@@ -420,6 +420,8 @@ test.describe('Command palette', () => {
 		await page.waitForURL(new RegExp(`/compose\\?reply=${fixture.stableId}`));
 		await expect(page.getByText(fixture.replyPrefill.to)).toBeVisible();
 		await expect(page.locator('#compose-subject')).toHaveValue(fixture.replyPrefill.subject);
+		// A reply is written from its body, which the composer focuses itself.
+		await expect(page.locator('#compose-body')).toBeFocused();
 	});
 
 	test('najde příkaz i při přehozeném pořadí slov dotazu', async ({ page }) => {
@@ -507,9 +509,109 @@ test.describe('Command palette', () => {
 		});
 	}
 
+	/*
+	 * #1153: the palette closes once the new page is in, and its input hands
+	 * focus straight to the new page's heading. Closed before the navigation,
+	 * it left NVDA reading the line of the old page its browse cursor was on
+	 * ("Doručené") ahead of the new heading. Recorded as focus leaves the
+	 * input: what it went to, and which page's heading was there by then.
+	 */
+	for (const target of [
+		{ query: 'Přejít do složky Archiv', heading: 'Archiv' },
+		{ query: 'Přepnout na Kontakty', heading: 'Kontakty' }
+	]) {
+		test(`„${target.query}" předá fokus z palety rovnou nadpisu nové stránky`, async ({ page }) => {
+			await openApp(page, `/mail/${fixture.accountId}/${encodeURIComponent(fixture.folderName)}`);
+			await expect(page.getByRole('heading', { level: 1, name: /^Doručené/ })).toBeFocused();
+
+			await openPalette(page);
+			const input = page.locator('#command-palette-input');
+			await input.fill(target.query);
+			await expect(page.getByRole('option', { name: new RegExp(target.query) })).toBeVisible();
+			await input.evaluate((element) => {
+				const record = window as unknown as { __paletteLeft: { to: string; heading: string } };
+				element.addEventListener(
+					'focusout',
+					(event) => {
+						const to = (event as FocusEvent).relatedTarget as Element | null;
+						record.__paletteLeft = {
+							to: to ? `${to.tagName} ${to.textContent?.trim()}` : 'nothing',
+							heading: document.querySelector('#main-content h1')?.textContent?.trim() ?? ''
+						};
+					},
+					{ once: true }
+				);
+			});
+			await input.press('Enter');
+
+			await expect(page.getByRole('dialog', { name: 'Příkazy' })).toBeHidden();
+			const left = await page.evaluate(
+				() =>
+					(window as unknown as { __paletteLeft?: { to: string; heading: string } }).__paletteLeft
+			);
+			expect(left?.heading).toMatch(new RegExp(`^${target.heading}`));
+			expect(left?.to).toMatch(new RegExp(`^H1 ${target.heading}`));
+		});
+	}
+
+	/*
+	 * The palette hands the new page focus only once the navigation has
+	 * finished, and until then its focus trap takes back any the page gives
+	 * itself. The composer gives its own: "To" for a new message, the body for
+	 * a reply, once its prefill is in.
+	 */
+	test('Nová zpráva z palety skončí v poli Komu', async ({ page }) => {
+		await openApp(page, `/mail/${fixture.accountId}/${encodeURIComponent(fixture.folderName)}`);
+		await expect(page.getByRole('heading', { level: 1, name: /^Doručené/ })).toBeFocused();
+
+		await openPalette(page);
+		const input = page.locator('#command-palette-input');
+		await input.fill('Nová zpráva');
+		await expect(input).toHaveAttribute('aria-activedescendant', 'palette-option-other-compose');
+		await input.press('Enter');
+
+		await page.waitForURL(/\/compose$/);
+		await expect(page.getByRole('dialog', { name: 'Příkazy' })).toBeHidden();
+		await expect(page.locator('#compose-to')).toBeFocused();
+	});
+
+	/*
+	 * A page with unsaved work stops the navigation to ask first, and its
+	 * dialog opens while the palette is still open. Focus goes to that dialog
+	 * alone: given back to where Ctrl+K was pressed meanwhile, it went to the
+	 * composer's body and the dialog's trap took it back, twice.
+	 */
+	test('příkaz na stránku, který zastaví rozepsaná zpráva, nechá fokus jejímu dotazu', async ({
+		page
+	}) => {
+		await openApp(page, '/compose');
+		const body = page.locator('#compose-body');
+		await body.fill('Text, který musí zůstat.');
+
+		await openPalette(page);
+		const input = page.locator('#command-palette-input');
+		await input.fill('Přepnout na Kontakty');
+		await expect(page.getByRole('option', { name: /Přepnout na Kontakty/ })).toBeVisible();
+		await body.evaluate((element) => {
+			const record = window as unknown as { __bodyFocus: number };
+			record.__bodyFocus = 0;
+			element.addEventListener('focus', () => record.__bodyFocus++);
+		});
+		await input.press('Enter');
+
+		const dialog = page.getByRole('dialog', { name: 'Máte neuložené změny' });
+		await expect(dialog).toBeVisible();
+		await expect(page.getByRole('dialog', { name: 'Příkazy' })).toBeHidden();
+		await expect(dialog.getByRole('button', { name: 'Zůstat' })).toBeFocused();
+		const bodyFocus = await page.evaluate(
+			() => (window as unknown as { __bodyFocus: number }).__bodyFocus
+		);
+		expect(bodyFocus).toBe(0);
+	});
+
 	test('příkaz na stránku, kde už uživatel je, nechá fokus na jejím nadpisu', async ({ page }) => {
-		// The palette no longer returns focus before a page command (#1150), so
-		// the landing alone has to bring it back when the page stays the same.
+		// The palette returns no focus after a page command (#1150), so the
+		// landing alone has to bring it back when the page stays the same.
 		await openApp(page, `/mail/${fixture.accountId}/${encodeURIComponent(fixture.folderName)}`);
 		const heading = page.getByRole('heading', { level: 1, name: /^Doručené/ });
 		await expect(heading).toBeFocused();

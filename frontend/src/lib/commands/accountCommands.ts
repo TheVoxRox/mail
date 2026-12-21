@@ -21,7 +21,7 @@ export function createAccountCommands(state: AccountsState): Command[] {
 			priority: 24,
 			focusAfter: 'page',
 			available: () => true,
-			run: () => goToAccounts()
+			run: (navigation) => goToAccounts(navigation)
 		}
 	];
 
@@ -44,7 +44,7 @@ export function createAccountCommands(state: AccountsState): Command[] {
 			priority: 8,
 			focusAfter: 'page',
 			available: () => true,
-			run: () => switchToAccount(account.id)
+			run: (navigation) => switchToAccount(account.id, navigation)
 		});
 	}
 
@@ -71,6 +71,6 @@ export function createFolderCommands(
 		priority: 10,
 		focusAfter: 'page',
 		available: () => true,
-		run: () => goToFolder(currentAccountId, folder.folderRef)
+		run: (navigation) => goToFolder(currentAccountId, folder.folderRef, navigation)
 	}));
 }

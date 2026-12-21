@@ -66,7 +66,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			priority: 12,
 			focusAfter: 'page',
 			available: () => activeAccountId != null,
-			run: () => goToSearch()
+			run: (navigation) => goToSearch(navigation)
 		},
 		{
 			id: 'other.compose',
@@ -78,7 +78,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			priority: 26,
 			focusAfter: 'page',
 			available: () => true,
-			run: () => goToCompose()
+			run: (navigation) => goToCompose(navigation)
 		},
 		{
 			id: 'other.sync',
@@ -183,7 +183,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			priority: 80,
 			focusAfter: 'page',
 			available: () => true,
-			run: () => replyToMessage(stableId, false)
+			run: (navigation) => replyToMessage(stableId, false, navigation)
 		},
 		{
 			id: 'mail.replyAll',
@@ -196,7 +196,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			priority: 76,
 			focusAfter: 'page',
 			available: () => true,
-			run: () => replyToMessage(stableId, true)
+			run: (navigation) => replyToMessage(stableId, true, navigation)
 		},
 		{
 			id: 'mail.print',
@@ -222,7 +222,7 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			priority: 72,
 			focusAfter: 'page',
 			available: () => true,
-			run: () => forwardMessage(stableId)
+			run: (navigation) => forwardMessage(stableId, navigation)
 		},
 		{
 			id: 'mail.flag',

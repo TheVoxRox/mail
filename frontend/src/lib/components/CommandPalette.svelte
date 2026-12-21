@@ -1,11 +1,18 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { tick, untrack } from 'svelte';
 	import { Command as BitsCommand } from 'bits-ui';
 	import Icon from '#lib/components/Icon.svelte';
 	import { DialogDescription, DialogShell, DialogTitle } from '#lib/components/ui/dialog/index.js';
 	import { commandsFor, type Command } from '#lib/stores/commands.js';
-	import { closePalette, paletteCloseAutoFocus, paletteOpen } from '#lib/stores/palette.js';
+	import { landingClaimed, landingTarget } from '#lib/landingFocus.js';
+	import {
+		closePalette,
+		closePaletteOnto,
+		paletteCloseAutoFocus,
+		paletteOpen
+	} from '#lib/stores/palette.js';
 	import { pushToast } from '#lib/stores/toasts.js';
 	import { toErrorMessage } from '#lib/api/errors.js';
 	import { _, appLocale, SUPPORTED_LOCALES } from '#lib/i18n/index.js';
@@ -280,17 +287,103 @@
 	}
 
 	/*
-	 * A command that opens a page or moves focus itself (focusAfter `page` or
-	 * `command`) runs once the palette is gone. Run under the open dialog, the
-	 * dialog's focus trap pulled back every focus the command made — the
-	 * landing on the new page's heading among them — and then returned focus to
-	 * what was focused before the palette opened. When the command had replaced
-	 * that element, focus fell to <body> and a screen reader started at the top
-	 * of the window. For a page, the palette does not return focus at all
-	 * (#1150); see CommandFocus. Such a command reports a failure by toast
-	 * alone, because the palette is closed by then.
+	 * A command that moves focus itself (focusAfter `command`) runs once the
+	 * palette is gone. Run under the open dialog, the dialog's focus trap pulled
+	 * back every focus the command made, and then returned focus to what was
+	 * focused before the palette opened. Such a command reports a failure by
+	 * toast alone, because the palette is closed by then.
 	 */
 	let runAfterClose: Command | null = null;
+
+	/*
+	 * A command that opens another page (focusAfter `page`) runs under the open
+	 * palette instead, and the palette closes once the new page is in, giving
+	 * focus straight from its input to where the navigation lands (#1153).
+	 * Leaving the dialog, NVDA reads the line its browse cursor is on before it
+	 * says where focus went. With the palette closed before the navigation, that
+	 * line was the old page's: its heading, ahead of the new one. With the page
+	 * changed under the dialog, it is the new page's own heading, which NVDA
+	 * then says twice, as it does after Escape.
+	 *
+	 * The palette does the landing because the navigation keeps SvelteKit from
+	 * doing it (`reset: false`, see CommandFocus), and the layout leaves alone
+	 * the focus it finds in the input. It lands where the layout would
+	 * (`landingTarget`), unless the page chose for itself. A page that gave one
+	 * of its elements focus while the palette was still open had it taken back
+	 * by the dialog's focus trap, and gets it now: the composer focuses its "To"
+	 * field once its prefill is in, and nothing orders that after the end of
+	 * the navigation. A page that claimed the landing places focus itself once
+	 * its data is in, and the palette only closes for it.
+	 */
+	let pageOnItsWay = false;
+	let pageFocus: HTMLElement | null = null;
+	let paletteDialog: Element | null = null;
+
+	function notePageFocus(event: FocusEvent): void {
+		const target = event.target;
+		// The page's own, not the rail's or a toast's, which outlive the page.
+		if (target instanceof HTMLElement && target.closest('#main-content')) pageFocus = target;
+	}
+
+	/** A dialog other than the palette, such as the composer's "unsaved changes" one. */
+	function anotherDialogOpen(): boolean {
+		return [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some(
+			(dialog) => dialog !== paletteDialog
+		);
+	}
+
+	/** Stops noting focus the page takes, and gives the last it took, if still there. */
+	function stopNotingPageFocus(): HTMLElement | null {
+		window.removeEventListener('focusin', notePageFocus, true);
+		const noted = pageFocus?.isConnected ? pageFocus : null;
+		pageFocus = null;
+		return noted;
+	}
+
+	/** The palette will hand the page nothing: the command failed, opened nothing, or Escape came first. */
+	function stopWaitingForPage(): void {
+		pageOnItsWay = false;
+		stopNotingPageFocus();
+	}
+
+	afterNavigate(() => {
+		if (!pageOnItsWay) return;
+		pageOnItsWay = false;
+		// Asked as the dialog unmounts, when the trap takes nothing back any more.
+		closePaletteOnto(() => {
+			const noted = stopNotingPageFocus();
+			if (noted) return noted;
+			return landingClaimed() ? null : landingTarget();
+		});
+	});
+
+	async function openPage(command: Command): Promise<void> {
+		pageOnItsWay = true;
+		pageFocus = null;
+		paletteDialog = inputElement?.closest('[role="dialog"]') ?? null;
+		window.addEventListener('focusin', notePageFocus, true);
+		try {
+			await command.run({ reset: false });
+		} catch (err) {
+			stopWaitingForPage();
+			const message = reportFailure(err);
+			if (!$paletteOpen) return;
+			executionError = message;
+			await tick();
+			inputElement?.focus();
+			return;
+		}
+		if (!pageOnItsWay) return;
+		/*
+		 * No page came of it. Either nothing navigated (a search with no account
+		 * to search), and focus goes back to where Ctrl+K was pressed, or a page
+		 * with unsaved work stopped the navigation to ask first, and its dialog
+		 * takes focus. Given back meanwhile, focus went to the composer's body
+		 * and that dialog's trap took it back, twice.
+		 */
+		stopWaitingForPage();
+		closePaletteOnto((opener) => (anotherDialogOpen() ? null : opener));
+	}
 
 	function reportFailure(err: unknown): string {
 		const message = $_('palette.commandFailed', { values: { message: toErrorMessage(err) } });
@@ -299,10 +392,16 @@
 	}
 
 	async function execute(command: Command): Promise<void> {
+		// A second Enter while the page loads would open a second one.
+		if (pageOnItsWay) return;
 		executionError = '';
-		if (command.focusAfter !== 'restore') {
+		if (command.focusAfter === 'page') {
+			await openPage(command);
+			return;
+		}
+		if (command.focusAfter === 'command') {
 			runAfterClose = command;
-			closePalette({ returnFocus: command.focusAfter === 'page' ? 'never' : 'onUnmount' });
+			closePalette({ returnFocus: 'onUnmount' });
 			return;
 		}
 		try {
@@ -329,7 +428,10 @@
 	}
 
 	function handleOpenChange(open: boolean): void {
-		if (!open) closePalette();
+		if (open) return;
+		// Escape while a page loads: the page arrives with the palette gone.
+		if (pageOnItsWay) stopWaitingForPage();
+		closePalette();
 	}
 </script>
 

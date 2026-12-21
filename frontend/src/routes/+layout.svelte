@@ -13,7 +13,7 @@
 	import { toErrorMessage } from '#lib/api/errors.js';
 	import { saveBlobAsFile } from '#lib/download.js';
 	import { initErrorReporting } from '#lib/errorReporting.js';
-	import { takeLandingClaim } from '#lib/landingFocus.js';
+	import { landingTarget, takeLandingClaim } from '#lib/landingFocus.js';
 	import { sessionState } from '#lib/stores/session.js';
 	import { accountsState } from '#lib/stores/accounts.js';
 	import { backendSidecarState } from '#lib/backend/sidecar.js';
@@ -278,8 +278,8 @@
 	 * date in the message list. DOM focus was on <main> every time, which is
 	 * why no test saw it; measured over CDP in the running app and heard with
 	 * both readers. A heading is new with every page, so the cursor cannot be
-	 * in it yet, and it is where reading the page starts. It gets tabindex=-1
-	 * here rather than in each page, so a page only has to have an <h1>; one
+	 * in it yet, and it is where reading the page starts. `landingTarget` picks
+	 * it and gives it tabindex=-1, so a page only has to have an <h1>; one
 	 * without a rendered <h1> falls back to <main>.
 	 *
 	 * `requestAnimationFrame` waits for Svelte to commit the new DOM and
@@ -294,15 +294,7 @@
 		const isDefaultFocus =
 			!active || active === document.body || active === document.documentElement;
 		if (!isDefaultFocus) return;
-		const main = document.getElementById('main-content');
-		const heading = main?.querySelector<HTMLElement>('h1');
-		if (heading) {
-			heading.tabIndex = -1;
-			heading.focus({ preventScroll: true });
-			// An <h1> that is not rendered (display: none) refuses focus.
-			if (document.activeElement === heading) return;
-		}
-		main?.focus({ preventScroll: true });
+		landingTarget()?.focus({ preventScroll: true });
 	}
 
 	afterNavigate(({ shallow, type }) => {

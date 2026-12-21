@@ -1,6 +1,7 @@
 import type { IconName } from '#lib/components/Icon.svelte';
 import { wordsInEveryLocale } from '#lib/i18n/bundles.js';
 import type { AppLocale } from '#lib/i18n/index.js';
+import type { NavigationOptions } from '#lib/mail/actions.js';
 import type { WorkspaceMode } from '#lib/stores/workspaceMode.js';
 
 export type CommandGroup = 'nav' | 'mail' | 'account' | 'view' | 'other';
@@ -16,10 +17,14 @@ export type CommandGroup = 'nav' | 'mail' | 'account' | 'view' | 'other';
  *   returns focus there). It runs once the palette has closed, after focus
  *   has been returned. Run under the open dialog, the focus trap took back
  *   every move the command made.
- * - `page`: it opens another page. It runs once the palette has closed, and
- *   focus is not returned: the element it would go to is about to be
- *   replaced, and NVDA announced it, with no name, ahead of the new page's
- *   heading (#1150). The new page places focus, as after a keyboard shortcut.
+ * - `page`: it opens another page. It runs while the palette is open, with
+ *   the `NavigationOptions` its `run` is given, and the palette closes once
+ *   the new page is in, giving focus to where the navigation lands (#1153).
+ *   Focus is not returned: the element it would go to goes with the old page,
+ *   and NVDA announced it, with no name, ahead of the new page's heading
+ *   (#1150). Closed before the navigation, the palette left NVDA reading a
+ *   line of the old page first. A `page` command that forwards no options
+ *   lets SvelteKit take focus out of the dialog before the page changes.
  */
 export type CommandFocus = 'restore' | 'command' | 'page';
 
@@ -42,7 +47,8 @@ export interface Command {
 	 */
 	focusAfter: CommandFocus;
 	available: () => boolean;
-	run: () => void | Promise<unknown>;
+	/** `navigation` goes to the command's `goto`; the palette passes it to `page` commands. */
+	run: (navigation?: NavigationOptions) => void | Promise<unknown>;
 }
 
 const TITLE_PREFIX = 'command.';
