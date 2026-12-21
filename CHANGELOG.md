@@ -163,6 +163,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   publisher no longer makes the choice to uninstall the old version first fail
   with "Error launching installer". A local `npm run tauri:build` builds the
   installer with it (#1155).
+- Uninstalling no longer leaves an empty `VoxRox` folder in
+  `%LOCALAPPDATA%\Programs`. The program lives in `Programs\VoxRox\Mail`, and
+  the uninstaller removed only `Mail`, so a removed app left a folder with
+  its name behind. It now removes `VoxRox` too once that is empty, as it
+  already did for the data folder's parent. Found on the fresh install and
+  uninstall heard for #1155 (#1165).
 
 ### Repo
 

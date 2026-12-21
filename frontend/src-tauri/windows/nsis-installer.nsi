@@ -935,6 +935,22 @@ Section Uninstall
   {{/each}}
   RMDir "$INSTDIR"
 
+  ; INSTALLDIRSUBPATH puts the program two levels down, Programs\VoxRox\Mail,
+  ; so its VoxRox folder is the app's too: remove it once it is empty, as the
+  ; data folder's parent is removed below. Only by that name, and never with
+  ; /r: /D= can put the program anywhere, and a folder that still holds
+  ; anything stays. During an update the program folder stays, so this does
+  ; nothing.
+  Push $R0
+  Push $R1
+  ${GetParent} "$INSTDIR" $R0
+  ${GetFileName} "$R0" $R1
+  ${If} $R1 == "VoxRox"
+    RMDir "$R0"
+  ${EndIf}
+  Pop $R1
+  Pop $R0
+
   ; Remove shortcuts if not updating
   ${If} $UpdateMode <> 1
     !insertmacro DeleteAppUserModelId

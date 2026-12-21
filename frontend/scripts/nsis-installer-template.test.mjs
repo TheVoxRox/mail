@@ -70,3 +70,27 @@ describe('nsis-installer.nsi and the sidecar', () => {
 		);
 	});
 });
+
+describe('nsis-installer.nsi and the install folder', () => {
+	/*
+	 * The program goes two levels down, Programs\VoxRox\Mail, so uninstalling it
+	 * must not leave an empty VoxRox behind. The parent is removed by its name,
+	 * which has to be the middle segment of INSTALLDIRSUBPATH, and without /r:
+	 * /D= can put the program anywhere, and a folder that still holds anything
+	 * is not ours to empty.
+	 */
+	it('removes the install folder, then its VoxRox parent once that is empty', () => {
+		const [, subpath] = template.match(/!define INSTALLDIRSUBPATH "([^"]+)"/) ?? [];
+		const [, parentName] = subpath.split('\\');
+		const body = section('Uninstall');
+		const own = body.indexOf('RMDir "$INSTDIR"\n');
+		const guard = body.indexOf(`\${If} $R1 == "${parentName}"`);
+		const parent = body.indexOf('RMDir "$R0"');
+
+		expect(parentName).toBe('VoxRox');
+		expect(own, 'the install folder is removed').toBeGreaterThan(-1);
+		expect(guard, 'the parent is checked by its name').toBeGreaterThan(own);
+		expect(parent, 'the parent is removed after the check').toBeGreaterThan(guard);
+		expect(body).not.toMatch(/RMDir \/r "\$R0"/);
+	});
+});
