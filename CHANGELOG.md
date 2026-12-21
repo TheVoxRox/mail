@@ -131,6 +131,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The CodeQL workflow and the vulnerability scan move to
+  `github/codeql-action` 4.39.6, a release with no user-facing changes. Only
+  the pins move, and neither workflow is under an audit's code paths (#1160).
 - The Inbox watch measured on Outlook.com with #1140 to #1142: a notification
   3 to 4 seconds after the server announces new mail, nine-minute IDLE
   re-issues that keep their connection, and Exchange Online ending the watch
