@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
-import { closePalette, openPalette, paletteCloseAutoFocus, paletteOpen } from './palette.js';
+import {
+	closePalette,
+	closePaletteOnto,
+	openPalette,
+	paletteCloseAutoFocus,
+	paletteOpen
+} from './palette.js';
 
 vi.mock('$app/env', () => ({
 	browser: true,
@@ -23,7 +29,9 @@ async function flushFocusRestore(): Promise<void> {
 }
 
 afterEach(async () => {
-	closePalette({ returnFocus: 'never' });
+	// Closed without moving focus, and with nothing left for the next test.
+	closePaletteOnto(() => null);
+	paletteCloseAutoFocus(new Event('focusScope.onCloseAutoFocus', { cancelable: true }));
 	await flushFocusRestore();
 	document.body.innerHTML = '';
 });
@@ -138,17 +146,43 @@ describe('palette store', () => {
 			expect(document.activeElement).toBe(button);
 		});
 
-		it('returns nothing for a command that opens a page', async () => {
-			// The element is about to be replaced by the next page, and focus
-			// given to it a moment before was announced as a heading with no
-			// name (#1150). bits-ui's own move is still prevented.
+		it('gives focus to the landing of a page a command opened, asked as it unmounts', async () => {
+			// The new page's choice is asked for only now: until the dialog's
+			// focus trap is gone, focus the page gives is taken back (#1153).
+			const button = mountButton();
+			const paletteInput = document.createElement('input');
+			const heading = document.createElement('h1');
+			heading.tabIndex = -1;
+			document.body.append(paletteInput, heading);
+			button.focus();
+			openPalette();
+			paletteInput.focus();
+			const landing = vi.fn(() => heading);
+			closePaletteOnto(landing);
+			await flushFocusRestore();
+			expect(get(paletteOpen)).toBe(false);
+			expect(landing).not.toHaveBeenCalled();
+			expect(document.activeElement).toBe(paletteInput);
+
+			const event = closeEvent();
+			paletteCloseAutoFocus(event);
+
+			expect(event.defaultPrevented).toBe(true);
+			expect(landing).toHaveBeenCalledTimes(1);
+			expect(document.activeElement).toBe(heading);
+		});
+
+		it('gives nothing back to the element Ctrl+K was pressed on after a page command', async () => {
+			// The element left with the old page, and focus given to it while it
+			// was about to go was announced as a heading with no name (#1150). A
+			// page that places focus itself has the landing give none.
 			const button = mountButton();
 			const paletteInput = document.createElement('input');
 			document.body.appendChild(paletteInput);
 			button.focus();
 			openPalette();
 			paletteInput.focus();
-			closePalette({ returnFocus: 'never' });
+			closePaletteOnto(() => null);
 			await flushFocusRestore();
 			expect(document.activeElement).toBe(paletteInput);
 
@@ -157,6 +191,45 @@ describe('palette store', () => {
 
 			expect(event.defaultPrevented).toBe(true);
 			expect(document.activeElement).toBe(paletteInput);
+
+			// Nor does a later close: the palette has forgotten the element.
+			closePalette();
+			await flushFocusRestore();
+			paletteCloseAutoFocus(closeEvent());
+			expect(document.activeElement).toBe(paletteInput);
+		});
+
+		it('offers the landing the element Ctrl+K was pressed on, for a command that opened no page', async () => {
+			const button = mountButton();
+			const paletteInput = document.createElement('input');
+			document.body.appendChild(paletteInput);
+			button.focus();
+			openPalette();
+			paletteInput.focus();
+			closePaletteOnto((opener) => opener);
+			await flushFocusRestore();
+			expect(document.activeElement).toBe(paletteInput);
+
+			paletteCloseAutoFocus(closeEvent());
+
+			expect(document.activeElement).toBe(button);
+		});
+
+		it('a later close does not reuse the landing of a page command', async () => {
+			const button = mountButton();
+			const heading = document.createElement('h1');
+			heading.tabIndex = -1;
+			document.body.appendChild(heading);
+			openPalette();
+			closePaletteOnto(() => heading);
+
+			button.focus();
+			openPalette();
+			closePalette();
+			await flushFocusRestore();
+			paletteCloseAutoFocus(closeEvent());
+
+			expect(document.activeElement).toBe(button);
 		});
 
 		it('moves nothing when the element left the DOM', async () => {

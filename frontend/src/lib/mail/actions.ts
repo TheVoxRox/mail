@@ -25,36 +25,50 @@ import {
 import { currentFolderHref } from '#lib/mail/currentListing.js';
 import { pickEntryFolder } from '#lib/mail/entryFolder.js';
 
-export async function goToWorkspaceMode(mode: WorkspaceMode): Promise<void> {
-	await goto(workspaceHref(mode));
+/**
+ * goto's options, for a caller that opens the page with focus in hand: the
+ * command palette passes `{ reset: false }` (CommandFocus, #1153).
+ */
+export type NavigationOptions = Parameters<typeof goto>[1];
+
+export async function goToWorkspaceMode(
+	mode: WorkspaceMode,
+	options?: NavigationOptions
+): Promise<void> {
+	await goto(workspaceHref(mode), options);
 }
 
-export async function goToAccounts(): Promise<void> {
-	await goto(resolve('settings/accounts'));
+export async function goToAccounts(options?: NavigationOptions): Promise<void> {
+	await goto(resolve('settings/accounts'), options);
 }
 
-export async function goToSearch(): Promise<void> {
+export async function goToSearch(options?: NavigationOptions): Promise<void> {
 	const accountId = get(resolvedActiveAccountId);
 	if (accountId == null) return;
-	await goto(resolve('/search/[accountId]', { accountId: String(accountId) }));
+	await goto(resolve('/search/[accountId]', { accountId: String(accountId) }), options);
 }
 
-export async function goToCompose(): Promise<void> {
-	await goto(resolve('compose'));
+export async function goToCompose(options?: NavigationOptions): Promise<void> {
+	await goto(resolve('compose'), options);
 }
 
 /** The "Contact us" form in Settings, for a bug report or an idea. */
-export async function goToFeedback(): Promise<void> {
-	await goto(resolve('settings/feedback'));
+export async function goToFeedback(options?: NavigationOptions): Promise<void> {
+	await goto(resolve('settings/feedback'), options);
 }
 
-export async function goToFolder(accountId: number, folderName: string): Promise<void> {
+export async function goToFolder(
+	accountId: number,
+	folderName: string,
+	options?: NavigationOptions
+): Promise<void> {
 	setActiveAccount(accountId);
 	await goto(
 		resolve('/mail/[accountId]/[folderName]', {
 			accountId: String(accountId),
 			folderName: encodeURIComponent(folderName)
-		})
+		}),
+		options
 	);
 }
 
@@ -82,10 +96,13 @@ export async function goToInbox(): Promise<void> {
 	await goToFolder(accountId, inbox.folderRef);
 }
 
-export async function switchToAccount(accountId: number): Promise<void> {
+export async function switchToAccount(
+	accountId: number,
+	options?: NavigationOptions
+): Promise<void> {
 	setActiveAccount(accountId);
 	const mode = currentWorkspaceMode();
-	await goto(workspaceHref(mode));
+	await goto(workspaceHref(mode), options);
 }
 
 /**
@@ -155,10 +172,17 @@ export async function closeCurrentMessageDetail(options?: {
 	await goto(currentFolderHref(), { reset: false });
 }
 
-export async function replyToMessage(stableId: string, all = false): Promise<void> {
-	await goto(`${resolve('compose')}?reply=${encodeURIComponent(stableId)}&all=${all ? '1' : '0'}`);
+export async function replyToMessage(
+	stableId: string,
+	all = false,
+	options?: NavigationOptions
+): Promise<void> {
+	await goto(
+		`${resolve('compose')}?reply=${encodeURIComponent(stableId)}&all=${all ? '1' : '0'}`,
+		options
+	);
 }
 
-export async function forwardMessage(stableId: string): Promise<void> {
-	await goto(`${resolve('compose')}?forward=${encodeURIComponent(stableId)}`);
+export async function forwardMessage(stableId: string, options?: NavigationOptions): Promise<void> {
+	await goto(`${resolve('compose')}?forward=${encodeURIComponent(stableId)}`, options);
 }
