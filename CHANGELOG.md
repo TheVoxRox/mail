@@ -134,6 +134,15 @@ Entries before 2026-09-17 predate that split and are left as written.
   which no dialog here does. Nothing is expected to change on screen; the
   license list and the notice follow the tree (#1154).
 
+### Tauri / Release
+
+- The shell moves to Tauri 2.13.1. The fixes that touch this app are in the
+  tray icon it keeps in the notification area: the icon's click handler is now
+  released with the icon, and dropping the icon off the main thread no longer
+  crashes. The Wry runtime, now 2.14.0, runs its window and webview operations
+  as closures on the main thread instead of messages, and no longer builds
+  softbuffer. The license list and the notice follow the tree (#1156).
+
 ### Repo
 
 - The CodeQL workflow and the vulnerability scan move to
