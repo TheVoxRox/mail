@@ -111,6 +111,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   It now leaves focus to the new page, as a keyboard shortcut does. Each
   palette command now has to say where focus goes after it, so a new one
   cannot leave this to a default (#1150, #1152).
+- While typing in the command palette, a screen reader now says which command
+  Enter runs also when the list narrows and that command stays selected. The
+  reader names the selected command only when the selection moves to another
+  one, so typing on was heard as a count alone ("2 nalezené příkazy"), and
+  finding out what Enter would run took NVDA+Tab. The count now names the
+  command in that case: "2 nalezené příkazy, Přejít do složky Odeslané". When
+  the selection moves, the count stays alone, because the reader names the new
+  command itself (#1151, #1156).
 
 ### Repo
 

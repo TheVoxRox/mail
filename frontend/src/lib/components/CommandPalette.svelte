@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { Command as BitsCommand } from 'bits-ui';
 	import Icon from '#lib/components/Icon.svelte';
 	import { DialogDescription, DialogShell, DialogTitle } from '#lib/components/ui/dialog/index.js';
@@ -114,12 +114,13 @@
 		return entry ? commandOptionId(entry.command) : undefined;
 	});
 
-	const resultsAnnouncement = $derived.by(() => {
-		if (filteredCommands.length === 0) {
-			return $_('palette.noResultsLive');
-		}
-		return $_('palette.resultsLive', { values: { count: filteredCommands.length } });
-	});
+	/** The option the selection rests on among `results`; see the effect that keeps it. */
+	function selectionIn(
+		results: VisibleCommand[],
+		chosenId: string | null
+	): VisibleCommand | undefined {
+		return results.find((entry) => entry.command.id === chosenId) ?? results[0];
+	}
 
 	/*
 	 * A palette opens empty, and it is emptied as it opens, before the dialog
@@ -137,6 +138,56 @@
 		selectedCommandId = '';
 		chosenCommandId = null;
 		executionError = '';
+	});
+
+	/*
+	 * The live region beside the search field: how many commands the results
+	 * hold and, when they changed around the selected command, which command
+	 * Enter runs (#1151). A screen reader says the selected option itself only
+	 * when `aria-activedescendant` moves to another one. A query that narrowed
+	 * the list around the selected command was heard as a count alone, and the
+	 * user pressed NVDA+Tab to learn what Enter would run. When the selection
+	 * does move, the reader names the new option, so the region gives the count
+	 * alone: naming it here too would say it twice. Results that keep both the
+	 * count and the selection change nothing here, as there is nothing new to
+	 * say.
+	 *
+	 * The region follows the results, not the query: the list of commands can
+	 * grow under a query the user has already typed, as the app loads. Neither
+	 * the arrow keys nor the pointer change the results, and the reader says
+	 * the moves they make itself.
+	 */
+	let resultsAnnouncement = $state('');
+	let announcedCount = 0;
+
+	/*
+	 * `.pre`, so that it runs before the effect below moves the selection onto
+	 * the new results: `selectedCommandId` is still the option the reader last
+	 * heard named, and comparing it with the option the selection will rest on
+	 * tells whether it moved. Only the results and the dialog are tracked. Being
+	 * declared after the opening's reset, it runs after it, and a palette that
+	 * opens, with no selection yet, says the count alone.
+	 */
+	$effect.pre(() => {
+		const results = filteredCommands;
+		if (!$paletteOpen) return;
+		untrack(() => {
+			const countBefore = announcedCount;
+			announcedCount = results.length;
+			if (results.length === 0) {
+				resultsAnnouncement = $_('palette.noResultsLive');
+				return;
+			}
+			const selected = selectionIn(results, chosenCommandId);
+			const stayed = selected !== undefined && selected.command.id === selectedCommandId;
+			if (stayed && results.length === countBefore) return;
+			const count = $_('palette.resultsLive', { values: { count: results.length } });
+			resultsAnnouncement = stayed
+				? $_('palette.resultsLiveWithCommand', {
+						values: { results: count, command: selected.title }
+					})
+				: count;
+		});
 	});
 
 	$effect(() => {
@@ -157,11 +208,7 @@
 	 */
 	$effect(() => {
 		if (!$paletteOpen) return;
-		const wanted =
-			chosenCommandId !== null &&
-			filteredCommands.some((entry) => entry.command.id === chosenCommandId)
-				? chosenCommandId
-				: (filteredCommands[0]?.command.id ?? '');
+		const wanted = selectionIn(filteredCommands, chosenCommandId)?.command.id ?? '';
 		if (selectedCommandId !== wanted) selectedCommandId = wanted;
 	});
 

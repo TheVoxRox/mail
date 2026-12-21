@@ -40,6 +40,9 @@ async function activeOptionOnScreen(
 	}, holder);
 }
 
+/** The result count with no command named, in any of its plural forms. */
+const COUNT_ALONE = /^\d+ nalezen\S* příkaz\S*$/;
+
 /** The palette's live region that says how many commands the query found. */
 function liveCount(page: Page) {
 	return page.getByRole('dialog', { name: 'Příkazy' }).locator('[aria-live="polite"]');
@@ -196,6 +199,8 @@ test.describe('Command palette', () => {
 			'aria-activedescendant',
 			'palette-option-view-reading-right'
 		);
+		const countBefore = await liveCount(page).textContent();
+		await recordLiveCountChanges(page);
 
 		await page.evaluate(() =>
 			(window as unknown as { __releaseFolders: () => void }).__releaseFolders()
@@ -203,6 +208,12 @@ test.describe('Command palette', () => {
 
 		await expect(options.first()).toHaveAccessibleName('Přejít do složky Odeslané');
 		await expect(input).toHaveAttribute('aria-activedescendant', 'palette-option-folder-SENT');
+		// The count follows the results, not only the query (#1151). The
+		// selection moved, so it says the count alone: the reader names the
+		// option itself, and naming it here as well said it twice.
+		await expect(liveCount(page)).not.toHaveText(countBefore!);
+		await expect(liveCount(page)).toHaveText(COUNT_ALONE);
+		for (const text of await liveCountChanges(page)) expect(text).not.toContain('Odeslané');
 	});
 
 	test('přeřazené výsledky: výběr sleduje první, dokud ho uživatel neposune, pak drží jeho volbu', async ({
@@ -569,6 +580,63 @@ test.describe('Command palette', () => {
 		);
 		expect(counts).toHaveLength(1);
 		expect(counts[0]).toMatch(/^\d+ nalezených příkazů$/);
+	});
+
+	/*
+	 * #1151: a screen reader says the selected option only when
+	 * aria-activedescendant moves to another one. Typing on while the list
+	 * narrowed around the selected command was heard as a count alone, so the
+	 * count names the command whenever the selection stays where it was.
+	 */
+	test('dotaz, který zúží seznam kolem vybraného příkazu, ho v počtu výsledků jmenuje', async ({
+		page
+	}) => {
+		await openApp(page, `/mail/${fixture.accountId}/${fixture.folderName}`);
+		// The folder commands are in once the page has landed; one arriving
+		// later would change the count on its own.
+		await expect(page.getByRole('heading', { level: 1, name: /^Doručené/ })).toBeFocused();
+		await openPalette(page);
+		const input = page.locator('#command-palette-input');
+		await input.fill('od');
+		await expect(input).toHaveAttribute('aria-activedescendant', 'palette-option-folder-SENT');
+		// The selection moved here, and the reader names the option itself.
+		await expect(liveCount(page)).toHaveText(COUNT_ALONE);
+
+		await recordLiveCountChanges(page);
+		await input.pressSequentially('eslané');
+
+		await expect(liveCount(page)).toHaveText('1 nalezený příkaz, Přejít do složky Odeslané');
+		await expect(input).toHaveAttribute('aria-activedescendant', 'palette-option-folder-SENT');
+		const changes = await liveCountChanges(page);
+		// The narrowing #1151 was heard on: two results, the same command first.
+		expect(changes).toContain('2 nalezené příkazy, Přejít do složky Odeslané');
+		for (const text of changes) expect(text).toMatch(/, Přejít do složky Odeslané$/);
+	});
+
+	test('dotaz, který výběr posune, řekne jen počet a šipky počet nemění', async ({ page }) => {
+		// Where the selection moves, the reader reads the new option through
+		// aria-activedescendant; the count naming it as well said it twice.
+		await openApp(page, `/mail/${fixture.accountId}/${fixture.folderName}`);
+		await expect(page.getByRole('heading', { level: 1, name: /^Doručené/ })).toBeFocused();
+		await openPalette(page);
+		const input = page.locator('#command-palette-input');
+		// "do" starts "dole", which puts the reading pane command first.
+		await input.fill('do');
+		const bottom = 'palette-option-view-reading-bottom';
+		await expect(input).toHaveAttribute('aria-activedescendant', bottom);
+		await expect(liveCount(page)).toHaveText(COUNT_ALONE);
+
+		await recordLiveCountChanges(page);
+		await input.press('ArrowDown');
+		await expect(input).not.toHaveAttribute('aria-activedescendant', bottom);
+		await input.press('ArrowUp');
+		await expect(input).toHaveAttribute('aria-activedescendant', bottom);
+		expect(await liveCountChanges(page)).toEqual([]);
+
+		await input.press('r');
+		await expect(input).toHaveAttribute('aria-activedescendant', 'palette-option-folder-INBOX');
+		await expect(liveCount(page)).toHaveText('1 nalezený příkaz');
+		expect(await liveCountChanges(page)).toEqual(['1 nalezený příkaz']);
 	});
 
 	test('dvojité Ctrl+K nerozbije obnovu fokusu po Escape', async ({ page }) => {
