@@ -19,7 +19,7 @@
 		<spring-retry.version>2.0.13</spring-retry.version>
 		<jsoup.version>1.24.1</jsoup.version>
 		<commonmark.version>0.33.0</commonmark.version>
-		<springdoc.version>3.2.1</springdoc.version>
+		<springdoc.version>3.3.0</springdoc.version>
 		<!--
 			Single source of truth for the swagger-ui webjar: the dependency pin below
 			and springdoc.swagger-ui.version in application.properties (Maven-filtered)
@@ -47,7 +47,7 @@
 			and the sqlite-natives-* profiles read the property already, so the
 			line is the whole override.
 		-->
-		<sqlite-jdbc.version>3.54.1.0</sqlite-jdbc.version>
+		<sqlite-jdbc.version>3.55.0.0</sqlite-jdbc.version>
 		<!--
 			JaCoCo injects its coverage agent into these (prepare-agent ->
 			surefireArgLine, prepare-agent-integration -> failsafeArgLine). Surefire
