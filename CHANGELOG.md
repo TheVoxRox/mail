@@ -71,6 +71,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   for an account with its own server settings, and a send from Gmail no longer
   uploads the whole message a second time (docs/DECISIONS.md, "A server that
   files sent mail itself gets no copy from the app") (#1145).
+- The mail database runs on SQLite 3.55.0, through sqlite-jdbc 3.55.0.0. The
+  driver now refuses to read a number too large for the field it fills
+  instead of cutting it short; every such field here holds a small number (a
+  count, a position, a port), so nothing is expected to change. springdoc
+  3.3.0 and Maven 3.10.3 move with it; neither is in the installed app
+  (#1158).
 
 ### Frontend
 
