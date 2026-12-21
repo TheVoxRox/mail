@@ -1735,7 +1735,7 @@ Components and their copyright notices:
       Spring IO
       https://github.com/spring-projects/spring-framework
 
-  * sqlite-jdbc 3.54.1.0  [maven]
+  * sqlite-jdbc 3.55.0.0  [maven]
       (copyright not declared)
       https://github.com/xerial/sqlite-jdbc
 

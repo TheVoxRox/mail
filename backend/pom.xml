@@ -19,7 +19,7 @@
 		<spring-retry.version>2.0.13</spring-retry.version>
 		<jsoup.version>1.24.1</jsoup.version>
 		<commonmark.version>0.33.0</commonmark.version>
-		<springdoc.version>3.2.1</springdoc.version>
+		<springdoc.version>3.3.0</springdoc.version>
 		<!--
 			Single source of truth for the swagger-ui webjar: the dependency pin below
 			and springdoc.swagger-ui.version in application.properties (Maven-filtered)
@@ -43,11 +43,12 @@
 			carry; NVD's range for it ends at 3.54.1, and Dependency-Check does not
 			match it to 3.54.1.0.
 
-			Drop this once Boot's BOM manages 3.54.1.0 or later. The dependency
+			Drop this once Boot's BOM manages the version set here or a later
+			one; Dependabot keeps moving it (3.55.0.0 in #1158). The dependency
 			and the sqlite-natives-* profiles read the property already, so the
 			line is the whole override.
 		-->
-		<sqlite-jdbc.version>3.54.1.0</sqlite-jdbc.version>
+		<sqlite-jdbc.version>3.55.0.0</sqlite-jdbc.version>
 		<!--
 			JaCoCo injects its coverage agent into these (prepare-agent ->
 			surefireArgLine, prepare-agent-integration -> failsafeArgLine). Surefire
@@ -180,10 +181,14 @@
 				2027-02-01 (#1088). The webjar bump that brings DOMPurify 3.5.0 deletes
 				that rule.
 
-				Drop this once springdoc's own managed swagger-ui is at or past
-				5.34.1 — and take springdoc.swagger-ui.version in
-				application.properties with it. springdoc 3.2.0 manages 5.34.0, which
-				is not enough.
+				springdoc 3.3.0 manages 5.36.0 itself, the version pinned here, so
+				the pin no longer moves the webjar ahead. It stays for the next one:
+				the upstream move to DOMPurify 3.5.0 (swagger-api/swagger-ui#11171)
+				was merged on 2026-12-17, and the webjar that carries it, the bump
+				that deletes the suppression above, is likely to come out before a
+				springdoc release manages it. Drop this, and take
+				springdoc.swagger-ui.version in application.properties with it, once
+				springdoc manages a webjar at or past that one.
 
 				Moving the webjar ahead of springdoc takes TWO settings, not one: the
 				resource handler serves /swagger-ui/** out of the versioned webjar
