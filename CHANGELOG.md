@@ -140,8 +140,21 @@ Entries before 2026-09-17 predate that split and are left as written.
   which no dialog here does. Nothing is expected to change on screen; the
   license list and the notice follow the tree (#1154).
 
+### Tauri / Release
+
+- The shell moves to Tauri 2.13.1. The fixes that touch this app are in the
+  tray icon it keeps in the notification area: the icon's click handler is now
+  released with the icon, and dropping the icon off the main thread no longer
+  crashes. The Wry runtime, now 2.14.0, runs its window and webview operations
+  as closures on the main thread instead of messages, and no longer builds
+  softbuffer. The license list and the notice follow the tree (#1156).
+
 ### Repo
 
+- GreenMail, the mail server of the integration tests, moves to 2.1.18, which
+  tightens its SMTP side to the RFCs (EHLO before any MAIL parameter, address
+  literals in the greeting, stricter path parsing) and adds SIZE and DSN. The
+  tests pass unchanged; nothing the app ships changes (#1159).
 - The CodeQL workflow and the vulnerability scan move to
   `github/codeql-action` 4.39.6, a release with no user-facing changes. Only
   the pins move, and neither workflow is under an audit's code paths (#1160).

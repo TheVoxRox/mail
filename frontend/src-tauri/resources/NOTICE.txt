@@ -8,10 +8,10 @@ attached to the component. The product itself is licensed under
 the terms of the LICENSE file shipped alongside this notice in the
 installation directory.
 
-Total third-party components: 508
+Total third-party components: 507
   npm    120
   maven  105
-  cargo  283
+  cargo  282
 
 Generated: 2026-12-21
 
@@ -640,7 +640,7 @@ Components and their copyright notices:
 
 ------------------------------------------------------------------
 
-## MIT OR Apache-2.0  —  143 component(s)
+## MIT OR Apache-2.0  —  142 component(s)
 
 License text: see https://spdx.org/licenses/MIT%20OR%20Apache-2.0.html
 
@@ -970,15 +970,15 @@ Components and their copyright notices:
       David Tolnay <dtolnay@gmail.com>
       https://github.com/dtolnay/semver
 
-  * serde 1.0.229  [cargo]
+  * serde 1.0.230  [cargo]
       Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>
       https://github.com/serde-rs/serde
 
-  * serde_core 1.0.229  [cargo]
+  * serde_core 1.0.230  [cargo]
       Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>
       https://github.com/serde-rs/serde
 
-  * serde_derive 1.0.229  [cargo]
+  * serde_derive 1.0.230  [cargo]
       Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>
       https://github.com/serde-rs/serde
 
@@ -1045,10 +1045,6 @@ Components and their copyright notices:
   * socket2 0.6.5  [cargo]
       Alex Crichton <alex@alexcrichton.com>, Thomas de Zeeuw <thomasdezeeuw@gmail.com>
       https://github.com/rust-lang/socket2
-
-  * softbuffer 0.4.8  [cargo]
-      (copyright not declared)
-      https://github.com/rust-windowing/softbuffer
 
   * stable_deref_trait 1.2.1  [cargo]
       Robert Grosse <n210241048576@gmail.com>
@@ -1828,15 +1824,15 @@ Components and their copyright notices:
       The Rust Project Developers
       https://github.com/rust-lang/rustc-hash
 
-  * tauri 2.13.0  [cargo]
+  * tauri 2.13.1  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
-  * tauri-codegen 2.8.0  [cargo]
+  * tauri-codegen 2.8.1  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
-  * tauri-macros 2.8.0  [cargo]
+  * tauri-macros 2.8.1  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
@@ -1868,15 +1864,15 @@ Components and their copyright notices:
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/plugins-workspace
 
-  * tauri-runtime 2.13.0  [cargo]
+  * tauri-runtime 2.13.1  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
-  * tauri-runtime-wry 2.13.0  [cargo]
+  * tauri-runtime-wry 2.14.0  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
-  * tauri-utils 2.11.0  [cargo]
+  * tauri-utils 2.11.1  [cargo]
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/tauri
 
