@@ -211,6 +211,13 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- `minimatch` moves to 11.0.21 and `semver` to 7.8.6 in the lockfile, for
+  GHSA-3924-r96c-gp9w (low, a `__proto__` key in the options poisons
+  minimatch's shared matcher cache) and GHSA-rfgr-cjwv-66j6 (moderate, ReDoS in
+  semver's range parsing). Both sit below the high that `npm run audit:ci`
+  fails on, and only `eslint` and `typescript-eslint` pull them in, development
+  tools that hand them neither untrusted options nor untrusted ranges, so
+  nothing the app ships moves (#1169).
 - GreenMail, the mail server of the integration tests, moves to 2.1.18, which
   tightens its SMTP side to the RFCs (EHLO before any MAIL parameter, address
   literals in the greeting, stricter path parsing) and adds SIZE and DSN. The
