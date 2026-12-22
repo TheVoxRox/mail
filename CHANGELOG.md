@@ -114,6 +114,21 @@ Entries before 2026-09-17 predate that split and are left as written.
   app no longer sends cookies with an image in a message. No release has the
   fault, since none up to v0.2.2 loaded such an image at all (content rendering
   audit 2.12, F8) (#1185).
+- An image loaded from the internet cannot have the app report on other messages.
+  The server of an image the user asked for could ask the app to tell an address
+  of its choice about every later image loaded from it, whichever message it was
+  in. The app no longer sends such reports. The server can still recognise the
+  app by its connection until the app is restarted (docs/DECISIONS.md, "An image
+  host may recognise a running app by its connection"; content rendering audit
+  2.14, F9) (#1186).
+- Holding **Delete** deletes one message, not one after another. Deleting moves
+  focus to the next message in the list, and while the key stayed down each
+  repeat deleted the message focus had just reached, so a key held a moment too
+  long emptied part of a folder into Trash. It happened on a row of the message
+  list and in an open message. The conversation view, the search results and
+  **Backspace** on a message already dropped the repeats. The attachments of a
+  message being written had the same fault with both keys: holding **Delete** or
+  **Backspace** there now removes one attachment (#1186).
 - **Napište nám** sends the report itself. It used to prepare the message and
   open it in the new message window, where the user sent it: two screens and
   two presses for one report. The form now shows the account the report goes
@@ -266,6 +281,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over the fix of F8 (#1185): content rendering audit 2.13
+  is re-verified against `ff04bf77`, clearing its acknowledgement. The fix is
+  confirmed, in WebView2 too, and two claims about it are corrected. One Low
+  finding (F9), messages tied together by network error reports and a resumed TLS
+  session: the first is fixed in the entry under Frontend and waits for its own
+  pass, the second is accepted (#1186).
 - The independent pass over the fix of F7 (#1184): content rendering audit 2.11
   and updater audit 1.36 are re-verified against `c98c0346`, clearing both
   acknowledgements. The fix is confirmed. One Low finding, a cookie that a remote

@@ -5,6 +5,7 @@ import {
 	openApp,
 	setMockFlags,
 	setPrefs,
+	waitForFocus,
 	wcagScan
 } from './e2e-helpers';
 
@@ -877,6 +878,45 @@ test.describe('Compose', () => {
 		await page.keyboard.press('Delete');
 		await expect(page.getByRole('button', { name: 'Přidat přílohu' })).toBeFocused();
 		await expect(grid).toHaveCount(0);
+	});
+
+	test('podržené Delete nebo Backspace odebere jednu přílohu, ne jednu za druhou', async ({
+		page
+	}) => {
+		await openApp(page, '/compose');
+		const grid = page.getByRole('grid', { name: 'Přílohy' });
+		const files = grid.getByRole('rowheader');
+		const file = (name: string) => grid.getByRole('rowheader', { name: new RegExp(name) });
+
+		await page.locator('input[type="file"]').setInputFiles([
+			{ name: 'prvni.txt', mimeType: 'text/plain', buffer: Buffer.alloc(400) },
+			{ name: 'druha.txt', mimeType: 'text/plain', buffer: Buffer.alloc(300) },
+			{ name: 'treti.txt', mimeType: 'text/plain', buffer: Buffer.alloc(200) },
+			{ name: 'ctvrta.txt', mimeType: 'text/plain', buffer: Buffer.alloc(100) }
+		]);
+		await expect(files).toHaveCount(4);
+		await file('prvni.txt').focus();
+		await waitForFocus(file('prvni.txt'));
+
+		// A second `down` without an `up` is what a held key sends: a repeat. The
+		// row that moved up has focus by then, so each repeat reaches the next one.
+		await page.keyboard.down('Delete');
+		await expect(files).toHaveCount(3);
+		await page.keyboard.down('Delete');
+		await page.keyboard.down('Delete');
+		await page.keyboard.up('Delete');
+		await expect(file('druha.txt')).toBeFocused();
+
+		await page.keyboard.down('Backspace');
+		await expect(files).toHaveCount(2);
+		await page.keyboard.down('Backspace');
+		await page.keyboard.up('Backspace');
+		await expect(file('treti.txt')).toBeFocused();
+
+		// Handled after every repeat, so the count below is the final one.
+		await page.keyboard.press('ArrowDown');
+		await expect(file('ctvrta.txt')).toBeFocused();
+		await expect(files).toHaveCount(2);
 	});
 
 	test('odeslání během načítání přílohy se zablokuje, ať se příloha neztratí', async ({ page }) => {

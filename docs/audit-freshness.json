@@ -48,14 +48,14 @@
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
   ],
-  "docs/CONTENT_RENDERING_AUDIT.md": {
+  "docs/UPDATER_AUDIT.md": {
     "reviewedTrees": {
-      "frontend/src/lib/components/message-detail": "e89242f730129924aaed2afe28a6a3882444a182"
+      "frontend/src-tauri/src": "da68c42e44d8cd97de148d7d0bc87d554d42e307"
     },
     "acknowledgements": [
       {
         "date": "2026-12-22",
-        "note": "The fix of F8: MessageContent.svelte alone moved, by the credentialless attribute on the body's iframe and a comment above it. The sandbox, the srcdoc and its policy, the forwarder and the message handler are unchanged. The attribute only takes away: the frame's requests no longer carry the profile's cookies. Every changed line was read, by the session that wrote it. Verdict PASS, F8 fixed (2.12)."
+        "note": "The fix of F9 of the content rendering audit: lib.rs alone moved, by NetworkErrorLogging among the features webview_browser_args disables, the comment above it and one test. The commands, the endpoints, the updater plugin and what the page may call are unchanged; the updater's requests are made in Rust and never pass the webview. Every changed line was read, by the session that wrote it. Verdict PASS (1.37)."
       }
     ]
   }
