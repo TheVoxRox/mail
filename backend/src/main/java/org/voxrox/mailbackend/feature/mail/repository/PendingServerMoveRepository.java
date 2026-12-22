@@ -172,4 +172,37 @@ public interface PendingServerMoveRepository extends JpaRepository<PendingServer
             + "AND p.uidValidity <> :uidValidity")
     int deleteOfOtherUidValidity(@Param("accId") Long accountId, @Param("folder") String folderName,
             @Param("uidValidity") long uidValidity);
+
+    /*
+     * A folder the user renamed (#973): the moves out of it and the moves into it
+     * name it. Two statements, since a move can have both ends renamed at once, a
+     * folder and its subfolder.
+     */
+    @Modifying
+    @Transactional
+    @Query("UPDATE PendingServerMoveEntity p SET p.folderName = :newName "
+            + "WHERE p.accountId = :accId AND p.folderName = :oldName")
+    int renameSource(@Param("accId") Long accountId, @Param("oldName") String oldName,
+            @Param("newName") String newName);
+
+    @Modifying
+    @Transactional
+    @Query("UPDATE PendingServerMoveEntity p SET p.targetFolder = :newName "
+            + "WHERE p.accountId = :accId AND p.targetFolder = :oldName")
+    int renameTarget(@Param("accId") Long accountId, @Param("oldName") String oldName,
+            @Param("newName") String newName);
+
+    /*
+     * The moves the server has yet to carry out that would lose their message or
+     * their target with the folder: out of it to another, and into it.
+     */
+    @Query("SELECT COUNT(p) FROM PendingServerMoveEntity p WHERE p.accountId = :accId AND p.refused = false "
+            + "AND ((p.folderName = :folder AND p.targetFolder IS NOT NULL) OR p.targetFolder = :folder)")
+    long countMovesTouching(@Param("accId") Long accountId, @Param("folder") String folderName);
+
+    /* The folder is gone from the server, and every message in it. */
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM PendingServerMoveEntity p WHERE p.accountId = :accId AND p.folderName = :folder")
+    int deleteOfFolder(@Param("accId") Long accountId, @Param("folder") String folderName);
 }

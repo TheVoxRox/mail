@@ -423,6 +423,26 @@ test.describe('Přístupnost', () => {
 		await expect(emptyButton).toBeFocused();
 	});
 
+	test('dialog názvu složky nemá a11y porušení, ani s chybou, a zrušení vrátí fokus na nabídku', async ({
+		page
+	}) => {
+		await openApp(page, `/mail/${mailFixture.accountId}/${mailFixture.folderName}`);
+		const menuButton = page
+			.getByRole('region', { name: 'Podokno pošty' })
+			.getByRole('button', { name: 'Akce se složkou' });
+		await menuButton.click();
+		await page.getByRole('menuitem', { name: 'Nová složka…' }).click();
+
+		const dialog = page.getByRole('dialog', { name: 'Nová složka' });
+		await dialog.getByRole('button', { name: 'Vytvořit' }).click();
+		await expect(dialog.getByRole('alert')).toHaveText('Napište název složky.');
+		const results = await wcagScan(page).include('[role="dialog"]').analyze();
+		await expectNoFindings(page, results);
+
+		await dialog.getByRole('button', { name: 'Zrušit' }).click();
+		await expect(menuButton).toBeFocused();
+	});
+
 	test('toolbar hromadných akcí je jedna zastávka Tabu a projdou jím šipky (APG)', async ({
 		page
 	}) => {

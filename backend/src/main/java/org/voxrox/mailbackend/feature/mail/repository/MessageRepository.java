@@ -270,6 +270,13 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
     @Transactional
     void deleteByAccountIdAndFolderName(Long accountId, String folderName);
 
+    /** The rows of a folder the user renamed take its new name (#973). */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Transactional
+    @Query("UPDATE MessageEntity m SET m.folderName = :newName WHERE m.account.id = :accId AND m.folderName = :oldName")
+    int renameFolder(@Param("accId") Long accountId, @Param("oldName") String oldName,
+            @Param("newName") String newName);
+
     @Modifying
     @Transactional
     @Query("DELETE FROM MessageEntity m WHERE m.account.id = :accId AND m.folderName = :folder AND m.uid IN :uids")

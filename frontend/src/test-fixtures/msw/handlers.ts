@@ -17,7 +17,12 @@ import {
 	upsertContact
 } from './fixtures.js';
 import { openSyncStream } from './sse-bridge.js';
-import type { EmptyFolderRequest } from '#lib/api/generated.js';
+import type {
+	CreateFolderRequest,
+	DeleteFolderRequest,
+	EmptyFolderRequest,
+	RenameFolderRequest
+} from '#lib/api/generated.js';
 import type {
 	AccountConnectionTestRequest,
 	AccountCreateRequest,
@@ -34,6 +39,7 @@ import type {
 	ContactResponse,
 	ContactUpdateRequest,
 	DraftRequest,
+	FolderResponse,
 	MailFlagType,
 	MailRequest,
 	MoveRequest,
@@ -486,6 +492,105 @@ function accountRoutes(
 		}
 		if (segments[3] === 'empty' && method === 'POST') {
 			return request.json().then((body) => respond((body as EmptyFolderRequest).folderRef));
+		}
+	}
+
+	/*
+	 * Creating, renaming and deleting a folder (#973), with the slash as the
+	 * hierarchy delimiter. The refusals are the backend's: a folder with a role,
+	 * a name that is taken, a folder with subfolders.
+	 */
+	if (segments[2] === 'folders' && (method === 'POST' || segments[3] === 'delete-preview')) {
+		const all = fixtureState.foldersByAccount[accountId] ?? [];
+		const own = (folderRef: string): MockResponse | null => {
+			const folder = all.find((item) => item.folderRef === folderRef);
+			if (!folder) return problem(404, 'Složka na serveru není.', 'RESOURCE_NOT_FOUND');
+			return folder.role === 'USER'
+				? null
+				: problem(400, 'Systémovou složku nejde přejmenovat ani smazat.', 'VALIDATION_ERROR');
+		};
+		const taken = (folderRef: string, except?: string): MockResponse | null =>
+			all.some(
+				(item) =>
+					item.folderRef !== except && item.folderRef.toLowerCase() === folderRef.toLowerCase()
+			)
+				? problem(400, 'Složka s tímto názvem tu už je.', 'VALIDATION_ERROR')
+				: null;
+		const undeletable = (folderRef: string): MockResponse | null =>
+			own(folderRef) ??
+			(all.some((item) => item.parentRef === folderRef)
+				? problem(400, 'Složka má podsložky. Smažte nejdřív je.', 'VALIDATION_ERROR')
+				: null);
+
+		if (segments.length === 3) {
+			return request.json().then((body) => {
+				const { name, parentRef } = body as CreateFolderRequest;
+				const folderRef = parentRef ? `${parentRef}/${name}` : name;
+				const refused = taken(folderRef);
+				if (refused) return refused;
+				const created: FolderResponse = {
+					displayName: name,
+					folderRef,
+					unreadCount: 0,
+					role: 'USER',
+					parentRef: parentRef ?? null
+				};
+				fixtureState.foldersByAccount[accountId] = [...all, created];
+				return HttpResponse.json(created, { status: 201 });
+			});
+		}
+		if (segments[3] === 'rename') {
+			return request.json().then((body) => {
+				const { folderRef, name } = body as RenameFolderRequest;
+				const renamedRef = folderRef.slice(0, folderRef.lastIndexOf('/') + 1) + name;
+				const refused = own(folderRef) ?? taken(renamedRef, folderRef);
+				if (refused) return refused;
+				const moved = (ref: string): string =>
+					ref === folderRef || ref.startsWith(`${folderRef}/`)
+						? renamedRef + ref.slice(folderRef.length)
+						: ref;
+				fixtureState.foldersByAccount[accountId] = all.map((item) => ({
+					...item,
+					displayName: item.folderRef === folderRef ? name : item.displayName,
+					folderRef: moved(item.folderRef),
+					parentRef: item.parentRef == null ? null : moved(item.parentRef)
+				}));
+				for (const { folderRef: ref } of all) {
+					if (moved(ref) === ref) continue;
+					replaceFolderMessages(accountId, moved(ref), getFolderMessages(accountId, ref));
+					replaceFolderMessages(accountId, ref, []);
+				}
+				return HttpResponse.json(
+					fixtureState.foldersByAccount[accountId].find((item) => item.folderRef === renamedRef)
+				);
+			});
+		}
+		if (segments[3] === 'delete-preview') {
+			const folderRef = new URL(request.url).searchParams.get('folderRef') ?? '';
+			const messageCount = getFolderMessages(accountId, folderRef).length;
+			return (
+				undeletable(folderRef) ??
+				HttpResponse.json({
+					messageCount,
+					uidValidity: 1,
+					uidNext: messageCount + 1,
+					messagesKept: false
+				})
+			);
+		}
+		if (segments[3] === 'delete') {
+			return request.json().then((body) => {
+				const { folderRef } = body as DeleteFolderRequest;
+				const refused = undeletable(folderRef);
+				if (refused) return refused;
+				for (const message of getFolderMessages(accountId, folderRef)) {
+					removeMessageEverywhere(message.stableId);
+				}
+				fixtureState.foldersByAccount[accountId] = all.filter(
+					(item) => item.folderRef !== folderRef
+				);
+				return noContent();
+			});
 		}
 	}
 

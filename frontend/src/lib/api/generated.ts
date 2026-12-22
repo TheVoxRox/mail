@@ -14,6 +14,10 @@ export type FolderResponse = Schema<'FolderResponse'>;
 export type FolderEmptyPreviewResponse = Schema<'FolderEmptyPreviewResponse'>;
 export type EmptyFolderRequest = Schema<'EmptyFolderRequest'>;
 export type EmptyFolderResponse = Schema<'EmptyFolderResponse'>;
+export type CreateFolderRequest = Schema<'CreateFolderRequest'>;
+export type RenameFolderRequest = Schema<'RenameFolderRequest'>;
+export type FolderDeletePreviewResponse = Schema<'FolderDeletePreviewResponse'>;
+export type DeleteFolderRequest = Schema<'DeleteFolderRequest'>;
 
 export type MailRequest = Schema<'MailRequest'>;
 export type DraftRequest = Schema<'DraftRequest'>;

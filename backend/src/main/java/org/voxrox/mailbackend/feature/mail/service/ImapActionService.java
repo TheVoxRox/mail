@@ -23,7 +23,6 @@ import org.eclipse.angus.mail.iap.CommandFailedException;
 import org.eclipse.angus.mail.iap.ProtocolException;
 import org.eclipse.angus.mail.iap.Response;
 import org.eclipse.angus.mail.imap.IMAPFolder;
-import org.eclipse.angus.mail.imap.protocol.Status;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -63,9 +62,6 @@ public class ImapActionService {
      * them: the same command meets the same limit next time.
      */
     private static final Set<String> TRANSIENT_NO_CODES = Set.of("UNAVAILABLE", "SERVERBUG", "INUSE");
-
-    /** What the preview of emptying a folder asks the server's STATUS for. */
-    private static final String[] EMPTY_PREVIEW_ITEMS = {"MESSAGES", "UIDNEXT", "UIDVALIDITY"};
 
     /**
      * Messages one selection of a folder being emptied removes at most, whatever
@@ -681,30 +677,8 @@ public class ImapActionService {
      */
     public FolderEmptyPreviewResponse previewEmptyFolder(Long accountId, String folderName) {
         return Objects.requireNonNull(connectionManager.executeWithLock(accountId, Lane.INTERACTIVE, store -> {
-            Folder folder = store.getFolder(folderName);
-            if (!folder.exists()) {
-                throw new ResourceNotFoundException("Folder '" + folderName + "' was not found on the server.",
-                        "error.folder.notFoundOnServer");
-            }
-            if (!(folder instanceof IMAPFolder imapFolder)) {
-                throw new MailOperationException(ErrorCode.INTERNAL_ERROR,
-                        "Folder " + folderName + " is not an IMAP folder.");
-            }
-            Status status;
-            try {
-                status = (Status) imapFolder
-                        .doCommand(protocol -> protocol.status(imapFolder.getFullName(), EMPTY_PREVIEW_ITEMS));
-            } catch (MessagingException e) {
-                throw new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR,
-                        "STATUS of folder " + folderName + " failed", e);
-            }
-            // Angus leaves an item the server did not report at -1.
-            if (status == null || status.total < 0 || status.uidnext <= 0 || status.uidvalidity <= 0) {
-                throw new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR,
-                        "The server did not report the message count, UIDNEXT and UIDVALIDITY of folder " + folderName
-                                + ".");
-            }
-            return new FolderEmptyPreviewResponse(status.total, status.uidvalidity, status.uidnext);
+            ImapFolderStatus status = ImapFolderStatus.of(ImapFolderStatus.requireFolder(store, folderName));
+            return new FolderEmptyPreviewResponse(status.messageCount(), status.uidValidity(), status.uidNext());
         }));
     }
 

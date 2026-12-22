@@ -12,6 +12,7 @@
 	import ErrorRemedyLink from '#lib/components/ErrorRemedyLink.svelte';
 	import SearchBar from '#lib/components/SearchBar.svelte';
 	import AccountSwitcher from '#lib/components/AccountSwitcher.svelte';
+	import FolderActionsMenu from '#lib/components/sidebar/FolderActionsMenu.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { SidebarNavItem, sidebarNavBadge } from '#lib/components/ui/sidebar-nav-item/index.js';
@@ -132,6 +133,10 @@
 	{#if $activeAccount}
 		<div class="mt-3">
 			<SearchBar />
+		</div>
+		<!-- Ahead of the folders and outside their <nav>, which holds links only. -->
+		<div class="mt-2">
+			<FolderActionsMenu accountId={$activeAccount.id} current={$folders.find(isActive)} />
 		</div>
 	{/if}
 {/snippet}

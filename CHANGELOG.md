@@ -21,6 +21,16 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Backend
 
+- Your own folders can be created, renamed and deleted in the app. It used to
+  send you to the provider's webmail for that. The menu "Akce se složkou" in the
+  mail pane, ahead of the folders, makes a new folder and, for the folder you
+  have open, a new one inside it, another name, or deletes it; the command
+  palette offers the same. A renamed folder keeps its downloaded mail. Before
+  deleting, the app says how many messages go with the folder, and it deletes
+  nothing when the folder changed in the meantime, has folders inside it, or a
+  message is still being moved out of it. The system folders cannot be renamed
+  or deleted (docs/DECISIONS.md, "The folders are changed from one menu in the
+  mail pane"; IMAP/SMTP audit 2.15, API surface audit 1.44) (#973).
 - New mail in the Inbox is downloaded and announced within about half a
   minute of arriving, where the server supports IMAP IDLE (Gmail and Outlook
   do, Seznam does not), instead of at the next five-minute sync, which came on average two and a half minutes

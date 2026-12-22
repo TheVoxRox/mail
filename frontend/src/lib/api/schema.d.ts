@@ -145,6 +145,50 @@ export interface paths {
 		 */
 		get: operations['listFolders'];
 		put?: never;
+		/**
+		 * Create a folder
+		 * @description Creates a folder at the top level, or under parentRef, and returns it as the folder list shows it. Runs on the mail server before it answers.
+		 */
+		post: operations['createFolder'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/accounts/{accountId}/folders/delete': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Delete a folder
+		 * @description Deletes one of the user's own folders with every message in it, on the mail server and then locally. On Gmail a folder is a label, and its messages stay in All Mail. A folder with a role or with subfolders cannot be deleted.
+		 */
+		post: operations['deleteFolder'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/accounts/{accountId}/folders/delete-preview': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Preview deleting a folder
+		 * @description Asks the mail server how many messages the folder holds, with its UIDVALIDITY and UIDNEXT, and says whether the messages outlive it. The client shows the count in its confirmation and sends all three numbers back to the delete endpoint.
+		 */
+		get: operations['previewDeleteFolder'];
+		put?: never;
 		post?: never;
 		delete?: never;
 		options?: never;
@@ -186,6 +230,26 @@ export interface paths {
 		get: operations['previewEmptyFolder'];
 		put?: never;
 		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/accounts/{accountId}/folders/rename': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Rename a folder
+		 * @description Gives one of the user's own folders a new name where it stands; the folders below it go with it, and so do their local copies. Returns the folder under its new folderRef. A folder with a role cannot be renamed. Runs on the mail server before it answers.
+		 */
+		post: operations['renameFolder'];
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -1225,6 +1289,40 @@ export interface components {
 			 */
 			unreadCount?: number;
 		};
+		CreateFolderRequest: {
+			/**
+			 * @description Name of the new folder, without its parents.
+			 * @example Faktury
+			 */
+			name: string;
+			/** @description folderRef of the folder the new one goes under; null or absent for a top-level folder. */
+			parentRef?: string | null;
+		};
+		DeleteFolderRequest: {
+			/**
+			 * @description Opaque reference to the folder to delete, obtained from the folder list.
+			 * @example Faktury
+			 */
+			folderRef: string;
+			/**
+			 * Format: int32
+			 * @description messageCount from the preview.
+			 * @example 42
+			 */
+			messageCount: number;
+			/**
+			 * Format: int64
+			 * @description uidNext from the preview.
+			 * @example 1234
+			 */
+			uidNext: number;
+			/**
+			 * Format: int64
+			 * @description uidValidity from the preview.
+			 * @example 1700000000
+			 */
+			uidValidity: number;
+		};
 		DraftRequest: {
 			attachments?: components['schemas']['AttachmentRequest'][];
 			bcc?: string;
@@ -1271,6 +1369,28 @@ export interface components {
 			 * @example 0
 			 */
 			unreadCount: number;
+		};
+		FolderDeletePreviewResponse: {
+			/**
+			 * Format: int32
+			 * @description Messages in the folder on the server, which the confirmation names.
+			 * @example 42
+			 */
+			messageCount: number;
+			/** @description Whether the messages outlive the folder: on Gmail a folder is a label, and its messages stay in All Mail. */
+			messagesKept: boolean;
+			/**
+			 * Format: int64
+			 * @description The folder's UIDNEXT, sent back with the confirmed request.
+			 * @example 1234
+			 */
+			uidNext: number;
+			/**
+			 * Format: int64
+			 * @description The folder's UIDVALIDITY, sent back with the confirmed request.
+			 * @example 1700000000
+			 */
+			uidValidity: number;
 		};
 		FolderEmptyPreviewResponse: {
 			/**
@@ -1502,6 +1622,18 @@ export interface components {
 			 * @example newsletter@example.com
 			 */
 			senderEmail: string;
+		};
+		RenameFolderRequest: {
+			/**
+			 * @description Opaque reference to the folder to rename, obtained from the folder list.
+			 * @example Faktury
+			 */
+			folderRef: string;
+			/**
+			 * @description The new name, without the folder's parents.
+			 * @example Faktury 2026
+			 */
+			name: string;
 		};
 		SendAcceptedResponse: {
 			/**
@@ -2093,6 +2225,229 @@ export interface operations {
 			};
 		};
 	};
+	createFolder: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				accountId: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['CreateFolderRequest'];
+			};
+		};
+		responses: {
+			/** @description The new folder. */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'*/*': components['schemas']['FolderResponse'];
+				};
+			};
+			/** @description Invalid input (validation error). */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+			/** @description Missing or invalid X-API-KEY. */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+			/** @description No such account, or the parent folder no longer exists on the server. */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'*/*': components['schemas']['FolderResponse'];
+				};
+			};
+			/** @description The mail server refused to create the folder. */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'*/*': components['schemas']['FolderResponse'];
+				};
+			};
+			/** @description Internal server error. */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+			/** @description IMAP/SMTP server unavailable (MAIL_CONNECTION_ERROR). */
+			503: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+		};
+	};
+	deleteFolder: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				accountId: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['DeleteFolderRequest'];
+			};
+		};
+		responses: {
+			/** @description The folder was deleted. */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Invalid input (validation error). */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+			/** @description Missing or invalid X-API-KEY. */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+			/** @description No such account, or the folder no longer exists on the server. */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description The folder changed since the preview, is being synced, a move out of it or into it still waits for the server, or the mail server refused; nothing was deleted. */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Internal server error. */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+			/** @description IMAP/SMTP server unavailable (MAIL_CONNECTION_ERROR). */
+			503: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+		};
+	};
+	previewDeleteFolder: {
+		parameters: {
+			query: {
+				folderRef: string;
+			};
+			header?: never;
+			path: {
+				accountId: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description What deleting the folder would take with it. */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'*/*': components['schemas']['FolderDeletePreviewResponse'];
+				};
+			};
+			/** @description The folderRef is blank or too long, or the folder has a role or subfolders. */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'*/*': components['schemas']['FolderDeletePreviewResponse'];
+				};
+			};
+			/** @description Missing or invalid X-API-KEY. */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+			/** @description No such account, or the folder no longer exists on the server. */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'*/*': components['schemas']['FolderDeletePreviewResponse'];
+				};
+			};
+			/** @description Internal server error. */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+			/** @description IMAP/SMTP server unavailable (MAIL_CONNECTION_ERROR). */
+			503: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+		};
+	};
 	emptyFolder: {
 		parameters: {
 			query?: never;
@@ -2220,6 +2575,86 @@ export interface operations {
 				};
 				content: {
 					'*/*': components['schemas']['FolderEmptyPreviewResponse'];
+				};
+			};
+			/** @description Internal server error. */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+			/** @description IMAP/SMTP server unavailable (MAIL_CONNECTION_ERROR). */
+			503: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+		};
+	};
+	renameFolder: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				accountId: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RenameFolderRequest'];
+			};
+		};
+		responses: {
+			/** @description The folder under its new name. */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'*/*': components['schemas']['FolderResponse'];
+				};
+			};
+			/** @description Invalid input (validation error). */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+			/** @description Missing or invalid X-API-KEY. */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ProblemDetail'];
+				};
+			};
+			/** @description No such account, or the folder no longer exists on the server. */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'*/*': components['schemas']['FolderResponse'];
+				};
+			};
+			/** @description The folder is being synced, or the mail server refused; nothing was renamed. */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'*/*': components['schemas']['FolderResponse'];
 				};
 			};
 			/** @description Internal server error. */

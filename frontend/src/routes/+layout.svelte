@@ -86,6 +86,7 @@
 	 */
 	let CommandPaletteComp = $state<Component | null>(null);
 	let ConfirmDialogComp = $state<Component | null>(null);
+	let FolderNameDialogComp = $state<Component | null>(null);
 	let UpdatePromptDialogComp = $state<Component | null>(null);
 	let UpdateFailureDialogComp = $state<Component | null>(null);
 	/*
@@ -429,6 +430,9 @@
 		void import('#lib/components/ConfirmDialog.svelte').then(
 			(m) => (ConfirmDialogComp = m.default as Component)
 		);
+		void import('#lib/components/FolderNameDialog.svelte').then(
+			(m) => (FolderNameDialogComp = m.default as Component)
+		);
 		void import('#lib/components/UpdatePromptDialog.svelte').then(
 			(m) => (UpdatePromptDialogComp = m.default as Component)
 		);
@@ -710,6 +714,9 @@
 	{/if}
 	{#if ConfirmDialogComp}
 		<ConfirmDialogComp />
+	{/if}
+	{#if FolderNameDialogComp}
+		<FolderNameDialogComp />
 	{/if}
 	{#if $printJob && PrintSheetComp}
 		<svelte:boundary onerror={abandonPrintJob}>
