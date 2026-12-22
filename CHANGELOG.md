@@ -289,6 +289,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over the rest of the fix of a print cut short (#1190):
+  content rendering audit 2.19 and updater audit 1.42 are re-verified against
+  `1daae33c`, clearing both acknowledgements. No security finding, and the fix
+  holds. Two older defects of printing are recorded and not fixed: an open message
+  loses its end on A4 when the reading pane is wider than the paper, and a body that
+  never measures itself prints cut (#1193).
 - The independent pass over the fix of a print cut short (#1188): content
   rendering audit 2.17 and updater audit 1.40 are re-verified against `2a79678f`,
   clearing both acknowledgements. No security finding. One claim is corrected: a
