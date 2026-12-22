@@ -1159,7 +1159,10 @@ public class MailSyncService {
      * <p>
      * The folder is synced under the name its mirror has
      * ({@link SyncStateService#mirrorName}): the watch asks for the Inbox as INBOX,
-     * which the mirror keeps as "Inbox" for an Outlook.com account.
+     * which the mirror keeps as "Inbox" for an Outlook.com account. A new account's
+     * watch starts beside its first pass and can ask before that pass has recorded
+     * the Inbox. Such a request is left out: the pass that records it reads the
+     * Inbox after that, and brings the same mail.
      */
     @Async("mailSyncExecutor")
     @EventListener
@@ -1172,7 +1175,13 @@ public class MailSyncService {
         AccountEntity account = found.get();
         String folderName = event.folderName();
         try {
-            folderName = syncStateService.mirrorName(account.getId(), folderName);
+            Optional<String> mirror = syncStateService.mirrorName(account.getId(), folderName);
+            if (mirror.isEmpty()) {
+                log.debug("{} Requested sync of folder {} for account {} left to the pass that records it first.",
+                        LogCategory.SYNC, folderName, account.getId());
+                return;
+            }
+            folderName = mirror.get();
             syncFolder(account, folderName, false, true);
         } catch (Exception e) {
             log.error("{} Requested sync of folder {} for account {} failed: {}", LogCategory.SYNC, folderName,

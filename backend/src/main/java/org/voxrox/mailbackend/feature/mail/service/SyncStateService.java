@@ -100,16 +100,18 @@ public class SyncStateService {
      * under the name the server lists, and Outlook.com lists it as "Inbox". A cycle
      * asked for under another spelling would start a second mirror of the same
      * folder, one with no role, so mail it downloads would not count as arrived.
-     * Any other name, and an Inbox the sync has not recorded yet, comes back as it
-     * is.
+     * Any other name comes back as it is.
+     * <p>
+     * Empty for the Inbox of an account whose sync has not recorded it yet: only
+     * the listing knows the server's spelling, and guessing INBOX for a new
+     * Outlook.com account would start that second mirror for good.
      */
     @Transactional(readOnly = true)
-    public String mirrorName(Long accountId, String folderName) {
+    public Optional<String> mirrorName(Long accountId, String folderName) {
         if (!FolderConstants.INBOX.equalsIgnoreCase(folderName)) {
-            return folderName;
+            return Optional.of(folderName);
         }
-        List<String> inboxes = syncStateRepository.findFolderNamesByRole(accountId, FolderRole.INBOX);
-        return inboxes.isEmpty() ? folderName : inboxes.getFirst();
+        return syncStateRepository.findFolderNamesByRole(accountId, FolderRole.INBOX).stream().findFirst();
     }
 
     /**

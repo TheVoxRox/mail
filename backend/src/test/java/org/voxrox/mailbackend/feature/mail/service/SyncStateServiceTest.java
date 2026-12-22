@@ -162,23 +162,23 @@ class SyncStateServiceTest {
         void givesTheInboxItsRecordedName() {
             when(syncStateRepository.findFolderNamesByRole(ACCOUNT_ID, FolderRole.INBOX)).thenReturn(List.of("Inbox"));
 
-            assertThat(service.mirrorName(ACCOUNT_ID, "INBOX")).isEqualTo("Inbox");
-            assertThat(service.mirrorName(ACCOUNT_ID, "inbox")).isEqualTo("Inbox");
+            assertThat(service.mirrorName(ACCOUNT_ID, "INBOX")).contains("Inbox");
+            assertThat(service.mirrorName(ACCOUNT_ID, "inbox")).contains("Inbox");
         }
 
         @Test
-        @DisplayName("Keeps INBOX while the sync has recorded no Inbox")
-        void keepsInboxWithNoneRecorded() {
+        @DisplayName("Has no name for INBOX while the sync has recorded no Inbox")
+        void hasNoNameForAnUnrecordedInbox() {
             when(syncStateRepository.findFolderNamesByRole(ACCOUNT_ID, FolderRole.INBOX)).thenReturn(List.of());
 
-            assertThat(service.mirrorName(ACCOUNT_ID, "INBOX")).isEqualTo("INBOX");
+            assertThat(service.mirrorName(ACCOUNT_ID, "INBOX")).isEmpty();
         }
 
         @Test
         @DisplayName("Keeps any other name without asking the database")
         void keepsOtherNames() {
-            assertThat(service.mirrorName(ACCOUNT_ID, "Inbox/Receipts")).isEqualTo("Inbox/Receipts");
-            assertThat(service.mirrorName(ACCOUNT_ID, "Sent")).isEqualTo("Sent");
+            assertThat(service.mirrorName(ACCOUNT_ID, "Inbox/Receipts")).contains("Inbox/Receipts");
+            assertThat(service.mirrorName(ACCOUNT_ID, "Sent")).contains("Sent");
             verify(syncStateRepository, never()).findFolderNamesByRole(any(), any());
         }
     }
