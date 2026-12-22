@@ -22,8 +22,10 @@ const {
 	ensureSidecarMock: vi.fn<() => Promise<void>>(),
 	initSessionMock: vi.fn<(options: { signal: AbortSignal }) => Promise<unknown>>(),
 	readinessMock: vi.fn(async () => {}),
-	loadAccountsMock: vi.fn(async () => {}),
-	loadClientConfigMock: vi.fn(async () => {}),
+	loadAccountsMock: vi.fn<(options?: { signal?: AbortSignal }) => Promise<void>>(async () => {}),
+	loadClientConfigMock: vi.fn<(options?: { signal?: AbortSignal }) => Promise<void>>(
+		async () => {}
+	),
 	updateCheckMock: vi.fn(async () => {}),
 	openStartFolderMock: vi.fn<
 		(options: { onWait: () => void; signal: AbortSignal }) => Promise<void>
@@ -97,8 +99,8 @@ beforeEach(() => {
 	ensureSidecarMock.mockReset().mockResolvedValue(undefined);
 	initSessionMock.mockReset().mockResolvedValue({ baseUrl: 'http://127.0.0.1:1/api' });
 	readinessMock.mockClear();
-	loadAccountsMock.mockClear();
-	loadClientConfigMock.mockClear();
+	loadAccountsMock.mockReset().mockResolvedValue(undefined);
+	loadClientConfigMock.mockReset().mockResolvedValue(undefined);
 	updateCheckMock.mockClear();
 	openStartFolderMock.mockReset().mockResolvedValue(undefined);
 	announcePoliteMock.mockClear();
@@ -183,6 +185,32 @@ describe('bootstrap — the startup update check', () => {
 			({ signal }) =>
 				new Promise((_resolve, reject) => {
 					signal.addEventListener('abort', () => reject(new Error('session load aborted')));
+				})
+		);
+		const { bootstrap, bootState } = await freshModules();
+
+		await expect(bootstrap()).rejects.toThrow('did not start within');
+
+		expect(get(bootState).error?.name).toBe('BootTimeoutError');
+		expect(updateCheckMock).toHaveBeenCalledOnce();
+	});
+
+	/*
+	 * A backend that passed the readiness check and then never answered one of
+	 * the two requests after it: neither has a timeout of its own, so only the
+	 * boot's signal ends the wait (UPDATER_AUDIT §5, the 1.29 observation).
+	 */
+	it.each([
+		['account list', loadAccountsMock],
+		['client config', loadClientConfigMock]
+	])('runs after a boot that times out waiting for the %s', async (_request, loadMock) => {
+		installLocalStorageStub({ 'mail.e2e': '1', 'mail.e2e.bootTimeoutMs': '20' });
+		// What the store does with the boot's signal: the request never
+		// answers, and the store gives up with the signal's reason.
+		loadMock.mockImplementation(
+			({ signal } = {}) =>
+				new Promise((_resolve, reject) => {
+					signal?.addEventListener('abort', () => reject(signal.reason as Error));
 				})
 		);
 		const { bootstrap, bootState } = await freshModules();

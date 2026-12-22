@@ -30,3 +30,27 @@ export function delayWithAbort(ms: number, signal?: AbortSignal): Promise<void> 
 		signal?.addEventListener('abort', onAbort, { once: true });
 	});
 }
+
+/**
+ * Settles as `promise` does, or rejects with `signal.reason` as soon as
+ * `signal` aborts, whichever comes first. For a wait that has to end with the
+ * signal whether or not the work behind it listens: a request handed the same
+ * signal is cancelled by it, but the wait should not depend on every layer
+ * below doing that.
+ *
+ * It rejects where {@link delayWithAbort} resolves, and that is safe here: the
+ * promise it returns is the one the caller awaits, and a rejection of `promise`
+ * that comes after the abort is caught inside, so neither turns into an
+ * unhandled rejection.
+ */
+export function unlessAborted<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+	if (!signal) return promise;
+	return new Promise<T>((resolve, reject) => {
+		const onAbort = () => {
+			reject(signal.reason as Error);
+		};
+		promise.finally(() => signal.removeEventListener('abort', onAbort)).then(resolve, reject);
+		if (signal.aborted) onAbort();
+		else signal.addEventListener('abort', onAbort, { once: true });
+	});
+}

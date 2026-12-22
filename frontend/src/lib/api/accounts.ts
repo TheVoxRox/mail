@@ -9,8 +9,10 @@ import type {
 	AccountUpdateRequest
 } from '#lib/types.js';
 
-export function listAccounts(): Promise<AccountResponse[]> {
-	return api.get<AccountResponse[]>('/accounts');
+export function listAccounts({ signal }: { signal?: AbortSignal } = {}): Promise<
+	AccountResponse[]
+> {
+	return api.get<AccountResponse[]>('/accounts', { signal });
 }
 
 export function getAccount(id: number): Promise<AccountResponse> {
