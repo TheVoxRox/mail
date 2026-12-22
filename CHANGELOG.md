@@ -225,6 +225,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- A new account no longer gets a second copy of its Inbox where the server
+  lists it as "Inbox", as Outlook.com does: the Inbox watch could ask for a
+  sync before the account's first one had recorded the folder, and that
+  request is now left to the first sync. No release carried the watch
+  (IMAP/SMTP audit 2.12) (#1178).
 - The independent pass over the mail changes since 2026-12-16: IMAP/SMTP audit
   2.11 re-verifies 2.9, 2.10, #1140 and #1146 against `cabd7886`, clearing
   four acknowledgements. No finding; two claims corrected and four Low items

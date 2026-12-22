@@ -830,13 +830,14 @@ class MailSyncServiceTest {
         void activeAccount() {
             account.setActive(true);
             lenient().when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
-            lenient().when(syncStateService.mirrorName(eq(ACCOUNT_ID), any())).thenAnswer(call -> call.getArgument(1));
+            lenient().when(syncStateService.mirrorName(eq(ACCOUNT_ID), any()))
+                    .thenAnswer(call -> Optional.of(call.getArgument(1)));
         }
 
         @Test
         @DisplayName("syncs the Inbox under the name its mirror has, not the INBOX the watch asks for")
         void syncsTheInboxUnderItsMirrorName() {
-            when(syncStateService.mirrorName(ACCOUNT_ID, "INBOX")).thenReturn("Inbox");
+            when(syncStateService.mirrorName(ACCOUNT_ID, "INBOX")).thenReturn(Optional.of("Inbox"));
             when(lockManager.tryLockFolderOrRunAfter(ACCOUNT_ID, "Inbox")).thenReturn(true);
 
             service.onFolderCycleRequested(new FolderCycleRequestedEvent(ACCOUNT_ID, "INBOX"));
@@ -845,6 +846,17 @@ class MailSyncServiceTest {
                     any());
             verify(lockManager, never()).tryLockFolderOrRunAfter(ACCOUNT_ID, "INBOX");
             verify(lockManager).unlockFolder(ACCOUNT_ID, "Inbox");
+        }
+
+        @Test
+        @DisplayName("left to the pass while no sync has recorded the Inbox, whose name the server may spell another way")
+        void leftToThePassWhileTheInboxIsNotRecorded() {
+            when(syncStateService.mirrorName(ACCOUNT_ID, "INBOX")).thenReturn(Optional.empty());
+
+            service.onFolderCycleRequested(new FolderCycleRequestedEvent(ACCOUNT_ID, "INBOX"));
+
+            verifyNoInteractions(imapFolderService, lockManager);
+            verify(syncStateService, never()).getOrCreateState(any(), any(), any());
         }
 
         @Test

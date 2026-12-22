@@ -49,9 +49,10 @@ import org.jspecify.annotations.Nullable;
  * the test hands it during one ({@link #offerIdle}), answers the end of one
  * late or never ({@link #answerIdleEndAfter}), or ends the session under a
  * folder open ({@link #endSessionAtNextOpen}). The mailbox it describes is
- * always INBOX, empty unless the lines say otherwise; every command it does not
- * know gets a plain {@code OK}, which is enough for the handful the backend
- * sends around a sync.
+ * always INBOX, in whichever case the test lists it ({@link #listInboxAs}),
+ * empty unless the lines say otherwise; every command it does not know gets a
+ * plain {@code OK}, which is enough for the handful the backend sends around a
+ * sync.
  */
 final class HostileImapServer implements AutoCloseable {
 
@@ -65,6 +66,7 @@ final class HostileImapServer implements AutoCloseable {
     private final @Nullable SSLSocketFactory startTls;
     private final Set<Socket> open = ConcurrentHashMap.newKeySet();
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
+    private volatile String inboxName = "INBOX";
     private volatile List<String> openResponse = List.of();
     private volatile int uidListing;
     private volatile boolean uidListingOneMessage;
@@ -115,6 +117,15 @@ final class HostileImapServer implements AutoCloseable {
 
     int port() {
         return server.getLocalPort();
+    }
+
+    /**
+     * The spelling every later LIST and LSUB gives the Inbox, INBOX until a test
+     * says otherwise; Outlook.com's is "Inbox". The name means the same folder in
+     * any case (RFC 3501, section 5.1).
+     */
+    void listInboxAs(String name) {
+        inboxName = name;
     }
 
     /**
@@ -395,7 +406,7 @@ final class HostileImapServer implements AutoCloseable {
                     "LSUB" ->
                 List.of(arguments.endsWith("\"\"")
                         ? "* " + command + " (\\Noselect) \"/\" \"\""
-                        : "* " + command + " (\\HasNoChildren) \"/\" INBOX", tag + " OK done");
+                        : "* " + command + " (\\HasNoChildren) \"/\" " + inboxName, tag + " OK done");
             case "STATUS" ->
                 List.of("* STATUS INBOX (MESSAGES 0 RECENT 0 UIDNEXT 1 UIDVALIDITY 1 UNSEEN 0)", tag + " OK done");
             case "EXAMINE", "SELECT" -> {

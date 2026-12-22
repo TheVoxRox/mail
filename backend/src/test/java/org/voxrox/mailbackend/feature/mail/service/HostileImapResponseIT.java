@@ -41,6 +41,7 @@ import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
 import org.voxrox.mailbackend.feature.account.service.AccountService;
 import org.voxrox.mailbackend.feature.mail.event.FolderCycleRequestedEvent;
+import org.voxrox.mailbackend.feature.mail.repository.FolderSyncStateRepository;
 import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
 
 /**
@@ -123,6 +124,8 @@ class HostileImapResponseIT {
     private InboxIdleService inboxIdleService;
     @Autowired
     private CycleRequests cycleRequests;
+    @Autowired
+    private FolderSyncStateRepository syncStates;
 
     /** The cycles of the Inbox the watch asks for (#971). */
     @TestConfiguration
@@ -140,6 +143,7 @@ class HostileImapResponseIT {
 
     @BeforeEach
     void setUp() {
+        SERVER.listInboxAs("INBOX");
         SERVER.answerOpenWith();
         SERVER.listUids(0);
         SERVER.padUidListingWith();
@@ -755,6 +759,51 @@ class HostileImapResponseIT {
             inboxIdleService.stop(account.getId());
             awaitWithin(() -> !inboxIdleService.isWatching(account.getId()), "the watch to end");
         }
+    }
+
+    /**
+     * IMAP/SMTP audit 2.11. The scheduler starts a new account's watch beside its
+     * first pass, so the watch can ask for a cycle before that pass has recorded
+     * the Inbox. Run under INBOX, that cycle made a second mirror on a server that
+     * lists the Inbox as "Inbox", as Outlook.com does, and nothing removed it.
+     */
+    @Test
+    @DisplayName("A watch that asks before the first pass leaves the Inbox to the pass, and one mirror of it")
+    void aWatchAheadOfTheFirstPassMakesNoSecondInbox() throws Exception {
+        String email = "first-watch-it@example.test";
+        MailServerSettings server = new MailServerSettings("127.0.0.1", SERVER.port(), true);
+        accountService.createAccount(
+                new AccountCreateRequest("First watch IT", null, email, null, server, server, "user", "password"));
+        AccountEntity added = accountRepository.findByEmail(email).orElseThrow();
+        SERVER.listInboxAs("Inbox");
+        SERVER.offerIdle();
+        int idles = SERVER.idlesStarted();
+        try {
+            inboxIdleService.watch(List.of(added));
+            awaitWithin(
+                    () -> SERVER.idlesStarted() > idles && cycleRequests.requests.stream()
+                            .anyMatch(request -> request.accountId().equals(added.getId())),
+                    "the watch to ask for a cycle");
+            // Room for a cycle that should not run; one takes milliseconds here.
+            Thread.sleep(1_000);
+            assertThat(mirrorsOf(added)).as("mirrors before the first pass").isEmpty();
+
+            MailSyncService direct = AopTestUtils.getUltimateTargetObject(mailSyncService);
+            direct.syncAllFolders(added, SyncTrigger.SCHEDULED);
+
+            assertThat(mirrorsOf(added)).as("mirrors after it").containsExactly("Inbox INBOX");
+        } finally {
+            SERVER.offerNoIdle();
+            inboxIdleService.stop(added.getId());
+            awaitWithin(() -> !inboxIdleService.isWatching(added.getId()), "the watch to end");
+            accountService.deleteAccount(added.getId());
+        }
+    }
+
+    /** The name and the role of each folder the account has a mirror of. */
+    private List<String> mirrorsOf(AccountEntity owner) {
+        return syncStates.findByAccountId(owner.getId()).stream()
+                .map(state -> state.getFolderName() + " " + state.getRole()).toList();
     }
 
     private static long usedHeapAfterGc() throws InterruptedException {
