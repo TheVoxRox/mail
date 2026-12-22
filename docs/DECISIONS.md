@@ -732,11 +732,13 @@ else.
   of three test messages over IDLE within a second of receiving it. That run
   also found the cycle the watch asked for syncing a second copy of the Inbox,
   which announces nothing, so Outlook.com mail was announced only by the pass;
-  #1140 fixed it. Measured again 2026-12-19 on the dev build with #1140 to
-  #1142, three more test messages each reached the Windows notification 3.0
-  to 3.7 seconds after Outlook.com announced it, the two-second debounce
-  included, against 82 to 293 seconds through the pass before; each went to
-  the Inbox's own mirror and nothing to a second one.
+  #1140 fixed it for an account whose Inbox a sync has already recorded (a new
+  account can still get the second copy, IMAP/SMTP audit 2.11). Measured
+  again 2026-12-19 on the dev build with #1140 to #1142, three more test
+  messages each reached the Windows notification 3.0 to 3.7 seconds after
+  Outlook.com announced it, the two-second debounce included, against 82 to
+  293 seconds through the pass before; each went to the Inbox's own mirror and
+  nothing to a second one.
 - **No read timeout of its own.** The issue expected one longer than the
   re-issue interval; Angus 2.0.5 already ignores a read timeout while an IDLE
   runs (read from its bytecode, held by `InboxIdleGreenMailIT`). So the IDLE

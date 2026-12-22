@@ -225,6 +225,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over the mail changes since 2026-12-16: IMAP/SMTP audit
+  2.11 re-verifies 2.9, 2.10, #1140 and #1146 against `cabd7886`, clearing
+  four acknowledgements. No finding; two claims corrected and four Low items
+  recorded, the one to fix before a release being the second copy of the Inbox
+  a new account can still get. A new test holds the end of every IDLE after a
+  connection's first, which none did (#1177).
 - Tests now hold the boot's readiness check to the boot's timeout. Its request
   has no timeout of its own, so only the boot's signal ends one that is never
   answered, and no test noticed when that signal was taken away. The updater
