@@ -116,5 +116,16 @@
         "note": "#1145: SmtpMessageService moved under feature/mail/service, and ImapAppendService in its javadoc alone. After a delivered send, the Sent append runs only when AccountService.serverFilesSentCopy says the account's servers do not file a copy themselves: it reads the name of the provider the account was set up from (AccountRepository.findProviderName, a JPQL projection) against MailProviderCatalog, where Google and Microsoft carry filesSentCopy, and is asked before the send, so a failure to read it fails the send before anything is delivered. For Google and Microsoft accounts one IMAP APPEND per send goes away; the SMTP send, the append itself (role resolution, the best-effort contract, the Seen flag) and the draft's delete after a send are unchanged, and Seznam and accounts with their own server settings keep the append. The audit's 'Sent's where a sent copy is appended' holds wherever one is. No connection, lane, timeout, bound, budget, credential or TLS path moves, and no IMAP command is added. Every changed line was read. Verdict unchanged."
       }
     ]
+  },
+  "docs/UPDATER_AUDIT.md": {
+    "reviewedTrees": {
+      "frontend/src/lib/bootstrap.ts": "792576e291102de981b8a52272098fb7de1b752a"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-22",
+        "note": "Recorded in the audit itself as v1.30 (#1171), which closes the observation of the 1.29 pass. bootstrap.ts is byte-identical to b228af5f but for runBootstrap passing { signal } to loadClientConfig and loadAccounts, and the comment above them saying why. The two stores, the API wrappers and lib/delay.ts, where they give up on the wait, are outside Code paths; the boot's catch, the generation guards, the once-per-process guard inside checkForUpdateAndPrompt and the call sites of the startup check are unchanged, so a boot stalled on either request fails with BootTimeoutError and reaches the check by the path v1.17 made. updates.ts, the shell commands, capabilities, tauri.conf.json and the release workflows are untouched: section 1's surface, the pin, the endpoints and the check's egress are what they were. Written by the session that made the change; the audit waits for its pass. Verdict stays PASS."
+      }
+    ]
   }
 }

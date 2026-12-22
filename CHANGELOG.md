@@ -161,6 +161,16 @@ Entries before 2026-09-17 predate that split and are left as written.
   over the loading screen. What NVDA may still say once, the browser pane
   ("Obsah webu"), comes from the WebView2 engine; the page's address it read
   too is gone with #1168 (#1162, #1166).
+- A start that stalls once the mail service is up now ends on the error
+  screen after a minute, as every other stalled start does, instead of
+  loading for good. The minute did not reach the wait for the app's limits
+  and for the account list, and neither request gives up by itself, so a mail
+  service that answered its first check and then never answered one of those
+  two kept the loading screen up with no end. The update check that also runs
+  after a failed start never came either, which left an installation whose
+  release stalls there no way to receive the fix but a manual download. Now
+  the error screen comes with **Zkusit znovu**, **Restartovat službu pošty**
+  and **Zkontrolovat aktualizace**, and the startup update check runs (#1171).
 
 ### Tauri / Release
 
@@ -211,6 +221,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The updater audit's 1.30 closes the observation 1.29 recorded: the boot's
+  timeout now reaches the client-config and account-list requests, so the
+  startup update check runs after a boot that would otherwise never end. The
+  change to `bootstrap.ts` is recorded in the audit's ledger and waits for its
+  pass, with the anchor at `b228af5f` (#1171).
 - The updater audit is re-verified at 1.29 against `b228af5f`, the pass over
   #1047 to #1168, which clears its six acknowledgements before the cap of
   eight. No finding, and the four `v0.2.2` releases are signed by the new key;
