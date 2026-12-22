@@ -48,17 +48,6 @@
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
   ],
-  "docs/API_SURFACE_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/core/diagnostic": "c3b01275ed593e8d31242307f947b16a2cf39cf2"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-22",
-        "note": "The fix of A10 (1.42, #1182): ClientErrorReportService alone moved under core/diagnostic. A field of a client error report loses the query and fragment of every URL or path in it, before the redactor and before the cut, so a request that failed on the connection is logged without the address or search its URL carried. The redactor, the bounds, the rate limit and the route cut do not change; no endpoint, request or response field, validation rule, authentication rule or error path moves. Every changed line was read by the session that wrote it; the independent pass is still to come. Verdict unchanged."
-      }
-    ]
-  },
   "docs/CONTENT_RENDERING_AUDIT.md": {
     "reviewedTrees": {
       "frontend/src/lib/mail/mailFrame.ts": "a88e794c6b1e5565cb44a3495a31a934387a3c34",

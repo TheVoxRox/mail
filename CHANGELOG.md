@@ -249,6 +249,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over the fix of A10 (#1182): API audit 1.43 is re-verified
+  against `57bac26f`, clearing its acknowledgement. The fix is confirmed with no
+  finding; four claims of the audit are corrected (#1183).
 - The independent pass over the log hygiene fixes of #1181: OAuth audit 1.13 and
   API audit 1.41 are re-verified against `35c76331`, clearing six
   acknowledgements. One Low finding, the query of a URL in a client error report
