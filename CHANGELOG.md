@@ -249,6 +249,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over the audits still carrying acknowledgements: content
+  rendering 2.9, crypto and storage 1.4 and IMAP/SMTP 2.14 are re-verified,
+  clearing all four, and the updater audit's 1.34 confirms the tests of 1.33. No
+  security finding. One functional finding, open (F7): in an installed app the
+  app's own content policy blocks the script that relays keys and links out of a
+  message body, and the remote images the user asked to load.
 - The independent pass over the fix of A10 (#1182): API audit 1.43 is re-verified
   against `57bac26f`, clearing its acknowledgement. The fix is confirmed with no
   finding; four claims of the audit are corrected (#1183).

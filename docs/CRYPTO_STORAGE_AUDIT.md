@@ -2,14 +2,14 @@
 
 |                    |                                                                                                                                                                                                                                                                                                                                                                |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Version**        | 1.3                                                                                                                                                                                                                                                                                                                                                            |
-| **Date**           | 2026-11-09                                                                                                                                                                                                                                                                                                                                                     |
-| **Applies to**     | VoxRox Mail V0.2.0-beta.3 (`63159d4`), which under `Code paths` lacks only one javadoc sentence of `AotTrainingExitListener` (#866)                                                                                                                                                                                                                            |
-| **Audited commit** | `dc44cd5` (re-verified 2026-11-09, clearing five acknowledgements; 1.1/1.2 anchor: `cad05cb`, re-verified 2026-08-08, recorded pre-squash as `5799e8b`; 1.0 baseline: `d55b753`)                                                                                                                                                                               |
+| **Version**        | 1.4                                                                                                                                                                                                                                                                                                                                                            |
+| **Date**           | 2026-12-22                                                                                                                                                                                                                                                                                                                                                     |
+| **Applies to**     | VoxRox Mail v0.2.2 (`1fae3172`), which is identical to the audited commit under `Code paths`                                                                                                                                                                                                                                                                   |
+| **Audited commit** | `d5fa826c`, the squash commit of #1003 on `main`, its last change under `Code paths` (re-verified 2026-12-22, clearing one acknowledgement; 1.3 anchor: `dc44cd5`, re-verified 2026-11-09, clearing five; 1.1/1.2 anchor: `cad05cb`, re-verified 2026-08-08, recorded pre-squash as `5799e8b`; 1.0 baseline: `d55b753`)                                        |
 | **Code paths**     | `backend/src/main/java/org/voxrox/mailbackend/core/security/CryptoService.java`, `backend/src/main/java/org/voxrox/mailbackend/core/security/CryptoProperties.java`, `backend/src/main/java/org/voxrox/mailbackend/core/security/secret`, `backend/src/main/java/org/voxrox/mailbackend/core/init`, `backend/src/main/java/org/voxrox/mailbackend/core/backup` |
-| **Auditor**        | 1.3 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read (#469, #698, #816, #819, #866); 1.0 to 1.2 Claude (Fable 5) + owner review                                                                                                                                                                                                  |
+| **Auditor**        | 1.4 re-verified by Claude Opus 5.6, a session that wrote none of the delta it read (#906, #1003); 1.3 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read (#469, #698, #816, #819, #866); 1.0 to 1.2 Claude (Fable 5) + owner review                                                                                                |
 | **Subsystem**      | Credential crypto + local filesystem — Boundary 5 of [SECURITY_THREAT_MODEL.md](../SECURITY_THREAT_MODEL.md)                                                                                                                                                                                                                                                   |
-| **Verdict**        | **Security: PASS** — re-verified against `dc44cd5` (no exploitable finding, no code change). 1.3 corrects three §1 claims that did not hold as written since 1.0; none of them moves the verdict.                                                                                                                                                              |
+| **Verdict**        | **Security: PASS** — re-verified against `d5fa826c` (no exploitable finding, no code change). 1.3 corrected three §1 claims that did not hold as written since 1.0; none of them moved the verdict.                                                                                                                                                            |
 
 Focused verification audit of the boundary **"filesystem ↔ sidecar"**: every
 mitigation claimed by the Boundary 5 STRIDE rows was traced to its code path,
@@ -116,6 +116,23 @@ and [WindowsDpapiSecretStore](../backend/src/main/java/org/voxrox/mailbackend/co
 - [backend/SECURITY_RELEASE_CHECK.md](../backend/SECURITY_RELEASE_CHECK.md) — per-release security gate.
 
 ## 5. Change log
+
+- **1.4** (2026-12-22) — **re-verified against `d5fa826c`**, the squash commit of
+  #1003, clearing the one acknowledgement recorded since `dc44cd5`. The delta is
+  two changes, every line read: `HandshakeService` lists the checksum of every
+  applied migration in `app_started` (#1003), and one comment in `SecretStore`
+  (#906). The new field holds version numbers and integers from Flyway's own
+  table, no key material, and it is built after `session.json` and `.ready` are
+  written. Everything else under `Code paths` is byte-identical to `dc44cd5`;
+  `CryptoService`, `StorageContextInitializer` and the secret stores were read
+  again against §1 and §2, and every claim holds. The rule was the default of
+  AUDIT_GUIDE §5. Run: `CryptoServiceTest`, `StorageContextInitializerTest`,
+  `DatabaseBackupServiceTest` and `HandshakeServiceTest` pass with nothing
+  skipped. Seen to fail: `pinnedCiphertextStillDecrypts` with the PBKDF2 count at
+  700,000 and with the GCM tag at 120 bits, and
+  `appStartedListsTheChecksumOfEveryAppliedMigration` with only the newest
+  migration listed. The real DPAPI store was not run again; 1.3 did, on the same
+  code. No finding, no claim corrected. Verdict unchanged (**PASS**).
 
 - **1.3** (2026-11-09) — re-verified against `dc44cd5`, clearing the five
   acknowledgements recorded since `cad05cb` (#469, #698, #816, #819, #866)
