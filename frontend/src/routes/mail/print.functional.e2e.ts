@@ -380,6 +380,78 @@ test.describe('Tisk vybraných zpráv', () => {
 		expect(await prints(page)).toEqual([]);
 	});
 
+	/*
+	 * The engine may run the body's frame in a process of its own and load its
+	 * document before the frame has its size, so the first measurement says 0, or
+	 * the height the text has at no width. Full Edge does it under load and the
+	 * headless shell never did, so the late size is staged here: for its first
+	 * moments the frame's document reads as it does in Edge, and its
+	 * ResizeObserver never runs, as it does not in a frame off screen. A sheet
+	 * that waits out its five seconds, or prints the early height, fails.
+	 */
+	for (const early of [0, 120]) {
+		test(`tisk počká, až rámec dostane šířku, i když se do té doby měří na ${early} px`, async ({
+			page
+		}) => {
+			await page.addInitScript((earlyHeight) => {
+				if (window === window.top) return;
+				const ready = performance.now() + 150;
+				const late = (target: object, name: string, before: number) => {
+					let owner = target;
+					while (!Object.getOwnPropertyDescriptor(owner, name)) {
+						owner = Object.getPrototypeOf(owner) as object;
+					}
+					const get = Object.getOwnPropertyDescriptor(owner, name)?.get;
+					Object.defineProperty(owner, name, {
+						configurable: true,
+						get(this: unknown) {
+							return performance.now() < ready ? before : (get?.call(this) as number);
+						}
+					});
+				};
+				late(window, 'innerWidth', 0);
+				late(Element.prototype, 'scrollHeight', earlyHeight);
+				window.ResizeObserver = class {
+					observe() {}
+					unobserve() {}
+					disconnect() {}
+				};
+			}, early);
+			await openApp(page, '/mail/1/INBOX');
+			await page.getByRole('checkbox', { name: 'Select message Projektové podklady' }).check();
+			await page.evaluate(() => {
+				const w = window as unknown as { __paperHeight: string | null };
+				w.__paperHeight = null;
+				window.print = () => {
+					// The browser sends this before it lays the paper out.
+					window.dispatchEvent(new Event('beforeprint'));
+					w.__paperHeight =
+						document.querySelector<HTMLIFrameElement>('[data-print="selection"] iframe')?.style
+							.height ?? null;
+				};
+			});
+
+			await page
+				.getByRole('toolbar', { name: 'Bulk actions', exact: true })
+				.getByRole('button', { name: 'Print selected' })
+				.click();
+
+			const paperHeight = async () =>
+				page.evaluate(() => (window as unknown as { __paperHeight: string | null }).__paperHeight);
+			await expect.poll(paperHeight, { timeout: 3000 }).not.toBeNull();
+			// The height the document has in the sheet's own box, which the print
+			// borrowed, so the box is given back before it is read.
+			const body = sheet(page).locator('iframe');
+			await body.evaluate((el) => (el.style.height = ''));
+			const frame = await (await body.elementHandle())?.contentFrame();
+			await expect
+				.poll(async () => `${await frame?.evaluate(() => document.documentElement.scrollHeight)}px`)
+				.toBe(await paperHeight());
+			expect(await paperHeight()).not.toBe(`${early}px`);
+			await closePrintDialog(page);
+		});
+	}
+
 	test('Ctrl+P tiskne zaškrtnuté, když fokus není v otevřené zprávě, a otevřenou, když je', async ({
 		page
 	}) => {

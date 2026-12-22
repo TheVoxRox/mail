@@ -81,12 +81,22 @@ import { REMOTE_IMAGE_ATTR, sanitizeMailHtml } from './content-sanitizer.js';
  * Meta folds into Ctrl for the letters and not for the codes, again mirroring
  * the parent: `handleMessageShortcut` reads `ctrlKey || metaKey`, while
  * `handleWorkspaceShortcut` bails on `metaKey`.
+ *
+ * The last part measures the document for printing. Measuring once on `load` is
+ * not enough: the engine may run the frame in a process of its own, where the
+ * document can load before the frame has been given its size. At no width it
+ * measures 0, or a height the message will not have: text wrapped to nothing is
+ * taller, an image shrunk to nothing is gone. So a document without a width
+ * reports nothing and is measured again on a timer until it has one, at most ten
+ * times over about five seconds, each wait twice the one before. The
+ * `ResizeObserver` cannot stand in for the timer in the print sheet: it runs
+ * with rendering, and a frame off screen is not rendered.
  */
 export const MAIL_FRAME_SCRIPT =
-	'window.addEventListener("keydown",function(e){if(!e.isTrusted)return;if(!e.altKey&&(e.ctrlKey||e.metaKey)&&(e.shiftKey?/^[rgiw]$/i.test(e.key):/^[kpmrfquy]$/i.test(e.key)||e.ctrlKey&&!e.metaKey&&/^(KeyN|Digit[123]|Numpad[123])$/.test(e.code)))e.preventDefault();window.parent.postMessage({__voxroxMailFrameKey:true,key:e.key,code:e.code,ctrlKey:e.ctrlKey,metaKey:e.metaKey,altKey:e.altKey,shiftKey:e.shiftKey,repeat:e.repeat},"*");});window.addEventListener("click",function(e){if(!e.isTrusted)return;var a=e.target.closest?e.target.closest("a[href]"):null;if(!a)return;e.preventDefault();window.parent.postMessage({__voxroxMailFrameLink:true,href:a.href},"*");});var _h=0;function _r(){var n=Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0);if(n===_h)return;_h=n;window.parent.postMessage({__voxroxMailFrameHeight:true,height:n},"*");}window.addEventListener("load",function(){_r();if(window.ResizeObserver)new ResizeObserver(_r).observe(document.documentElement);});';
+	'window.addEventListener("keydown",function(e){if(!e.isTrusted)return;if(!e.altKey&&(e.ctrlKey||e.metaKey)&&(e.shiftKey?/^[rgiw]$/i.test(e.key):/^[kpmrfquy]$/i.test(e.key)||e.ctrlKey&&!e.metaKey&&/^(KeyN|Digit[123]|Numpad[123])$/.test(e.code)))e.preventDefault();window.parent.postMessage({__voxroxMailFrameKey:true,key:e.key,code:e.code,ctrlKey:e.ctrlKey,metaKey:e.metaKey,altKey:e.altKey,shiftKey:e.shiftKey,repeat:e.repeat},"*");});window.addEventListener("click",function(e){if(!e.isTrusted)return;var a=e.target.closest?e.target.closest("a[href]"):null;if(!a)return;e.preventDefault();window.parent.postMessage({__voxroxMailFrameLink:true,href:a.href},"*");});var _h=0;function _r(){var n=Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0);if(!window.innerWidth||n===_h)return;_h=n;window.parent.postMessage({__voxroxMailFrameHeight:true,height:n},"*");}function _t(d){_r();if(!_h&&d<3000)setTimeout(_t,d,d*2);}window.addEventListener("load",function(){_t(10);if(window.ResizeObserver)new ResizeObserver(_r).observe(document.documentElement);});';
 
 /** Base64 SHA-256 of MAIL_FRAME_SCRIPT — asserted in mailFrame.test.ts. */
-export const MAIL_FRAME_SCRIPT_SHA256 = '6AAA6VE0erIr+a2aqjSOWYoyn8JbvUTkNRUyEuABV54=';
+export const MAIL_FRAME_SCRIPT_SHA256 = 'sNSna+hZE13+ezZ6aMW4hSOpvkmQHADBf+6Yk7GmDdc=';
 
 /**
  * Base stylesheet for the mail body, one per text-size step. The sanitizer
