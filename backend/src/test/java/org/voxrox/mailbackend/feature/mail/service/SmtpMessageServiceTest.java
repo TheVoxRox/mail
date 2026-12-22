@@ -318,6 +318,29 @@ class SmtpMessageServiceTest {
         }
 
         @Test
+        @DisplayName("Several recipients -> neither log line of the send names one of them in full")
+        void severalRecipientsAreMaskedInBothLogs() throws Exception {
+            stubDeliveredSend();
+            Logger mailLog = (Logger) LoggerFactory.getLogger(SmtpMessageService.class);
+            Logger auditLog = (Logger) LoggerFactory.getLogger("AUDIT");
+            ListAppender<ILoggingEvent> appender = new ListAppender<>();
+            appender.start();
+            mailLog.addAppender(appender);
+            auditLog.addAppender(appender);
+            try {
+                service.sendEmailAsync(ACCOUNT_ID, new MailRequest("jan.novak@example.com, Eva <eva.mala@example.org>",
+                        null, null, "subj", "body", null, null, null), SEND_ID, null);
+            } finally {
+                mailLog.detachAppender(appender);
+                auditLog.detachAppender(appender);
+            }
+
+            assertThat(appender.list).extracting(ILoggingEvent::getFormattedMessage)
+                    .noneMatch(line -> line.contains("jan.novak") || line.contains("eva.mala"))
+                    .filteredOn(line -> line.contains("j***k@example.com +1 more")).hasSize(2);
+        }
+
+        @Test
         @DisplayName("Delivered without supersedesDraftId -> no supersede delete")
         void deliveredSendWithoutSupersedeDoesNotDelete() throws Exception {
             stubDeliveredSend();

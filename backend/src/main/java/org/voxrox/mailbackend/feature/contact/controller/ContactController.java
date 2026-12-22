@@ -96,8 +96,8 @@ public class ContactController {
         }
         ensureContactQueryWithinLimit(q);
 
-        log.debug("{} Contacts page={} size={} q={} sort={} labelId={}", LogCategory.API, finalPage, finalSize, q, sort,
-                labelId);
+        log.debug("{} Contacts page={} size={} queryChars={} sort={} labelId={}", LogCategory.API, finalPage, finalSize,
+                q == null ? 0 : q.length(), sort, labelId);
 
         if (q != null && !q.isBlank()) {
             return PagedResponse.from(contactService.searchContacts(q, finalPage, finalSize, sort, labelId));

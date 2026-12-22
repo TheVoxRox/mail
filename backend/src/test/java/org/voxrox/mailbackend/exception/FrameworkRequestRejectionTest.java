@@ -1,5 +1,6 @@
 package org.voxrox.mailbackend.exception;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -8,6 +9,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration;
 import org.springframework.boot.security.oauth2.client.autoconfigure.OAuth2ClientAutoConfiguration;
@@ -26,6 +30,10 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.voxrox.mailbackend.core.security.InternalApiKeyProvider;
+
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 /**
  * Requests Spring MVC turns away before a controller method runs. Each has a
@@ -61,6 +69,14 @@ class FrameworkRequestRejectionTest {
         @PostMapping(value = "/items", consumes = MediaType.APPLICATION_JSON_VALUE)
         String create(@RequestBody String body) {
             return body;
+        }
+
+        record Login(Long id, String email, String password) {
+        }
+
+        @PostMapping(value = "/logins", consumes = MediaType.APPLICATION_JSON_VALUE)
+        String login(@RequestBody Login login) {
+            return login.email();
         }
 
         @GetMapping(value = "/export", produces = "text/vcard")
@@ -128,5 +144,27 @@ class FrameworkRequestRejectionTest {
         mockMvc.perform(get("/probe/header")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("BAD_REQUEST"))
                 .andExpect(jsonPath("$.messageKey").value("error.badRequest.binding"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"id\":1,\"email\":\"jan.novak@example.com\",\"password\":\"canary-secret\",}",
+            "{\"id\":1,\"email\":\"jan.novak@example.com\",\"password\":\"canary-secret",
+            "{\"id\":1,\"email\":\"jan.novak@example.com\",\"password\":[\"canary-secret\"]}",
+            "{\"id\":true,\"email\":\"jan.novak@example.com\",\"password\":\"canary-secret\"}"})
+    @DisplayName("A body Jackson cannot read is logged without what it holds")
+    void unreadableBodyIsNotLogged(String body) throws Exception {
+        Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            mockMvc.perform(post("/probe/logins").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(appender.list).singleElement().extracting(ILoggingEvent::getFormattedMessage).asString()
+                .contains("Unreadable request format").doesNotContain("canary").doesNotContain("jan.novak");
     }
 }

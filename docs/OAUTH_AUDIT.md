@@ -2,8 +2,8 @@
 
 |                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Version**        | 1.11                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| **Date**           | 2026-11-29                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| **Version**        | 1.12                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Date**           | 2026-12-22                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | **Applies to**     | VoxRox Mail V0.2.1 (`2ee6265`), which under `Code paths` lacks only #1028 and #1029: there a `/success` rejection still answers the system browser with the problem document 1.10's change log describes, and the failure page keeps its earlier words; every other claim holds for it, §1's Spring Security reading at 7.1.2, the version it resolves                                                                                                                                                                                                                                          |
 | **Audited commit** | `4f179326`, the squash commit of #1048 on `main`, whose last change under `Code paths` is #1029 (every claim re-verified 2026-11-29, clearing four acknowledgements; 1.8 to 1.10: `0ea4017`, every claim re-verified 2026-11-09, clearing four acknowledgements; 1.5 to 1.7: `55f4afa`, the delta since `64633fe`, B2-1's fix, verified 2026-10-05; 1.3: `64633fe`, every claim re-verified 2026-10-04; 1.1 and 1.2: `cad05cb`, recorded pre-squash as `5799e8b`; 1.0 baseline: `d55b753`)                                                                                                      |
 | **Code paths**     | `backend/src/main/java/org/voxrox/mailbackend/feature/auth`, `backend/src/main/java/org/voxrox/mailbackend/core/config/SecurityConfig.java`, `backend/src/main/java/org/voxrox/mailbackend/core/config/OAuth2CompletedStateTracker.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/account/service/ExternalProviderLoginService.java`, `backend/src/main/resources/static`                                                                                                                                                                                                         |
@@ -286,9 +286,9 @@ path, Boundary 5), `ApiKeyFilter` (Boundary 3) and the client's
   logs the provider's error response (status and body), which carries no token.
   Audit entries go to the separate `audit.log`, not `mail.log`: `oauth2_login`,
   `token_refresh`, `token_revoke`, `account_requires_reauth`,
-  `account_reauth_cleared` and `account_create`, the last of which carries the
-  provider's stable user id (`sub` or `oid`) beside the masked email — an
-  identifier, not a credential. Cross-checked with the 2026-06-13 log hygiene
+  `account_reauth_cleared` and `account_create`. None carries the provider's
+  stable user id (`sub` or `oid`): until 1.12 `account_create` did, beside the
+  masked email of the person it names. Cross-checked with the 2026-06-13 log hygiene
   audit. Until 1.9 no test asserted any of these entries, so removing one
   failed nothing (#883); each write under `Code paths` is now asserted by the
   test of the path that writes it, through `AuditLogCapture`.
@@ -501,6 +501,17 @@ confirmed at 1.5.
 
 ## 6. Change log
 
+- **1.12** (2026-12-22) — **`account_create` no longer writes the provider's
+  user id into `audit.log`** (§2), finding L4 of the log hygiene re-audit of
+  the same day
+  ([SECURITY_RELEASE_CHECK.md](../backend/SECURITY_RELEASE_CHECK.md)). 1.11 had
+  it as an identifier and not a credential, which it is, but it stood beside the
+  masked email and named the person the mask hides. The account row keeps it,
+  and the sign-in finds the account by it as before.
+  `ExternalProviderLoginServiceTest` asserts that no audit entry carries it,
+  and fails with the id put back. The drift is acknowledged in
+  `docs/audit-freshness.json`, anchor `4f179326` unchanged, pending the
+  change's independent pass. Verdict stays PASS.
 - **1.11** (2026-11-29) — **re-verified against `4f179326`, clearing the four
   acknowledgements recorded since 2026-11-16 (#917, #942, #1028, #1029);
   verdict stays PASS.** By a session that wrote none of the delta: the

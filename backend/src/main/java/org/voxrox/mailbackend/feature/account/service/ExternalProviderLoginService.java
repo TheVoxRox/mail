@@ -225,8 +225,8 @@ public class ExternalProviderLoginService {
                     newAcc.setImapConfig(copyOf(provider.getImapConfig()));
                     newAcc.setSmtpConfig(copyOf(provider.getSmtpConfig()));
                     AccountEntity saved = accountRepository.save(newAcc);
-                    AuditLog.success("account_create", maskedEmail,
-                            "id=" + saved.getId() + " auth=" + providerLabel + " external_id=" + externalId);
+                    // Not the provider's user id: it names the person the mask hides.
+                    AuditLog.success("account_create", maskedEmail, "id=" + saved.getId() + " auth=" + providerLabel);
                     return saved;
                 });
     }

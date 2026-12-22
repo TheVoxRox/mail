@@ -258,7 +258,8 @@ class ExternalProviderLoginServiceTest {
             AccountEntity created = createdAccount();
             assertThat(created.getOauth2Provider()).isEqualTo(GoogleTokenService.PROVIDER_NAME);
             assertThat(created.getExternalId()).isEqualTo("ext-1");
-            audit.assertSuccess("account_create", "id=1 auth=Gmail external_id=ext-1");
+            audit.assertSuccess("account_create", "id=1 auth=Gmail");
+            audit.assertNowhere("ext-1");
         }
 
         @Test

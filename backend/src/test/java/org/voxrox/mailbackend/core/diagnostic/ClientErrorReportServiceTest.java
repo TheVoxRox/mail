@@ -77,6 +77,21 @@ class ClientErrorReportServiceTest {
     }
 
     @Test
+    @DisplayName("An address in the text or the stack of an error is masked, one the cut would split included")
+    void addressesAreMasked() {
+        String detail = "An account with e-mail jan.novak@example.com already exists.";
+        String splitByTheCut = "x".repeat(984) + " jan.novak@example.com";
+        service.report(new ClientErrorReportRequest(null, null, "unhandled_rejection", detail, "Error",
+                "Error: " + detail + "\n    at load (tauri://localhost/_app/immutable/x.js:3:9)", null, null, null,
+                null, Map.of("source", "jan.novak@example.com")));
+        service.report(new ClientErrorReportRequest(null, null, "manual", splitByTheCut, null, null, null, null, null,
+                null, null));
+
+        assertThat(appender.list).hasSize(2).extracting(ILoggingEvent::getFormattedMessage)
+                .allSatisfy(line -> assertThat(line).contains("j***k@exam").doesNotContain("jan.novak"));
+    }
+
+    @Test
     @DisplayName("A path with values is cut to its route, in the route and in a page source alike")
     void pathsAreCutToTheirRoute() {
         service.report(new ClientErrorReportRequest(null, null, "unhandled_rejection", "boom", null, null,

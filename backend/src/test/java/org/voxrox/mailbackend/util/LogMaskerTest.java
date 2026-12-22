@@ -21,6 +21,24 @@ class LogMaskerTest {
     }
 
     @Test
+    @DisplayName("A recipient field shows its first address masked and only the number of the others")
+    void recipientsShowOnlyTheFirstMasked() {
+        assertThat(LogMasker.maskRecipients("jan.novak@example.com")).isEqualTo("j***k@example.com");
+        assertThat(LogMasker.maskRecipients("jan.novak@example.com, eva.mala@example.org, petr@example.net"))
+                .isEqualTo("j***k@example.com +2 more");
+        assertThat(LogMasker.maskRecipients("\"Novak, Jan\" <jan.novak@example.com>, Eva <eva.mala@example.org>"))
+                .isEqualTo("j***k@example.com +1 more");
+        assertThat(LogMasker.maskRecipients(" ")).isEqualTo("[EMPTY]");
+        assertThat(LogMasker.maskRecipients("jan.novak@")).isEqualTo("[INVALID]");
+    }
+
+    @Test
+    @DisplayName("A text with several addresses given to maskEmail shows none of their local parts whole")
+    void severalAddressesShowNoLocalPart() {
+        assertThat(LogMasker.maskEmail("jan.novak@example.com, eva.mala@example.org")).isEqualTo("j***a@example.org");
+    }
+
+    @Test
     @DisplayName("A login without '@' keeps its first and last character, one outside the BMP whole")
     void loginKeepsWholeCharacters() {
         assertThat(LogMasker.maskEmail("jannovak")).isEqualTo("j***k");
