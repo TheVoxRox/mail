@@ -81,6 +81,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   critical vulnerability in URL rewriting (CVE-2026-118028). The app does not
   use URL rewriting, so it was not exposed through it; the update also brings
   the other security fixes Tomcat has published since (#1175).
+- The logs on your computer no longer spell out the addresses of a message's
+  further recipients. Of a message to several people only the first address was
+  masked and the others were written in full, into `audit.log` too, which is
+  kept for a year; now the first one is written masked, and how many follow. An
+  unexpected error of the interface is masked the same way before it is logged.
+  The diagnostic bundle masked both already. The identifier Google or Microsoft
+  gives a user is no longer written to `audit.log` when an account is added.
+  Lines written before the update stay until the logs rotate (#1181).
 
 ### Frontend
 
@@ -236,6 +244,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- A log hygiene re-audit, the first since July: every log site, audit event and
+  exception text read. Three Low findings fixed (addresses of further
+  recipients, addresses in interface errors, the provider's user id);
+  recorded in the OAuth audit's 1.12 and the API audit's 1.40. A new test holds
+  that an unreadable request is logged without its content (#1181).
 - The independent pass over that fix: IMAP/SMTP audit 2.13 re-verifies 2.12
   against `bdc0072f`, clearing its acknowledgement. No finding, and no mail is
   lost. One claim corrected: the mail of a request left to the first sync can

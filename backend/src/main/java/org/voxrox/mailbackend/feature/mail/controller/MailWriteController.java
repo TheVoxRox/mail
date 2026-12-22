@@ -57,7 +57,7 @@ public class MailWriteController {
 
         String sendId = UUID.randomUUID().toString();
         log.info("{} Sending from account {} (sendId={}, supersedes={}): {}", LogCategory.API, accountId, sendId,
-                supersedesDraftId, LogMasker.maskEmail(request.to()));
+                supersedesDraftId, LogMasker.maskRecipients(request.to()));
         smtpService.sendEmailAsync(accountId, request, sendId, supersedesDraftId);
         return ResponseEntity.accepted().body(new SendAcceptedResponse(sendId));
     }

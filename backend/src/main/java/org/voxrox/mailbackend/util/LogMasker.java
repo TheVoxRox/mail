@@ -1,5 +1,7 @@
 package org.voxrox.mailbackend.util;
 
+import jakarta.mail.internet.InternetAddress;
+
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -15,7 +17,13 @@ public final class LogMasker {
     private LogMasker() {
     }
 
-    /** jan.novak@seznam.cz -> j***k@seznam.cz */
+    /**
+     * jan.novak@seznam.cz -> j***k@seznam.cz
+     * <p>
+     * For one address. The local part ends at the last '@', so a text that holds
+     * more than one never shows the ones before it; a recipient field belongs to
+     * {@link #maskRecipients}.
+     */
     public static String maskEmail(@Nullable String email) {
 
         if (email == null) {
@@ -28,7 +36,7 @@ public final class LogMasker {
             return EMPTY;
         }
 
-        int atIndex = email.indexOf('@');
+        int atIndex = email.lastIndexOf('@');
 
         if (atIndex < 0) {
             return maskUsername(email);
@@ -51,6 +59,27 @@ public final class LogMasker {
         }
 
         return first(user) + "***" + last(user) + domain;
+    }
+
+    /**
+     * A recipient field, which may name several people: the first address masked,
+     * and how many follow it. {@code jan.novak@seznam.cz, Eva <eva@example.org>} ->
+     * {@code j***k@seznam.cz +1 more}. Names are left out.
+     */
+    public static String maskRecipients(@Nullable String field) {
+
+        if (field == null || field.isBlank()) {
+            return EMPTY;
+        }
+
+        InternetAddress[] recipients = HeaderAddresses.parseValidTokens(field);
+
+        if (recipients.length == 0) {
+            return "[INVALID]";
+        }
+
+        String first = maskEmail(recipients[0].getAddress());
+        return recipients.length == 1 ? first : first + " +" + (recipients.length - 1) + " more";
     }
 
     /*

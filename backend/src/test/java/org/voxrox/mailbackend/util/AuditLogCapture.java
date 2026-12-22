@@ -73,6 +73,12 @@ public final class AuditLogCapture implements BeforeEachCallback, AfterEachCallb
         assertThat(entries(action)).as("audit entries for action=%s", action).isEmpty();
     }
 
+    /** Asserts that no entry of any action carries the text. */
+    public void assertNowhere(String text) {
+        assertThat(appender.list).extracting(ILoggingEvent::getFormattedMessage).as("audit entries carrying '%s'", text)
+                .noneMatch(entry -> entry.contains(text));
+    }
+
     private void assertOne(String outcome, String action, String text) {
         List<String> entries = entries(action);
         assertThat(entries).filteredOn(entry -> entry.startsWith(outcome + " ") && entry.contains(text))

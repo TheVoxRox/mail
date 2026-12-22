@@ -78,7 +78,7 @@ public class SmtpMessageService {
     @Async("userMailExecutor")
     public void sendEmailAsync(Long accountId, MailRequest request, String sendId, @Nullable String supersedesDraftId) {
         log.info("{} Starting e-mail send from account ID: {} for recipient: {}", LogCategory.SMTP, accountId,
-                LogMasker.maskEmail(request.to()));
+                LogMasker.maskRecipients(request.to()));
 
         Transport transport = null;
         var sample = metrics.startSmtpSend();
@@ -104,7 +104,7 @@ public class SmtpMessageService {
             try {
                 log.info("{} E-mail sent successfully from account ID: {}", LogCategory.SMTP, accountId);
                 AuditLog.success("mail_send", LogMasker.maskEmail(account.getEmail()),
-                        "to=" + LogMasker.maskEmail(request.to()));
+                        "to=" + LogMasker.maskRecipients(request.to()));
                 fileSentCopy(accountId, serverFilesSentCopy, message);
                 if (supersedesDraftId != null && !supersedesDraftId.isBlank()) {
                     draftPersistenceService.deleteSupersededDraft(accountId, supersedesDraftId);

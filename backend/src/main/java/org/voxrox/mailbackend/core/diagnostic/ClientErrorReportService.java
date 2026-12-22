@@ -186,11 +186,18 @@ public class ClientErrorReportService {
                 .collect(Collectors.joining(" "));
     }
 
+    /**
+     * A field as the log may hold it: an address masked and a token replaced, then
+     * cut. An error's text is not always the client's own: an {@code ApiError}
+     * carries the detail the user reads, and that names an address in full. Masked
+     * before the cut, which could otherwise leave an address without the end it is
+     * told by.
+     */
     private static @Nullable String cut(@Nullable String value, int maxLength) {
         if (value == null || value.isBlank()) {
             return null;
         }
-        String stripped = value.strip();
+        String stripped = new DiagnosticLogRedactor(null).redact(value.strip());
         return stripped.length() > maxLength ? stripped.substring(0, maxLength) + "..." : stripped;
     }
 }

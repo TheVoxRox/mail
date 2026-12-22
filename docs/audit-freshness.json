@@ -51,7 +51,11 @@
   "docs/API_SURFACE_AUDIT.md": {
     "reviewedTrees": {
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "c45d2e8a352d745e3094d8e81f76c94cdb5865ee",
-      "backend/src/main/resources/application.properties": "c413e3360b3a15e533090690a6108924b07d63a4"
+      "backend/src/main/resources/application.properties": "c413e3360b3a15e533090690a6108924b07d63a4",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/controller": "cda2a0d25adda97f07ccee75c232d6bc5361381c",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/contact/controller": "00e620884f32e4ffcae7b74ba9867270859044f3",
+      "backend/src/main/java/org/voxrox/mailbackend/core/diagnostic": "31339ec82558110f3b4fafe3bd69e9b68b4429d8",
+      "backend/src/main/java/org/voxrox/mailbackend/util/LogMasker.java": "63450d790dd1e5ce834a096d2e58c080b915ee09"
     },
     "acknowledgements": [
       {
@@ -69,6 +73,10 @@
       {
         "date": "2026-12-16",
         "note": "#1128: application.properties alone moved, gaining mail.client.sync.header-fill-batch-size and the comment above it, the step by which the scheduled pass fills each synced folder's mirror (IMAP/SMTP audit 2.7, which covers the fill). No server.*, spring.*, security, CORS, handshake or logging key moves, and no endpoint, controller, DTO, validation rule or error path changes: the key is not in the client configuration, and what the fill adds is read through the search and listing endpoints the audit already covers. Every changed line was read. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-22",
+        "note": "Log hygiene re-audit (1.40): core/diagnostic, feature/mail/controller, feature/contact/controller and LogMasker moved, in what they log and nothing else. ClientErrorReportService passes each field through the bundle's redactor before it cuts it (L3); MailWriteController logs a send's recipients through the new LogMasker.maskRecipients (L2); ContactController logs the length of a search at DEBUG instead of its text; LogMasker.maskEmail ends the local part at the last '@', which is the only '@' of an address the redactor gives it. No endpoint, request or response field, validation rule, authentication rule or error path changes. Every changed line was read by the session that wrote it; the independent pass is still to come. Verdict unchanged."
       }
     ]
   },
@@ -96,6 +104,28 @@
       {
         "date": "2026-11-23",
         "note": "#997: HandshakeService alone moved under core/init. The app_started audit event's dbSchemaChecksum, the newest applied migration's checksum, becomes dbSchemaChecksums, the version and recorded checksum of every applied migration (V1:<n>,V2:<none>), still non-secret integers from flyway_schema_history, the property 1.1 recorded for the field. Every changed line was read. No key material, KDF, salt, AAD, DPAPI call, crypto.bin handling or storage guard is touched; the API key generation and session.json are unchanged. Verdict unchanged."
+      }
+    ]
+  },
+  "docs/IMAP_SMTP_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "d4ea58573592e8f05913bd716827bf05a8949077"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-22",
+        "note": "Log hygiene re-audit (L2): SmtpMessageService alone moved under feature/mail/service, in two log arguments: the recipients of a send go into mail.log and into the mail_send audit event through LogMasker.maskRecipients, the first address masked and the number of the others, where maskEmail wrote all but the first in full. What is built, sent, filed or retried does not change, nor does a connection, bound or budget. Every changed line was read. Verdict unchanged."
+      }
+    ]
+  },
+  "docs/OAUTH_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/account/service/ExternalProviderLoginService.java": "7f4c3c2e659e604ab964c22299d85a2869ad1b47"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-22",
+        "note": "Log hygiene re-audit (L4, 1.12): ExternalProviderLoginService alone moved, in the text of one audit event. account_create no longer carries the provider's stable user id beside the masked address; the account row keeps it, and the lookup by (oauth2_provider, external_id) is unchanged. No token, scope, session, redirect or credential path is touched. Every changed line was read by the session that wrote it; the independent pass is still to come. Verdict unchanged."
       }
     ]
   }
