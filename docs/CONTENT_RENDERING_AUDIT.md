@@ -825,8 +825,9 @@ is one page for as long as it runs, reloads aside.
   `MessageList.svelte`. The fix did not touch either,
   and relaying `repeat` changes nothing here, but until F7 was fixed the key did
   nothing in the body of an installed app. The messages go to the trash, and
-  deleting from the trash asks first. **Upgrade path:** drop the repeat in both
-  places, as Backspace does.
+  deleting from the trash asks first. **Fixed** with 2.14 (#1186): both places
+  drop the repeat, as Backspace does, and with either guard taken out the tests
+  that hold the key send more than one delete.
 
 - **A ticked message can print late and cut** (Low, functional; found while 2.12
   was tested). In Edge the frame of the print sheet sometimes never reports its
@@ -993,8 +994,9 @@ bridge restores working links without changing the sandbox.
   it. One feature more is turned off in the WebView2 arguments; the frame, its
   policy and the forwarder do not change. Nothing under `Code paths` moved, so the
   anchor stays `ff04bf77` with no drift to acknowledge here; the updater audit
-  acknowledges it (1.37). The fix waits for a pass by another session. Verdict:
-  **PASS**, no finding open.
+  acknowledges it (1.37). The fix waits for a pass by another session. The held
+  Delete that 2.11 recorded is fixed in the same change, outside `Code paths`.
+  Verdict: **PASS**, no finding open.
 
 - **2.13** (2026-12-22) — **the independent pass over the fix of F8: confirmed,
   re-verified against `ff04bf77`**, the squash commit of #1185, clearing one

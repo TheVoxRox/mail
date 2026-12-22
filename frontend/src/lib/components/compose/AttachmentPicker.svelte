@@ -352,7 +352,9 @@
 	function handleRowKeydown(event: KeyboardEvent, attachment: ComposeAttachment, rowIndex: number) {
 		if (event.key === 'Delete' || event.key === 'Backspace') {
 			event.preventDefault();
-			removeAttachment(attachment.localId);
+			// An auto-repeat is claimed and dropped: the next row takes focus, so a
+			// held key would empty the list.
+			if (!event.repeat) removeAttachment(attachment.localId);
 			return;
 		}
 		grid.navigate(event, rowIndex, attachments.length);
