@@ -2,7 +2,7 @@
 
 |                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Version**        | 1.31                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Version**        | 1.32                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | **Date**           | 2026-12-22                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | **Applies to**     | VoxRox Mail V0.2.2 (`1fae3172`), the app (§1, §3–§5) and the pipeline (§2) both, which under `Code paths` lacks only #1166, #1168 and #1171: the start folder a boot opens before the shell comes up, and the WebView2 argument that builds the page's accessibility tree from the start, neither of them on the update path, and the boot timeout over the client-config and account-list requests that 1.30 records (§5); `v0.2.0-beta.2` (`f66d8f0`) was the first release the two-job workflow built and signed with the new key, and `v0.2.0-beta.1` and `v0.1.0` (`0d84ec6`) were built and signed by the single-job workflow with the retired key (U-2)                                                                                                                                                                                                                                                                                                                                                                                                         |
 | **Audited commit** | `f1a1eb08`, the squash commit of #1171 on `main`, which is its last change under `Code paths` (re-verified 2026-12-22, clearing one acknowledgement; v1.29/1.30 anchor: `b228af5f`, the squash commit of #1169, re-verified 2026-12-22, clearing six; v1.28 anchor: `403aaaba`, the squash commit of #1041, re-verified 2026-11-29, clearing six; v1.27 anchor: `8e64a7f`, the squash commit of #949, re-verified 2026-11-18, clearing six; v1.26 anchor: `721bc6e`, re-verified 2026-11-09, clearing six; v1.24/1.25 anchor: `c8b09a6`, re-verified 2026-11-02, clearing seven; v1.19–1.23 anchor: `246b2ba`, re-verified 2026-10-25, clearing seven; v1.18 anchor: `5def679`, re-verified 2026-10-12, clearing seven; v1.16/1.17 anchor: `a2e6d43`, re-verified 2026-09-16, clearing seven; v1.5–1.15 anchor: `0165149`, itself a re-verification on 2026-09-07 clearing five; v1.10/1.11 anchor: `3e71529`; v1.5–v1.9 anchor: `c6744a1`; v1.4 anchor: `cad05cb`, recorded pre-squash as `5799e8b`; v1.2/1.3 anchor: `3162e6a` (#144), v1.0/1.1 baseline: `d55b753`) |
@@ -298,12 +298,13 @@ check. Three neutralizations, each run alone and reverted: with the two
 `unlessAborted` ignoring its signal, four cases of `delay.test.ts` and the
 abort case of each store failed; with the stores' abort branch switched off,
 those two store cases failed. `bootstrap.ts` was compared afterwards with the
-blob the ledger had recorded. The pass was held to the default rule of
-[AUDIT_GUIDE.md](AUDIT_GUIDE.md) §5, stated before it began: a claim false at
-the audited commit, or a finding that reaches confidentiality or integrity,
-blocks the record; an availability-only finding, or an observation on code the
-delta did not touch, is recorded with its severity, reason and upgrade path and
-not chased. Nothing was built, and the app was not run. Run locally on #1171's
+blob the ledger had recorded. Those three neutralizations are all the pass
+ran; the other waits in front of the check were neutralized for 1.32 (§6). The
+pass was held to the default rule of [AUDIT_GUIDE.md](AUDIT_GUIDE.md) §5, which
+its brief did not replace: a claim false at the audited commit, or a finding
+that reaches confidentiality or integrity, blocks the record; an
+availability-only finding, or an observation on code the delta did not touch,
+is recorded with its severity, reason and upgrade path and not chased. Nothing was built, and the app was not run. Run locally on #1171's
 head, whose tree `f1a1eb08` carries unchanged, and passed: the unit tests of
 `bootstrap.ts`, `delay.ts`, the two stores, `updates.ts`, `startFolder.ts` and
 `BootErrorView.svelte`. CI on #1171 passed, and so did the push run of
@@ -1021,21 +1022,40 @@ the `<span>` inside the description that 1.27 described at its anchor).
   rests on code outside `Code paths`.** §5 claims that every wait in front of
   the startup check that depends on the backend answering ends when the boot's
   signal aborts. Under `Code paths` only `bootstrap.ts` hands the signal on.
-  The waits that give up on it are elsewhere: in `stores/session.ts`,
-  `api/readiness.ts` and `lib/mail/startFolder.ts` since 1.29, and since 1.30
-  also in `stores/accounts.ts`, `stores/clientConfig.ts`, `api/accounts.ts`,
-  `api/clientConfig.ts` and `lib/delay.ts`. A change that stopped one of them
-  giving up would not show as drift in `check:audits`, so §5's claim could turn
-  false without this audit being asked. Tests hold it instead.
-  `bootstrap.test.ts` checks that the signal reaches each call, with the stores
-  mocked. The tests of the two stores and of `delay.ts` check that each gives up
-  when the signal aborts. The 1.31 pass took each layer away in turn and saw
-  that layer's tests fail (method above). **Low**, availability only. What a
+  The waits that give up on it are elsewhere: in `api/session.ts`,
+  `api/readiness.ts` and `lib/mail/startFolder.ts`, and since 1.30 also in
+  `stores/accounts.ts` and `stores/clientConfig.ts`, through `lib/delay.ts`. A
+  change that stopped one of them giving up would not show as drift in
+  `check:audits`, so §5's claim could turn false without this audit being
+  asked. **Tests hold part of it, not all** (corrected in 1.32, where 1.31 said
+  that they hold it). For 1.32 the signal was taken away at one place at a time
+  and the whole unit suite run each time:
+
+  | Signal taken away in                               | Tests that fail                                          |
+  | -------------------------------------------------- | -------------------------------------------------------- |
+  | `bootstrap.ts`, the session load                   | one in `bootstrap.test.ts`                               |
+  | `bootstrap.ts`, the readiness check                | **none**                                                 |
+  | `bootstrap.ts`, the client config and account list | two in `bootstrap.test.ts`, one for each                 |
+  | `api/session.ts`                                   | **none**                                                 |
+  | `api/readiness.ts`                                 | **none**                                                 |
+  | `lib/mail/startFolder.ts`                          | one in `startFolder.test.ts`                             |
+  | `api/accounts.ts` and `api/clientConfig.ts`        | **none**                                                 |
+  | `unlessAborted` in `lib/delay.ts`                  | four in `delay.test.ts` and the abort case of each store |
+
+  The gaps do not weigh the same. The readiness check is the one that matters:
+  its request has no timeout and no `unlessAborted` around it, so an unanswered
+  one ends only because the signal cancels it, and no test would notice that
+  going away. The session load ends by its own count of attempts, about 30
+  seconds, with or without the signal. The two API wrappers only cancel the
+  request; the wait ends in the stores. The code does all of this today, read
+  at `f1a1eb08`, so §5's claim stands. **Low**, availability only. What a
   regression would cost is the 1.29 observation again: a boot that never ends,
   never reaching the startup check, with the manual check off screen.
-  **Upgrade path:** add those files to `Code paths`, at the price of
-  acknowledging their changes that have nothing to do with the boot; or put
-  the boot's waits behind one helper under `Code paths`.
+  **Upgrade path:** first a test that a readiness request never answered ends
+  when the boot's signal aborts, and that the boot hands it the signal. Then
+  add those files to `Code paths`, at the price of acknowledging their changes
+  that have nothing to do with the boot; or put the boot's waits behind one
+  helper under `Code paths`.
 
 - **Base-config updater block is a dev reference, not the release source of
   truth.** [tauri.conf.json](../frontend/src-tauri/tauri.conf.json) carries a
@@ -1068,6 +1088,29 @@ the `<span>` inside the description that 1.27 described at its anchor).
 - [backend/SECURITY_RELEASE_CHECK.md](../backend/SECURITY_RELEASE_CHECK.md) — per-release security gate.
 
 ## 8. Change log
+
+- **1.32** (2026-12-22) — **corrects what 1.31 said about its own tests and
+  method; no code moved, the anchor stays `f1a1eb08`, verdict stays PASS.** By
+  the session that wrote 1.31, on reading its record again after it had landed
+  (#1172). Four statements of 1.31 were wrong:
+  - "Each layer is held by a test that fails without it, run and seen", and
+    §6's "took each layer away in turn". The pass had neutralized three: the
+    two calls in `bootstrap.ts`, `unlessAborted`, and the stores' abort
+    branch. The other waits it named had not been tried.
+  - "Tests hold it instead". Tried now over the whole unit suite, no test fails
+    when the readiness check loses the signal, in `bootstrap.ts` or in
+    `api/readiness.ts`, nor when `api/session.ts` or the two API wrappers do.
+    §6 has the table and says which gap matters.
+  - The session load gives up in `api/session.ts`; §6 named `stores/session.ts`,
+    which only passes the options on.
+  - The stopping rule was not "stated before it began". It was the default of
+    AUDIT_GUIDE §5, which the brief did not replace, and it was written down
+    with the result.
+
+  §6 and the method are corrected in place; the 1.31 entry below stays as it
+  was written. What 1.31 confirmed about the code stands: 1.30's claims rest on
+  the code as read, not on the tests. The observation stays Low, and its
+  upgrade path now begins with the missing readiness test.
 
 - **1.31** (2026-12-22) — **the pass over 1.30, re-verified against
   `f1a1eb08`, the squash commit of #1171, clearing its one acknowledgement;
