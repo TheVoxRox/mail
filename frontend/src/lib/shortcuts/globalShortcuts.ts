@@ -281,10 +281,12 @@ function handleWorkspaceShortcut(event: KeyboardEvent, handlers: GlobalShortcutH
 function handleMessageShortcut(event: KeyboardEvent, handlers: GlobalShortcutHandlers): boolean {
 	const unmodified = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
 
-	// Delete (no modifiers) → delete the open message.
+	// Delete (no modifiers) → delete the open message. An auto-repeat is claimed
+	// and dropped, as on a list row (MessageList.svelte): one held key deletes one
+	// message, not whichever comes next.
 	if (event.key === 'Delete' && unmodified) {
 		event.preventDefault();
-		handlers.deleteMessage();
+		if (!event.repeat) handlers.deleteMessage();
 		return true;
 	}
 
@@ -293,8 +295,7 @@ function handleMessageShortcut(event: KeyboardEvent, handlers: GlobalShortcutHan
 	 * because the editable bail ran first, and the body frame is never editable,
 	 * so its relay can hand the key over unprevented: Backspace has no default
 	 * there to cancel (Chromium dropped Backspace-for-Back long ago). An
-	 * auto-repeat is claimed and dropped, as on a list row (MessageList.svelte):
-	 * one held key archives one message, not whichever comes next.
+	 * auto-repeat is claimed and dropped, as for Delete.
 	 */
 	if (event.key === 'Backspace' && unmodified) {
 		event.preventDefault();

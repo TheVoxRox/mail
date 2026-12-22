@@ -524,6 +524,16 @@ describe('handleGlobalKeydown — message actions', () => {
 		expect(h.deleteMessage).toHaveBeenCalledOnce();
 	});
 
+	it('a held Delete deletes once and swallows the repeats', () => {
+		// As with Backspace below: a repeat must not take the message after this one.
+		const h = openMessageHandlers();
+		handleGlobalKeydown(makeEvent({ key: 'Delete' }), h);
+		const repeat = makeEvent({ key: 'Delete', repeat: true });
+		handleGlobalKeydown(repeat, h);
+		expect(h.deleteMessage).toHaveBeenCalledOnce();
+		expect(repeat.defaultPrevented).toBe(true);
+	});
+
 	it('Backspace archives the open message and consumes the key', () => {
 		const h = openMessageHandlers();
 		const ev = makeEvent({ key: 'Backspace' });

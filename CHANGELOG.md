@@ -108,6 +108,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   **Ctrl+.** in the body moves on by one message, as it does elsewhere
   (docs/DECISIONS.md, "The app's own policy admits what the message body needs";
   content rendering audit 2.10, F7) (#1184).
+- Holding **Delete** deletes one message, not one after another. Deleting moves
+  focus to the next message in the list, and while the key stayed down each
+  repeat deleted the message focus had just reached, so a key held a moment too
+  long emptied part of a folder into Trash. It happened on a row of the message
+  list and in an open message. The conversation view, the search results and
+  **Backspace** on a message already dropped the repeats. The attachments of a
+  message being written had the same fault with both keys: holding **Delete** or
+  **Backspace** there now removes one attachment.
 - **Napište nám** sends the report itself. It used to prepare the message and
   open it in the new message window, where the user sent it: two screens and
   two presses for one report. The form now shows the account the report goes

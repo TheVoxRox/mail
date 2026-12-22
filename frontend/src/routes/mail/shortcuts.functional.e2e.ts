@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { bodyFrame, openApp, recordSeenWrites, setPrefs, waitForFocus } from '../e2e-helpers';
 
 /*
@@ -50,6 +50,79 @@ test('Delete s focusem uvnitř těla zprávy smaže otevřenou zprávu', async (
 
 	await page.waitForURL('**/mail/1/INBOX', { timeout: 5000 });
 	expect(deleteRequests).toHaveLength(1);
+});
+
+/** The ids of the messages the page asks the backend to delete, in order. */
+function recordDeletes(page: Page): string[] {
+	const deleted: string[] = [];
+	page.on('request', (r) => {
+		const match = /\/api\/v1\/messages\/(msg-\d+)$/.exec(r.url());
+		if (r.method() === 'DELETE' && match) deleted.push(match[1]);
+	});
+	return deleted;
+}
+
+/** What a key held down sends: a further `down` without an `up` is an auto-repeat. */
+async function repeatDelete(page: Page, times: number) {
+	for (let i = 0; i < times; i += 1) {
+		await page.keyboard.down('Delete');
+		await page.waitForTimeout(33);
+	}
+}
+
+/*
+ * A held Delete, first with the reading cursor in the body, then on a list row.
+ * Deleting moves focus to the neighbouring row, so the repeats go on arriving
+ * there: the body case needs the guard of both handlers, the row case that of
+ * the row. Each ends with a fresh press, which deletes the row focus landed on.
+ * It shows that only the repeats are dropped, and that every earlier keystroke
+ * has been handled by the time the requests are counted.
+ */
+test('podržené Delete v těle zprávy smaže jednu zprávu, ne jednu za druhou', async ({ page }) => {
+	const deleted = recordDeletes(page);
+	await openHtmlMessage(page);
+
+	await page.keyboard.down('Delete');
+	await repeatDelete(page, 5);
+	expect(deleted).toEqual(['msg-01']);
+	// Whichever cell the opening click made the roving one, now in the next row.
+	const next = page.locator(
+		'[role="row"][data-stable-id="msg-02"] [data-cell-target][tabindex="0"]'
+	);
+	await waitForFocus(next);
+	await repeatDelete(page, 5);
+	await page.keyboard.up('Delete');
+	expect(deleted).toEqual(['msg-01']);
+
+	await waitForFocus(next);
+	await page.keyboard.press('Delete');
+	await expect(page.locator('[role="row"][data-stable-id="msg-02"]')).toHaveCount(0);
+	expect(deleted).toEqual(['msg-01', 'msg-02']);
+});
+
+test('podržené Delete na řádku seznamu smaže jednu zprávu, ne jednu za druhou', async ({
+	page
+}) => {
+	const deleted = recordDeletes(page);
+	await openApp(page, '/mail/1/INBOX');
+
+	// Focused without being opened: only the grid row handler can delete it.
+	const row = page.locator('[role="row"][data-stable-id="msg-02"] [data-col="2"]');
+	await expect(row).toBeVisible();
+	await row.focus();
+	await waitForFocus(row);
+
+	await page.keyboard.down('Delete');
+	const next = page.locator('[role="row"][data-stable-id="msg-03"] [data-col="2"]');
+	await waitForFocus(next);
+	await repeatDelete(page, 5);
+	await page.keyboard.up('Delete');
+	expect(deleted).toEqual(['msg-02']);
+
+	await waitForFocus(next);
+	await page.keyboard.press('Delete');
+	await expect(page.locator('[role="row"][data-stable-id="msg-03"]')).toHaveCount(0);
+	expect(deleted).toEqual(['msg-02', 'msg-03']);
 });
 
 test('Backspace s focusem uvnitř těla zprávy přesune otevřenou zprávu do archivu', async ({
