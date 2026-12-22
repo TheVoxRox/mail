@@ -101,7 +101,7 @@
     "acknowledgements": [
       {
         "date": "2026-12-22",
-        "note": "#1178, recorded by its author as IMAP/SMTP audit 2.12 (§1): SyncStateService and MailSyncService alone moved under feature/mail/service. mirrorName answers with nothing for INBOX while the account has no mirror with role INBOX, where it gave INBOX back, and onFolderCycleRequested then returns before it takes the folder's lock or a connection, so a new account's Inbox watch can no longer make a second mirror ahead of the first pass, which records the Inbox and brings the same mail. Every other request runs as before. No connection, lane, timeout, bound, budget, IMAP command, credential or TLS path moves. Every changed line was read. Verdict unchanged; waits for its pass."
+        "note": "#1179, recorded by its author as IMAP/SMTP audit 2.12 (§1): SyncStateService and MailSyncService alone moved under feature/mail/service. mirrorName answers with nothing for INBOX while the account has no mirror with role INBOX, where it gave INBOX back, and onFolderCycleRequested then returns before it takes the folder's lock or a connection, so a new account's Inbox watch can no longer make a second mirror ahead of the first pass, which records the Inbox and brings the same mail. Every other request runs as before. No connection, lane, timeout, bound, budget, IMAP command, credential or TLS path moves. Every changed line was read. Verdict unchanged; waits for its pass."
       }
     ]
   }

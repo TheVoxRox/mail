@@ -337,7 +337,7 @@ this boundary and would run the acknowledgement cap down:
     at 2.6).
   - **The cycle it asks for runs on the Inbox's own mirror**, whatever case the
     server lists the name in (`SyncStateService.mirrorName`, #1140), and
-    **not before a sync has recorded that mirror** (2.12, #1178). The
+    **not before a sync has recorded that mirror** (2.12, #1179). The
     scheduler starts a new account's watch just before its first pass, so the
     watch can ask first. Until 2.12 such a request kept the name INBOX and, on
     a server that lists "Inbox", as Outlook.com does, made a second mirror
@@ -6810,7 +6810,7 @@ gives. Read or run as follows:
 ## 7. Change log
 
 - **2.12** (2026-12-22) — **no second Inbox mirror for a new account** (§1),
-  by the author of #1178, who also ran the pass of 2.11 that recorded it. A
+  by the author of #1179, who also ran the pass of 2.11 that recorded it. A
   request of the Inbox watch that comes before a sync has recorded the
   account's Inbox is left out instead of run under the name INBOX:
   `SyncStateService.mirrorName` answers with nothing then, and

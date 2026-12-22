@@ -732,7 +732,7 @@ else.
   of three test messages over IDLE within a second of receiving it. That run
   also found the cycle the watch asked for syncing a second copy of the Inbox,
   which announces nothing, so Outlook.com mail was announced only by the pass;
-  #1140 fixed it, and #1178 for a new account, whose watch can ask before the
+  #1140 fixed it, and #1179 for a new account, whose watch can ask before the
   first pass has recorded the Inbox: that request is left to the pass. Measured
   again 2026-12-19 on the dev build with #1140 to #1142, three more test
   messages each reached the Windows notification 3.0 to 3.7 seconds after
