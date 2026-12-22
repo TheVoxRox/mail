@@ -281,6 +281,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over the fix of F9 (#1186): updater audit 1.37 is
+  re-verified against `788a2646`, clearing its acknowledgement, and content
+  rendering audit 2.15 confirms the fix, measured in WebView2. Two claims are
+  corrected: an `Alt-Svc` header ties messages together until the page loads
+  again, as the accepted TLS session does, and is accepted with it; and the
+  profile can keep a hash of an image host's name (#1187).
 - The independent pass over the fix of F8 (#1185): content rendering audit 2.13
   is re-verified against `ff04bf77`, clearing its acknowledgement. The fix is
   confirmed, in WebView2 too, and two claims about it are corrected. One Low

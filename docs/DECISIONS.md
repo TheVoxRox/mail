@@ -958,13 +958,17 @@ network error reports, so neither ties one message to the next. The connection
 still can. Until the page loads again, which in the app is as a rule the whole
 run, images of the next message use the same connection to their host or resume
 its TLS session, and the host can tell that both loads came from the same running
-app. That is accepted.
+app. A port the host names in an `Alt-Svc` header, which the webview tries for the
+next message, tells it the same. Both are accepted; the independent pass over the
+fix found the second, and the maintainer accepted it the same day.
 
 - It adds little. Nothing loads until the user asks, the request shows the IP
   address and usually an address made for this one recipient, and a reload or a
   restart ends it.
 - No switch divides it by message. The `credentialless` frame divides it by page
   load, and WebView2 offers nothing finer that we know of.
+- `--disable-quic` would stop the `Alt-Svc` half. It is left out, since the TLS
+  session would still say the same.
 - The alternative is to fetch the images outside the webview, a downloader for
   addresses a stranger chose ("The app's own policy admits what the message body
   needs").
