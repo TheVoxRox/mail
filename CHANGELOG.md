@@ -19,6 +19,8 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+## [0.2.3-beta.1] - 2026-12-23
+
 ### Backend
 
 - New mail in the Inbox is downloaded and announced within about half a
@@ -228,6 +230,18 @@ Entries before 2026-09-17 predate that split and are left as written.
   release stalls there no way to receive the fix but a manual download. Now
   the error screen comes with **Zkusit znovu**, **Restartovat službu pošty**
   and **Zkontrolovat aktualizace**, and the startup update check runs (#1171).
+- **Ctrl+.** and **Ctrl+,** in an open message open the next and the previous
+  one, as in Outlook. Going on to the next message took Escape, an arrow in
+  the list and Enter. The reading cursor lands in the new message's body and a
+  screen reader is told its subject, since the row that would have said it was
+  never visited. The order is the list's: the keys turn its page when the open
+  message is at the edge, go through an expanded conversation message by
+  message, and take a collapsed one as its newest message. At the end of the
+  list, or when the open message is not in it, they say so. The list beside a
+  reading pane follows, so Tab goes back to the row of the message being read.
+  They are listed in **Klávesové zkratky**. In a message opened from search
+  results they do nothing, like the other keys for an open message
+  (#1178).
 
 ### Tauri / Release
 
@@ -275,17 +289,61 @@ Entries before 2026-09-17 predate that split and are left as written.
   landing is said once. The cost is a tree kept current for users without a
   screen reader too (docs/DECISIONS.md, "The webview builds its accessibility
   tree from the start") (#1167, #1168).
-- **Ctrl+.** and **Ctrl+,** in an open message open the next and the previous
-  one, as in Outlook. Going on to the next message took Escape, an arrow in
-  the list and Enter. The reading cursor lands in the new message's body and a
-  screen reader is told its subject, since the row that would have said it was
-  never visited. The order is the list's: the keys turn its page when the open
-  message is at the edge, go through an expanded conversation message by
-  message, and take a collapsed one as its newest message. At the end of the
-  list, or when the open message is not in it, they say so. The list beside a
-  reading pane follows, so Tab goes back to the row of the message being read.
-  They are listed in **Klávesové zkratky**. In a message opened from search
-  results they do nothing, like the other keys for an open message.
+
+### Migrations
+
+- `V5__Idle_watch_crash_guard` runs once, on the first start after the update.
+  It adds two columns to `accounts`, `idle_started_at` and `idle_crashes`, the
+  guard that stops watching an account's Inbox when its server keeps ending the
+  mail service (#971). Nothing stored is rewritten. Before the migration runs,
+  the backend writes `db/mail.db.backup-pre-v0.2.3-beta.1`; a start that fails,
+  or data that looks wrong afterwards, is recovered from that backup as
+  [OPERATIONS.md](backend/OPERATIONS.md) "Update troubleshooting" describes.
+  The updater and the installer refuse a downgrade, so the way back from a
+  faulty build is a newer one, not 0.2.2. An installation older than
+  0.2.2-beta.3, 0.2.1 among them, runs `V4__Message_protection` first, one older
+  than 0.2.2-beta.2 `V3__Pending_server_writes` before that, and one older than
+  0.2.1-beta.2 `V2__Fold_keys_and_strip_text` before both.
+
+### Known issues
+
+Provisional until §9 of the 2026-12-23 candidate sheet is filled, per
+[RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. Two are named here for the
+first time, both older than this release, and the three of 0.2.2 remain:
+
+- **A long message printed with Ctrl+P can lose its end on A4.** It is measured
+  at the width of the reading pane and printed at the width of the paper, so
+  where the pane is wider the text takes more lines than there is room for, and
+  nothing says so. Printing in landscape, or ticking the message in the list and
+  printing from there, prints it whole on A4 at 100 percent. The installed app up
+  to 0.2.2 cut more of it.
+- **A printed message can be cut when an image in it never finishes loading**, or
+  when the window is out of sight as the print starts. The first needs a message
+  whose images the user loaded.
+- **A transient IMAP hiccup, `failed to create new store connection`, appears
+  in the log a couple of times a day.** A bounded retry with backoff recovers it
+  on the next attempt.
+- **Google sign-in works only for accounts on the test list.** The OAuth
+  consent screen stays in `Testing`.
+- **A hostile mail server can still run the mail service out of memory when
+  two such accounts sync at once.** What one account keeps is bounded by an
+  account budget, so a single hostile server costs only its own account. Three
+  restarts in a row still pause that account's sync.
+
+### Manual steps
+
+- **For the user:** an installation switched to the beta channel, on any release
+  from 0.2.0-beta.2 to 0.2.2, takes this release through the updater; the stable
+  channel stays on 0.2.2. An installation of 0.1.0 or 0.2.0-beta.1 trusts only the
+  retired signing key and installs this release by hand: run its installer over
+  the existing installation, which keeps mail, accounts and settings. The first
+  start runs the migration above.
+- **For the operator:** voxrox.org already carries the privacy policy of
+  this release, the version of 2026-12-19. What the message body does under the app's
+  own content policy (#1184 to #1186) and printing (#1188, #1190) have never run
+  in an installed build; try them on the candidate: Delete and Escape, a link and
+  **Načíst obrázky** with the reading cursor in a message, and a long message
+  printed. Not heard with a screen reader yet: **Ctrl+.** and **Ctrl+,** (#1178).
 
 ### Repo
 
@@ -449,6 +507,8 @@ Entries before 2026-09-17 predate that split and are left as written.
   which the updater audit covers, and is acknowledged in its ledger. The switch
   changes how the page is exposed to assistive technologies; no update check,
   channel, signature or install path moves (#1168).
+- The `0.2.3-beta.1` cut: the version in the seven files `bump:version` writes,
+  and the 2026-12-23 candidate sheet with §0 to §2 ticked (#1195).
 
 ## [0.2.2] - 2026-12-15
 
