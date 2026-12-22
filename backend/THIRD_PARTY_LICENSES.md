@@ -86,9 +86,9 @@ Counts: 105 artifacts total. 83 Apache-2.0, 10 EDL-1.0 (BSD-3-Clause), 5 EPL-2.0
 - **spring-security-oauth2-jose** `org.springframework.security:spring-security-oauth2-jose:7.2.0` — [https://spring.io/projects/spring-security](https://spring.io/projects/spring-security)
 - **spring-security-web** `org.springframework.security:spring-security-web:7.2.0` — [https://spring.io/projects/spring-security](https://spring.io/projects/spring-security)
 - **SQLite JDBC** `org.xerial:sqlite-jdbc:3.55.0.0 (natives-windows, without-natives)` — [https://github.com/xerial/sqlite-jdbc](https://github.com/xerial/sqlite-jdbc)
-- **tomcat-embed-core** `org.apache.tomcat.embed:tomcat-embed-core:11.0.27` — [https://tomcat.apache.org/](https://tomcat.apache.org/)
-- **tomcat-embed-el** `org.apache.tomcat.embed:tomcat-embed-el:11.0.27` — [https://tomcat.apache.org/](https://tomcat.apache.org/)
-- **tomcat-embed-websocket** `org.apache.tomcat.embed:tomcat-embed-websocket:11.0.27` — [https://tomcat.apache.org/](https://tomcat.apache.org/)
+- **tomcat-embed-core** `org.apache.tomcat.embed:tomcat-embed-core:11.0.30` — [https://tomcat.apache.org/](https://tomcat.apache.org/)
+- **tomcat-embed-el** `org.apache.tomcat.embed:tomcat-embed-el:11.0.30` — [https://tomcat.apache.org/](https://tomcat.apache.org/)
+- **tomcat-embed-websocket** `org.apache.tomcat.embed:tomcat-embed-websocket:11.0.30` — [https://tomcat.apache.org/](https://tomcat.apache.org/)
 
 ## EDL-1.0 (BSD-3-Clause) (10)
 

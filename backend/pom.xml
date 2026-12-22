@@ -50,6 +50,18 @@
 		-->
 		<sqlite-jdbc.version>3.55.0.0</sqlite-jdbc.version>
 		<!--
+			Overrides the Tomcat Spring Boot 4.2.0 manages, 11.0.27. The nightly
+			Trivy gate fails on it for CVE-2026-118028 (critical), fixed in
+			11.0.29: a RewriteValve rule with [F], [G] or [R] does not stop
+			processing. The app configures no RewriteValve, so it is not
+			triggerable here; the gate matches the version. 11.0.30 rather than
+			11.0.29 because it also fixes the CVEs Apache published on 2026-12-15
+			against 11.0.29 and older.
+
+			Drop this once Boot's BOM manages 11.0.30 or later; 4.2.1 does.
+		-->
+		<tomcat.version>11.0.30</tomcat.version>
+		<!--
 			JaCoCo injects its coverage agent into these (prepare-agent ->
 			surefireArgLine, prepare-agent-integration -> failsafeArgLine). Surefire
 			and Failsafe combine them with the Mockito javaagent via @{...} late
