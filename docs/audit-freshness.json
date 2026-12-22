@@ -50,33 +50,12 @@
   ],
   "docs/API_SURFACE_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "c45d2e8a352d745e3094d8e81f76c94cdb5865ee",
-      "backend/src/main/resources/application.properties": "c413e3360b3a15e533090690a6108924b07d63a4",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/controller": "cda2a0d25adda97f07ccee75c232d6bc5361381c",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/contact/controller": "00e620884f32e4ffcae7b74ba9867270859044f3",
-      "backend/src/main/java/org/voxrox/mailbackend/core/diagnostic": "31339ec82558110f3b4fafe3bd69e9b68b4429d8",
-      "backend/src/main/java/org/voxrox/mailbackend/util/LogMasker.java": "63450d790dd1e5ce834a096d2e58c080b915ee09"
+      "backend/src/main/java/org/voxrox/mailbackend/core/diagnostic": "c3b01275ed593e8d31242307f947b16a2cf39cf2"
     },
     "acknowledgements": [
       {
-        "date": "2026-12-08",
-        "note": "The fix of #1100 (content-rendering F6): MailContentResponse alone moved under feature/mail/dto, gaining bodyWithheld, true when content is the app's own sentence in place of a body it cannot show (over the size cap, or encrypted). A field added to a response the caller already receives, as remoteImageTrustOffered was (#889); no endpoint, request field, validation rule, authentication rule or error path is added or changed. Every changed line was read. Verdict unchanged."
-      },
-      {
-        "date": "2026-12-13",
-        "note": "#1118: SyncNotification alone moved under feature/mail/dto, and only in the @Schema description of newMessagesCount, which now says the count is zero for a cycle that only changed flags or removed messages and that the event itself is what tells the client to reload. No field, type, endpoint, validation rule, authentication rule or error path changes; the SSE stream is the one the audit covers, to the same loopback client, and now also carries sync_completed for a folder cycle that changed flags or removed rows without downloading (NotificationController's javadoc says so, a comment-only change under feature/mail/controller). Every changed line was read. Verdict unchanged."
-      },
-      {
-        "date": "2026-12-15",
-        "note": "#971: application.properties alone moved, gaining the seven mail.client.imap.idle.* keys of the Inbox watch over IDLE and the comment above them (IMAP/SMTP audit 2.5, which covers the watch). No server.*, spring.*, security, CORS, handshake or logging key moves, and no endpoint, controller, DTO, validation rule or error path changes: the watch reaches the client only through the sync_completed event the Inbox cycle it asks for already sends. Every changed line was read. Verdict unchanged."
-      },
-      {
-        "date": "2026-12-16",
-        "note": "#1128: application.properties alone moved, gaining mail.client.sync.header-fill-batch-size and the comment above it, the step by which the scheduled pass fills each synced folder's mirror (IMAP/SMTP audit 2.7, which covers the fill). No server.*, spring.*, security, CORS, handshake or logging key moves, and no endpoint, controller, DTO, validation rule or error path changes: the key is not in the client configuration, and what the fill adds is read through the search and listing endpoints the audit already covers. Every changed line was read. Verdict unchanged."
-      },
-      {
         "date": "2026-12-22",
-        "note": "Log hygiene re-audit (1.40): core/diagnostic, feature/mail/controller, feature/contact/controller and LogMasker moved, in what they log and nothing else. ClientErrorReportService passes each field through the bundle's redactor before it cuts it (L3); MailWriteController logs a send's recipients through the new LogMasker.maskRecipients (L2); ContactController logs the length of a search at DEBUG instead of its text; LogMasker.maskEmail ends the local part at the last '@', which is the only '@' of an address the redactor gives it. No endpoint, request or response field, validation rule, authentication rule or error path changes. Every changed line was read by the session that wrote it; the independent pass is still to come. Verdict unchanged."
+        "note": "The fix of A10 (1.42, #1182): ClientErrorReportService alone moved under core/diagnostic. A field of a client error report loses the query and fragment of every URL or path in it, before the redactor and before the cut, so a request that failed on the connection is logged without the address or search its URL carried. The redactor, the bounds, the rate limit and the route cut do not change; no endpoint, request or response field, validation rule, authentication rule or error path moves. Every changed line was read by the session that wrote it; the independent pass is still to come. Verdict unchanged."
       }
     ]
   },

@@ -43,6 +43,14 @@ public class ClientErrorReportService {
     private static final Set<String> KINDS = Set.of("window_error", "unhandled_rejection", "manual");
     private static final Pattern EVENT_ID = Pattern.compile("[A-Za-z0-9-]{1,64}");
     private static final Pattern CONTEXT_KEY = Pattern.compile("[A-Za-z][A-Za-z0-9]{0,39}");
+    /**
+     * A path, or a URL from the slashes before its host, and the query or fragment
+     * that follows. The second group is optional so that a path without one is
+     * passed whole: looked for again from its every slash, a long run of them would
+     * take quadratic time.
+     */
+    private static final Pattern PATH_AND_QUERY = Pattern.compile("(/[^\\s?#]*+)([?#]\\S++)?");
+    private static final String QUERY = "?[query]";
     /** Where the built frontend's scripts live; such a path names no data. */
     private static final String SCRIPT_PATH = "/_app/";
 
@@ -187,17 +195,29 @@ public class ClientErrorReportService {
     }
 
     /**
-     * A field as the log may hold it: an address masked and a token replaced, then
-     * cut. An error's text is not always the client's own: an {@code ApiError}
-     * carries the detail the user reads, and that names an address in full. Masked
-     * before the cut, which could otherwise leave an address without the end it is
-     * told by.
+     * A field as the log may hold it: the query of a URL left out, an address
+     * masked and a token replaced, then cut. An error's text is not always the
+     * client's own: an {@code ApiError} carries the detail the user reads, and that
+     * names an address in full. Masked before the cut, which could otherwise leave
+     * an address without the end it is told by.
      */
     private static @Nullable String cut(@Nullable String value, int maxLength) {
         if (value == null || value.isBlank()) {
             return null;
         }
-        String stripped = new DiagnosticLogRedactor(null).redact(value.strip());
+        String stripped = new DiagnosticLogRedactor(null).redact(withoutQueries(value.strip()));
         return stripped.length() > maxLength ? stripped.substring(0, maxLength) + "..." : stripped;
+    }
+
+    /**
+     * The text with every query and fragment replaced, up to the next whitespace. A
+     * request that fails on the connection is reported with its whole URL, and that
+     * holds what the user searched for, or an address with its '@' as {@code %40},
+     * which the redactor does not take for one. The path stays: it says which
+     * request failed, and names no address.
+     */
+    private static String withoutQueries(String value) {
+        return PATH_AND_QUERY.matcher(value).replaceAll(
+                match -> Matcher.quoteReplacement(match.group(2) == null ? match.group(1) : match.group(1) + QUERY));
     }
 }

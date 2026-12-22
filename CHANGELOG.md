@@ -89,6 +89,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   The diagnostic bundle masked both already. The identifier Google or Microsoft
   gives a user is no longer written to `audit.log` when an account is added.
   Lines written before the update stay until the logs rotate (#1181).
+- An unexpected error of the interface is logged without the query of the address
+  that failed. When a request to the app's own service broke off, its whole URL
+  went into `mail.log` and into the diagnostic bundle, with the text of a search
+  or an e-mail address in it, which the masking did not recognise there. Which
+  request failed is still logged (#1182).
 
 ### Frontend
 
@@ -244,10 +249,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
-- The independent pass over the provider's user id left out of `audit.log`: OAuth
-  audit 1.13 confirms 1.12 against `35c76331`, clearing its acknowledgement. No
-  finding. Two claims corrected: an audit event missing from the list, and the
-  published versions that still write the id (#1182).
+- The independent pass over the log hygiene fixes of #1181: OAuth audit 1.13 and
+  API audit 1.41 are re-verified against `35c76331`, clearing six
+  acknowledgements. One Low finding, the query of a URL in a client error report
+  (A10), fixed in 1.42, which waits for its own pass; claims corrected in both
+  audits and in the log hygiene record (#1182).
 - A log hygiene re-audit, the first since July: every log site, audit event and
   exception text read. Three Low findings fixed (addresses of further
   recipients, addresses in interface errors, the provider's user id);

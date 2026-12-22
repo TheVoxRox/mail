@@ -1,6 +1,7 @@
 package org.voxrox.mailbackend.core.diagnostic;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -89,6 +90,35 @@ class ClientErrorReportServiceTest {
 
         assertThat(appender.list).hasSize(2).extracting(ILoggingEvent::getFormattedMessage)
                 .allSatisfy(line -> assertThat(line).contains("j***k@exam").doesNotContain("jan.novak"));
+    }
+
+    @Test
+    @DisplayName("A URL in the text, the stack or the context of an error keeps its path and loses its query")
+    void queriesAreLeftOut() {
+        String resolve = "http://127.0.0.1:51234/api/v1/accounts/providers/resolve";
+        String search = "http://127.0.0.1:51234/api/v1/messages/account/1/search";
+        String detail = "error sending request for url (" + resolve + "?email=jan.novak%40example.com) after 2 s, then "
+                + search + "?q=divorce+(lawyer)&page=0 failed";
+        service.report(new ClientErrorReportRequest(null, null, "manual", detail, "Error", "Error: " + detail, null,
+                null, null, null, Map.of("url", search + "#q=divorce", "path", "/search/1?q=divorce")));
+
+        assertThat(appender.list).singleElement().extracting(ILoggingEvent::getFormattedMessage).asString()
+                .doesNotContain("jan.novak").doesNotContain("divorce").doesNotContain("lawyer").contains(
+                        "manual: Error: error sending request for url (" + resolve + "?[query] after 2 s, then "
+                                + search + "?[query] failed",
+                        "path=/search/1?[query] url=" + search + "?[query]",
+                        "stack: Error: error sending request for url (" + resolve + "?[query] after 2 s");
+    }
+
+    @Test
+    @DisplayName("A long run of slashes, which each could start a URL, is read in linear time")
+    void longPathIsReadInLinearTime() {
+        String slashes = "/".repeat(2_000_000);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> service.report(
+                new ClientErrorReportRequest(null, null, "manual", slashes, null, null, null, null, null, null, null)));
+
+        assertThat(appender.list).hasSize(1);
     }
 
     @Test
