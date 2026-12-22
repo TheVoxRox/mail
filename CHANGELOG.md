@@ -221,6 +221,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- Tests now hold the boot's readiness check to the boot's timeout. Its request
+  has no timeout of its own, so only the boot's signal ends one that is never
+  answered, and no test noticed when that signal was taken away. The updater
+  audit's 1.33 records it (#1174).
 - The updater audit's 1.32 corrects what 1.31 said about its own tests. It
   claimed that a test holds every wait that makes the boot end; run over the
   whole unit suite, none fails when the readiness check loses the boot's
