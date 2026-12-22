@@ -189,17 +189,24 @@ async function runBootstrap({
 		 * phase flips to 'loading-accounts' the moment the second fetch
 		 * starts so the user sees progress; in reality both run at the same
 		 * time and total wait shrinks by ~1 roundtrip.
+		 *
+		 * Both take the boot's signal, like every wait before the startup
+		 * update check. Neither request has a timeout of its own (the app sets
+		 * none, and tauri-plugin-http applies only a connect timeout, on
+		 * request), so a backend that passed the readiness check and then
+		 * never answered one of them kept the boot loading for good, and the
+		 * check below never ran (UPDATER_AUDIT §5).
 		 */
 		setBootPhase('loading-client-config');
 		const accountsAlreadyReady = get(accountsState).status === 'ready';
-		const clientConfigPromise = loadClientConfig().then(() => {
+		const clientConfigPromise = loadClientConfig({ signal }).then(() => {
 			markBootTiming('clientConfigOk');
 		});
 		const accountsPromise = accountsAlreadyReady
 			? Promise.resolve()
 			: (async () => {
 					setBootPhase('loading-accounts');
-					await loadAccounts();
+					await loadAccounts({ signal });
 				})();
 		await Promise.all([clientConfigPromise, accountsPromise]);
 		markBootTiming('accountsLoaded');

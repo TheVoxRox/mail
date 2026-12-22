@@ -9,6 +9,7 @@
 import { derived, get, writable } from 'svelte/store';
 import { listAccounts } from '#lib/api/accounts.js';
 import { toError } from '#lib/api/errors.js';
+import { unlessAborted } from '#lib/delay.js';
 import type { AccountResponse } from '#lib/types.js';
 
 const ACTIVE_ACCOUNT_KEY = 'mail.activeAccountId';
@@ -57,11 +58,21 @@ export const resolvedActiveAccountId = derived(
 	}
 );
 
-/** Loads accounts from the API, stores them and picks the default active account. */
-export async function loadAccounts(): Promise<AccountResponse[]> {
+/**
+ * Loads accounts from the API, stores them and picks the default active account.
+ *
+ * With a `signal` (the boot's), an abort ends the wait whether or not the
+ * request has answered, rejects with the signal's reason and leaves the store
+ * `idle`. The load was given up on, not failed: `error` would bring the boot
+ * error view back over the next attempt until it reached its own account list,
+ * and the reason for giving up is the boot's to report.
+ */
+export async function loadAccounts({ signal }: { signal?: AbortSignal } = {}): Promise<
+	AccountResponse[]
+> {
 	accountsState.set({ status: 'loading' });
 	try {
-		const accounts = await listAccounts();
+		const accounts = await unlessAborted(listAccounts({ signal }), signal);
 		accountsState.set({ status: 'ready', accounts });
 
 		const current = get(activeAccountId);
@@ -72,6 +83,10 @@ export async function loadAccounts(): Promise<AccountResponse[]> {
 
 		return accounts;
 	} catch (err) {
+		if (signal?.aborted) {
+			accountsState.set({ status: 'idle' });
+			throw toError(signal.reason);
+		}
 		const error = toError(err);
 		accountsState.set({ status: 'error', error });
 		throw error;
