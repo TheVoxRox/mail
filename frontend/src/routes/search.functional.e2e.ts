@@ -214,7 +214,7 @@ test.describe('Search', () => {
 		 * empty one inside the focus target, so it is read with the "nothing".
 		 */
 		const scope =
-			'Hledá se jen v poště stažené do tohoto počítače, kde nemusí být starší zprávy ani složky, které jste ještě neotevřeli. U neotevřených zpráv se prohledává jen předmět, odesílatel a příjemci.';
+			'Hledá se jen v poště stažené do tohoto počítače, kde nemusí být starší zprávy ani složky, které jste ještě neotevřeli. U neotevřených zpráv se prohledává jen předmět, odesílatel, příjemci a názvy příloh.';
 
 		await openApp(page, '/search/1?q=projekt');
 		await expect(searchResultsGrid(page)).toBeVisible();

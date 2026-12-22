@@ -21,6 +21,16 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Backend
 
+- Search finds a message by the name of its attachment, whether or not the
+  message was ever opened. A search for `faktura.pdf` used to answer that no
+  message matches while the message was there with the file listed. The words of
+  a search may be spread between the message and its attachments, so
+  `faktura novak` finds the invoice from Novák. A picture a mail program named by
+  itself, such as `image001.png` in a signature, is left out. The search page
+  and the user guide say so (docs/DECISIONS.md, "Search words may match in the
+  message or in an attachment's name"; IMAP/SMTP audit 2.15) (#1129, #1192).
+- A search with the word AND, OR or NOT in capitals no longer fails: it is
+  searched for as any other word (#1192).
 - New mail in the Inbox is downloaded and announced within about half a
   minute of arriving, where the server supports IMAP IDLE (Gmail and Outlook
   do, Seznam does not), instead of at the next five-minute sync, which came on average two and a half minutes

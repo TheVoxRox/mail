@@ -56,12 +56,13 @@ public class MessageService {
     }
 
     /**
-     * FTS5 full-text search returning summary DTOs. Two-step on purpose: the FTS
-     * MATCH is native SQL and returns just the page of matching ids; the display
-     * columns are then loaded via a JPQL constructor projection. Loading entities
-     * directly would hydrate every {@code @Lob} body of the page — with
-     * {@code api-max-page-size=200} and large HTML bodies that does not fit the
-     * production 384m heap.
+     * FTS5 full-text search returning summary DTOs. Every word has to match, as the
+     * start of a word in the message or in the name of one of its attachments.
+     * Two-step on purpose: the FTS MATCH is native SQL and returns just the page of
+     * matching ids; the display columns are then loaded via a JPQL constructor
+     * projection. Loading entities directly would hydrate every {@code @Lob} body
+     * of the page — with {@code api-max-page-size=200} and large HTML bodies that
+     * does not fit the production 384m heap.
      */
     @Transactional(readOnly = true)
     public Page<MailSummaryResponse> search(Long accountId, String query, int page, int size) {
@@ -72,9 +73,13 @@ public class MessageService {
         if (sanitized.isEmpty())
             return Page.empty();
 
-        String ftsQuery = sanitized.replaceAll("\\s+", "* ") + "*";
+        // One FTS5 prefix term per word, as the JSON array fullTextSearchIds takes.
+        // The quotes keep a word FTS5 reserves (AND, OR, NOT, NEAR) a word. A word
+        // is letters and digits only by now, so nothing in it needs escaping.
+        String terms = Arrays.stream(sanitized.split("\\s+")).map(word -> "\"\\\"" + word + "\\\"*\"")
+                .collect(Collectors.joining(",", "[", "]"));
         PageRequest pageable = PageRequest.of(page, size);
-        Page<Number> ids = messageRepository.fullTextSearchIds(ftsQuery, accountId, pageable);
+        Page<Number> ids = messageRepository.fullTextSearchIds(terms, accountId, pageable);
         if (ids.isEmpty()) {
             return new PageImpl<>(List.of(), pageable, ids.getTotalElements());
         }

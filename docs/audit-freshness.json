@@ -70,5 +70,17 @@
         "note": "tauri.conf.json alone moved, by the hash of the message body's forwarder in script-src of csp and devCsp, which follows the changed script. connect-src, the endpoints, the public key, allowDowngrades and the bundle settings are unchanged. Every changed line was read, by the session that wrote it. Verdict PASS (1.41)."
       }
     ]
+  },
+  "docs/IMAP_SMTP_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "18c37034eb65c0730c6fe77ec5902db7d317f0ab",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "00cf50758bb369f5987658912a8b75f2f9a89df7"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-22",
+        "note": "The search reads attachment names (#1129). MessageRepository.fullTextSearchIds matches each word in message_search or in the new attachment_search and counts the words per message; the words are bound as one JSON parameter. MessageService.search builds them from letters and digits, in quotes. No other class of the package changed, and the sync, the parse, the fetch and the send path are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.15)."
+      }
+    ]
   }
 }

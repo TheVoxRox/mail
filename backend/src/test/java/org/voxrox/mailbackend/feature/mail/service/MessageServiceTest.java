@@ -9,7 +9,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -52,6 +54,11 @@ class MessageServiceTest {
                 LocalDateTime.now(), false, false, false, false, null, null, id);
     }
 
+    /** The terms argument of {@code fullTextSearchIds} for these words. */
+    private static String terms(String... words) {
+        return Arrays.stream(words).map(word -> "\"\\\"" + word + "\\\"*\"").collect(Collectors.joining(",", "[", "]"));
+    }
+
     @Nested
     @DisplayName("search — full-text search")
     class Search {
@@ -88,20 +95,21 @@ class MessageServiceTest {
         }
 
         @Test
-        @DisplayName("Single-word query -> prefix match: 'faktura' -> 'faktura*'")
+        @DisplayName("Single-word query -> one prefix term")
         void shouldBuildPrefixQueryForSingleWord() {
-            when(messageRepository.fullTextSearchIds(eq("faktura*"), eq(ACCOUNT_ID), any(Pageable.class)))
+            when(messageRepository.fullTextSearchIds(eq(terms("faktura")), eq(ACCOUNT_ID), any(Pageable.class)))
                     .thenReturn(new PageImpl<Number>(List.of(11L)));
             when(messageRepository.findSummariesByIds(List.of(11L))).thenReturn(List.of(summary(11L)));
 
             Page<MailSummaryResponse> result = service.search(ACCOUNT_ID, "faktura", 0, 20);
 
             assertThat(result.getContent()).hasSize(1);
-            verify(messageRepository).fullTextSearchIds(eq("faktura*"), eq(ACCOUNT_ID), eq(PageRequest.of(0, 20)));
+            verify(messageRepository).fullTextSearchIds(eq(terms("faktura")), eq(ACCOUNT_ID),
+                    eq(PageRequest.of(0, 20)));
         }
 
         @Test
-        @DisplayName("Multi-word query -> each token gets a prefix star: 'novak faktura' -> 'novak* faktura*'")
+        @DisplayName("Multi-word query -> one prefix term per word")
         void shouldBuildPrefixQueryForMultipleWords() {
             when(messageRepository.fullTextSearchIds(any(String.class), eq(ACCOUNT_ID), any(Pageable.class)))
                     .thenReturn(Page.empty());
@@ -110,18 +118,12 @@ class MessageServiceTest {
 
             ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
             verify(messageRepository).fullTextSearchIds(captor.capture(), eq(ACCOUNT_ID), any(Pageable.class));
-            assertThat(captor.getValue()).isEqualTo("novak* faktura*");
+            assertThat(captor.getValue()).isEqualTo(terms("novak", "faktura"));
         }
 
         @Test
-        @DisplayName("Special characters (FTS5 operators) are stripped: 'foo AND \"bar\"*' -> 'foo* AND* bar*'")
+        @DisplayName("Special characters are stripped, and an FTS5 operator stays a quoted word")
         void shouldStripSpecialCharactersBeforeBuildingQuery() {
-            // Sanitization replaces [^\p{L}\p{N}\s] with a space -> 'foo AND bar '.
-            // After trim and whitespace split -> tokens 'foo', 'AND', 'bar' -> each
-            // prefixed.
-            // AND stays as a token (it is alphanumeric), but it goes in without quotes,
-            // so FTS5 interprets it as an operator — for this test we verify only the
-            // sanitization output format.
             when(messageRepository.fullTextSearchIds(any(String.class), eq(ACCOUNT_ID), any(Pageable.class)))
                     .thenReturn(Page.empty());
 
@@ -129,11 +131,11 @@ class MessageServiceTest {
 
             ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
             verify(messageRepository).fullTextSearchIds(captor.capture(), eq(ACCOUNT_ID), any(Pageable.class));
-            assertThat(captor.getValue()).isEqualTo("foo* AND* bar*");
+            assertThat(captor.getValue()).isEqualTo(terms("foo", "AND", "bar"));
         }
 
         @Test
-        @DisplayName("Diacritics (Czech glyphs) are preserved: 'Novák' -> 'Novák*'")
+        @DisplayName("Diacritics (Czech glyphs) are preserved")
         void shouldPreserveUnicodeLetters() {
             when(messageRepository.fullTextSearchIds(any(String.class), eq(ACCOUNT_ID), any(Pageable.class)))
                     .thenReturn(Page.empty());
@@ -143,7 +145,7 @@ class MessageServiceTest {
             ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
             verify(messageRepository).fullTextSearchIds(captor.capture(), eq(ACCOUNT_ID), any(Pageable.class));
             // \p{L} in sanitization preserves all Unicode letters including diacritics.
-            assertThat(captor.getValue()).isEqualTo("Novák* žluťoučký*");
+            assertThat(captor.getValue()).isEqualTo(terms("Novák", "žluťoučký"));
         }
 
         @Test
@@ -154,7 +156,7 @@ class MessageServiceTest {
 
             service.search(ACCOUNT_ID, "test", 2, 50);
 
-            verify(messageRepository).fullTextSearchIds(eq("test*"), eq(ACCOUNT_ID), eq(PageRequest.of(2, 50)));
+            verify(messageRepository).fullTextSearchIds(eq(terms("test")), eq(ACCOUNT_ID), eq(PageRequest.of(2, 50)));
         }
 
         @Test
@@ -164,7 +166,7 @@ class MessageServiceTest {
             // SQLite driver boxes small ids. The IN load returns them in an
             // arbitrary (here ascending) order — the service must normalize the
             // boxes to Long and re-sort.
-            when(messageRepository.fullTextSearchIds(eq("test*"), eq(ACCOUNT_ID), any(Pageable.class)))
+            when(messageRepository.fullTextSearchIds(eq(terms("test")), eq(ACCOUNT_ID), any(Pageable.class)))
                     .thenReturn(new PageImpl<Number>(List.of(30, 10, 20), PageRequest.of(0, 20), 3));
             when(messageRepository.findSummariesByIds(List.of(30L, 10L, 20L)))
                     .thenReturn(List.of(summary(10L), summary(20L), summary(30L)));

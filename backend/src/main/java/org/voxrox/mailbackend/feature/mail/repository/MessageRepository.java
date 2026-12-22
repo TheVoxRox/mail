@@ -30,6 +30,23 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
             + "m.id, m.stableId, m.folderName, m.subject, m.sender, m.recipientsTo, m.receivedAt, "
             + "m.seen, m.flagged, m.answered, m.hasAttachments, m.threadId, m.messageId, m.uid) FROM MessageEntity m ";
 
+    /** Shared by the page and the count of {@link #fullTextSearchIds}. */
+    String SEARCH_CONDITION = """
+            WHERE account_id = :accountId
+              AND id IN (
+                SELECT message_id FROM (
+                  SELECT term.key AS term, message_search.rowid AS message_id
+                    FROM json_each(:terms) term
+                    JOIN message_search ON message_search MATCH term.value
+                  UNION
+                  SELECT term.key, attachments.message_id
+                    FROM json_each(:terms) term
+                    JOIN attachment_search ON attachment_search MATCH term.value
+                    JOIN attachments ON attachments.id = attachment_search.rowid)
+                GROUP BY message_id
+                HAVING count(*) = json_array_length(:terms))
+            """;
+
     Optional<MessageEntity> findByStableId(String stableId);
 
     /**
@@ -57,11 +74,18 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
             @Param("folder") String folderName, Pageable pageable);
 
     /**
-     * SQLite FTS5 search via the 'message_search' virtual table. Returns only the
-     * matching row ids (newest first) — the FTS MATCH must stay native SQL, but
-     * hydrating full entities here would drag every {@code @Lob} body of the page
-     * into the 384m heap. The caller loads the display columns for these ids via
-     * {@link #findSummariesByIds} and keeps this order.
+     * SQLite FTS5 search via two virtual tables: 'message_search' (the message's
+     * own text) and 'attachment_search' (the names of its attachments, #1129).
+     * Every term has to match, each in either of them, so a word of a file name and
+     * a word of the sender find the message together. That is why the terms arrive
+     * one by one, as a JSON array of FTS5 expressions, and are counted per message:
+     * the {@code UNION} leaves one row for each term a message matches, wherever
+     * and however often it does.
+     * <p>
+     * Returns only the matching row ids (newest first) — the FTS MATCH must stay
+     * native SQL, but hydrating full entities here would drag every {@code @Lob}
+     * body of the page into the 384m heap. The caller loads the display columns for
+     * these ids via {@link #findSummariesByIds} and keeps this order.
      * <p>
      * Declared as {@code Number}, not {@code Long}: the SQLite JDBC driver sizes
      * the boxed type to the value (small ids arrive as {@code Integer}) and Spring
@@ -69,17 +93,11 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
      * would lie at runtime and a {@code Map<Long, …>.get(Integer)} lookup would
      * silently return null — callers must normalize via {@code longValue()}.
      */
-    @Query(value = """
-            SELECT id FROM messages
-            WHERE account_id = :accountId
-              AND id IN (SELECT rowid FROM message_search WHERE message_search MATCH :query)
-            ORDER BY received_at DESC
-            """, countQuery = """
-            SELECT count(*) FROM messages
-            WHERE account_id = :accountId
-              AND id IN (SELECT rowid FROM message_search WHERE message_search MATCH :query)
-            """, nativeQuery = true)
-    Page<Number> fullTextSearchIds(@Param("query") String query, @Param("accountId") Long accountId, Pageable pageable);
+    @Query(value = "SELECT id FROM messages " + SEARCH_CONDITION
+            + " ORDER BY received_at DESC", countQuery = "SELECT count(*) FROM messages "
+                    + SEARCH_CONDITION, nativeQuery = true)
+    Page<Number> fullTextSearchIds(@Param("terms") String termsJson, @Param("accountId") Long accountId,
+            Pageable pageable);
 
     /**
      * Summary projection (no {@code @Lob} body) for the given ids. The IN clause
