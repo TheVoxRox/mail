@@ -157,6 +157,12 @@ const _: () = assert!(WEBVIEW_DISK_CACHE_BYTES > 0);
 /// — the PDF/mini-menu overlays and SmartScreen — are repeated here. Keep them
 /// in one `--disable-features` switch: a second one does not merge, it wins.
 ///
+/// `NetworkErrorLogging` joins them there. With it on, the host of an opt-in
+/// remote image can answer with a policy that has the webview report every later
+/// request to that host, whichever message it comes from, to an address the host
+/// chose. That ties messages together across senders and accounts, as a cookie
+/// would (content rendering audit F9). Nothing here reads such reports.
+///
 /// `--disable-component-update` turns off the component updater, which on a
 /// default profile fetches and then keeps refreshing an ad-blocking ruleset
 /// (Subresource Filter), on-device speech models, hyphenation data, Widevine
@@ -187,7 +193,7 @@ const _: () = assert!(WEBVIEW_DISK_CACHE_BYTES > 0);
 /// screen reader is running.
 fn webview_browser_args() -> String {
     format!(
-        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,NetworkErrorLogging \
          --disable-component-update \
          --disk-cache-size={WEBVIEW_DISK_CACHE_BYTES} \
          --force-renderer-accessibility"
@@ -650,6 +656,24 @@ mod tests {
             args.matches("--disable-features=").count(),
             1,
             "a second --disable-features switch overrides the first instead of merging: {args}"
+        );
+    }
+
+    #[test]
+    fn webview_args_turn_off_network_error_reports() {
+        let args = webview_browser_args();
+
+        // In the one switch, not only somewhere in the line: with the reports on,
+        // an image host ties messages together (content rendering audit F9).
+        let disabled = args
+            .split(' ')
+            .find_map(|arg| arg.strip_prefix("--disable-features="))
+            .expect("the arguments must disable features");
+        assert!(
+            disabled
+                .split(',')
+                .any(|feature| feature == "NetworkErrorLogging"),
+            "{args}"
         );
     }
 

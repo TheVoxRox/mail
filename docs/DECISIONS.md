@@ -948,6 +948,34 @@ asked for. The policy now names that script by its hash and allows `https:` in
 **Revisit when** the main document starts to render HTML or image addresses that
 come from a message or a server.
 
+### An image host may recognise a running app by its connection
+
+_Decided 2026-12-22_ by the maintainer, on the pass that found it (content
+rendering audit F9).
+
+A remote image the user asked for carries no cookie, and the webview sends no
+network error reports, so neither ties one message to the next. The connection
+still can. Until the page loads again, which in the app is as a rule the whole
+run, images of the next message use the same connection to their host or resume
+its TLS session, and the host can tell that both loads came from the same running
+app. That is accepted.
+
+- It adds little. Nothing loads until the user asks, the request shows the IP
+  address and usually an address made for this one recipient, and a reload or a
+  restart ends it.
+- No switch divides it by message. The `credentialless` frame divides it by page
+  load, and WebView2 offers nothing finer that we know of.
+- The alternative is to fetch the images outside the webview, a downloader for
+  addresses a stranger chose ("The app's own policy admits what the message body
+  needs").
+- The reports were turned off rather than accepted with it, since that is one
+  entry in the WebView2 arguments and costs nothing the app uses. They told an
+  address the host chose which images of other messages were loaded.
+
+**Revisit when** the webview can divide connections by frame, when the app gets a
+downloader for images for another reason, or when remote images load without the
+user asking.
+
 ### Link-style buttons are underlined at rest
 
 **Decided 2026-11-18** (maintainer). The `link` variant of
