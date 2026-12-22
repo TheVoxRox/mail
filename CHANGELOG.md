@@ -221,6 +221,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The updater audit's 1.31 is the pass over 1.30, re-verified against
+  `f1a1eb08`, #1171's squash commit, which clears its one acknowledgement.
+  1.30 is confirmed. One Low observation is recorded: the waits that make the
+  boot end sit outside the audit's `Code paths`, so tests rather than
+  `check:audits` hold them (#1172).
 - The updater audit's 1.30 closes the observation 1.29 recorded: the boot's
   timeout now reaches the client-config and account-list requests, so the
   startup update check runs after a boot that would otherwise never end. The
