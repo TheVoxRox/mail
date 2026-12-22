@@ -20,6 +20,8 @@ export const SHORTCUT_LABELS = {
 	toggleFlag: 'Ctrl+Shift+G',
 	markRead: 'Ctrl+Q',
 	markUnread: 'Ctrl+U',
+	nextMessage: 'Ctrl+.',
+	previousMessage: 'Ctrl+,',
 	printMessage: 'Ctrl+P',
 	remoteImageOffer: 'Ctrl+Shift+W',
 	deleteMessage: 'Delete',

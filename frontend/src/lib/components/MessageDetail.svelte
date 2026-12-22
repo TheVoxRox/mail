@@ -20,6 +20,7 @@
 		seenDecisionDue
 	} from '#lib/mail/message-seen.js';
 	import type { AttachmentResponse } from '#lib/types.js';
+	import { landingTarget } from '#lib/landingFocus.js';
 	import { closeCurrentMessageDetail } from '#lib/mail/actions.js';
 	import { registerDetailCloser, type DetailCloseContext } from '#lib/mail/detailHost.js';
 	import MailToolbar from '#lib/components/MailToolbar.svelte';
@@ -79,6 +80,16 @@
 		void markMessageSeen(message.stableId).catch(() => {
 			// just swallow the error and retry on the next open
 		});
+	});
+
+	/*
+	 * Stepping to the next message leaves focus to the body that is on its way
+	 * (mail/adjacentMessage.ts), and a message that fails to load has none.
+	 * Focus would stay on <body>, where the old body dropped it.
+	 */
+	$effect(() => {
+		if (!$selectedMessage?.error && !$selectedMessage?.notFound) return;
+		if (document.activeElement === document.body) landingTarget()?.focus({ preventScroll: true });
 	});
 
 	function handleClose() {
@@ -187,15 +198,23 @@
 				</Surface>
 			</div>
 		{:else if state.content}
-			<MessageContent
-				content={msgContent}
-				{looksLikeHtml}
-				stableId={state.stableId}
-				senderEmail={state.content.senderEmail}
-				accountId={$resolvedActiveAccountId ?? 0}
-				remoteImagesAllowedForSender={state.content.remoteImagesAllowedForSender}
-				remoteImageTrustOffered={state.content.remoteImageTrustOffered}
-			/>
+			<!--
+				One body per message. A message opened from the cache used to reuse
+				the frame of the one before it, and stepping there from inside that
+				frame left focus where it was: no focus moved, so nothing told a
+				screen reader that the text had changed.
+			-->
+			{#key state.stableId}
+				<MessageContent
+					content={msgContent}
+					{looksLikeHtml}
+					stableId={state.stableId}
+					senderEmail={state.content.senderEmail}
+					accountId={$resolvedActiveAccountId ?? 0}
+					remoteImagesAllowedForSender={state.content.remoteImagesAllowedForSender}
+					remoteImageTrustOffered={state.content.remoteImageTrustOffered}
+				/>
+			{/key}
 		{/if}
 	</div>
 {/if}

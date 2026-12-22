@@ -10,6 +10,7 @@
  * (rendered by Settings › Shortcuts and the command palette) and the
  * hand-maintained scope rows in routes/settings/shortcuts/+page.svelte.
  */
+import type { AdjacentDirection } from '#lib/mail/adjacentMessage.js';
 import type { WorkspaceMode } from '#lib/stores/workspaceMode.js';
 
 export interface GlobalShortcutHandlers {
@@ -38,6 +39,8 @@ export interface GlobalShortcutHandlers {
 	deleteMessage: () => void;
 	/** Moves the open message to the account's Archive folder, or says why it cannot. */
 	archiveMessage: () => void;
+	/** Ctrl+. and Ctrl+,: the message below or above the open one in its list. */
+	openAdjacentMessage: (direction: AdjacentDirection) => void;
 	/** Prints the open message, or says why it cannot yet. */
 	printOpenMessage: () => void;
 	/** Ctrl+P with no message open and nothing ticked: say so instead of printing the screen. */
@@ -94,7 +97,7 @@ export function isEditableTarget(target: EventTarget | null): boolean {
  *  4) Cursor in an editable element → handler stays out.
  *  5) Ctrl+Y into the workspace pane.
  *  6) Outlook-style actions on the open message (reply, forward, flag, the
- *     blocked-images offer, …).
+ *     next and previous message, the blocked-images offer, …).
  */
 export function handleGlobalKeydown(event: KeyboardEvent, handlers: GlobalShortcutHandlers): void {
 	/*
@@ -351,6 +354,18 @@ function handleMessageShortcut(event: KeyboardEvent, handlers: GlobalShortcutHan
 	if (seen !== null) {
 		event.preventDefault();
 		handlers.setSeen(seen);
+		return true;
+	}
+
+	/*
+	 * Ctrl+. next message, Ctrl+, previous, as in Outlook. An auto-repeat is
+	 * claimed and dropped: opening a message marks it read, and one held key
+	 * would run down the folder doing so. The body frame's relay hands both over
+	 * unprevented, since the webview has no meaning of its own for them.
+	 */
+	if (key === '.' || key === ',') {
+		event.preventDefault();
+		if (!event.repeat) handlers.openAdjacentMessage(key === '.' ? 'next' : 'previous');
 		return true;
 	}
 

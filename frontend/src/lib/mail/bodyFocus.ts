@@ -20,6 +20,8 @@ export type BodyFocusIntent = {
 	stableId: string;
 	/** `open` = deliberate open, `follow` = the roving selection moved here. */
 	mode: 'open' | 'follow';
+	/** Said once the body has focus, for an open whose reader has not heard which message it is. */
+	announce?: string;
 };
 
 const intent = writable<BodyFocusIntent | null>(null);
@@ -32,8 +34,8 @@ export const bodyFocusIntent = {
  * Deliberate open — the body takes focus once it renders, even if the message
  * is already showing (Enter on the row whose message the pane already holds).
  */
-export function requestBodyFocus(stableId: string): void {
-	intent.set({ stableId, mode: 'open' });
+export function requestBodyFocus(stableId: string, announce?: string): void {
+	intent.set({ stableId, mode: 'open', announce });
 }
 
 /** The selection followed the roving focus — the body must stay untouched. */

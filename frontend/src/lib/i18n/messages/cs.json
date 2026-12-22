@@ -234,6 +234,11 @@
 		"linkOpenError": "Odkaz se nepodařilo otevřít v prohlížeči.",
 		"linkNotOpenable": "Odkaz nemá cíl, který by šlo otevřít.",
 		"nothingToPrint": "Není otevřená ani vybraná žádná zpráva k tisku.",
+		"adjacent": {
+			"noNext": "Další zpráva v seznamu není.",
+			"noPrevious": "Předchozí zpráva v seznamu není.",
+			"notInList": "Otevřená zpráva není v zobrazeném seznamu, nelze z ní přejít na sousední."
+		},
 		"printStillLoading": "Zpráva se ještě načítá, zkuste tisk za chvíli.",
 		"printUnavailable": "Zprávu se nepodařilo načíst, není co vytisknout.",
 		"pageTitle": "Pošta – Zpráva",
@@ -776,6 +781,8 @@
 				"markUnread": "Označit jako nepřečtené",
 				"deleteMessage": "Smazat zprávu",
 				"archiveMessage": "Přesunout zprávu do složky Archiv",
+				"nextMessage": "Otevřít další zprávu v seznamu",
+				"previousMessage": "Otevřít předchozí zprávu v seznamu",
 				"printMessage": "Vytisknout zprávu nebo vybrané zprávy",
 				"remoteImageOffer": "Přejít na nabídku načtení blokovaných obrázků z internetu",
 				"closeMessage": "Zavřít zprávu a vrátit fokus do seznamu",
