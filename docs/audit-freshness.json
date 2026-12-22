@@ -117,16 +117,5 @@
         "note": "Log hygiene re-audit (L2): SmtpMessageService alone moved under feature/mail/service, in two log arguments: the recipients of a send go into mail.log and into the mail_send audit event through LogMasker.maskRecipients, the first address masked and the number of the others, where maskEmail wrote all but the first in full. What is built, sent, filed or retried does not change, nor does a connection, bound or budget. Every changed line was read. Verdict unchanged."
       }
     ]
-  },
-  "docs/OAUTH_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/account/service/ExternalProviderLoginService.java": "7f4c3c2e659e604ab964c22299d85a2869ad1b47"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-22",
-        "note": "Log hygiene re-audit (L4, 1.12): ExternalProviderLoginService alone moved, in the text of one audit event. account_create no longer carries the provider's stable user id beside the masked address; the account row keeps it, and the lookup by (oauth2_provider, external_id) is unchanged. No token, scope, session, redirect or credential path is touched. Every changed line was read by the session that wrote it; the independent pass is still to come. Verdict unchanged."
-      }
-    ]
   }
 }

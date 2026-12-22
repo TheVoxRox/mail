@@ -244,6 +244,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over the provider's user id left out of `audit.log`: OAuth
+  audit 1.13 confirms 1.12 against `35c76331`, clearing its acknowledgement. No
+  finding. Two claims corrected: an audit event missing from the list, and the
+  published versions that still write the id (#1182).
 - A log hygiene re-audit, the first since July: every log site, audit event and
   exception text read. Three Low findings fixed (addresses of further
   recipients, addresses in interface errors, the provider's user id);
