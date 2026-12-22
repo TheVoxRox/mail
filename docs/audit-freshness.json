@@ -116,40 +116,5 @@
         "note": "#1145: SmtpMessageService moved under feature/mail/service, and ImapAppendService in its javadoc alone. After a delivered send, the Sent append runs only when AccountService.serverFilesSentCopy says the account's servers do not file a copy themselves: it reads the name of the provider the account was set up from (AccountRepository.findProviderName, a JPQL projection) against MailProviderCatalog, where Google and Microsoft carry filesSentCopy, and is asked before the send, so a failure to read it fails the send before anything is delivered. For Google and Microsoft accounts one IMAP APPEND per send goes away; the SMTP send, the append itself (role resolution, the best-effort contract, the Seen flag) and the draft's delete after a send are unchanged, and Seznam and accounts with their own server settings keep the append. The audit's 'Sent's where a sent copy is appended' holds wherever one is. No connection, lane, timeout, bound, budget, credential or TLS path moves, and no IMAP command is added. Every changed line was read. Verdict unchanged."
       }
     ]
-  },
-  "docs/UPDATER_AUDIT.md": {
-    "reviewedTrees": {
-      "frontend/src/lib/components/settings/AboutSettings.svelte": "11bc14804ff237174179e2a4841ca32340e4bd2f",
-      "frontend/src/lib/components/UpdatePromptDialog.svelte": "36dc8299935df2bb5a9d8112487e696af9863e0c",
-      "frontend/src-tauri/src": "802168c845bf49a2256c267a41465f010f647f7c",
-      ".github/workflows/windows-signed-release.yml": "5212a6f1a863a87b9219dc89c6b2c597abc3f126",
-      "frontend/src/lib/bootstrap.ts": "8d0289b7b10f1a5142003890f38d6fb6e2b88276"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-11-30",
-        "note": "#1047: AboutSettings.svelte alone moved, by prettier-plugin-svelte 4.2.0. The 'backend unavailable' span's message moves from hugging > and </ onto a line of its own; the diff is that one element's layout. Svelte 5 drops whitespace at an element's edges, and the component compiles to the same client and server code before and after (svelte/compiler, output compared). No update check, channel, install or failure path is touched. Verdict unchanged."
-      },
-      {
-        "date": "2026-11-30",
-        "note": "#1055: UpdatePromptDialog's three buttons and About's Check for updates, Reconnect and diagnostics buttons go from disabled={busy} to aria-disabled={busy}, so the pressed one keeps its focus while the work runs. Button now refuses a press while aria-disabled, so none of them can start an update check, an install, a skip or a postpone during an install or a check, as the native attribute did. Every changed line was read; no update check, channel, signature verification, download, install or failure path is touched. Verdict unchanged."
-      },
-      {
-        "date": "2026-12-07",
-        "note": "#1089: new_mail.rs alone moved under src-tauri/src, in its module doc comment, which now names SetLnkAppUserModelId as coming from the shell.nsh the Tauri bundler writes beside windows/nsis-installer.nsi, since the 2.13 template no longer carries it. A Rust comment, which comment-only.mjs does not read, so it counts as drift; no code line under the path moves. The Tauri 2.13 bump moves Cargo.toml and Cargo.lock, outside Code paths, and tauri-plugin-updater stays at 2.14.1. Verdict unchanged."
-      },
-      {
-        "date": "2026-12-14",
-        "note": "#1124: windows-signed-release.yml moves only the pin of actions/setup-node, 7.1.0 to 7.2.0, in its two Setup Node steps (the build job's and the signing job's); 8fccf151 is the commit the upstream v7.2.0 tag names, checked through the GitHub API. The inputs stay node-version 26, with the npm cache in the build job and none in the signing job. 7.2.0 changes how the action resolves Node versions (no prereleases for latest and current aliases, the manifest fetched without hitting the API rate limit, the GitHub token sent to GitHub endpoints) and adds an allow-alpha input this workflow does not set. No signing key, signature, manifest, tag or provenance step moves. Verdict unchanged."
-      },
-      {
-        "date": "2026-12-21",
-        "note": "#1162 (#1166): bootstrap.ts alone moved. After the account list a boot now awaits openStartFolder (lib/mail/startFolder.ts), which opens the folder a start on / lands on before the shell is up and never rejects, and app.loadingApp is announced only on a forced attempt (a retry, the restart after a failed install, a sidecar recovery) rather than on the first start too. The startup update check still runs at the end of every boot, after a success and after a failure, and is still called once per attempt from the same two places; a timeout during the new wait lets the attempt complete, as it did when / waited for the folders. An attempt superseded during the wait returns at a generation check before notifications, the tray and the check, so a superseded attempt still does not call it (section 5); a new bootstrap.test.ts case holds that and fails without the check. updates.ts, its once-per-process guard and gates, the failed-install order and the restart through bootstrap({ restartSidecar: true }) are untouched, and the update dialogs stay outside the boot-gated block of +layout.svelte. Every changed line was read. Verdict unchanged."
-      },
-      {
-        "date": "2026-12-21",
-        "note": "#1167: lib.rs alone moved under src-tauri/src. webview_browser_args gains --force-renderer-accessibility, so WebView2 builds the page's accessibility tree from the start, with its doc comment and a unit test; the three --disable-features entries, --disable-component-update and the disk cache cap are unchanged. The string reaches only WebviewWindowBuilder::additional_browser_args. No update command, channel, endpoint, pubkey, signature verification, download, install or failure path is touched, and the capabilities are unchanged. Every changed line was read. Verdict unchanged."
-      }
-    ]
   }
 }

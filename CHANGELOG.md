@@ -211,6 +211,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The updater audit is re-verified at 1.29 against `b228af5f`, the pass over
+  #1047 to #1168, which clears its six acknowledgements before the cap of
+  eight. No finding, and the four `v0.2.2` releases are signed by the new key;
+  §6 records one Low observation, that a boot whose client-config or
+  account-list request is never answered never reaches the startup update
+  check (#1170).
 - `minimatch` moves to 11.0.21 and `semver` to 7.8.6 in the lockfile, for
   GHSA-3924-r96c-gp9w (low, a `__proto__` key in the options poisons
   minimatch's shared matcher cache) and GHSA-rfgr-cjwv-66j6 (moderate, ReDoS in
