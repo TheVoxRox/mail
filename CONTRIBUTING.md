@@ -65,7 +65,9 @@ npm run tauri:dev
 The Playwright scripts (`test:functional`, `test:a11y`, `test:performance`
 and `test:e2e`, which runs the first two) each build the app and manage their own
 `vite preview` on 4173, built with `--mode=e2e` so that `VITE_E2E_MOCK=1` puts
-the MSW mocks in front of the backend. `npm run preview:test` starts the same
+the MSW mocks in front of the backend, and served under the content policy of
+`tauri.conf.json`, which the message body inherits and `tauri dev` on Windows
+does not apply. `npm run preview:test` starts the same
 preview **without** that mode — the ordinary build, talking to a real sidecar —
 for driving the app by hand or attaching an external runner. `npm run preview`
 is the step below that: bare `vite preview` over whatever `build/` already
@@ -92,7 +94,7 @@ pointing at a port nothing listens on. It never touches `db/`, `attachments/`,
 `crypto.bin` or `logs/`, and it works on the dev root only.
 
 `npm run tauri:smoke:csp-build` checks the packaged build's CSP, which
-`check:csp` cannot reach: `tauri.conf.json` sets `script-src 'self'` with no
+`check:csp` cannot reach: `tauri.conf.json` sets a `script-src` with no
 `'unsafe-inline'`, so the one inline bootstrap script in the SvelteKit fallback
 `index.html` runs only if Tauri hashes it into the packaged policy — and dev and
 build inject that hash by different paths, so a clean dev console proves nothing

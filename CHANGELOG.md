@@ -97,6 +97,17 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Frontend
 
+- Keys, links and remote images work inside a message body in an installed app.
+  With the reading cursor in the body, the app's keys did nothing: Delete,
+  Escape, reply, next message. A link in the body did not open, **Načíst
+  obrázky** took its bar away and loaded nothing, and a long message could print
+  only its visible part. The app's own content policy also covers the body, and
+  it blocked both the script that passes keys and links on and the images. Every
+  release up to v0.2.2 has the fault; it did not show in development, where the
+  policy is not applied, and the end-to-end tests now run under it. Holding
+  **Ctrl+.** in the body moves on by one message, as it does elsewhere
+  (docs/DECISIONS.md, "The app's own policy admits what the message body needs";
+  content rendering audit 2.10, F7) (#1184).
 - **Napište nám** sends the report itself. It used to prepare the message and
   open it in the new message window, where the user sent it: two screens and
   two presses for one report. The form now shows the account the report goes
@@ -249,6 +260,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over the audits still carrying acknowledgements: content
+  rendering 2.9, crypto and storage 1.4 and IMAP/SMTP 2.14 are re-verified,
+  clearing all four, and the updater audit's 1.34 confirms the tests of 1.33. No
+  security finding. One functional finding (F7), the message body in an
+  installed app, fixed in the entry under Frontend (#1184).
 - The independent pass over the fix of A10 (#1182): API audit 1.43 is re-verified
   against `57bac26f`, clearing its acknowledgement. The fix is confirmed with no
   finding; four claims of the audit are corrected (#1183).

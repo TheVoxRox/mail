@@ -64,6 +64,34 @@ test.describe('Další a předchozí zpráva', () => {
 		expect(await focusedTags()).toEqual(['IFRAME', 'IFRAME']);
 	});
 
+	test('podržené Ctrl+. v těle zprávy přejde o jednu zprávu, ne celou složkou', async ({
+		page
+	}) => {
+		await setPrefs(page, { locale: 'cs', readingPane: 'right' });
+		await openFromList(page, '/mail/1/INBOX', 'msg-04');
+
+		const opened: (string | undefined)[] = [];
+		page.on('framenavigated', (frame) => {
+			if (frame === page.mainFrame()) opened.push(frame.url().split('/').pop());
+		});
+
+		// A second `down` without an `up` is what a held key sends: a repeat.
+		await page.keyboard.down('Control');
+		await page.keyboard.down('.');
+		await expectReading(page, 'msg-05');
+		for (let i = 0; i < 5; i += 1) {
+			await page.keyboard.down('.');
+			await page.waitForTimeout(60);
+		}
+		await page.keyboard.up('.');
+		await page.keyboard.up('Control');
+
+		// Every message opened on the way counts: each one is marked read.
+		await page.keyboard.press('Control+.');
+		await expectReading(page, 'msg-06');
+		expect(opened).toEqual(['msg-05', 'msg-06']);
+	});
+
 	test('seznam vedle zprávy drží krok, takže se do něj Tab vrátí na otevřenou', async ({
 		page
 	}) => {

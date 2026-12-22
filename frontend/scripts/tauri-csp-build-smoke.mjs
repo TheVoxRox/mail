@@ -1,10 +1,11 @@
 /**
- * CSP smoke for the PACKAGED build (the `tauri dev` half is checkable by hand
- * via the devtools console; this covers the other half the parity check cannot
- * reach — see scripts/check-csp-parity.mjs).
+ * CSP smoke for the PACKAGED build, which the parity check cannot reach (see
+ * scripts/check-csp-parity.mjs). It opens no message; what the policy does to
+ * the body frame is covered by the e2e suites, which run under it.
  *
  * Why a build-specific smoke exists at all: tauri.conf.json sets
- * `script-src 'self'` with NO `'unsafe-inline'` and NO literal hash. The
+ * `script-src` with NO `'unsafe-inline'` and one literal hash, which is the
+ * mail-body forwarder's (mailFrame.ts) and not the bootstrap's. The
  * SvelteKit fallback `index.html` carries exactly one inline bootstrap
  * <script> (it sets `__sveltekit_<hash>` then dynamic-imports start+app). For
  * that inline script to run, Tauri must hash it at build time and inject the

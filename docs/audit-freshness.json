@@ -50,39 +50,24 @@
   ],
   "docs/CONTENT_RENDERING_AUDIT.md": {
     "reviewedTrees": {
-      "frontend/src/lib/mail/mailFrame.ts": "a88e794c6b1e5565cb44a3495a31a934387a3c34",
-      "frontend/src/lib/components/message-detail": "8fe5a4e5364cb493699dfa4306f823e3569925d5"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-20",
-        "note": "Ctrl+M (synchronise the active account, Outlook's Send/Receive All): mailFrame.ts alone moved under Code paths. The forwarder's no-Shift letter class gains one letter, [kprfquy] to [kpmrfquy], so the frame cancels the genuine Ctrl+M as it does the other chords the app claims, and MAIL_FRAME_SCRIPT_SHA256 is recomputed (asserted by mailFrame.test.ts); the rest of the diff is the comment naming the set. The postMessage payload is byte-identical, no listener is added, and the frame gains no capability: sandbox, opaque origin, default-src 'none' and the single hash-pinned script are unchanged, and a cancelled Ctrl+M in a non-editable body has no default to lose. Every changed line was read. Verdict unchanged."
-      },
-      {
-        "date": "2026-12-22",
-        "note": "Ctrl+. and Ctrl+, (next and previous message): MessageContent.svelte alone moved under message-detail. After the body takes focus it announces a subject the focus intent carries (bodyFocus.ts), through announcePolite, the same live region and the same text interpolation the blocked-images sentence already uses; the subject is the listing's plain string and reaches no HTML sink. The other line is a comment, as is the only change to mailFrame.ts, so the forwarder script, its hash, the CSP and the sandbox are byte-identical: both chords leave the frame through the existing relay. Outside Code paths MessageDetail.svelte now mounts one MessageContent per message instead of reusing the frame for a cached one, so the per-message remote-image decision starts from a new instance rather than being reset in place. Every changed line was read. Verdict unchanged."
-      }
-    ]
-  },
-  "docs/CRYPTO_STORAGE_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/core/init": "3a662cc7b24259c517a45651cdedca497bf9b628"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-11-23",
-        "note": "#997: HandshakeService alone moved under core/init. The app_started audit event's dbSchemaChecksum, the newest applied migration's checksum, becomes dbSchemaChecksums, the version and recorded checksum of every applied migration (V1:<n>,V2:<none>), still non-secret integers from flyway_schema_history, the property 1.1 recorded for the field. Every changed line was read. No key material, KDF, salt, AAD, DPAPI call, crypto.bin handling or storage guard is touched; the API key generation and session.json are unchanged. Verdict unchanged."
-      }
-    ]
-  },
-  "docs/IMAP_SMTP_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "d4ea58573592e8f05913bd716827bf05a8949077"
+      "frontend/src/lib/mail/mailFrame.ts": "24dac6fcefee7108b35059ec2938f19c143d63c8",
+      "frontend/src-tauri/tauri.conf.json": "22f541aff91d6dc24a15f225f9985c6dc68597ec"
     },
     "acknowledgements": [
       {
         "date": "2026-12-22",
-        "note": "Log hygiene re-audit (L2): SmtpMessageService alone moved under feature/mail/service, in two log arguments: the recipients of a send go into mail.log and into the mail_send audit event through LogMasker.maskRecipients, the first address masked and the number of the others, where maskEmail wrote all but the first in full. What is built, sent, filed or retried does not change, nor does a connection, bound or budget. Every changed line was read. Verdict unchanged."
+        "note": "The fix of F7: mailFrame.ts and tauri.conf.json moved. Both app policies gain the forwarder's hash in script-src and https: in img-src, nothing else. The forwarder posts one more field, repeat, a boolean the guard checks and mailFrameKeyToEvent copies; its hash is recomputed, no listener is added, and what it cancels is unchanged. The frame's sandbox and own policy are byte-identical but for that hash, so its img-src stays data: until the opt-in. The main document may load an https: image now; §2 holds that no message HTML reaches it. Every changed line was read, by the session that wrote it. Verdict PASS, F7 fixed (2.10)."
+      }
+    ]
+  },
+  "docs/UPDATER_AUDIT.md": {
+    "reviewedTrees": {
+      "frontend/src-tauri/tauri.conf.json": "22f541aff91d6dc24a15f225f9985c6dc68597ec"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-22",
+        "note": "The fix of F7 of the content rendering audit: tauri.conf.json alone moved, script-src gaining the hash of the message body's forwarder and img-src gaining https:, in csp and devCsp alike. connect-src, the updater endpoints and public key, allowDowngrades and the bundle settings are byte-identical, and updater traffic does not pass through the webview. §3 follows (1.35). Verdict unchanged."
       }
     ]
   }

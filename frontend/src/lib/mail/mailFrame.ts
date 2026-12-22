@@ -30,6 +30,14 @@
  * The CSP hash is over the exact bytes of MAIL_FRAME_SCRIPT; mailFrame.test.ts
  * recomputes it so any edit to the script that forgets to update the hash (which
  * would silently break every shortcut) fails the build.
+ *
+ * The frame's own policy is not the only one. A `srcdoc` document also inherits
+ * the policy of the page that embeds it, and the packaged app is served with
+ * `app.security.csp` of tauri.conf.json, so whatever this frame is to run or
+ * load has to be admitted there as well: the hash of the script, and `https:`
+ * for the images the user asked for. Without them an installed app blocked both
+ * while `tauri dev`, which gets no policy from Vite, worked. mailFrame.test.ts
+ * holds the two policies together.
  */
 
 import { ROOT_FONT_SIZE, type TextSize } from '#lib/stores/textSize.js';
@@ -75,10 +83,10 @@ import { REMOTE_IMAGE_ATTR, sanitizeMailHtml } from './content-sanitizer.js';
  * `handleWorkspaceShortcut` bails on `metaKey`.
  */
 export const MAIL_FRAME_SCRIPT =
-	'window.addEventListener("keydown",function(e){if(!e.isTrusted)return;if(!e.altKey&&(e.ctrlKey||e.metaKey)&&(e.shiftKey?/^[rgiw]$/i.test(e.key):/^[kpmrfquy]$/i.test(e.key)||e.ctrlKey&&!e.metaKey&&/^(KeyN|Digit[123]|Numpad[123])$/.test(e.code)))e.preventDefault();window.parent.postMessage({__voxroxMailFrameKey:true,key:e.key,code:e.code,ctrlKey:e.ctrlKey,metaKey:e.metaKey,altKey:e.altKey,shiftKey:e.shiftKey},"*");});window.addEventListener("click",function(e){if(!e.isTrusted)return;var a=e.target.closest?e.target.closest("a[href]"):null;if(!a)return;e.preventDefault();window.parent.postMessage({__voxroxMailFrameLink:true,href:a.href},"*");});var _h=0;function _r(){var n=Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0);if(n===_h)return;_h=n;window.parent.postMessage({__voxroxMailFrameHeight:true,height:n},"*");}window.addEventListener("load",function(){_r();if(window.ResizeObserver)new ResizeObserver(_r).observe(document.documentElement);});';
+	'window.addEventListener("keydown",function(e){if(!e.isTrusted)return;if(!e.altKey&&(e.ctrlKey||e.metaKey)&&(e.shiftKey?/^[rgiw]$/i.test(e.key):/^[kpmrfquy]$/i.test(e.key)||e.ctrlKey&&!e.metaKey&&/^(KeyN|Digit[123]|Numpad[123])$/.test(e.code)))e.preventDefault();window.parent.postMessage({__voxroxMailFrameKey:true,key:e.key,code:e.code,ctrlKey:e.ctrlKey,metaKey:e.metaKey,altKey:e.altKey,shiftKey:e.shiftKey,repeat:e.repeat},"*");});window.addEventListener("click",function(e){if(!e.isTrusted)return;var a=e.target.closest?e.target.closest("a[href]"):null;if(!a)return;e.preventDefault();window.parent.postMessage({__voxroxMailFrameLink:true,href:a.href},"*");});var _h=0;function _r(){var n=Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0);if(n===_h)return;_h=n;window.parent.postMessage({__voxroxMailFrameHeight:true,height:n},"*");}window.addEventListener("load",function(){_r();if(window.ResizeObserver)new ResizeObserver(_r).observe(document.documentElement);});';
 
 /** Base64 SHA-256 of MAIL_FRAME_SCRIPT — asserted in mailFrame.test.ts. */
-export const MAIL_FRAME_SCRIPT_SHA256 = 'SI2VIITYVIbKCd6CnwOKsJ67KGhBviRjWFtfOcvVjTI=';
+export const MAIL_FRAME_SCRIPT_SHA256 = '6AAA6VE0erIr+a2aqjSOWYoyn8JbvUTkNRUyEuABV54=';
 
 /**
  * Base stylesheet for the mail body, one per text-size step. The sanitizer
@@ -199,6 +207,8 @@ export interface MailFrameKeyMessage {
 	metaKey: boolean;
 	altKey: boolean;
 	shiftKey: boolean;
+	/** A held key. The parent acts once on some keys (Ctrl+., Backspace). */
+	repeat: boolean;
 }
 
 /** Narrowing guard for an untrusted `MessageEvent.data`. */
@@ -212,7 +222,8 @@ export function isMailFrameKeyMessage(data: unknown): data is MailFrameKeyMessag
 		typeof d.ctrlKey === 'boolean' &&
 		typeof d.metaKey === 'boolean' &&
 		typeof d.altKey === 'boolean' &&
-		typeof d.shiftKey === 'boolean'
+		typeof d.shiftKey === 'boolean' &&
+		typeof d.repeat === 'boolean'
 	);
 }
 
@@ -356,6 +367,7 @@ export function mailFrameKeyToEvent(message: MailFrameKeyMessage): KeyboardEvent
 		metaKey: message.metaKey,
 		altKey: message.altKey,
 		shiftKey: message.shiftKey,
+		repeat: message.repeat,
 		bubbles: true,
 		cancelable: true
 	});

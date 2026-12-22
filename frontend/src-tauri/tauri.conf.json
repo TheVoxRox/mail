@@ -14,9 +14,9 @@
 		"security": {
 			"csp": {
 				"default-src": "'self'",
-				"script-src": "'self'",
+				"script-src": "'self' 'sha256-6AAA6VE0erIr+a2aqjSOWYoyn8JbvUTkNRUyEuABV54='",
 				"connect-src": "'self' ipc: http://ipc.localhost http://localhost:* http://127.0.0.1:*",
-				"img-src": "'self' data:",
+				"img-src": "'self' data: https:",
 				"style-src": "'self' 'unsafe-inline'",
 				"object-src": "'none'",
 				"base-uri": "'none'",
@@ -25,9 +25,9 @@
 			},
 			"devCsp": {
 				"default-src": "'self'",
-				"script-src": "'self'",
+				"script-src": "'self' 'sha256-6AAA6VE0erIr+a2aqjSOWYoyn8JbvUTkNRUyEuABV54='",
 				"connect-src": "'self' ipc: http://ipc.localhost http://localhost:* http://127.0.0.1:*",
-				"img-src": "'self' data:",
+				"img-src": "'self' data: https:",
 				"style-src": "'self' 'unsafe-inline'",
 				"object-src": "'none'",
 				"base-uri": "'none'",
