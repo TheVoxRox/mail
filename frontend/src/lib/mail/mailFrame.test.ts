@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
 	clampMailFramePrintHeight,
@@ -78,6 +79,40 @@ describe('MAIL_FRAME_STYLE_SHA256', () => {
 			);
 			expect(MAIL_FRAME_STYLE[size]).toContain('font-size:0.875rem');
 		}
+	});
+});
+
+/*
+ * The packaged app's policy reaches into the frame: a srcdoc document inherits
+ * the policy of the page embedding it, and what runs or loads there has to pass
+ * both. Every release up to v0.2.2 shipped an app policy that admitted neither
+ * the forwarder nor a remote image (audit F7).
+ */
+describe('the app policy the frame inherits', () => {
+	type Policy = Record<string, string>;
+	const { csp, devCsp } = (
+		JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8')) as {
+			app: { security: { csp: Policy; devCsp: Policy } };
+		}
+	).app.security;
+	const policies: [string, Policy][] = [
+		['csp', csp],
+		['devCsp', devCsp]
+	];
+
+	it.each(policies)('%s runs the forwarder, and no script but it and the app’s own', (_name, p) => {
+		expect(p['script-src']).toBe(`'self' 'sha256-${MAIL_FRAME_SCRIPT_SHA256}'`);
+	});
+
+	it.each(policies)('%s lets through every image source of the opted-in frame', (_name, p) => {
+		const frameSources = /img-src ([^;]+);/.exec(mailFrameCsp(true))?.[1].split(' ') ?? [];
+		expect(frameSources).toContain('https:');
+		expect(p['img-src'].split(' ')).toEqual(["'self'", ...frameSources]);
+	});
+
+	it.each(policies)('%s lets the frame’s base style apply', (_name, p) => {
+		// A hash or a nonce beside it would switch 'unsafe-inline' off.
+		expect(p['style-src']).toBe("'self' 'unsafe-inline'");
 	});
 });
 
@@ -163,7 +198,8 @@ describe('isMailFrameKeyMessage', () => {
 		ctrlKey: false,
 		metaKey: false,
 		altKey: false,
-		shiftKey: false
+		shiftKey: false,
+		repeat: false
 	};
 
 	it('accepts a well-formed forwarder message', () => {
@@ -176,7 +212,8 @@ describe('isMailFrameKeyMessage', () => {
 		['missing marker', { key: 'Delete', code: 'Delete' }],
 		['wrong marker', { ...valid, __voxroxMailFrameKey: false }],
 		['non-boolean modifier', { ...valid, ctrlKey: 'yes' }],
-		['missing key', { ...valid, key: undefined }]
+		['missing key', { ...valid, key: undefined }],
+		['missing repeat', { ...valid, repeat: undefined }]
 	])('rejects %s', (_label, data) => {
 		expect(isMailFrameKeyMessage(data)).toBe(false);
 	});
@@ -442,7 +479,8 @@ describe('mailFrameKeyToEvent', () => {
 			ctrlKey: true,
 			metaKey: false,
 			altKey: false,
-			shiftKey: true
+			shiftKey: true,
+			repeat: true
 		});
 		expect(event.type).toBe('keydown');
 		expect(event.key).toBe('r');
@@ -450,6 +488,8 @@ describe('mailFrameKeyToEvent', () => {
 		expect(event.ctrlKey).toBe(true);
 		expect(event.shiftKey).toBe(true);
 		expect(event.altKey).toBe(false);
+		// A held key stays a held key, so what acts once per press still does.
+		expect(event.repeat).toBe(true);
 		// Synthetic events are never trusted, so they cannot loop back through
 		// the frame forwarder (which only relays isTrusted keystrokes).
 		expect(event.isTrusted).toBe(false);

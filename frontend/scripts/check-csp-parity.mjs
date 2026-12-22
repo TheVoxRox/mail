@@ -3,11 +3,15 @@
  *
  * tauri.conf.json carries two Content-Security-Policy blocks:
  * `app.security.csp` (packaged build) and `app.security.devCsp` (`tauri dev`).
- * They are kept IDENTICAL on purpose so a `tauri dev` run enforces exactly the
- * production CSP and surfaces any violation before release — the same reasoning
- * behind the SecurityConfig CORS allowlist + the sidecar CORS smoke. If they
- * drift, a resource allowed in dev can be blocked only in the installed app
- * (the dev/prod divergence class this guards against).
+ * They are kept IDENTICAL on purpose, so that wherever Tauri applies the dev
+ * policy it is the production one. If they drift, a resource allowed in dev can
+ * be blocked only in the installed app.
+ *
+ * A dev run does not prove the policy, though. `tauri dev` on Windows loads the
+ * page from Vite, which sends none, so nothing is blocked there whatever the two
+ * blocks say (audit F7). The e2e build is what runs under the production policy
+ * (packagedCsp in vite.config.ts), and tauri-csp-build-smoke.mjs checks the
+ * packaged app's start.
  *
  * If a future change MUST make them differ (e.g. an HMR websocket host needed
  * only in dev), update this check deliberately so the divergence is a reviewed
@@ -61,7 +65,7 @@ if (csp == null || devCsp == null) {
 if (canonical(csp) !== canonical(devCsp)) {
 	throw new Error(
 		`tauri.conf.json: app.security.csp and devCsp have drifted. They are kept identical so ` +
-			`\`tauri dev\` enforces the production CSP and catches violations before release.\n` +
+			`the dev policy is never looser than the one that ships.\n` +
 			`${describeDiff(csp, devCsp)}\n` +
 			`If the divergence is intentional, update scripts/check-csp-parity.mjs.`
 	);

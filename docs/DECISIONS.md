@@ -924,6 +924,30 @@ noise, or is not heard at all; or a mail server is found that files legitimate
 mail from trusted senders under junk often enough for the missing auto-load to
 be the complaint.
 
+### The app's own policy admits what the message body needs
+
+_Decided 2026-12-22_ by the maintainer.
+
+A message body is a `srcdoc` frame, and such a frame inherits the content policy
+of the page that holds it. The app's policy in `tauri.conf.json` allowed only the
+app's own scripts and images, so every release up to v0.2.2 blocked the script
+that relays keys and links out of the body, and the remote images the user had
+asked for. The policy now names that script by its hash and allows `https:` in
+`img-src`.
+
+- The price is that the main document may load a remote image too, since a
+  page's policy cannot single out one frame. Nothing from a message is rendered
+  there as HTML, and the frame's own policy still blocks remote images until the
+  user asks.
+- The alternative was to fetch the images outside the webview and pass them in
+  as `data:`. That needs a downloader for addresses a stranger chose, with its
+  own limits and address checks, which is more surface than the one it saves.
+- The e2e build is served with this policy, because `tauri dev` on Windows gets
+  none from Vite and the fault showed nowhere but in an installed app.
+
+**Revisit when** the main document starts to render HTML or image addresses that
+come from a message or a server.
+
 ### Link-style buttons are underlined at rest
 
 **Decided 2026-11-18** (maintainer). The `link` variant of

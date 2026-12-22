@@ -20,6 +20,17 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('vzdálené obrázky jsou blokované, dokud je uživatel nenačte', async ({ page }) => {
+	// What leaves the app, not only what the markup says: the app's own policy
+	// once kept the image out after the opt-in too (audit F7).
+	const requested: string[] = [];
+	await page.route('https://cdn.example.test/**', (route) => {
+		requested.push(route.request().url());
+		return route.fulfill({
+			contentType: 'image/svg+xml',
+			body: '<svg xmlns="http://www.w3.org/2000/svg"/>'
+		});
+	});
+
 	await openApp(page, '/mail/1/INBOX/msg-02');
 
 	const iframe = bodyFrame(page);
@@ -40,8 +51,11 @@ test('vzdálené obrázky jsou blokované, dokud je uživatel nenačte', async (
 	// A live src is space-separated from the tag; the data-*-remote-src attr is not.
 	expect(before).not.toContain(' src="https://cdn.example.test/logo.png"');
 
+	expect(requested).toEqual([]);
+
 	// Opt in for this message.
 	await page.getByRole('button', { name: 'Načíst obrázky' }).click();
+	await expect.poll(() => requested).toEqual(['https://cdn.example.test/logo.png']);
 
 	// Banner clears and the frame now loads the image over the relaxed https CSP.
 	await expect(banner).toBeHidden();

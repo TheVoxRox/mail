@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { bodyFrame, openApp, recordSeenWrites, setPrefs, waitForFocus } from '../e2e-helpers';
 
@@ -166,6 +167,34 @@ test('Ctrl+U na jiném řádku, než je otevřená zpráva, označí řádek, ne
 	// is the only one msg-01 gets — the key did not reach the open message.
 	expect(writes.filter((write) => write !== 'msg-01=true')).toEqual(['msg-05=false']);
 	expect(new URL(page.url()).pathname).toBe('/mail/1/INBOX/msg-01');
+});
+
+/*
+ * The suites that press a key, click a link or load an image in the body prove
+ * something about an installed app only while the page they run in carries the
+ * app's policy (vite.config.ts): the frame inherits it. Served without one,
+ * they passed while every release blocked the forwarder (audit F7).
+ */
+test('stránka e2e nese stejnou politiku obsahu jako zabalená aplikace', async ({ page }) => {
+	const config = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8')) as {
+		app: { security: { csp: Record<string, string> } };
+	};
+
+	const response = await page.goto('/');
+	const served = new Map(
+		((await response?.headerValue('content-security-policy')) ?? '')
+			.split(';')
+			.map((directive) => directive.trim().split(' '))
+			.map(([name, ...sources]) => [name, sources])
+	);
+
+	for (const [name, value] of Object.entries(config.app.security.csp)) {
+		const sources = served.get(name) ?? [];
+		const expected = value.split(' ');
+		expect(sources.slice(0, expected.length), name).toEqual(expected);
+		// Only the bootstrap script's hash may come on top, as Tauri adds it too.
+		expect(sources.length - expected.length, name).toBe(name === 'script-src' ? 1 : 0);
+	}
 });
 
 test('tělo zprávy: CSP zablokuje jiný než hash-připnutý skript', async ({ page }) => {

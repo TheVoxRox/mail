@@ -47,5 +47,28 @@
     "",
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
-  ]
+  ],
+  "docs/CONTENT_RENDERING_AUDIT.md": {
+    "reviewedTrees": {
+      "frontend/src/lib/mail/mailFrame.ts": "24dac6fcefee7108b35059ec2938f19c143d63c8",
+      "frontend/src-tauri/tauri.conf.json": "22f541aff91d6dc24a15f225f9985c6dc68597ec"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-22",
+        "note": "The fix of F7: mailFrame.ts and tauri.conf.json moved. Both app policies gain the forwarder's hash in script-src and https: in img-src, nothing else. The forwarder posts one more field, repeat, a boolean the guard checks and mailFrameKeyToEvent copies; its hash is recomputed, no listener is added, and what it cancels is unchanged. The frame's sandbox and own policy are byte-identical but for that hash, so its img-src stays data: until the opt-in. The main document may load an https: image now; §2 holds that no message HTML reaches it. Every changed line was read, by the session that wrote it. Verdict PASS, F7 fixed (2.10)."
+      }
+    ]
+  },
+  "docs/UPDATER_AUDIT.md": {
+    "reviewedTrees": {
+      "frontend/src-tauri/tauri.conf.json": "22f541aff91d6dc24a15f225f9985c6dc68597ec"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-22",
+        "note": "The fix of F7 of the content rendering audit: tauri.conf.json alone moved, script-src gaining the hash of the message body's forwarder and img-src gaining https:, in csp and devCsp alike. connect-src, the updater endpoints and public key, allowDowngrades and the bundle settings are byte-identical, and updater traffic does not pass through the webview. §3 follows (1.35). Verdict unchanged."
+      }
+    ]
+  }
 }

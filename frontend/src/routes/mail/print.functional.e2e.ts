@@ -175,15 +175,7 @@ test.describe('Tisk zprávy', () => {
 		await page.evaluate(() => {
 			const el = document.querySelector('iframe') as HTMLIFrameElement;
 			const lines = Array.from({ length: 200 }, (_, i) => `<p>Řádek ${i}</p>`).join('');
-			const reporter =
-				'var _h=0;function _r(){var n=Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0);' +
-				'if(n===_h)return;_h=n;window.parent.postMessage({__voxroxMailFrameHeight:true,height:n},"*");}' +
-				'window.addEventListener("load",function(){_r();if(window.ResizeObserver)new ResizeObserver(_r).observe(document.documentElement);});';
-			el.setAttribute(
-				'srcdoc',
-				`<!doctype html><html><head><script>${reporter}</script></head>` +
-					`<body style="font:14px sans-serif">${lines}</body></html>`
-			);
+			el.srcdoc = el.srcdoc.replace(/<body>.*<\/body>/s, `<body>${lines}</body>`);
 		});
 		await expect
 			.poll(async () => page.evaluate(() => document.querySelector('iframe')?.clientHeight ?? 0))

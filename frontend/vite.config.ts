@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, normalizePath, type Plugin } from 'vite';
@@ -31,7 +32,31 @@ function sameRootAsSvelteKit(): Plugin {
 	};
 }
 
-export default defineConfig({
+/**
+ * The packaged app's policy for the e2e build, in SvelteKit's spelling.
+ *
+ * Tauri sends `app.security.csp` with the packaged page and nobody does with a
+ * Vite one, so a resource the policy blocks was missing only in an installed
+ * app: every release up to v0.2.2 blocked the script and the images of the
+ * message body while all the suites passed (audit F7). SvelteKit hashes its
+ * inline bootstrap into the policy, as Tauri does. A build that ships gets none
+ * of this; Tauri's header is its only policy.
+ */
+function packagedCsp(): CspOptions {
+	const config = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8')) as {
+		app: { security: { csp: Record<string, string> } };
+	};
+	const directives = Object.entries(config.app.security.csp).map(([name, sources]) => [
+		name,
+		// SvelteKit puts the quotes round keywords and hashes itself.
+		sources.split(' ').map((source) => source.replaceAll("'", ''))
+	]);
+	return { mode: 'hash', directives: Object.fromEntries(directives) };
+}
+
+type CspOptions = NonNullable<NonNullable<Parameters<typeof sveltekit>[0]>['csp']>;
+
+export default defineConfig(({ mode }) => ({
 	plugins: [
 		sameRootAsSvelteKit(),
 		tailwindcss(),
@@ -48,8 +73,9 @@ export default defineConfig({
 			// there is no deployment to find. The check SvelteKit still makes when
 			// the window regains focus fetches version.json from the bundle itself
 			// and cannot change within a build.
-			version: { pollInterval: 0 }
+			version: { pollInterval: 0 },
+			csp: mode === 'e2e' ? packagedCsp() : undefined
 		})
 	],
 	server: { watch: { ignored: ['**/src-tauri/**'] } }
-});
+}));
