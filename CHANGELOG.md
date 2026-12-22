@@ -77,6 +77,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   count, a position, a port), so nothing is expected to change. springdoc
   3.3.0 and Maven 3.10.3 move with it; neither is in the installed app
   (#1158).
+- The mail service runs on Tomcat 11.0.30 instead of 11.0.27, which carries a
+  critical vulnerability in URL rewriting (CVE-2026-118028). The app does not
+  use URL rewriting, so it was not exposed through it; the update also brings
+  the other security fixes Tomcat has published since (#1175).
 
 ### Frontend
 
