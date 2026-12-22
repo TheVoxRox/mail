@@ -550,7 +550,9 @@ describe('frame height reporting', () => {
 	});
 
 	/*
-	 * The forwarder runs here against a document whose size the test sets, with
+	 * The forwarder runs here against a document whose size the test sets, in a
+	 * window that has its width from the start, as Edge has it in the later of the
+	 * two states without a layout. The width in `size` is the body's. It runs with
 	 * the timer in the test's hands and no ResizeObserver, which is what a frame
 	 * off screen amounts to: the engine has one there and never runs it.
 	 */
@@ -562,13 +564,14 @@ describe('frame height reporting', () => {
 		const root = {
 			get scrollHeight() {
 				return size.height;
+			},
+			get offsetWidth() {
+				return size.width;
 			}
 		};
 		new Function('window', 'document', 'setTimeout', MAIL_FRAME_SCRIPT)(
 			{
-				get innerWidth() {
-					return size.width;
-				},
+				innerWidth: 638,
 				addEventListener: (type: string, handler: () => void) => {
 					if (type === 'load') onLoad = handler;
 				},
@@ -579,9 +582,9 @@ describe('frame height reporting', () => {
 				}
 			},
 			{ documentElement: root, body: root },
-			(run: (arg: number) => void, wait: number, arg: number) => {
+			(run: (...args: number[]) => void, wait: number, ...args: number[]) => {
 				waits.push(wait);
-				next = () => run(arg);
+				next = () => run(...args);
 			}
 		);
 		onLoad();
@@ -601,19 +604,20 @@ describe('frame height reporting', () => {
 		expect(tick()).toBe(false);
 	});
 
-	// Both were measured in Edge: the second height is that of text at no width.
-	it.each([0, 801])(
-		'reports nothing at no width (height %i) and measures again until it has one',
+	// All three were measured: 801 is the height of text at no width, and 518 that
+	// of the frame's box, which a document without a layout reports.
+	it.each([0, 801, 518])(
+		'reports nothing while the body has no width (height %i) and measures again until it has one',
 		(early) => {
 			const size = { height: early, width: 0 };
 			const { posted, tick } = runForwarder(size);
 			tick();
 			expect(posted).toEqual([]);
 
-			Object.assign(size, { height: 466, width: 638 });
+			Object.assign(size, { height: 6264, width: 638 });
 			tick();
 
-			expect(posted).toEqual([466]);
+			expect(posted).toEqual([6264]);
 			expect(tick()).toBe(false);
 		}
 	);
@@ -627,6 +631,8 @@ describe('frame height reporting', () => {
 		expect(total).toBeGreaterThan(4500);
 		expect(total).toBeLessThan(6500);
 		expect(posted).toEqual([]);
+		// A layout that comes late in the wait is still measured within it.
+		expect(Math.max(...waits)).toBeLessThanOrEqual(320);
 	});
 
 	it('claims Ctrl+P inside the frame, as the app binds it', () => {

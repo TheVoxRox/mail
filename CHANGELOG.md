@@ -112,10 +112,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   cuts a long message off. The sheet waits for each message to say how tall it
   is, and a message could be asked before the browser had given it any width: it
   then said nothing, and printed only as far as it would show on screen, or gave
-  a wrong height. It now measures itself again until it has a width. Rarely, a
-  long message is still cut, without the wait (content rendering audit 2.17). In
+  a wrong height. It now measures itself again until it is laid out. In
   an installed app up to v0.2.2 every such print waited and was cut, for the
-  reason above (content rendering audit 2.16, updater audit 1.39) (#1188).
+  reason above (content rendering audit 2.16 to 2.18, updater audit
+  1.39 and 1.41) (#1188, #1190).
 - An image loaded from the internet cannot tie messages together with a cookie.
   The server of an image the user asked for could store one in the app and get it
   back with the next message that loads an image from it, whoever sent it. The

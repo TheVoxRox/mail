@@ -383,40 +383,58 @@ test.describe('Tisk vybraných zpráv', () => {
 	/*
 	 * The engine may run the body's frame in a process of its own and load its
 	 * document before the frame has its size, so the first measurement says 0, or
-	 * the height the text has at no width. Full Edge does it under load and the
-	 * headless shell never did, so the late size is staged here: for its first
-	 * moments the frame's document reads as it does in Edge, and its
-	 * ResizeObserver never runs, as it does not in a frame off screen. A sheet
-	 * that waits out its five seconds, or prints the early height, fails.
+	 * the height the text has at no width. A moment later the frame has its width
+	 * and the document still no layout, and then it measures as tall as the
+	 * frame's box. Full Edge and WebView2 do it under load and the headless shell
+	 * never did, so the late layout is staged here: for its first moments the
+	 * frame's document reads as it does there, and its ResizeObserver never runs,
+	 * as it does not in a frame off screen. The message is made longer than the
+	 * box, since a short one printed cut looks like a whole one. A sheet that
+	 * waits out its five seconds, or prints the early height, fails. In full Edge
+	 * the staging does not reach the frame, so there these tests say nothing.
 	 */
-	for (const early of [0, 120]) {
-		test(`tisk počká, až rámec dostane šířku, i když se do té doby měří na ${early} px`, async ({
-			page
-		}) => {
-			await page.addInitScript((earlyHeight) => {
-				if (window === window.top) return;
-				const ready = performance.now() + 150;
-				const late = (target: object, name: string, before: number) => {
-					let owner = target;
-					while (!Object.getOwnPropertyDescriptor(owner, name)) {
-						owner = Object.getPrototypeOf(owner) as object;
-					}
-					const get = Object.getOwnPropertyDescriptor(owner, name)?.get;
-					Object.defineProperty(owner, name, {
-						configurable: true,
-						get(this: unknown) {
-							return performance.now() < ready ? before : (get?.call(this) as number);
+	for (const { state, early, framed } of [
+		{ state: 'rámec nemá šířku a měří 0', early: 0, framed: false },
+		{ state: 'rámec nemá šířku a měří 120 px', early: 120, framed: false },
+		{ state: 'rámec šířku má a měří jen sám sebe', early: null, framed: true }
+	]) {
+		test(`tisk počká na layout dlouhé zprávy: ${state}`, async ({ page }) => {
+			await page.addInitScript(
+				({ early, framed }) => {
+					if (window === window.top) return;
+					document.addEventListener('DOMContentLoaded', () => {
+						for (let i = 0; i < 60; i += 1) {
+							document.body.append(
+								Object.assign(document.createElement('p'), { textContent: `Paragraph ${i}` })
+							);
 						}
 					});
-				};
-				late(window, 'innerWidth', 0);
-				late(Element.prototype, 'scrollHeight', earlyHeight);
-				window.ResizeObserver = class {
-					observe() {}
-					unobserve() {}
-					disconnect() {}
-				};
-			}, early);
+					const box = () => document.documentElement.clientHeight;
+					const ready = performance.now() + 150;
+					const late = (target: object, name: string, before: () => number) => {
+						let owner = target;
+						while (!Object.getOwnPropertyDescriptor(owner, name)) {
+							owner = Object.getPrototypeOf(owner) as object;
+						}
+						const get = Object.getOwnPropertyDescriptor(owner, name)?.get;
+						Object.defineProperty(owner, name, {
+							configurable: true,
+							get(this: unknown) {
+								return performance.now() < ready ? before() : (get?.call(this) as number);
+							}
+						});
+					};
+					if (!framed) late(window, 'innerWidth', () => 0);
+					late(HTMLElement.prototype, 'offsetWidth', () => 0);
+					late(Element.prototype, 'scrollHeight', () => early ?? box());
+					window.ResizeObserver = class {
+						observe() {}
+						unobserve() {}
+						disconnect() {}
+					};
+				},
+				{ early, framed }
+			);
 			await openApp(page, '/mail/1/INBOX');
 			await page.getByRole('checkbox', { name: 'Select message Projektové podklady' }).check();
 			await page.evaluate(() => {
@@ -447,7 +465,8 @@ test.describe('Tisk vybraných zpráv', () => {
 			await expect
 				.poll(async () => `${await frame?.evaluate(() => document.documentElement.scrollHeight)}px`)
 				.toBe(await paperHeight());
-			expect(await paperHeight()).not.toBe(`${early}px`);
+			const boxHeight = await body.evaluate((el) => el.clientHeight);
+			expect(parseInt((await paperHeight()) ?? '', 10)).toBeGreaterThan(boxHeight);
 			await closePrintDialog(page);
 		});
 	}
