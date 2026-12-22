@@ -21,7 +21,9 @@ const {
 } = vi.hoisted(() => ({
 	ensureSidecarMock: vi.fn<() => Promise<void>>(),
 	initSessionMock: vi.fn<(options: { signal: AbortSignal }) => Promise<unknown>>(),
-	readinessMock: vi.fn(async () => {}),
+	readinessMock: vi.fn<(session: unknown, options?: { signal?: AbortSignal }) => Promise<void>>(
+		async () => {}
+	),
 	loadAccountsMock: vi.fn<(options?: { signal?: AbortSignal }) => Promise<void>>(async () => {}),
 	loadClientConfigMock: vi.fn<(options?: { signal?: AbortSignal }) => Promise<void>>(
 		async () => {}
@@ -98,7 +100,7 @@ beforeEach(() => {
 	installLocalStorageStub();
 	ensureSidecarMock.mockReset().mockResolvedValue(undefined);
 	initSessionMock.mockReset().mockResolvedValue({ baseUrl: 'http://127.0.0.1:1/api' });
-	readinessMock.mockClear();
+	readinessMock.mockReset().mockResolvedValue(undefined);
 	loadAccountsMock.mockReset().mockResolvedValue(undefined);
 	loadClientConfigMock.mockReset().mockResolvedValue(undefined);
 	updateCheckMock.mockClear();
@@ -185,6 +187,24 @@ describe('bootstrap — the startup update check', () => {
 			({ signal }) =>
 				new Promise((_resolve, reject) => {
 					signal.addEventListener('abort', () => reject(new Error('session load aborted')));
+				})
+		);
+		const { bootstrap, bootState } = await freshModules();
+
+		await expect(bootstrap()).rejects.toThrow('did not start within');
+
+		expect(get(bootState).error?.name).toBe('BootTimeoutError');
+		expect(updateCheckMock).toHaveBeenCalledOnce();
+	});
+
+	it('runs after a boot that times out waiting for the readiness check', async () => {
+		installLocalStorageStub({ 'mail.e2e': '1', 'mail.e2e.bootTimeoutMs': '20' });
+		// Its request has no timeout of its own, so without the boot's signal
+		// this wait would not end.
+		readinessMock.mockImplementation(
+			(_session, { signal } = {}) =>
+				new Promise((_resolve, reject) => {
+					signal?.addEventListener('abort', () => reject(new Error('readiness aborted')));
 				})
 		);
 		const { bootstrap, bootState } = await freshModules();

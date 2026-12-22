@@ -2,7 +2,7 @@
 
 |                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Version**        | 1.32                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Version**        | 1.33                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | **Date**           | 2026-12-22                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | **Applies to**     | VoxRox Mail V0.2.2 (`1fae3172`), the app (§1, §3–§5) and the pipeline (§2) both, which under `Code paths` lacks only #1166, #1168 and #1171: the start folder a boot opens before the shell comes up, and the WebView2 argument that builds the page's accessibility tree from the start, neither of them on the update path, and the boot timeout over the client-config and account-list requests that 1.30 records (§5); `v0.2.0-beta.2` (`f66d8f0`) was the first release the two-job workflow built and signed with the new key, and `v0.2.0-beta.1` and `v0.1.0` (`0d84ec6`) were built and signed by the single-job workflow with the retired key (U-2)                                                                                                                                                                                                                                                                                                                                                                                                         |
 | **Audited commit** | `f1a1eb08`, the squash commit of #1171 on `main`, which is its last change under `Code paths` (re-verified 2026-12-22, clearing one acknowledgement; v1.29/1.30 anchor: `b228af5f`, the squash commit of #1169, re-verified 2026-12-22, clearing six; v1.28 anchor: `403aaaba`, the squash commit of #1041, re-verified 2026-11-29, clearing six; v1.27 anchor: `8e64a7f`, the squash commit of #949, re-verified 2026-11-18, clearing six; v1.26 anchor: `721bc6e`, re-verified 2026-11-09, clearing six; v1.24/1.25 anchor: `c8b09a6`, re-verified 2026-11-02, clearing seven; v1.19–1.23 anchor: `246b2ba`, re-verified 2026-10-25, clearing seven; v1.18 anchor: `5def679`, re-verified 2026-10-12, clearing seven; v1.16/1.17 anchor: `a2e6d43`, re-verified 2026-09-16, clearing seven; v1.5–1.15 anchor: `0165149`, itself a re-verification on 2026-09-07 clearing five; v1.10/1.11 anchor: `3e71529`; v1.5–v1.9 anchor: `c6744a1`; v1.4 anchor: `cad05cb`, recorded pre-squash as `5799e8b`; v1.2/1.3 anchor: `3162e6a` (#144), v1.0/1.1 baseline: `d55b753`) |
@@ -1029,33 +1029,33 @@ the `<span>` inside the description that 1.27 described at its anchor).
   `check:audits`, so §5's claim could turn false without this audit being
   asked. **Tests hold part of it, not all** (corrected in 1.32, where 1.31 said
   that they hold it). For 1.32 the signal was taken away at one place at a time
-  and the whole unit suite run each time:
+  and the whole unit suite run each time. The two readiness rows failed no test
+  then; 1.33 added theirs and ran those two again:
 
   | Signal taken away in                               | Tests that fail                                          |
   | -------------------------------------------------- | -------------------------------------------------------- |
   | `bootstrap.ts`, the session load                   | one in `bootstrap.test.ts`                               |
-  | `bootstrap.ts`, the readiness check                | **none**                                                 |
+  | `bootstrap.ts`, the readiness check                | one in `bootstrap.test.ts` (1.33)                        |
   | `bootstrap.ts`, the client config and account list | two in `bootstrap.test.ts`, one for each                 |
   | `api/session.ts`                                   | **none**                                                 |
-  | `api/readiness.ts`                                 | **none**                                                 |
+  | `api/readiness.ts`                                 | two in `readiness.test.ts` (1.33)                        |
   | `lib/mail/startFolder.ts`                          | one in `startFolder.test.ts`                             |
   | `api/accounts.ts` and `api/clientConfig.ts`        | **none**                                                 |
   | `unlessAborted` in `lib/delay.ts`                  | four in `delay.test.ts` and the abort case of each store |
 
-  The gaps do not weigh the same. The readiness check is the one that matters:
-  its request has no timeout and no `unlessAborted` around it, so an unanswered
-  one ends only because the signal cancels it, and no test would notice that
-  going away. The session load ends by its own count of attempts, about 30
-  seconds, with or without the signal. The two API wrappers only cancel the
-  request; the wait ends in the stores. The code does all of this today, read
-  at `f1a1eb08`, so §5's claim stands. **Low**, availability only. What a
-  regression would cost is the 1.29 observation again: a boot that never ends,
-  never reaching the startup check, with the manual check off screen.
-  **Upgrade path:** first a test that a readiness request never answered ends
-  when the boot's signal aborts, and that the boot hands it the signal. Then
-  add those files to `Code paths`, at the price of acknowledging their changes
-  that have nothing to do with the boot; or put the boot's waits behind one
-  helper under `Code paths`.
+  The readiness check was the gap that mattered: its request has no timeout and
+  no `unlessAborted` around it, so an unanswered one ends only because the
+  signal cancels it. The two gaps left cost no boot that never ends. The session
+  load ends by its own count of attempts, about 30 seconds, with or without the
+  signal. The two API wrappers only cancel the request; the wait ends in the
+  stores. The code does all of this today, read at `f1a1eb08`, so §5's claim
+  stands. **Low**, availability only. What a regression would cost is the 1.29
+  observation again: a boot that never ends, never reaching the startup check,
+  with the manual check off screen. **Upgrade path:** its first step, the
+  readiness tests, is done (1.33). What is left is to add those files to
+  `Code paths`, at the price of acknowledging their changes that have nothing
+  to do with the boot; or to put the boot's waits behind one helper under
+  `Code paths`.
 
 - **Base-config updater block is a dev reference, not the release source of
   truth.** [tauri.conf.json](../frontend/src-tauri/tauri.conf.json) carries a
@@ -1089,6 +1089,16 @@ the `<span>` inside the description that 1.27 described at its anchor).
 
 ## 8. Change log
 
+- **1.33** (2026-12-22) — **the readiness tests §6 asked for exist (#1174); no
+  code moved, the anchor stays `f1a1eb08`, verdict stays PASS.** Three tests: a
+  boot whose readiness check never ends fails with its timeout and reaches the
+  startup check (`bootstrap.test.ts`), and the readiness check gives up when the
+  signal aborts, on a request that is never answered and in the pause between
+  two attempts (`readiness.test.ts`). Each was seen to fail with the signal
+  taken away: from the call in `bootstrap.ts`, from the request, and from the
+  pause. Of the places §6 lists, `api/session.ts` and the two API wrappers are
+  still held by no test, and neither can keep a boot from ending. The
+  observation stays open for its other half, the files outside `Code paths`.
 - **1.32** (2026-12-22) — **corrects what 1.31 said about its own tests and
   method; no code moved, the anchor stays `f1a1eb08`, verdict stays PASS.** By
   the session that wrote 1.31, on reading its record again after it had landed

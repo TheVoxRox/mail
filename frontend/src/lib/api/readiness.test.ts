@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLIENT_VERSION } from '#lib/version.js';
 import {
 	assertCompatible,
@@ -8,9 +8,14 @@ import {
 	compareSemver,
 	parseReadiness,
 	parseSemver,
+	waitForBackendReadiness,
 	type SystemReadinessResponse
 } from './readiness.js';
 import type { SessionPayload } from './session.js';
+
+const { httpFetchMock } = vi.hoisted(() => ({ httpFetchMock: vi.fn<typeof fetch>() }));
+
+vi.mock('./http.js', () => ({ httpFetch: httpFetchMock }));
 
 const baseReadiness: SystemReadinessResponse = {
 	ready: true,
@@ -168,5 +173,50 @@ describe('assertSessionMatchesReadiness', () => {
 				`drift on ${field}`
 			).toThrow(BackendReadinessError);
 		}
+	});
+});
+
+/*
+ * The readiness request has no timeout of its own, so on a backend that never
+ * answers it only the boot's signal ends the wait (UPDATER_AUDIT §6).
+ */
+describe('waitForBackendReadiness with the boot signal', () => {
+	beforeEach(() => {
+		httpFetchMock.mockReset();
+	});
+
+	it('gives up on a request that is never answered when the signal aborts, and sends no other', async () => {
+		// As the HTTP plugin does: the request ends only when the signal it was
+		// handed aborts. Without one it stays pending.
+		httpFetchMock.mockImplementation(
+			(_input, init) =>
+				new Promise((_resolve, reject) => {
+					init?.signal?.addEventListener('abort', () => reject(new Error('Request cancelled')));
+				})
+		);
+		const controller = new AbortController();
+
+		const waiting = waitForBackendReadiness(baseSession, { signal: controller.signal });
+		expect(httpFetchMock).toHaveBeenCalledOnce();
+		controller.abort(new Error('boot timed out'));
+
+		await expect(waiting).rejects.toThrow('Backend readiness check was aborted');
+		expect(httpFetchMock).toHaveBeenCalledOnce();
+	});
+
+	it('gives up in the pause between two attempts when the signal aborts', async () => {
+		httpFetchMock.mockRejectedValue(new Error('connection refused'));
+		const controller = new AbortController();
+
+		const waiting = waitForBackendReadiness(baseSession, {
+			delayMs: 60_000,
+			signal: controller.signal
+		});
+		// Past the failed request and into the pause, which starts in microtasks.
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		controller.abort(new Error('boot timed out'));
+
+		await expect(waiting).rejects.toThrow('Backend readiness check was aborted');
+		expect(httpFetchMock).toHaveBeenCalledOnce();
 	});
 });
