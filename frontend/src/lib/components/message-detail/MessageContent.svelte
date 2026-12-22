@@ -426,12 +426,18 @@
 			bg-white (not bg-background): the srcdoc paints a fixed light surface
 			(see MAIL_FRAME_STYLE) because mail HTML assumes white; matching the
 			element background avoids a dark flash before the frame renders.
+
+			credentialless: the opaque origin keeps the frame from reading cookies,
+			but not the webview from storing one that an image host sets and sending
+			it back with the next image, which would tie messages together across
+			senders and accounts (audit F8).
 		-->
 		<iframe
 			bind:this={frameElement}
 			use:mailFrame
 			title={$_('detail.iframeTitle')}
 			sandbox="allow-scripts"
+			credentialless
 			srcdoc={buildMailFrameSrcdoc(content, { loadRemoteImages, textSize: $textSize })}
 			class="h-[65vh] min-h-96 w-full rounded-md border border-border bg-white"
 		></iframe>

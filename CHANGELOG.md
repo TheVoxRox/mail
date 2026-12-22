@@ -108,6 +108,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   **Ctrl+.** in the body moves on by one message, as it does elsewhere
   (docs/DECISIONS.md, "The app's own policy admits what the message body needs";
   content rendering audit 2.10, F7) (#1184).
+- An image loaded from the internet cannot tie messages together with a cookie.
+  The server of an image the user asked for could store one in the app and get it
+  back with the next message that loads an image from it, whoever sent it. The
+  app no longer sends cookies with an image in a message. No release has the
+  fault, since none up to v0.2.2 loaded such an image at all (content rendering
+  audit 2.12, F8) (#1185).
 - **Napište nám** sends the report itself. It used to prepare the message and
   open it in the new message window, where the user sent it: two screens and
   two presses for one report. The form now shows the account the report goes
@@ -260,6 +266,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over the fix of F7 (#1184): content rendering audit 2.11
+  and updater audit 1.36 are re-verified against `c98c0346`, clearing both
+  acknowledgements. The fix is confirmed. One Low finding, a cookie that a remote
+  image the user asked for could set (F8), is fixed in the entry under Frontend
+  and waits for its own pass. Recorded: a held Delete deletes message after
+  message, and a ticked message can print late and cut (#1185).
 - The independent pass over the audits still carrying acknowledgements: content
   rendering 2.9, crypto and storage 1.4 and IMAP/SMTP 2.14 are re-verified,
   clearing all four, and the updater audit's 1.34 confirms the tests of 1.33. No

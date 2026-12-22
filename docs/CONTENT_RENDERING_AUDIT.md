@@ -1,15 +1,15 @@
 # VoxRox Mail — Content Rendering Security Audit
 
-|                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Version**        | 2.10                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| **Date**           | 2026-12-22                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| **Applies to**     | VoxRox Mail v0.2.2 (`1fae3172`), which under `Code paths` lacks only #1147 (Ctrl+M in the forwarder's letter list) and #1178 (the subject announced once the body has focus). F7 holds for every release so far, `v0.1.0` to `v0.2.2`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| **Audited commit** | `d075c991`, the squash commit of #1178 on `main` (2.9, re-verified 2026-12-22, clearing two acknowledgements; 2.8 anchor `d8643f71`, re-verified 2026-12-14; 2.5–2.7 anchor `0b141e4d`, re-verified 2026-12-08; 2.3–2.4 anchor `8bef11c`, re-verified 2026-11-18; 2.1–2.2 anchor `246b2ba`, re-verified 2026-10-25; 2.0 anchor `c0ff3b0`, re-verified 2026-09-21; 1.9 anchor `0c1b61b`; 1.7-1.8 anchor `d558098`; 1.4-1.6 anchor `cad05cb`, recorded pre-squash as `5799e8b`; 1.0–1.3 baseline: `d55b753` / `fc71cb4`)                                                                                                                                                                                                                      |
-| **Code paths**     | `backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java`, `backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/RemoteImageAllowlistService.java`, `frontend/src/lib/mail/content-sanitizer.ts`, `frontend/src/lib/mail/mailFrame.ts`, `frontend/src/lib/components/message-detail`, `frontend/src-tauri/tauri.conf.json`                                                                                                                                                                                                               |
-| **Auditor**        | 2.10, the fix of F7, by Claude Opus 5.6, the session that found it, so it waits for a pass of its own; 2.9 re-verified by Claude Opus 5.6, a session that wrote none of the delta it read, #1147 and #1178; 2.8 re-verified by Claude Opus 5.5, a session that wrote none of the fix it read, #1101 and #1102; 2.5 likewise by Claude Opus 5.5, #1058 and #1098; 2.3 likewise by Claude Opus 5.5, #804 to #948; 2.1 likewise by Claude Opus 5.5, #555 to #745; the revisions before 2.1 did not record their auditor                                                                                                                                                                                                                        |
-| **Subsystem**      | Untrusted email HTML rendering — Boundary 4 of [SECURITY_THREAT_MODEL.md](../SECURITY_THREAT_MODEL.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| **Verdict**        | **Security: PASS** (no exploitable finding), no finding open. F7 (High, functional), found by the pass of 2.9 and **fixed** in 2.10: in every release up to `v0.2.2` the app's own CSP reaches into the body frame and blocks the key and link forwarder and every opted-in remote image, so F1 and the opt-in half of F2 work in an installed app only from the next release on. F1 (dead links), F2 (embedded images + remote-image opt-in), F3 (plain-text fidelity), F4 (URLs in plain-text bodies were not links), F5 (a link into the message opened the app's own URL) and F6 (functional: a draft reopened for editing took the sentence of a body the app cannot show) all **fixed**, F6 confirmed by the independent pass of 2.8. |
+|                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Version**        | 2.12                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Date**           | 2026-12-22                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| **Applies to**     | VoxRox Mail v0.2.2 (`1fae3172`), which under `Code paths` lacks only #1147 (Ctrl+M in the forwarder's letter list), #1178 (the subject announced once the body has focus) and #1184 (the fix of F7). F7 holds for every release so far, `v0.1.0` to `v0.2.2`. F8 reaches none of them, since F7 kept every remote image out                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **Audited commit** | `c98c0346`, the squash commit of #1184 on `main` (2.11, re-verified 2026-12-22, clearing one acknowledgement; 2.9–2.10 anchor `d075c991`, re-verified 2026-12-22, clearing two; 2.8 anchor `d8643f71`, re-verified 2026-12-14; 2.5–2.7 anchor `0b141e4d`, re-verified 2026-12-08; 2.3–2.4 anchor `8bef11c`, re-verified 2026-11-18; 2.1–2.2 anchor `246b2ba`, re-verified 2026-10-25; 2.0 anchor `c0ff3b0`, re-verified 2026-09-21; 1.9 anchor `0c1b61b`; 1.7-1.8 anchor `d558098`; 1.4-1.6 anchor `cad05cb`, recorded pre-squash as `5799e8b`; 1.0–1.3 baseline: `d55b753` / `fc71cb4`)                                                                                                                                                                                                                                                                                                                                                                                        |
+| **Code paths**     | `backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java`, `backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/RemoteImageAllowlistService.java`, `frontend/src/lib/mail/content-sanitizer.ts`, `frontend/src/lib/mail/mailFrame.ts`, `frontend/src/lib/components/message-detail`, `frontend/src-tauri/tauri.conf.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Auditor**        | 2.12, the fix of F8, by Claude Opus 5.6, the session that found it, so it waits for a pass of its own; 2.11 re-verified by Claude Opus 5.6, a session that wrote none of the fix it read, #1184; 2.10, that fix, by Claude Opus 5.6, the session that found F7; 2.9 re-verified by Claude Opus 5.6, a session that wrote none of the delta it read, #1147 and #1178; 2.8 re-verified by Claude Opus 5.5, a session that wrote none of the fix it read, #1101 and #1102; 2.5 likewise by Claude Opus 5.5, #1058 and #1098; 2.3 likewise by Claude Opus 5.5, #804 to #948; 2.1 likewise by Claude Opus 5.5, #555 to #745; the revisions before 2.1 did not record their auditor                                                                                                                                                                                                                                                                                                   |
+| **Subsystem**      | Untrusted email HTML rendering — Boundary 4 of [SECURITY_THREAT_MODEL.md](../SECURITY_THREAT_MODEL.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| **Verdict**        | **Security: PASS** (no exploitable finding), no finding open. F8 (Low, privacy), a cookie that a remote image the user asked for could set and get back with the next one, found by the pass of 2.11 and **fixed** in 2.12, before any release had it. F7 (High, functional), found by the pass of 2.9, **fixed** in 2.10 and confirmed by the independent pass of 2.11: in every release up to `v0.2.2` the app's own CSP reaches into the body frame and blocks the key and link forwarder and every opted-in remote image, so F1 and the opt-in half of F2 work in an installed app only from the next release on. F1 (dead links), F2 (embedded images + remote-image opt-in), F3 (plain-text fidelity), F4 (URLs in plain-text bodies were not links), F5 (a link into the message opened the app's own URL) and F6 (functional: a draft reopened for editing took the sentence of a body the app cannot show) all **fixed**, F6 confirmed by the independent pass of 2.8. |
 
 Per-subsystem release audit of the path **"raw IMAP body → rendered to the
 user"**. Every email is 100% attacker-controlled input, so this is the
@@ -17,6 +17,32 @@ highest-value untrusted-input boundary in the product. Method: static
 data-flow trace across backend and frontend, enumeration of every consumer
 and DOM injection sink, plus an empirical browser-engine check of the mail
 body sandbox (see §5).
+
+**Method (2.11).** One pass over the fix of F7 (#1184) and the claims it
+changed, by a session that wrote none of it. Under `Code paths` the delta since
+`d075c991` is `mailFrame.ts` and `tauri.conf.json`; every changed line was
+read, with what the fix reaches outside: `packagedCsp` in `vite.config.ts`, the
+two CSP scripts, the unit test and the four e2e suites. The rule was the default
+of [AUDIT_GUIDE.md](AUDIT_GUIDE.md) §5, which the brief did not replace: a claim
+false at the audited commit, or a finding that reaches confidentiality or
+integrity, blocks the record; an availability finding, or an observation on code
+the fix did not touch, is recorded and not chased. Read outside the repository:
+how Tauri 2.13.1 composes the header (`set_csp` in `manager/mod.rs`), which adds
+the hash of the bootstrap script to `script-src` and touches `style-src` only for
+a page with a `<style>`, which `app.html` is not.
+
+Dynamic, at the audited commit and in copies outside the tree: the forwarder's
+hash recomputed from the literal; the six e2e suites that work in the body
+(adjacent-message, links, print, remote-images, shortcuts, sanitizer) against
+the e2e build, against it with the old policy, with the hash and no `https:`,
+with `repeat` always false, and in Edge 159; `mailFrame.test.ts` against the
+first two of those policies; a production build searched for a policy; eight keys
+held for twenty key-downs in the body and in the list; and a TLS server on the
+machine standing in for the image host, recording what the frame sends it. In
+Edge two of the 55 e2e tests fail, on where Tab and a cached message put focus;
+they fail the same way with no policy, and in full Chromium, so the fix is not
+the cause. Not run: the installed app, WebView2 itself, and the backend tests,
+whose code has not moved since 2.9.
 
 **Method (2.9).** One pass over the delta since `d8643f71`, by a session that
 wrote none of it: #1147 and #1178, under `Code paths` one letter of the
@@ -200,6 +226,10 @@ IMAP raw body
    message, inside an `inert`, `aria-hidden` container. Same builder, same
    sandbox, same CSP; the sheet adds no sink.
 
+   **What the frame shares with the app** (added in 2.12). The iframe is
+   `credentialless`, so its requests carry no cookie of the webview's profile, and
+   a cookie an image host sets does not come back with the next message (F8).
+
    **What the frame inherits** (added in 2.9). A `srcdoc` document also takes
    over the CSP of the page that holds it, and both policies must allow a thing.
    In a packaged build that page carries the policy of
@@ -271,6 +301,7 @@ IMAP raw body
       per-message / per-sender opt-in gesture (§3 F2), which promotes the inert
       attribute to `src` and relaxes the frame CSP to `img-src data: https:`
       with a `no-referrer` meta — a user-initiated, image-only exposure.
+      The request carries no referrer and, since 2.12, no cookie (F8).
       The print sheet for ticked messages seeds each frame from the
       per-sender allow-list only; a per-message opt-in made in the reading
       pane is not carried into it, so a print loads no more than opening the
@@ -559,7 +590,7 @@ it.
 
 Found by the pass of 2.9. Tauri sends `app.security.csp` as a header with the
 packaged `index.html` (`protocol/tauri.rs` in 2.13.1), and the `srcdoc` frame
-inherits it beside its own `<meta>` policy. The app's policy says
+inherits it beside its own `<meta>` policy. Up to `v0.2.2` the app's policy says
 `script-src 'self'` and `img-src 'self' data:`, so the engine refuses the
 forwarder in spite of its hash in the frame's policy, and refuses an `https:`
 image after the user asked for it.
@@ -588,9 +619,9 @@ reported.
 - **Since when.** Every release: the policy's two lines are the same in
   `v0.1.0`, `v0.2.0`, `v0.2.1` and `v0.2.2`.
 - **Why nothing saw it.** `tauri dev` on Windows loads the page from Vite, which
-  sends no policy, and so does the e2e preview; the listens of the body were in
-  the dev app. `check-csp-parity.mjs` says a dev run enforces the production
-  policy, which does not hold here. The packaged CSP smoke opens no message, and
+  sends no policy, and the e2e preview sent none until 2.10; the listens of the body were in
+  the dev app. `check-csp-parity.mjs` said a dev run enforces the production
+  policy, which does not hold here; 2.10 corrected it. The packaged CSP smoke opens no message, and
   the click in a packaged app that §5 calls the final sign-off has no record.
   `tauri.conf.json` was not under `Code paths`; it is since 2.9.
 - **Security impact:** none while it was open. The frame was stricter than
@@ -614,6 +645,93 @@ reported.
   links, images, keys and printing fail, printing and body links among them,
   which 2.9 had only inferred. With the hash and no `https:`, the test that
   counts image requests fails alone. The installed app itself was not driven.
+- **Independent pass (2.11):** the fix holds.
+  - **The hash grants nothing else.** `script-src` has no `'unsafe-hashes'`, so
+    it covers no handler attribute and no `javascript:` URL, only a script with
+    these exact bytes, and the frame's own policy still names that one alone.
+  - **No message HTML and no address from a message reaches the main document.**
+    The frontend has no `<img>`, `{@html}`, `contenteditable` or `style` built
+    from message data; contact avatars are initials. Four functions parse message
+    HTML in the main document, all with `DOMParser`: a live `src`, a `srcset`, a
+    CSS `url()` and a `src` set afterwards on such a document requested nothing
+    in Chromium and Edge, while `new Image()` in the page did in Chromium. So the
+    absence of a sink is all that holds this, as 2.10 says.
+  - **What `https:` costs beyond that.** A script already running in the main
+    document could send data out in an image address, where `connect-src` stops a
+    fetch. It gains no way out it lacked: it can navigate the window, and
+    `shell:allow-open` opens any web address in the browser.
+  - **A build that ships gets no policy from `vite.config.ts`.** Only the mode
+    `e2e` adds one, only `--mode` selects a mode (`NODE_ENV=e2e` does not), and
+    `beforeBuildCommand` is a bare `vite build`. The policy is in the server
+    output of the e2e build and nowhere in the production one.
+  - **`repeat` only ever withholds.** Every place that reads it drops the key,
+    and none does more for it. Held for twenty key-downs in the body, Ctrl+. moved
+    on by one message and Backspace archived one.
+  - **The test claims hold.** 26 of the same 53 tests fail with the old policy,
+    the image-request one alone without `https:`, and the held-key one five runs
+    of five with `repeat` false. Four cases of `mailFrame.test.ts` fail with the
+    old policy, two without `https:`, one with `repeat` not copied into the
+    event, and the header test with the policy taken out of `vite.config.ts`.
+
+### F8 — Low (privacy): a remote image can set a cookie that ties messages together — **FIXED**
+
+Found by the pass of 2.11, and described here as it was then. The opaque origin
+keeps the frame from reading any cookie, but it does not stop the engine from
+storing and sending them. An image host that answers with `SameSite=None; Secure` gets its cookie back with the
+next image loaded from it, in another message, from another sender or in
+another account, and the webview's profile is kept between runs.
+
+- **Measured** in Chromium 160 and Edge 159 with the message frame as it ships:
+  the first load sent no cookie, the second one, after a reload and without one,
+  sent the cookie of the first. Neither sent a referrer. Not measured in WebView2,
+  which is the same engine as Edge.
+- **Why Low.** Nothing loads without the user's opt-in, and that request already
+  shows the host the IP address and usually an address made for this one
+  recipient. The cookie adds the link between messages, across senders and
+  accounts that use one mailing platform, and it outlives a change of IP
+  address. `PRIVACY.md` names the IP address and the time of loading, not this.
+- **No release has it.** Up to `v0.2.2` F7 kept every remote image out, so the
+  next release would be the first.
+- **Fix** (2.12). The body's iframe carries `credentialless`, in the reading pane
+  and in the print sheet, which mount the same component. The engine then loads
+  the frame with a storage of its own, so the profile's cookies are not sent and
+  a cookie the host sets does not come back with the next message.
+- **Measured** in Chromium 160 and Edge 159 against a TLS server that sets one
+  cookie for all sites, one partitioned and one plain: four loads, three in one
+  run and one after a reload, all without a cookie, and so was a load made with a
+  cookie of that host already in the profile. The same server got it back
+  without the attribute. The images load as before. Not measured in WebView2 or
+  in the installed app.
+- **What holds it.** `remote-images.functional.e2e.ts` reads the property off the
+  frame before and after the opt-in, and fails without the attribute, run and
+  seen. It does not see the header: Playwright adds the context's cookies to a
+  request it intercepts whatever the frame is.
+- **Residual.** An engine older than Chromium 110 ignores the attribute; WebView2
+  updates itself.
+
+### Observations of 2.11 and 2.12 (recorded, not chased)
+
+- **A held Delete deletes message after message** (Low, functional). Twenty
+  key-downs at thirty a second in the body deleted twenty messages: the first
+  closes the open one, focus goes to the next row, and the row's own handler
+  goes on. The list alone does the same, in every release. Backspace and Ctrl+.
+  drop a repeat for this reason, and so does Delete in the conversation list and
+  the search results; it does not in `globalShortcuts.ts` or in
+  `MessageList.svelte`. The fix did not touch either,
+  and relaying `repeat` changes nothing here, but until F7 was fixed the key did
+  nothing in the body of an installed app. The messages go to the trash, and
+  deleting from the trash asks first. **Upgrade path:** drop the repeat in both
+  places, as Backspace does.
+
+- **A ticked message can print late and cut** (Low, functional; found while 2.12
+  was tested). In Edge the frame of the print sheet sometimes never reports its
+  height: the forwarder measures 0 on `load`, before the frame has its size, and
+  the `ResizeObserver` meant to follow up does not run in a frame off screen. The
+  sheet then waits out its five seconds and prints that body at its on-screen
+  height. 22 of 120 prints without the fix of F8 and 20 of 120 with it, under
+  load; none in the headless shell the suites use. In an installed app F7 made it
+  every print. **Upgrade path:** have the forwarder measure again when its first
+  height is 0, which changes its hash.
 
 ### Observations of the pass of 2.9 (recorded, not chased)
 
@@ -646,7 +764,8 @@ one, so no dead `cid:` source is ever retained.
 - **Release:** F1 (dead links), F2 (embedded images + remote-image opt-in), F3
   (plain-text fidelity) and F4 (URLs in plain-text bodies were not links) are all
   **fixed**, and so is **F7**, which kept F1 and the
-  remote-image opt-in from working in a packaged build up to `v0.2.2`. The sandbox and default CSP are
+  remote-image opt-in from working in a packaged build up to `v0.2.2`. **F8** is
+  fixed before the next release, the first in which a remote image loads. The sandbox and default CSP are
   unchanged; the frame CSP `img-src` relaxes to `https:` **only** under the
   explicit per-message "load images" gesture, and stored content stays inert at
   rest (remote URLs held in `data-voxrox-remote-src`, never a live `src`).
@@ -762,6 +881,27 @@ bridge restores working links without changing the sandbox.
   [mailFrame.ts](../frontend/src/lib/mail/mailFrame.ts).
 
 ## 7. Change log
+
+- **2.12** (2026-12-22) — **F8 fixed**, by the session that found it, on the
+  maintainer's decision to fix rather than accept. The message body's iframe is
+  `credentialless`; its sandbox, its policy and the forwarder do not change.
+  Under `Code paths` one attribute and a comment in `MessageContent.svelte`
+  moved. Anchor `c98c0346` unchanged; the drift is acknowledged and waits for its
+  pass. One observation recorded, on the print sheet. Verdict: **PASS**, no
+  finding open.
+
+- **2.11** (2026-12-22) — **the independent pass over the fix of F7: confirmed,
+  re-verified against `c98c0346`**, the squash commit of #1184, clearing one
+  acknowledgement, by a session that wrote none of it. The rule was the default
+  of [AUDIT_GUIDE.md](AUDIT_GUIDE.md) §5 (the method paragraph of 2.11). What was
+  tried against each claim is under F7. **One finding, F8** (Low, privacy),
+  open: a remote image the user asked for can set a cookie that comes back with
+  the next one. It reaches confidentiality, so by the rule it blocks until it is
+  fixed or accepted. **Recorded:** a held Delete deletes message after message
+  (Low, functional), in the list of every release and now in the body too.
+  **Claims corrected:** `Applies to` did not count #1184 among what v0.2.2 lacks,
+  and F7 spoke of the old policy, the e2e preview and the parity script's comment
+  as if 2.10 had not changed them. Verdict: **PASS**, with F8 open.
 
 - **2.10** (2026-12-22) — **F7 fixed**, by the session that found it. The app's
   policy names the forwarder's hash and allows `https:` images, the forwarder
