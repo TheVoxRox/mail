@@ -236,6 +236,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over that fix: IMAP/SMTP audit 2.13 re-verifies 2.12
+  against `bdc0072f`, clearing its acknowledgement. No finding, and no mail is
+  lost. One claim corrected: the mail of a request left to the first sync can
+  wait for the sync after it, most of all when the user opened the Inbox
+  before that first sync recorded it. Both cases are recorded as Low (#1180).
 - A new account no longer gets a second copy of its Inbox where the server
   lists it as "Inbox", as Outlook.com does: the Inbox watch could ask for a
   sync before the account's first one had recorded the folder, and that

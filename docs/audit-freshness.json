@@ -98,16 +98,5 @@
         "note": "#997: HandshakeService alone moved under core/init. The app_started audit event's dbSchemaChecksum, the newest applied migration's checksum, becomes dbSchemaChecksums, the version and recorded checksum of every applied migration (V1:<n>,V2:<none>), still non-secret integers from flyway_schema_history, the property 1.1 recorded for the field. Every changed line was read. No key material, KDF, salt, AAD, DPAPI call, crypto.bin handling or storage guard is touched; the API key generation and session.json are unchanged. Verdict unchanged."
       }
     ]
-  },
-  "docs/IMAP_SMTP_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "e24b503e78ee53267bcd9d6f201395ba6597523c"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-22",
-        "note": "#1179, recorded by its author as IMAP/SMTP audit 2.12 (§1): SyncStateService and MailSyncService alone moved under feature/mail/service. mirrorName answers with nothing for INBOX while the account has no mirror with role INBOX, where it gave INBOX back, and onFolderCycleRequested then returns before it takes the folder's lock or a connection, so a new account's Inbox watch can no longer make a second mirror ahead of the first pass, which records the Inbox and brings the same mail. Every other request runs as before. No connection, lane, timeout, bound, budget, IMAP command, credential or TLS path moves. Every changed line was read. Verdict unchanged; waits for its pass."
-      }
-    ]
   }
 }
