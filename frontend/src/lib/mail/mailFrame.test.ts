@@ -549,6 +549,86 @@ describe('frame height reporting', () => {
 		expect(MAIL_FRAME_SCRIPT).toContain('scrollHeight');
 	});
 
+	/*
+	 * The forwarder runs here against a document whose size the test sets, with
+	 * the timer in the test's hands and no ResizeObserver, which is what a frame
+	 * off screen amounts to: the engine has one there and never runs it.
+	 */
+	function runForwarder(size: { height: number; width: number }) {
+		const posted: number[] = [];
+		const waits: number[] = [];
+		let next: (() => void) | null = null;
+		let onLoad = () => {};
+		const root = {
+			get scrollHeight() {
+				return size.height;
+			}
+		};
+		new Function('window', 'document', 'setTimeout', MAIL_FRAME_SCRIPT)(
+			{
+				get innerWidth() {
+					return size.width;
+				},
+				addEventListener: (type: string, handler: () => void) => {
+					if (type === 'load') onLoad = handler;
+				},
+				parent: {
+					postMessage: (data: unknown) => {
+						if (isMailFrameHeightMessage(data)) posted.push(data.height);
+					}
+				}
+			},
+			{ documentElement: root, body: root },
+			(run: (arg: number) => void, wait: number, arg: number) => {
+				waits.push(wait);
+				next = () => run(arg);
+			}
+		);
+		onLoad();
+		/** Runs the waiting timer; false when there is none. */
+		const tick = () => {
+			const run = next;
+			next = null;
+			run?.();
+			return run !== null;
+		};
+		return { posted, waits, tick };
+	}
+
+	it('measures a document that has its size once, on load', () => {
+		const { posted, tick } = runForwarder({ height: 466, width: 638 });
+		expect(posted).toEqual([466]);
+		expect(tick()).toBe(false);
+	});
+
+	// Both were measured in Edge: the second height is that of text at no width.
+	it.each([0, 801])(
+		'reports nothing at no width (height %i) and measures again until it has one',
+		(early) => {
+			const size = { height: early, width: 0 };
+			const { posted, tick } = runForwarder(size);
+			tick();
+			expect(posted).toEqual([]);
+
+			Object.assign(size, { height: 466, width: 638 });
+			tick();
+
+			expect(posted).toEqual([466]);
+			expect(tick()).toBe(false);
+		}
+	);
+
+	it('gives up after about the five seconds the print sheet waits', () => {
+		const { posted, waits, tick } = runForwarder({ height: 0, width: 0 });
+		while (tick()) {
+			if (waits.length > 50) throw new Error('the forwarder never stops measuring');
+		}
+		const total = waits.reduce((sum, wait) => sum + wait, 0);
+		expect(total).toBeGreaterThan(4500);
+		expect(total).toBeLessThan(6500);
+		expect(posted).toEqual([]);
+	});
+
 	it('claims Ctrl+P inside the frame, as the app binds it', () => {
 		// Same promise as Ctrl+R and Ctrl+F: the parent reacts to a synthetic
 		// replay, so only the frame can cancel the genuine event.
