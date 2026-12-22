@@ -93,28 +93,5 @@
         "note": "#997: HandshakeService alone moved under core/init. The app_started audit event's dbSchemaChecksum, the newest applied migration's checksum, becomes dbSchemaChecksums, the version and recorded checksum of every applied migration (V1:<n>,V2:<none>), still non-secret integers from flyway_schema_history, the property 1.1 recorded for the field. Every changed line was read. No key material, KDF, salt, AAD, DPAPI call, crypto.bin handling or storage guard is touched; the API key generation and session.json are unchanged. Verdict unchanged."
       }
     ]
-  },
-  "docs/IMAP_SMTP_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "ff2c56e29ca1a98415e349257ea640ab945ee1b7"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-16",
-        "note": "#1140:MailSyncService and SyncStateService alone moved under feature/mail/service. A cycle asked for through FolderCycleRequestedEvent now runs under SyncStateService.mirrorName, which gives INBOX in any case the folder name the sync recorded with role INBOX (one read of findFolderNamesByRole in a read-only transaction) and returns any other name unchanged. Before it, the Inbox watch's request for INBOX made an Outlook.com account, whose server lists the Inbox as 'Inbox', sync a second mirror under 'INBOX' with role USER, under a folder lock of its own, so neither the lock's run-after nor the arrival count held for it; measured on a live Outlook.com account the same day. The cycle runs on the same lane and the same lock as before, now the Inbox's own. No connection, lane, timeout, bound, budget, IMAP command, credential or TLS path moves, and the watch is unchanged. Every changed line was read. Verdict unchanged."
-      },
-      {
-        "date": "2026-12-16",
-        "note": "#1141, recorded by its author as IMAP/SMTP audit 2.9: ImapFolderExecutor and MailSyncService moved under feature/mail/service, and TransientMailErrors in its javadoc alone. The folder open's BYE, which Angus reports as a plain MessagingException around iap.ConnectionException, is now a StoreClosedException keeping it as its cause, and logged as a warning; runFolderCycle retries an isClosedConnection error met before its action under the same max-attempts, dropping both lanes' connections between attempts, and records an exhausted one as the folder's failure. isClosedConnection is unchanged, so a connect refused with a BYE greeting, the same Angus shape, is still left to the connect retry (#739). A response BoundedImapProtocol refuses at the open ends the connection the same way and is retried with it, as one refused under the cycle's own commands already was, so a hostile server gets the same max-attempts reads of a command's budget per folder and the per-connection heap bound holds. The retry reconnects as the cycle's transient retry already did; no lane, timeout, bound, budget, IMAP command, credential or TLS path moves. Every changed line was read. Verdict unchanged."
-      },
-      {
-        "date": "2026-12-16",
-        "note": "#1142, recorded by its author as IMAP/SMTP audit 2.10 (§1): BoundedImapProtocol overrides idleStart, idleAbort and readIdleResponse, so a read that times out with nothing read during an IDLE is read again inside the protocol unless DONE had gone out when it began, and the server has one to two read timeouts after the DONE to answer; before, the read running at the DONE kept its own deadline and an answer after it ended the connection (seen on Outlook.com 2026-12-16, about every other nine-minute re-issue). Any other response, a failure among them, reaches Angus as it came; no bound, budget, TLS or authentication path moves. InboxIdleService, InboxIdleWatcher and ImapConnectionManager change in comments alone, as does ImapIdleProperties under core/config/mail. Every changed line was read. Availability only, no STRIDE row moves. Verdict unchanged; waits for its pass."
-      },
-      {
-        "date": "2026-12-20",
-        "note": "#1145: SmtpMessageService moved under feature/mail/service, and ImapAppendService in its javadoc alone. After a delivered send, the Sent append runs only when AccountService.serverFilesSentCopy says the account's servers do not file a copy themselves: it reads the name of the provider the account was set up from (AccountRepository.findProviderName, a JPQL projection) against MailProviderCatalog, where Google and Microsoft carry filesSentCopy, and is asked before the send, so a failure to read it fails the send before anything is delivered. For Google and Microsoft accounts one IMAP APPEND per send goes away; the SMTP send, the append itself (role resolution, the best-effort contract, the Seen flag) and the draft's delete after a send are unchanged, and Seznam and accounts with their own server settings keep the append. The audit's 'Sent's where a sent copy is appended' holds wherever one is. No connection, lane, timeout, bound, budget, credential or TLS path moves, and no IMAP command is added. Every changed line was read. Verdict unchanged."
-      }
-    ]
   }
 }

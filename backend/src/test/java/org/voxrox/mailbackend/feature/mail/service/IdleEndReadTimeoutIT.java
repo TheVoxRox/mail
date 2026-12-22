@@ -107,6 +107,31 @@ class IdleEndReadTimeoutIT {
         }
     }
 
+    /**
+     * The watch ends and re-issues its IDLE every nine minutes on one connection,
+     * so the end that matters is seldom the connection's first.
+     */
+    @Test
+    @DisplayName("The end of a later IDLE on the same connection gets the read timeout from its own DONE too")
+    void aLaterIdleOfTheConnectionIsTimedFromItsOwnDone() throws Exception {
+        SERVER.offerIdle();
+        SERVER.announceIdle();
+        Store store = connect();
+        try {
+            IMAPFolder inbox = openInbox(store);
+            Ended first = idleThenEnd(inbox).idle().get(30, TimeUnit.SECONDS);
+            assertThat(first.failure()).as("what ended the first IDLE").isNull();
+
+            SERVER.answerIdleEndAfter(READ_TIMEOUT.minusSeconds(1));
+            Ended second = idleThenEnd(inbox).idle().get(30, TimeUnit.SECONDS);
+
+            assertThat(second.failure()).as("what ended the second IDLE").isNull();
+            assertThat(inbox.isOpen()).as("the Inbox still open").isTrue();
+        } finally {
+            store.close();
+        }
+    }
+
     @Test
     @DisplayName("A DONE never answered ends the connection a whole read timeout after it, and not much later")
     void anUnansweredDoneEndsTheConnectionAfterTheReadTimeout() throws Exception {
