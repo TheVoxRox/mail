@@ -289,6 +289,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- CI runs every Rust unit test of the shell that Linux can compile, where it ran
+  the log redactor's alone. Among them is the one that keeps the webview's
+  network error reports off (F9), which until now failed only on a developer's
+  machine (#1191).
 - The independent pass over the fix of a print cut short (#1188): content
   rendering audit 2.17 and updater audit 1.40 are re-verified against `2a79678f`,
   clearing both acknowledgements. No security finding. One claim is corrected: a
