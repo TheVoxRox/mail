@@ -65,6 +65,27 @@ test('vzdálené obrázky jsou blokované, dokud je uživatel nenačte', async (
 	expect(after).not.toContain('data-voxrox-remote-src');
 });
 
+test('rám těla zprávy nesdílí cookies s aplikací ani po načtení obrázků', async ({ page }) => {
+	/*
+	 * An image host that sets a cookie would recognise the user in every later
+	 * message that loads an image from it (audit F8). The property is read, not
+	 * the markup: it is what the engine acts on. The Cookie header itself cannot
+	 * be asserted here, because a request Playwright intercepts gets the context's
+	 * cookies whatever the frame is; the audit measured it against a real server.
+	 */
+	await openApp(page, '/mail/1/INBOX/msg-02');
+	const iframe = bodyFrame(page);
+	const credentialless = () =>
+		iframe.evaluate(
+			(node) => (node as HTMLIFrameElement & { credentialless?: boolean }).credentialless
+		);
+	expect(await credentialless()).toBe(true);
+
+	await page.getByRole('button', { name: 'Načíst obrázky' }).click();
+	await expect(iframe).toHaveAttribute('srcdoc', /img-src data: https:/);
+	expect(await credentialless()).toBe(true);
+});
+
 test('baner blokovaných obrázků se nečte sám', async ({ page }) => {
 	await openApp(page, '/mail/1/INBOX/msg-02');
 

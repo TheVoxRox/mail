@@ -99,4 +99,11 @@ declare global {
 	}
 }
 
+declare module 'svelte/elements' {
+	interface HTMLIframeAttributes {
+		// Svelte's types do not know the attribute yet (MessageContent.svelte).
+		credentialless?: boolean | undefined | null;
+	}
+}
+
 export {};
