@@ -221,6 +221,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The updater audit's 1.32 corrects what 1.31 said about its own tests. It
+  claimed that a test holds every wait that makes the boot end; run over the
+  whole unit suite, none fails when the readiness check loses the boot's
+  signal. The code is right and the verdict stands; the missing test is named
+  in §6 (#1173).
 - The updater audit's 1.31 is the pass over 1.30, re-verified against
   `f1a1eb08`, #1171's squash commit, which clears its one acknowledgement.
   1.30 is confirmed. One Low observation is recorded: the waits that make the
