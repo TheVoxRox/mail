@@ -74,12 +74,17 @@
   },
   "docs/CONTENT_RENDERING_AUDIT.md": {
     "reviewedTrees": {
-      "frontend/src/lib/mail/mailFrame.ts": "a88e794c6b1e5565cb44a3495a31a934387a3c34"
+      "frontend/src/lib/mail/mailFrame.ts": "a88e794c6b1e5565cb44a3495a31a934387a3c34",
+      "frontend/src/lib/components/message-detail": "8fe5a4e5364cb493699dfa4306f823e3569925d5"
     },
     "acknowledgements": [
       {
         "date": "2026-12-20",
         "note": "Ctrl+M (synchronise the active account, Outlook's Send/Receive All): mailFrame.ts alone moved under Code paths. The forwarder's no-Shift letter class gains one letter, [kprfquy] to [kpmrfquy], so the frame cancels the genuine Ctrl+M as it does the other chords the app claims, and MAIL_FRAME_SCRIPT_SHA256 is recomputed (asserted by mailFrame.test.ts); the rest of the diff is the comment naming the set. The postMessage payload is byte-identical, no listener is added, and the frame gains no capability: sandbox, opaque origin, default-src 'none' and the single hash-pinned script are unchanged, and a cancelled Ctrl+M in a non-editable body has no default to lose. Every changed line was read. Verdict unchanged."
+      },
+      {
+        "date": "2026-12-22",
+        "note": "Ctrl+. and Ctrl+, (next and previous message): MessageContent.svelte alone moved under message-detail. After the body takes focus it announces a subject the focus intent carries (bodyFocus.ts), through announcePolite, the same live region and the same text interpolation the blocked-images sentence already uses; the subject is the listing's plain string and reaches no HTML sink. The other line is a comment, as is the only change to mailFrame.ts, so the forwarder script, its hash, the CSP and the sandbox are byte-identical: both chords leave the frame through the existing relay. Outside Code paths MessageDetail.svelte now mounts one MessageContent per message instead of reusing the frame for a cached one, so the per-message remote-image decision starts from a new instance rather than being reset in place. Every changed line was read. Verdict unchanged."
       }
     ]
   },

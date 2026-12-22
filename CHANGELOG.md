@@ -222,6 +222,17 @@ Entries before 2026-09-17 predate that split and are left as written.
   landing is said once. The cost is a tree kept current for users without a
   screen reader too (docs/DECISIONS.md, "The webview builds its accessibility
   tree from the start") (#1167, #1168).
+- **Ctrl+.** and **Ctrl+,** in an open message open the next and the previous
+  one, as in Outlook. Going on to the next message took Escape, an arrow in
+  the list and Enter. The reading cursor lands in the new message's body and a
+  screen reader is told its subject, since the row that would have said it was
+  never visited. The order is the list's: the keys turn its page when the open
+  message is at the edge, go through an expanded conversation message by
+  message, and take a collapsed one as its newest message. At the end of the
+  list, or when the open message is not in it, they say so. The list beside a
+  reading pane follows, so Tab goes back to the row of the message being read.
+  They are listed in **Klávesové zkratky**. In a message opened from search
+  results they do nothing, like the other keys for an open message.
 
 ### Repo
 

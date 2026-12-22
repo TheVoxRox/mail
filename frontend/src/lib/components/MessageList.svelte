@@ -400,6 +400,14 @@
 		grid.followFocus();
 	});
 
+	// Ctrl+. in the reading pane changes the open message with focus out there.
+	$effect(() => {
+		const openId = $selectedMessage?.stableId;
+		if (!openId || $messagesState.status !== 'ready') return;
+		const index = $messagesState.page.content.findIndex((m) => m.stableId === openId);
+		if (index >= 0) grid.followRow(index);
+	});
+
 	$effect(() => {
 		if ($messagesState.status !== 'ready') {
 			clearMessageSelection();

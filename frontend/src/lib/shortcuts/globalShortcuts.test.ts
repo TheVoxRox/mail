@@ -25,6 +25,7 @@ function makeHandlers(overrides: Partial<GlobalShortcutHandlers> = {}): GlobalSh
 		setSeen: vi.fn(),
 		deleteMessage: vi.fn(),
 		archiveMessage: vi.fn(),
+		openAdjacentMessage: vi.fn(),
 		printOpenMessage: vi.fn(),
 		announceNothingToPrint: vi.fn(),
 		goToRemoteImageOffer: vi.fn(),
@@ -96,6 +97,47 @@ describe('readStateShortcut', () => {
 		expect(readStateShortcut(makeEvent({ key: 'U', ctrlKey: true, shiftKey: true }))).toBeNull();
 		expect(readStateShortcut(makeEvent({ key: 'q', ctrlKey: true, altKey: true }))).toBeNull();
 		expect(readStateShortcut(makeEvent({ key: 'r', ctrlKey: true }))).toBeNull();
+	});
+});
+
+describe('Ctrl+. and Ctrl+, in an open message', () => {
+	const open = { isMessageOpen: () => true };
+
+	it.each([
+		['.', 'next'],
+		[',', 'previous']
+	])('Ctrl+%s asks for the %s message and claims the key', (key, direction) => {
+		const h = makeHandlers(open);
+		const ev = makeEvent({ key, ctrlKey: true });
+		handleGlobalKeydown(ev, h);
+		expect(h.openAdjacentMessage).toHaveBeenCalledExactlyOnceWith(direction);
+		expect(ev.defaultPrevented).toBe(true);
+	});
+
+	it('claims an auto-repeat without acting on it', () => {
+		const h = makeHandlers(open);
+		const ev = makeEvent({ key: '.', ctrlKey: true, repeat: true });
+		handleGlobalKeydown(ev, h);
+		expect(h.openAdjacentMessage).not.toHaveBeenCalled();
+		expect(ev.defaultPrevented).toBe(true);
+	});
+
+	it.each([
+		{ name: 'a bare period', init: { key: '.' } },
+		{ name: 'Ctrl+Shift+.', init: { key: '.', ctrlKey: true, shiftKey: true } },
+		{ name: 'Ctrl+Alt+,', init: { key: ',', ctrlKey: true, altKey: true } }
+	])('leaves $name alone', ({ init }) => {
+		const h = makeHandlers(open);
+		const ev = makeEvent(init);
+		handleGlobalKeydown(ev, h);
+		expect(h.openAdjacentMessage).not.toHaveBeenCalled();
+		expect(ev.defaultPrevented).toBe(false);
+	});
+
+	it('does nothing with no message open', () => {
+		const h = makeHandlers();
+		handleGlobalKeydown(makeEvent({ key: '.', ctrlKey: true }), h);
+		expect(h.openAdjacentMessage).not.toHaveBeenCalled();
 	});
 });
 

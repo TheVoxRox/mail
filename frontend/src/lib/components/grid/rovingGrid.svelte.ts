@@ -89,6 +89,14 @@ export interface RovingGrid {
 	 * write.
 	 */
 	followFocus(): void;
+	/**
+	 * Moves the roving position to a row the app went to while focus was
+	 * elsewhere, and scrolls it into view: Ctrl+. in the open message moves the
+	 * selection without the list hearing a key, and Tab back into the list would
+	 * land on the message before it. Moves no focus, and nothing at all while
+	 * focus is in the grid, where the keys own the position.
+	 */
+	followRow(rowIndex: number): void;
 }
 
 interface RovingGridOptions {
@@ -172,6 +180,16 @@ export function createRovingGrid({ element, initialCol, maxCol }: RovingGridOpti
 			const cellCol = Number(cell.getAttribute('data-col'));
 			if (!Number.isInteger(rowIndex) || !Number.isInteger(cellCol)) return;
 			if (untrack(() => row !== rowIndex || col !== cellCol)) track(rowIndex, cellCol);
+		},
+		followRow(rowIndex) {
+			const root = element();
+			if (!root || root.contains(document.activeElement)) return;
+			if (untrack(() => row === rowIndex)) return;
+			track(
+				rowIndex,
+				untrack(() => col)
+			);
+			root.querySelector(`[data-row-index="${rowIndex}"]`)?.scrollIntoView({ block: 'nearest' });
 		}
 	};
 }

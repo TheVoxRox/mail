@@ -22,6 +22,7 @@
 	import { moveTargetsFor } from '#lib/mail/moveTargets.js';
 	import { messageStatusLabel } from '#lib/mail/messageStatus.js';
 	import { messagesPageInfo } from '#lib/mail/pageInfoAnnouncement.js';
+	import { noteExpandedMembers } from '#lib/mail/adjacentMessage.js';
 	import { requestBodyFocus, suppressBodyFocus } from '#lib/mail/bodyFocus.js';
 	import {
 		EFFECTIVE_READING_PANE_CONTEXT_KEY,
@@ -63,6 +64,7 @@
 	import {
 		clearListFocusRestore,
 		listFocusRestore,
+		selectedMessage,
 		type ListFocusRestore
 	} from '#lib/stores/selectedMessage.js';
 	import { announcePolite } from '#lib/stores/toasts.js';
@@ -281,6 +283,26 @@
 			}
 		}
 		return rows;
+	});
+
+	// Ctrl+. steps through an expanded thread message by message, and only this
+	// list knows which threads are expanded.
+	$effect(() => {
+		if ($conversationsState.status !== 'ready') return;
+		noteExpandedMembers(visibleRows.filter((row) => row.kind === 'member'));
+	});
+
+	// Ctrl+. in the reading pane changes the open message with focus out there.
+	// An expanded thread shows its newest message on two rows; the position stays
+	// on whichever of them it is already on.
+	$effect(() => {
+		const openId = $selectedMessage?.stableId;
+		if (!openId) return;
+		const shows = (row: VisibleRow | undefined) =>
+			row !== undefined && rowMessage(row).stableId === openId;
+		if (shows(visibleRows[untrack(() => grid.row)])) return;
+		const index = visibleRows.findIndex(shows);
+		if (index >= 0) grid.followRow(index);
 	});
 
 	/**

@@ -234,6 +234,11 @@
 		"linkOpenError": "Could not open the link in your browser.",
 		"linkNotOpenable": "The link has no target that can be opened.",
 		"nothingToPrint": "No message is open or selected to print.",
+		"adjacent": {
+			"noNext": "There is no next message in the list.",
+			"noPrevious": "There is no previous message in the list.",
+			"notInList": "The open message is not in the list shown, so there is no message next to it."
+		},
 		"printStillLoading": "The message is still loading. Try printing again in a moment.",
 		"printUnavailable": "The message could not be loaded, so there is nothing to print.",
 		"pageTitle": "Mail – Message",
@@ -776,6 +781,8 @@
 				"markUnread": "Mark as unread",
 				"deleteMessage": "Delete message",
 				"archiveMessage": "Move the message to the Archive folder",
+				"nextMessage": "Open the next message in the list",
+				"previousMessage": "Open the previous message in the list",
 				"printMessage": "Print the message or the selected messages",
 				"remoteImageOffer": "Go to the offer to load blocked images from the internet",
 				"closeMessage": "Close the message and return focus to the list",

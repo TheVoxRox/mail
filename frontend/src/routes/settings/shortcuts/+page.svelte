@@ -111,6 +111,16 @@
 					scopeKey: 'settings.shortcuts.scopes.openMessage'
 				},
 				{
+					shortcut: SHORTCUT_LABELS.nextMessage,
+					actionKey: 'settings.shortcuts.actions.nextMessage',
+					scopeKey: 'settings.shortcuts.scopes.openMessage'
+				},
+				{
+					shortcut: SHORTCUT_LABELS.previousMessage,
+					actionKey: 'settings.shortcuts.actions.previousMessage',
+					scopeKey: 'settings.shortcuts.scopes.openMessage'
+				},
+				{
 					shortcut: SHORTCUT_LABELS.printMessage,
 					actionKey: 'settings.shortcuts.actions.printMessage',
 					scopeKey: 'settings.shortcuts.scopes.printTarget'

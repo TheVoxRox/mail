@@ -55,6 +55,7 @@
 		replyToMessage,
 		syncCurrentAccount
 	} from '#lib/mail/actions.js';
+	import { openAdjacentMessage } from '#lib/mail/adjacentMessage.js';
 	import { remoteImageOffer } from '#lib/mail/remoteImageOffer.js';
 	import {
 		archiveMessage,
@@ -538,6 +539,7 @@
 			setSeen: (seen) => runOnOpenMessage((id) => markMessagesSeen([id], seen)),
 			deleteMessage: () => runOnOpenMessage((id) => deleteMessages([id])),
 			archiveMessage: () => runOnOpenMessage((id) => archiveMessage(id)),
+			openAdjacentMessage: (direction) => void openAdjacentMessage(direction),
 			printOpenMessage,
 			announceNothingToPrint: () => pushToast($_('detail.nothingToPrint'), { tone: 'info' }),
 			// With nothing blocked the key still answers: a press that does nothing

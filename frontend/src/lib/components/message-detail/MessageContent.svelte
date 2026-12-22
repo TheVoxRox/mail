@@ -201,6 +201,7 @@
 		// written down: an intent naming another message means two navigations
 		// overlapped, which is not the same as no intent at all.
 		if (!shouldFocusBody($bodyFocusIntent, stableId, firstRender)) return;
+		const announce = $bodyFocusIntent?.announce;
 		// Consumed here rather than after the frame: the intent is single-use.
 		// The effect deliberately has no cleanup — clearing the store re-runs
 		// it, and a cleanup would cancel the frame it just scheduled; the
@@ -210,6 +211,7 @@
 		requestAnimationFrame(() => {
 			if (!target.isConnected) return;
 			target.focus();
+			if (announce) announcePolite(announce);
 			/*
 			 * The reading cursor has just gone past the blocked-images banner, which
 			 * is silent, so a deliberate open says in one short sentence that the
@@ -270,8 +272,8 @@
 				return;
 			}
 			if (isMailFrameHeightMessage(event.data)) {
-				// Kept with the document it describes: the element is reused when
-				// another message is opened, so the srcdoc is what tells them apart.
+				// Kept with the document it describes: the element is reused when the
+				// remote images are loaded, so the srcdoc is what tells them apart.
 				printHeight = {
 					srcdoc: node.srcdoc,
 					height: clampMailFramePrintHeight(event.data.height)
