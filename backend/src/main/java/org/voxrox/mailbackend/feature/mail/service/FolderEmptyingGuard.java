@@ -12,8 +12,8 @@ import org.voxrox.mailbackend.exception.MailOperationException;
  * The folders being emptied (#1078), and the one lock that the record of a
  * user's move out of a folder and the start of that folder's emptying take.
  * <p>
- * Emptying spares a message whose move out of the folder waits for the server
- * ({@code ImapActionService.waitingMoveUids}), but it can spare only a move it
+ * Emptying spares a message the user moved out of the folder
+ * ({@code PendingServerMoveRepository.findUidsMovedOut}), but only a move it
  * can see. A move recorded while a share of the emptying runs, after that share
  * read the waiting moves, was expunged with the folder, and its dispatch then
  * found the UID gone and settled the move as carried out: the message the user
