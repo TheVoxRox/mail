@@ -48,6 +48,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   move the mail server refused is deleted for good with its folder (B1-31, Medium), and that a
   rename takes a system folder below the folder along (A11, Low). Both are fixed and wait for
   a pass over the fix (#1194).
+- CI runs every Rust unit test of the shell that Linux can compile, where it ran
+  the log redactor's alone. Among them is the one that keeps the webview's
+  network error reports off (F9), which until now failed only on a developer's
+  machine (#1191).
 - The release decision for `v0.2.3-beta.1`: §9 of the 2026-12-23 candidate sheet and
   the release notes, with the signed build and its smoke linked and what nobody has
   seen or heard yet named (#1200).
