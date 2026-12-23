@@ -35,6 +35,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- A second independent pass over the fix of B1-31 (IMAP/SMTP audit 2.18, #1201)
+  confirms it but for one narrow way, rated Low: in a trash mirrored to the
+  local limit of 10,000 messages, one that a sync brings back and prunes in the
+  same run is still deleted with the trash. The fix is described, not made.
 - An independent pass over the fix of B1-31 (IMAP/SMTP audit 2.16) reopened it:
   emptying the trash still deleted a message whose move out of it the server
   refused when a sync had just dropped the record of that move, for example one
