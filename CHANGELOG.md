@@ -36,6 +36,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- A third independent pass over the fix of B1-31 (IMAP/SMTP audit 2.20, #1201)
+  confirms it on the server side and leaves one thing open, rated Low: the list
+  grouped by conversation says that the emptied folder is empty while a message
+  the server would not move is still in it, so the user may not learn of it
+  before the next emptying removes it. The fix is described, not made.
 - A second independent pass over the fix of B1-31 (IMAP/SMTP audit 2.18, #1201)
   confirms it but for one narrow way, rated Low: in a trash mirrored to the
   local limit of 10,000 messages, one that a sync brings back and prunes in the
