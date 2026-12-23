@@ -64,7 +64,7 @@ public class RefusedMoves {
      */
     Set<Long> uidsToSpare(Long accountId, String folderName, long uidValidity, Set<Long> seen) {
         Set<Long> seenUids = pendingMoves.findRefused(accountId, folderName).stream()
-                .filter(move -> move.getUidValidity() == uidValidity && seen.contains(move.getId()))
+                .filter(move -> move.getUidValidity() == uidValidity && isStillSeen(move, seen))
                 .map(PendingServerMoveEntity::getUid).collect(Collectors.toSet());
         return pendingMoves.findUidsMovedOut(accountId, folderName, uidValidity).stream()
                 .filter(uid -> !seenUids.contains(uid)).collect(Collectors.toSet());
@@ -77,7 +77,12 @@ public class RefusedMoves {
      */
     boolean hasUnseen(Long accountId, String folderName, Set<Long> seen) {
         return pendingMoves.findRefused(accountId, folderName).stream()
-                .anyMatch(move -> move.getTargetFolder() != null && !seen.contains(move.getId()));
+                .anyMatch(move -> move.getTargetFolder() != null && !isStillSeen(move, seen));
+    }
+
+    /** Moved and refused once more since {@code seen} was asked for, it is not. */
+    private boolean isStillSeen(PendingServerMoveEntity move, Set<Long> seen) {
+        return seen.contains(move.getId()) && told.contains(move.getId());
     }
 
     /** The user is being told of every refused move out of the folder. */
