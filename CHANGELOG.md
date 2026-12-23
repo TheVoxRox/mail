@@ -56,6 +56,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The pass over the third fix of B1-31 for the delete of a folder: IMAP/SMTP audit
+  2.27. No order of syncs, moves and restarts tried takes a folder before the app has
+  refused once. What is left is the text of that refusal, which speaks of one message
+  also when the server refused to move several (#1194).
 - The pass over the second fix of B1-31 for the delete of a folder: IMAP/SMTP audit
   2.25. Every way the pass before it found is closed. The finding stays open in a
   narrower shape: a message whose move the server refused can come back to a page of the
