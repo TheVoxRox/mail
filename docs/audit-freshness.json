@@ -59,5 +59,16 @@
         "note": "The search reads attachment names (#1129). MessageRepository.fullTextSearchIds matches each word in message_search or in the new attachment_search and counts the words per message; the words are bound as one JSON parameter. MessageService.search builds them from letters and digits, in quotes. No other class of the package changed, and the sync, the parse, the fetch and the send path are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.15)."
       }
     ]
+  },
+  "docs/API_SURFACE_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/controller": "b1fbf7fc8bea53da8a782fa9426ad030694b50be"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-23",
+        "note": "The description of the search endpoint in MailReadController names the attachments beside subject, from and body (#1129). One string of an annotation: no path, parameter, validation or response changes. Read by the session that wrote it. Verdict unchanged (1.43)."
+      }
+    ]
   }
 }

@@ -6869,7 +6869,7 @@ gives. Read or run as follows:
 
 ## 7. Change log
 
-- **2.17** (2026-12-23) — **the rule on made-up picture names narrowed** (§5), by
+- **2.17** (2026-12-23) — **the rule on made-up picture names narrowed** (§3), by
   the author of the change, before a release carries V6. A picture is left out
   for its `outlook-` name only when letters and digits follow in one run with
   both present. `MessageRepositoryIT.picturesNamedAfterOutlookAreSearched` covers
