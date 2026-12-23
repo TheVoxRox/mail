@@ -385,13 +385,14 @@ decide whether everything else is allowed to land.
 - `cargo fmt --check` — no rustfmt diff.
 - `cargo check` — clean compile.
 - `cargo clippy --no-deps -- -D warnings` — clean, no warnings.
-- `cargo test --lib -- redact::` — the log redactor against the vectors it
-  shares with the backend; the one Rust test CI runs.
+- `cargo test --lib` — the shell's unit tests, among them the log redactor
+  against the vectors it shares with the backend.
 - `cargo audit` — no RustSec vulnerability advisory; accepted warnings live in
   `frontend/src-tauri/.cargo/audit.toml`.
 
-CI builds the crate on Linux, so it never compiles the `cfg(windows)` code.
-A change to that code needs `cargo check` and `cargo clippy` on Windows too.
+CI builds the crate on Linux, so it never compiles the `cfg(windows)` code or
+its tests. A change to that code needs `cargo check`, `cargo clippy` and
+`cargo test --lib` on Windows too.
 
 If any gate fails locally, fix it before pushing. The CI is not where to
 discover regressions.
