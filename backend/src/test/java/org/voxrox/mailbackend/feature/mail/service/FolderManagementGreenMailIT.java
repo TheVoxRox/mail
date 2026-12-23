@@ -447,7 +447,7 @@ class FolderManagementGreenMailIT {
     }
 
     /** Waits for the sync the refusal started; the assertions follow. */
-    private void awaitSettled(String folderName, int rows, int records) throws InterruptedException {
+    private void awaitSettled(String folderName, int rows, long records) throws InterruptedException {
         long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
         while ((rows(folderName).size() < rows || pendingMoves.count() > records) && System.nanoTime() < deadline) {
             Thread.sleep(50);
