@@ -110,6 +110,15 @@ Entries before 2026-09-17 predate that split and are left as written.
   **Ctrl+.** in the body moves on by one message, as it does elsewhere
   (docs/DECISIONS.md, "The app's own policy admits what the message body needs";
   content rendering audit 2.10, F7) (#1184).
+- A long message prints whole on A4, whatever the width of the reading pane. It
+  was measured as wide as it is on screen and printed as wide as the paper, so
+  from an ordinary window Ctrl+P left out the end, and nothing said so: a fifth of
+  a message of sixty paragraphs, more from a wider window. A narrow pane added
+  blank sheets instead. The message is now measured at the width it gets on
+  paper, for A4, Letter, A5, the same on their side and an enlarged print. Three
+  more prints that lost their end do not: ticked messages made of large images,
+  messages of a sender whose images always load, and a message with an image that
+  never arrives (content rendering audit 2.20) (#1196).
 - Printing ticked messages no longer now and then waits five seconds and then
   cuts a long message off. The sheet waits for each message to say how tall it
   is, and a message could be asked before the browser had given it any width: it
@@ -308,18 +317,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 ### Known issues
 
 Provisional until §9 of the 2026-12-23 candidate sheet is filled, per
-[RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. Two are named here for the
-first time, both older than this release, and the three of 0.2.2 remain:
+[RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. One is named here for the
+first time, older than this release, and the three of 0.2.2 remain:
 
-- **A long message printed with Ctrl+P can lose its end on A4.** It is measured
-  at the width of the reading pane and printed at the width of the paper, so
-  where the pane is wider the text takes more lines than there is room for, and
-  nothing says so. Printing in landscape, or ticking the message in the list and
-  printing from there, prints it whole on A4 at 100 percent. The installed app up
-  to 0.2.2 cut more of it.
-- **A printed message can be cut when an image in it never finishes loading**, or
-  when the window is out of sight as the print starts. The first needs a message
-  whose images the user loaded.
+- **A printed message can be cut when the window is out of sight** as the print
+  starts, minimized for one, and one longer than about twenty sheets is cut there.
 - **A transient IMAP hiccup, `failed to create new store connection`, appears
   in the log a couple of times a day.** A bounded retry with backoff recovers it
   on the next attempt.
@@ -340,7 +342,7 @@ first time, both older than this release, and the three of 0.2.2 remain:
   start runs the migration above.
 - **For the operator:** voxrox.org already carries the privacy policy of
   this release, the version of 2026-12-19. What the message body does under the app's
-  own content policy (#1184 to #1186) and printing (#1188, #1190) have never run
+  own content policy (#1184 to #1186) and printing (#1188, #1190, #1196) have never run
   in an installed build; try them on the candidate: Delete and Escape, a link and
   **Načíst obrázky** with the reading cursor in a message, and a long message
   printed. Not heard with a screen reader yet: **Ctrl+.** and **Ctrl+,** (#1178).

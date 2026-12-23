@@ -441,8 +441,8 @@ Tester:    machine half automated; §3–§9 are the maintainer's
 | `backend/src`                | `49b049432b95` |
 | `backend/pom.xml`            | `286ac8e14142` |
 | `backend/scripts`            | `01e462f97b09` |
-| `frontend/src`               | `01bd44e281dc` |
-| `frontend/src-tauri`         | `e6be7fc56d4c` |
+| `frontend/src`               | `60900c3a9711` |
+| `frontend/src-tauri`         | `33b75a8c96d2` |
 | `frontend/package.json`      | `6fae3f3a3ddb` |
 | `frontend/package-lock.json` | `c1d5176df90d` |
 
@@ -462,7 +462,8 @@ Tester:    machine half automated; §3–§9 are the maintainer's
 Findings:
 
 - **This cut takes everything merged since `v0.2.2` (`1fae317`),** #1131 to
-  #1193. What ships: new Inbox mail watched over IMAP IDLE, with the migration
+  #1193, and #1196. What ships: new Inbox mail watched over IMAP IDLE, with the
+  migration
   `V5__Idle_watch_crash_guard` (#1133, #1140 to #1142, #1179); the first message
   into a folder that was empty announced (#1134); the headers of the synced
   folders filled in the background, so search finds older mail (#1137); no
@@ -473,8 +474,9 @@ Findings:
   stalled one ended (#1166, #1168, #1171); the installer's Cancel, confirm page
   and empty folder (#1165); keys, links and remote images inside a message body
   in an installed app, without cookies or error reports to an image's server,
-  and a held Delete deleting one message (#1184 to #1186); ticked messages
-  printed whole (#1188, #1190); and Tauri 2.13.1, Svelte 5.61, SvelteKit 3.5.3,
+  and a held Delete deleting one message (#1184 to #1186); messages
+  printed whole, ticked or open (#1188, #1190, #1196); and Tauri 2.13.1,
+  Svelte 5.61, SvelteKit 3.5.3,
   bits-ui 2.24.1, Tomcat 11.0.30 and SQLite 3.55.0 (#1154 to #1158, #1176). The
   rest is release records, audits, tests and workflows.
 - **§3b does not carry.** `frontend/src-tauri/src/lib.rs`, which the updater
@@ -484,11 +486,15 @@ Findings:
 - **Not seen in an installed build.** The app's own content policy, which broke
   the message body in every release up to `v0.2.2`, is applied only there. The
   fixes were measured in WebView2 outside the app and under the policy in the
-  end-to-end tests; no installation has run them (#1184 to #1186, #1188, #1190).
-- **Two defects of printing are known and not fixed** (content rendering audit
-  2.19, #1193): an open message loses its end on A4 when the reading pane is
-  wider than the paper, and a body that never measures itself prints cut. Both
-  are older than this release and named in the changelog's known issues.
+  end-to-end tests; no installation has run them (#1184 to #1186, #1188, #1190,
+  #1196).
+- **The print fix of #1196 came after the first cut of this sheet**, on the
+  maintainer's decision. It touches the frontend and the forwarder's hash in
+  `tauri.conf.json`, so §2 was run again on the tree with it; the backend paths kept
+  their object ids, so §1 stands. It waits for an independent pass (content
+  rendering audit 2.20). A print started while the window is out of sight, and a
+  message over about twenty sheets, can still be cut; the changelog's known issues
+  name both.
 - **The tag freezes `V5__Idle_watch_crash_guard`.** No tag carries it yet, so it
   is free to change until this one exists; after it, a change to its columns is
   a `V6` (`check:migrations`).
