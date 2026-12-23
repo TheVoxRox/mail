@@ -57,11 +57,11 @@
     "acknowledgements": [
       {
         "date": "2026-12-22",
-        "note": "The user's folders are created, renamed and deleted on the server (#973). FolderManagementService sends CREATE, RENAME and DELETE under the folder's lock and moves or drops the local copy after the server's OK (FolderMirrorService); the two repositories gain the update that renames a folder's rows. ImapFolderStatus is the STATUS of emptying a folder, moved out of ImapActionService unchanged. The sync, the parse, the fetch and the send path are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.15)."
+        "note": "The user's folders are created, renamed and deleted on the server (#973). FolderManagementService sends CREATE, RENAME and DELETE under the folder's lock and moves or drops the local copy after the server's OK (FolderMirrorService); the two repositories gain the update that renames a folder's rows. ImapFolderStatus is the STATUS of emptying a folder, moved out of ImapActionService unchanged. The sync, the parse, the fetch and the send path are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.18)."
       },
       {
         "date": "2026-12-23",
-        "note": "The fixes after the pass of 2.16. FolderManagementService refuses a delete while a message whose move out of the folder the server refused is still in it (B1-31) and starts the folder's sync, and refuses a rename that would take a system folder along (A11). No other class under the path changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.17)."
+        "note": "The fixes after the pass of 2.19. FolderManagementService refuses a delete while a message whose move out of the folder the server refused is still in it (B1-31) and starts the folder's sync, and refuses a rename that would take a system folder along (A11). No other class under the path changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.20)."
       }
     ]
   },

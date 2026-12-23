@@ -1664,14 +1664,14 @@ SPECIAL-USE mark in that same `LIST`.
   seconds. **Read**: the new text of the 409 has no argument and names no folder,
   and no endpoint, request or response changed. Whether what that text says is
   true is Boundary 1's, and it is not always
-  ([IMAP_SMTP_AUDIT.md](IMAP_SMTP_AUDIT.md) §4af, B1-31 reopened). No code or test
+  ([IMAP_SMTP_AUDIT.md](IMAP_SMTP_AUDIT.md) §4ag, B1-31 reopened). No code or test
   changes. No STRIDE row moves. `Audited commit` and the ledger stay. Verdict:
   **PASS**.
 
 - **1.46** (2026-12-23) — **A11 fixed** (§6), by the author of the change: a folder
   with a system folder below it keeps its name. A refused delete has one more
   fixed text, for a message that is coming back (B1-31 in
-  [IMAP_SMTP_AUDIT.md](IMAP_SMTP_AUDIT.md) §4af), under the code `FOLDER_BUSY`. No
+  [IMAP_SMTP_AUDIT.md](IMAP_SMTP_AUDIT.md) §4ag), under the code `FOLDER_BUSY`. No
   endpoint, request or response changes. The fix waits for a pass by another
   session, anchor `57bac26f` unchanged. Verdict: **PASS**.
 
@@ -1682,7 +1682,7 @@ SPECIAL-USE mark in that same `LIST`.
   pass: A11 is open** (Low, §6): a rename checks the role of the folder and not
   of those below it, a check that can be passed. The heavier finding on the same
   change is Boundary 1's, B1-31 in [IMAP_SMTP_AUDIT.md](IMAP_SMTP_AUDIT.md)
-  §4af. **Method**: every changed line at `86891a6a` read; throwaway tests, not
+  §4ag. **Method**: every changed line at `86891a6a` read; throwaway tests, not
   committed, of the controller, of the service with a mocked store and against
   GreenMail; the OpenAPI snapshot compared with the generated types.
 

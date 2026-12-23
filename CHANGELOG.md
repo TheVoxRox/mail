@@ -31,7 +31,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   message is still being moved out of it or is coming back because the server
   refused the move. The system folders cannot be renamed or deleted, nor can a
   folder that holds one be renamed (docs/DECISIONS.md, "The folders are changed from one menu in the
-  mail pane"; IMAP/SMTP audit 2.17, API surface audit 1.46) (#973).
+  mail pane"; IMAP/SMTP audit 2.20, API surface audit 1.46) (#973).
 
 ### Frontend
 
@@ -43,13 +43,13 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
-- The pass over the fixes to the folder changes (#973): IMAP/SMTP audit 2.18 and API
+- The pass over the fixes to the folder changes (#973): IMAP/SMTP audit 2.21 and API
   surface audit 1.47. The rename beside a system folder (A11) is confirmed fixed. The loss
   of a message whose move the server refused (B1-31, Medium) is reopened: a sync between
   the refusal and the delete still lets it go with the folder, and a fix is proposed
   (#1194).
 - The independent pass over the folders the user creates, renames and deletes (#973):
-  IMAP/SMTP audit 2.16 and API surface audit 1.45. It found that a message whose
+  IMAP/SMTP audit 2.19 and API surface audit 1.45. It found that a message whose
   move the mail server refused is deleted for good with its folder (B1-31, Medium), and that a
   rename takes a system folder below the folder along (A11, Low). Both are fixed and wait for
   a pass over the fix (#1194).
