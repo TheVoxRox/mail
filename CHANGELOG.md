@@ -34,6 +34,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over the folders the user creates, renames and deletes (#973):
+  IMAP/SMTP audit 2.16 and API surface audit 1.45. It does not pass yet. A message whose
+  move the mail server refused is deleted for good with its folder (B1-31, Medium), and a
+  rename takes a system folder below the folder along (A11, Low). Both have a proposed fix
+  (#1194).
 - The release decision for `v0.2.3-beta.1`: §9 of the 2026-12-23 candidate sheet and
   the release notes, with the signed build and its smoke linked and what nobody has
   seen or heard yet named (#1200).
