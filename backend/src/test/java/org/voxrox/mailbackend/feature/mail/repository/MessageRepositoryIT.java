@@ -243,7 +243,7 @@ class MessageRepositoryIT {
     void generatedPictureNamesAreNotSearched() {
         AccountEntity account = newAccount("fts-inline@example.com");
         withAttachment(account, 1L, "image001.png", "image/png");
-        withAttachment(account, 2L, "Outlook-x1y2z3.png", "image/png");
+        withAttachment(account, 2L, "Outlook-x1y2z3w4.png", "image/png");
         MessageEntity photo = withAttachment(account, 3L, "dovolena.png", "image/png");
         MessageEntity document = withAttachment(account, 4L, "image001.pdf", "application/pdf");
 
@@ -260,7 +260,8 @@ class MessageRepositoryIT {
         List<Long> named = new ArrayList<>();
         long uid = 2L;
         for (String name : List.of("outlook-chyba.png", "Outlook-2026.png", "outlook-chyba 2.png", "outlook-krok-1.png",
-                "outlook-p\u0159ehled1.png", "outlook-verze1.2b.png")) {
+                "outlook-p\u0159ehled.png", "outlook-verze2.png", "outlook-screenshot2.png", "outlook-kalendar.png",
+                "outlook-20261223.png", "outlook-verze2ab.v2.png")) {
             named.add(withAttachment(account, uid++, name, "image/png").getId());
         }
 

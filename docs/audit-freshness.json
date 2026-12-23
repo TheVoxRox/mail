@@ -62,12 +62,12 @@
   },
   "docs/API_SURFACE_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/controller": "b1fbf7fc8bea53da8a782fa9426ad030694b50be"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/controller": "8b9391faa8e41e3d61282dbde6f51bf085cdcf7d"
     },
     "acknowledgements": [
       {
         "date": "2026-12-23",
-        "note": "The description of the search endpoint in MailReadController names the attachments beside subject, from and body (#1129). One string of an annotation: no path, parameter, validation or response changes. Read by the session that wrote it. Verdict unchanged (1.43)."
+        "note": "The description of the search endpoint in MailReadController names the recipients and the attachments beside subject, sender and body (#1129). One string of an annotation: no path, parameter, validation or response changes. Read by the session that wrote it. Verdict unchanged (1.43)."
       }
     ]
   }

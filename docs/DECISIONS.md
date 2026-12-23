@@ -871,14 +871,15 @@ Requiring all words in one place would answer "nothing" there, and a wrong
 "nothing" is what the search must avoid.
 
 A picture whose name the sender's mail program made up is left out:
-`image001.png` from Outlook, `Outlook-x1y2z3.png` from Outlook on the web. Nobody
+`image001.png` from Outlook, `Outlook-x1y2z3w4.png` from Outlook on the web. Nobody
 searches for such a name, and it would answer "image" with every signature.
 Whether the part was sent as inline does not decide, since Apple Mail sends an
 attached photo that way too. The rule stands in the view `attachment_names`
 (`V6__Attachment_name_search.sql`). A logo under another name is found; that is
-the smaller fault. After `outlook-` only a run of letters and digits with both in
-it counts as made up, so `outlook-chyba.png` is found: the prefix alone hid it
-(found by the audit pass of 2026-12-23).
+the smaller fault. After `outlook-` only eight letters and digits, both
+among them, count as made up, so `outlook-chyba.png` and `outlook-verze2.png` are
+found; the prefix alone hid them. Eight is what Outlook on the web wrote in most
+of the names the audit pass of 2026-12-23 found in public mail.
 
 **Revisit when:** names of another mail program get in the way, or the search
 reads the text inside attachments.
