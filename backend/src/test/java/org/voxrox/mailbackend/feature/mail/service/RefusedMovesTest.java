@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,13 +37,21 @@ class RefusedMovesTest {
     @Test
     @DisplayName("An emptying takes only a message that is back and that the user was told of")
     void sparesUntilToldAndBack() {
-        assertThat(refusedMoves.uidsToSpare(ACCOUNT_ID, TRASH, UID_VALIDITY)).as("nobody told")
-                .containsExactlyInAnyOrder(10L, 11L, 12L);
+        assertThat(spared()).as("nobody told").containsExactlyInAnyOrder(10L, 11L, 12L);
 
         assertThat(refusedMoves.tell(ACCOUNT_ID, TRASH)).isTrue();
 
-        assertThat(refusedMoves.uidsToSpare(ACCOUNT_ID, TRASH, UID_VALIDITY)).as("told; 11 is not back, 12 waits")
-                .containsExactlyInAnyOrder(11L, 12L);
+        assertThat(spared()).as("told; 11 is not back, 12 waits").containsExactlyInAnyOrder(11L, 12L);
+    }
+
+    @Test
+    @DisplayName("A message a sync brings back while the emptying runs is left alone, told or not")
+    void sparesWhatCameBackMeanwhile() {
+        refusedMoves.tell(ACCOUNT_ID, TRASH);
+        Set<Long> seen = refusedMoves.seen(ACCOUNT_ID, TRASH);
+        when(pendingMoves.findRefusedWithRow(ACCOUNT_ID, TRASH)).thenReturn(List.of(back, missing));
+
+        assertThat(refusedMoves.uidsToSpare(ACCOUNT_ID, TRASH, UID_VALIDITY, seen)).containsExactlyInAnyOrder(11L, 12L);
     }
 
     @Test
@@ -53,7 +62,7 @@ class RefusedMovesTest {
         refusedMoves.refuse(back.getId());
 
         verify(pendingMoves).markRefused(back.getId());
-        assertThat(refusedMoves.uidsToSpare(ACCOUNT_ID, TRASH, UID_VALIDITY)).contains(10L);
+        assertThat(spared()).contains(10L);
         assertThat(refusedMoves.isSettledByItsRow(back)).isFalse();
     }
 
@@ -63,6 +72,10 @@ class RefusedMovesTest {
         when(pendingMoves.findRefused(ACCOUNT_ID, TRASH)).thenReturn(List.of());
 
         assertThat(refusedMoves.tell(ACCOUNT_ID, TRASH)).isFalse();
+    }
+
+    private Set<Long> spared() {
+        return refusedMoves.uidsToSpare(ACCOUNT_ID, TRASH, UID_VALIDITY, refusedMoves.seen(ACCOUNT_ID, TRASH));
     }
 
     private static PendingServerMoveEntity move(long id, long uid) {

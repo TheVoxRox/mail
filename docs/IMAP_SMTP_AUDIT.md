@@ -6906,7 +6906,7 @@ a returned message no longer ends its record (`RefusedMoves`):
 - An emptying leaves the message of every refused move in the folder, back in the
   list or not, and starts the sync that shows it. It is then all the emptied
   folder holds, but for mail that came since, which is what tells the user. The
-  next emptying takes it, if it has its row by then.
+  next emptying takes it, if it had its row back when that emptying began.
 - The record goes when the message is no longer on the server, or with the first
   cycle that finds the message back and the user told. That is never the cycle
   that brought the message back, whose end may prune it again, so the narrow way
@@ -6929,7 +6929,8 @@ outlive the return, which is the change, and the renumbered folder, accepted bel
 `EmptyFolderGreenMailIT` end with a second emptying that takes the message.
 **Taken out and seen to fail:** the telling, so that only a message without a row is
 spared, two GreenMail cases; the sync after the emptying, all five; the settling
-only of what was told, and the forgetting at a second refusal, `RefusedMovesTest`.
+only of what was told, and the forgetting at a second refusal, `RefusedMovesTest`;
+asking what is back only after the replay, a case of `ImapActionServiceTest`.
 
 **Confirmed by the pass.** With `ImapActionService` as before #1201, both
 GreenMail cases fail on the message missing from the server, and

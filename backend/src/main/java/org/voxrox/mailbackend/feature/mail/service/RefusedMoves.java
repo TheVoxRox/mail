@@ -47,16 +47,27 @@ public class RefusedMoves {
     }
 
     /**
-     * The messages an emptying of the folder leaves alone: each with a move out of
-     * the folder that waits, or that the server refused, unless the user was told
-     * of the refusal and the message is back in the list.
+     * The records of the refused moves the user has been told of and whose message
+     * is back in the list. Asked before the folder's emptying does anything else: a
+     * sync still running can bring a message back meanwhile, and nobody has seen
+     * that one.
      */
-    Set<Long> uidsToSpare(Long accountId, String folderName, long uidValidity) {
-        Set<Long> seen = pendingMoves.findRefusedWithRow(accountId, folderName).stream()
-                .filter(move -> move.getUidValidity() == uidValidity && told.contains(move.getId()))
+    Set<Long> seen(Long accountId, String folderName) {
+        return pendingMoves.findRefusedWithRow(accountId, folderName).stream().map(PendingServerMoveEntity::getId)
+                .filter(told::contains).collect(Collectors.toSet());
+    }
+
+    /**
+     * The messages an emptying of the folder leaves alone: each with a move out of
+     * the folder that waits, or that the server refused, but for the refused ones
+     * in {@code seen}.
+     */
+    Set<Long> uidsToSpare(Long accountId, String folderName, long uidValidity, Set<Long> seen) {
+        Set<Long> seenUids = pendingMoves.findRefused(accountId, folderName).stream()
+                .filter(move -> move.getUidValidity() == uidValidity && seen.contains(move.getId()))
                 .map(PendingServerMoveEntity::getUid).collect(Collectors.toSet());
         return pendingMoves.findUidsMovedOut(accountId, folderName, uidValidity).stream()
-                .filter(uid -> !seen.contains(uid)).collect(Collectors.toSet());
+                .filter(uid -> !seenUids.contains(uid)).collect(Collectors.toSet());
     }
 
     /**

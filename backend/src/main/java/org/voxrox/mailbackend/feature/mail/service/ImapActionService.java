@@ -757,15 +757,17 @@ public class ImapActionService {
         // either among the waiting ones the shares read, or refused.
         emptyingGuard.begin(accountId, folderName);
         try {
+            Set<Long> seen = refusedMoves.seen(accountId, folderName);
             replayPendingMoves(accountId, folderName);
-            return emptyShares(accountId, folderName, uidValidity, uidNext);
+            return emptyShares(accountId, folderName, uidValidity, uidNext, seen);
         } finally {
             emptyingGuard.end(accountId, folderName);
         }
     }
 
-    private EmptiedFolder emptyShares(Long accountId, String folderName, long uidValidity, long uidNext) {
-        EmptyingProgress progress = new EmptyingProgress();
+    private EmptiedFolder emptyShares(Long accountId, String folderName, long uidValidity, long uidNext,
+            Set<Long> seen) {
+        EmptyingProgress progress = new EmptyingProgress(seen);
         Set<Expunge> how = EnumSet.noneOf(Expunge.class);
         int unreadLeft = 0;
         try {
@@ -818,6 +820,14 @@ public class ImapActionService {
         private long highestRemoved;
         /** UIDs left for a move out of the folder. It only grows. */
         private final Set<Long> spared = new HashSet<>();
+        /**
+         * Records of refused moves whose messages go too ({@link RefusedMoves#seen}).
+         */
+        private final Set<Long> seen;
+
+        private EmptyingProgress(Set<Long> seen) {
+            this.seen = seen;
+        }
     }
 
     /**
@@ -846,7 +856,7 @@ public class ImapActionService {
         if (count <= 0) {
             return nothingLeft(accountId, folder, folderName, uidValidity, uidNext);
         }
-        progress.spared.addAll(refusedMoves.uidsToSpare(accountId, folderName, uidValidity));
+        progress.spared.addAll(refusedMoves.uidsToSpare(accountId, folderName, uidValidity, progress.seen));
         int end = (int) Math.min(count, (long) emptyChunkSize(count) + progress.spared.size());
         Message[] candidates = folder.getMessages(1, end);
         FetchProfile uids = new FetchProfile();
