@@ -902,7 +902,7 @@ is one page for as long as it runs, reloads aside.
 - **What holds it.** `webview_args_turn_off_network_error_reports` looks for the
   entry inside the switch and fails without it, run and seen;
   `webview_args_repeat_the_defaults_they_replace` holds that there is one switch.
-  Both run locally only: CI runs the redactor's Rust tests alone. `lib.rs` is
+  Both run in the Tauri (Rust) job of CI (#1191). `lib.rs` is
   under the `Code paths` of [UPDATER_AUDIT.md](UPDATER_AUDIT.md), not of this
   audit.
 - **Residual, accepted by the maintainer** (2026-12-22): the TLS session and the

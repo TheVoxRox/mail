@@ -29,7 +29,7 @@ I have run the relevant gates locally and they are **all green**:
 - [ ] `npm run test:unit:coverage` (frontend) — passing thresholds
 - [ ] `npm run test:functional` (frontend)
 - [ ] `npm run test:a11y` (frontend)
-- [ ] `cargo fmt --check`, `cargo check`, `cargo clippy --no-deps -- -D warnings` (Tauri; on Windows when `cfg(windows)` code changed)
+- [ ] `cargo fmt --check`, `cargo check`, `cargo clippy --no-deps -- -D warnings`, `cargo test --lib` (Tauri; on Windows when `cfg(windows)` code changed)
 
 ## Docs & Web Sync (delete if not applicable)
 
