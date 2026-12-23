@@ -48,29 +48,6 @@
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
   ],
-  "docs/CONTENT_RENDERING_AUDIT.md": {
-    "reviewedTrees": {
-      "frontend/src/lib/mail/mailFrame.ts": "ef218e216fad35aa84fb06ca9ce59e291f4e1bcf",
-      "frontend/src-tauri/tauri.conf.json": "224b6f7cc91311b8ebc121786cf158020c66cab3"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-22",
-        "note": "The rest of the fix of a print cut short: the body's forwarder reports no height while the body's width is 0, where it asked the window's, and measures again at least every 320 ms, 21 times at most over about five seconds. Its hash moved in mailFrame.ts and in csp and devCsp of tauri.conf.json, and a comment was rewritten. The message it posts, the sandbox, the frame's policy but for the hash, and the parent's checks are unchanged. Every changed line was read, by the session that wrote it. Verdict PASS (2.18)."
-      }
-    ]
-  },
-  "docs/UPDATER_AUDIT.md": {
-    "reviewedTrees": {
-      "frontend/src-tauri/tauri.conf.json": "224b6f7cc91311b8ebc121786cf158020c66cab3"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-22",
-        "note": "tauri.conf.json alone moved, by the hash of the message body's forwarder in script-src of csp and devCsp, which follows the changed script. connect-src, the endpoints, the public key, allowDowngrades and the bundle settings are unchanged. Every changed line was read, by the session that wrote it. Verdict PASS (1.41)."
-      }
-    ]
-  },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "55783fb5d15b1849f200be10189a87b258660b48",

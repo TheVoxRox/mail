@@ -351,6 +351,38 @@ main h1[tabindex='-1']:focus {
 }
 
 /*
+ * The size of a message body on paper. A frame cannot grow with its document,
+ * and once the paper is chosen nothing can be measured any more, so the body
+ * has one of three widths and the height it measured at that width beforehand
+ * (MAIL_FRAME_PRINT_WIDTHS in mailFrame.ts, set by MessageContent for the
+ * print). A width that followed the paper would need a height nobody measured:
+ * too small a one cuts the end of the message, too large a one adds blank
+ * sheets. In a print the width asked here is the paper's between its margins,
+ * and each limit leaves room for the padding around the body, which grows with
+ * the text size.
+ */
+@media print {
+	iframe[data-print-measured] {
+		width: 400px !important;
+		height: var(--mail-print-height-400) !important;
+	}
+}
+
+@media print and (min-width: 700px) {
+	iframe[data-print-measured] {
+		width: 640px !important;
+		height: var(--mail-print-height-640) !important;
+	}
+}
+
+@media print and (min-width: 1020px) {
+	iframe[data-print-measured] {
+		width: 960px !important;
+		height: var(--mail-print-height-960) !important;
+	}
+}
+
+/*
  * The ticked messages (MessagePrintSheet). On screen the sheet sits off the
  * viewport at about the printable width, laid out rather than hidden, because
  * a frame that is not laid out reports no height and the print needs every
