@@ -6911,7 +6911,8 @@ a returned message no longer ends its record (`RefusedMoves`):
   cycle that finds the message back and the user told. That is never the cycle
   that brought the message back, whose end may prune it again, so the narrow way
   of 2.18 is closed without asking for the pruner's bound.
-- A second refused move of the same message counts as untold.
+- A second refused move of the same message counts as untold, also one made while
+  the emptying runs.
 
 This also closes the item “A message that returns while the question is on
 screen” below, by its second upgrade path. A record now lives longer: each cycle
