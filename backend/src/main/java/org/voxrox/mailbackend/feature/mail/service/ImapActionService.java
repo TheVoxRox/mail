@@ -789,9 +789,11 @@ public class ImapActionService {
                 folderListCache.invalidate(accountId);
             }
         }
+        boolean refusedLeft = refusedMoves.hasUnseen(accountId, folderName, seen);
+        refusedMoves.tell(accountId, folderName);
         return new EmptiedFolder(progress.removed,
                 how.isEmpty() ? "nothing sent" : how.stream().map(Expunge::toString).collect(Collectors.joining(", ")),
-                unreadLeft, refusedMoves.tell(accountId, folderName));
+                unreadLeft, refusedLeft);
     }
 
     /**
