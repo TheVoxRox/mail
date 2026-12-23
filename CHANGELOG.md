@@ -32,7 +32,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   first delete is refused and says that the message is still in the folder; the next
   one goes through. The system folders cannot be renamed or deleted, nor can a
   folder that holds one be renamed (docs/DECISIONS.md, "The folders are changed from one menu in the
-  mail pane"; IMAP/SMTP audit 2.26, API surface audit 1.47) (#973).
+  mail pane"; IMAP/SMTP audit 2.28, API surface audit 1.48) (#973).
 - Emptying the trash or the junk folder no longer deletes a message the user had
   moved out of it when the mail server refused the move, for example because
   another program had deleted the target folder. Such a message is still in the
@@ -57,21 +57,21 @@ Entries before 2026-09-17 predate that split and are left as written.
 ### Repo
 
 - The pass over the third fix of B1-31 for the delete of a folder: IMAP/SMTP audit
-  2.27. No order of syncs, moves and restarts tried takes a folder before the app has
+  2.29. No order of syncs, moves and restarts tried takes a folder before the app has
   refused once. What is left is the text of that refusal, which speaks of one message
   also when the server refused to move several (#1194).
 - The pass over the second fix of B1-31 for the delete of a folder: IMAP/SMTP audit
-  2.25. Every way the pass before it found is closed. The finding stays open in a
+  2.27. Every way the pass before it found is closed. The finding stays open in a
   narrower shape: a message whose move the server refused can come back to a page of the
   list the user is not on, and then goes with the folder without a word. Fixed since
-  (IMAP/SMTP audit 2.26), and waiting for a pass over that fix (#1194).
-- The pass over the fixes to the folder changes (#973): IMAP/SMTP audit 2.23 and API
-  surface audit 1.47. The rename beside a system folder (A11) is confirmed fixed. The loss
+  (IMAP/SMTP audit 2.28), and waiting for a pass over that fix (#1194).
+- The pass over the fixes to the folder changes (#973): IMAP/SMTP audit 2.25 and API
+  surface audit 1.48. The rename beside a system folder (A11) is confirmed fixed. The loss
   of a message whose move the server refused (B1-31, Medium) was reopened: a sync between
   the refusal and the delete still let it go with the folder. Fixed since, and waiting for
   a pass over that fix (#1194).
 - The independent pass over the folders the user creates, renames and deletes (#973):
-  IMAP/SMTP audit 2.21 and API surface audit 1.45. It found that a message whose
+  IMAP/SMTP audit 2.23 and API surface audit 1.46. It found that a message whose
   move the mail server refused is deleted for good with its folder (B1-31, Medium), and that a
   rename takes a system folder below the folder along (A11, Low). Both were fixed after it
   (#1194).
