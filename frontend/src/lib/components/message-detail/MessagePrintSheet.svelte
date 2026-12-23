@@ -11,9 +11,9 @@
 	 * laid out measures nothing, and the print needs each frame's height (see
 	 * app.css, `[data-print='selection']`). It is `inert` and hidden from the
 	 * accessibility tree for as long as it exists, which is from the fetch to the
-	 * end of the print dialog. The dialog opens once every body has reported a
-	 * height, or after READY_TIMEOUT_MS, so one frame that never answers cannot
-	 * hold the rest back; that body then prints at its on-screen height.
+	 * end of the print dialog. The dialog opens once every body has loaded
+	 * and reported its heights, or after READY_TIMEOUT_MS, so one image that never
+	 * arrives cannot hold the rest back; that body then prints whole without it.
 	 */
 	import { onDestroy } from 'svelte';
 	import { Portal } from 'bits-ui';

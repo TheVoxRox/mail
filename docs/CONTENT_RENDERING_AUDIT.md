@@ -1,15 +1,15 @@
 # VoxRox Mail — Content Rendering Security Audit
 
-|                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Version**        | 2.18                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| **Date**           | 2026-12-22                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| **Applies to**     | VoxRox Mail v0.2.2 (`1fae3172`), which under `Code paths` lacks only #1147 (Ctrl+M in the forwarder's letter list), #1178 (the subject announced once the body has focus), #1184 (the fix of F7), #1185 (the fix of F8), #1188 (the body measured once its frame has a width) and #1190 (once it has a layout). F7 holds for every release so far, `v0.1.0` to `v0.2.2`. F8 and F9 reach none of them, since F7 kept every remote image out                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| **Audited commit** | `2a79678f`, the squash commit of #1188 on `main` (2.17, re-verified 2026-12-22, clearing one acknowledgement; 2.13–2.16 anchor `ff04bf77`, re-verified 2026-12-22, clearing one; 2.11–2.12 anchor `c98c0346`, re-verified 2026-12-22, clearing one; 2.9–2.10 anchor `d075c991`, re-verified 2026-12-22, clearing two; 2.8 anchor `d8643f71`, re-verified 2026-12-14; 2.5–2.7 anchor `0b141e4d`, re-verified 2026-12-08; 2.3–2.4 anchor `8bef11c`, re-verified 2026-11-18; 2.1–2.2 anchor `246b2ba`, re-verified 2026-10-25; 2.0 anchor `c0ff3b0`, re-verified 2026-09-21; 1.9 anchor `0c1b61b`; 1.7-1.8 anchor `d558098`; 1.4-1.6 anchor `cad05cb`, recorded pre-squash as `5799e8b`; 1.0–1.3 baseline: `d55b753` / `fc71cb4`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| **Code paths**     | `backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java`, `backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/RemoteImageAllowlistService.java`, `frontend/src/lib/mail/content-sanitizer.ts`, `frontend/src/lib/mail/mailFrame.ts`, `frontend/src/lib/components/message-detail`, `frontend/src-tauri/tauri.conf.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| **Auditor**        | 2.18, the rest of the fix of a print cut short, by Claude Opus 5.6, the session that merged #1188 and wrote neither it nor its pass; 2.17 re-verified by Claude Opus 5.6, a session that wrote none of the fix it read, #1188; 2.16, the fix of a print cut short, by Claude Opus 5.6, a session that wrote none of the code before it; 2.15, the pass over the fix of F9, by Claude Opus 5.6, a session that wrote none of that fix, though it merged it (#1186); 2.14, that fix, by Claude Opus 5.6, the session that found F9; 2.13 re-verified by Claude Opus 5.6, a session that wrote none of the fix it read, #1185; 2.12, that fix, by Claude Opus 5.6, the session that found F8; 2.11 re-verified by Claude Opus 5.6, a session that wrote none of the fix it read, #1184; 2.10, that fix, by Claude Opus 5.6, the session that found F7; 2.9 re-verified by Claude Opus 5.6, a session that wrote none of the delta it read, #1147 and #1178; 2.8 re-verified by Claude Opus 5.5, a session that wrote none of the fix it read, #1101 and #1102; 2.5 likewise by Claude Opus 5.5, #1058 and #1098; 2.3 likewise by Claude Opus 5.5, #804 to #948; 2.1 likewise by Claude Opus 5.5, #555 to #745; the revisions before 2.1 did not record their auditor                                                                                                                                                                                                                                      |
-| **Subsystem**      | Untrusted email HTML rendering — Boundary 4 of [SECURITY_THREAT_MODEL.md](../SECURITY_THREAT_MODEL.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| **Verdict**        | **Security: PASS** (no exploitable finding), no finding open. A ticked message printed late and cut (Low, functional) is fixed in 2.16 and, for the state the pass of 2.17 found left out, in 2.18, which waits for a pass of its own. F9 (Low, privacy), an image host tying messages together until the page loads again, found by the pass of 2.13: by network error reports, **fixed** in 2.14 and confirmed by the independent pass of 2.15, and by a resumed TLS session or a remembered `Alt-Svc`, **accepted** by the maintainer. F8 (Low, privacy), a cookie that a remote image the user asked for could set and get back with the next one, found by the pass of 2.11, **fixed** in 2.12 before any release had it, and confirmed by the independent pass of 2.13. F7 (High, functional), found by the pass of 2.9, **fixed** in 2.10 and confirmed by the independent pass of 2.11: in every release up to `v0.2.2` the app's own CSP reaches into the body frame and blocks the key and link forwarder and every opted-in remote image, so F1 and the opt-in half of F2 work in an installed app only from the next release on. F1 (dead links), F2 (embedded images + remote-image opt-in), F3 (plain-text fidelity), F4 (URLs in plain-text bodies were not links), F5 (a link into the message opened the app's own URL) and F6 (functional: a draft reopened for editing took the sentence of a body the app cannot show) all **fixed**, F6 confirmed by the independent pass of 2.8. |
+|                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Version**        | 2.23                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| **Date**           | 2026-12-23                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **Applies to**     | VoxRox Mail v0.2.2 (`1fae3172`), which under `Code paths` lacks only #1147 (Ctrl+M in the forwarder's letter list), #1178 (the subject announced once the body has focus), #1184 (the fix of F7), #1185 (the fix of F8), #1188 (the body measured once its frame has a width), #1190 (once it has a layout), #1196 (at the widths of the paper) and #1198 (with no scrollbar in print). F7 holds for every release so far, `v0.1.0` to `v0.2.2`. F8 and F9 reach none of them, since F7 kept every remote image out                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Audited commit** | `b38bf23a`, the squash commit of #1198 on `main` (2.23, re-verified 2026-12-23, clearing one acknowledgement; 2.21–2.22 anchor `469ed45f`, re-verified 2026-12-23, clearing one; 2.19–2.20 anchor `1daae33c`, re-verified 2026-12-23, clearing one; 2.17–2.18 anchor `2a79678f`, re-verified 2026-12-22, clearing one; 2.13–2.16 anchor `ff04bf77`, re-verified 2026-12-22, clearing one; 2.11–2.12 anchor `c98c0346`, re-verified 2026-12-22, clearing one; 2.9–2.10 anchor `d075c991`, re-verified 2026-12-22, clearing two; 2.8 anchor `d8643f71`, re-verified 2026-12-14; 2.5–2.7 anchor `0b141e4d`, re-verified 2026-12-08; 2.3–2.4 anchor `8bef11c`, re-verified 2026-11-18; 2.1–2.2 anchor `246b2ba`, re-verified 2026-10-25; 2.0 anchor `c0ff3b0`, re-verified 2026-09-21; 1.9 anchor `0c1b61b`; 1.7-1.8 anchor `d558098`; 1.4-1.6 anchor `cad05cb`, recorded pre-squash as `5799e8b`; 1.0–1.3 baseline: `d55b753` / `fc71cb4`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **Code paths**     | `backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java`, `backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java`, `backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/RemoteImageAllowlistService.java`, `frontend/src/lib/mail/content-sanitizer.ts`, `frontend/src/lib/mail/mailFrame.ts`, `frontend/src/lib/components/message-detail`, `frontend/src-tauri/tauri.conf.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **Auditor**        | 2.23 re-verified by Claude Opus 5.6, a session that wrote none of the fix it read, #1198; 2.22, the fix of the print observation of 2.21, by Claude Opus 5.6, the session that wrote the fix of 2.20; 2.21 re-verified by Claude Opus 5.6, a session that wrote none of the fix it read, #1196; 2.20, the fix of both printing observations of 2.19, by Claude Opus 5.6, the session that wrote the fix of 2.18; 2.19 re-verified by Claude Opus 5.6, a session that wrote none of the fix it read, #1190; 2.18, the rest of the fix of a print cut short, by Claude Opus 5.6, the session that merged #1188 and wrote neither it nor its pass; 2.17 re-verified by Claude Opus 5.6, a session that wrote none of the fix it read, #1188; 2.16, the fix of a print cut short, by Claude Opus 5.6, a session that wrote none of the code before it; 2.15, the pass over the fix of F9, by Claude Opus 5.6, a session that wrote none of that fix, though it merged it (#1186); 2.14, that fix, by Claude Opus 5.6, the session that found F9; 2.13 re-verified by Claude Opus 5.6, a session that wrote none of the fix it read, #1185; 2.12, that fix, by Claude Opus 5.6, the session that found F8; 2.11 re-verified by Claude Opus 5.6, a session that wrote none of the fix it read, #1184; 2.10, that fix, by Claude Opus 5.6, the session that found F7; 2.9 re-verified by Claude Opus 5.6, a session that wrote none of the delta it read, #1147 and #1178; 2.8 re-verified by Claude Opus 5.5, a session that wrote none of the fix it read, #1101 and #1102; 2.5 likewise by Claude Opus 5.5, #1058 and #1098; 2.3 likewise by Claude Opus 5.5, #804 to #948; 2.1 likewise by Claude Opus 5.5, #555 to #745; the revisions before 2.1 did not record their auditor                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Subsystem**      | Untrusted email HTML rendering — Boundary 4 of [SECURITY_THREAT_MODEL.md](../SECURITY_THREAT_MODEL.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| **Verdict**        | **Security: PASS** (no exploitable finding), no finding open. A ticked message printed late and cut (Low, functional) is fixed in 2.16 and, for the state the pass of 2.17 found left out, in 2.18, confirmed by the independent pass of 2.19. That pass recorded two functional observations, both older than the fix: a long message prints without its end where the paper is narrower than the width it was measured at, which for the open message is A4 in an ordinary window (Medium), and a frame that never gets to measure itself prints cut (Low). 2.20 changed how both are measured, and the independent pass of 2.21 found that a long message of ordinary text **still loses its last lines** on most papers, a ticked one on A4 and Letter too, which printed whole before 2.20 (Medium, functional); **fixed** in 2.22 and confirmed by the independent pass of 2.23, but for a remainder: with large text at a display scale of 125 to 175 percent about one print in eighty has its last line cut into (Low, functional), open. What 2.20 did for messages of large images and of trusted senders is confirmed, and an image that never arrives no longer costs a message most of its text. F9 (Low, privacy), an image host tying messages together until the page loads again, found by the pass of 2.13: by network error reports, **fixed** in 2.14 and confirmed by the independent pass of 2.15, and by a resumed TLS session or a remembered `Alt-Svc`, **accepted** by the maintainer. F8 (Low, privacy), a cookie that a remote image the user asked for could set and get back with the next one, found by the pass of 2.11, **fixed** in 2.12 before any release had it, and confirmed by the independent pass of 2.13. F7 (High, functional), found by the pass of 2.9, **fixed** in 2.10 and confirmed by the independent pass of 2.11: in every release up to `v0.2.2` the app's own CSP reaches into the body frame and blocks the key and link forwarder and every opted-in remote image, so F1 and the opt-in half of F2 work in an installed app only from the next release on. F1 (dead links), F2 (embedded images + remote-image opt-in), F3 (plain-text fidelity), F4 (URLs in plain-text bodies were not links), F5 (a link into the message opened the app's own URL) and F6 (functional: a draft reopened for editing took the sentence of a body the app cannot show) all **fixed**, F6 confirmed by the independent pass of 2.8. |
 
 Per-subsystem release audit of the path **"raw IMAP body → rendered to the
 user"**. Every email is 100% attacker-controlled input, so this is the
@@ -17,6 +17,66 @@ highest-value untrusted-input boundary in the product. Method: static
 data-flow trace across backend and frontend, enumeration of every consumer
 and DOM injection sink, plus an empirical browser-engine check of the mail
 body sandbox (see §5).
+
+**Method (2.23).** One pass over the fix of the last lines lost in print (#1198) and
+the claims of 2.22, by a session that wrote none of it, under the default rule of
+[AUDIT_GUIDE.md](AUDIT_GUIDE.md) §5, as for 2.21. Under `Code paths` the delta since
+`469ed45f` is `mailFrame.ts` alone. The three hashes were recomputed from the
+literal. The end-to-end build of the audited code ran beside one of `469ed45f` as the
+control and, where the age of a defect was the question, one of `1daae33c`. The paper
+was the engine's own PDF, taken over the DevTools protocol and read glyph by glyph
+with the clip in force at each, since a text extractor also returns what is clipped
+away. The messages were prose in Czech and English, 3 to 62 paragraphs of 4 to 95
+words with a mark at both ends of each and after every seventh word, and messages of
+wide tables, long unbreakable words, preformatted lines and an image. They were
+printed open, from windows 1000 to 1920 pixels wide, and ticked, on A4, Letter and A5
+both ways, A3 and A4 at 125 and 150 percent, at display scales of 100 to 200 percent
+and three text sizes, in the headless shell, Edge 159 and WebView2 159 in a throwaway
+wry 0.58.2 window, all with their scrollbars shown. New in this pass, the real print
+preview: `window.print()` in WebView2, the document read out of the open preview and
+the dialog cancelled. `mailFrame.test.ts` and `print.functional.e2e.ts` of the fix ran
+against the control. Not run: a printer, the system print dialog, the installed app
+and a screen reader.
+
+**Method (2.21).** One pass over the fix of both printing observations (#1196)
+and the claims of 2.20, by a session that wrote none of it, under the default
+rule of [AUDIT_GUIDE.md](AUDIT_GUIDE.md) §5: a claim that is false at the audited
+commit is corrected here, a functional defect is recorded with its severity, and
+fixing it is the maintainer's decision. Under `Code paths` the delta since
+`1daae33c` is `mailFrame.ts`, `MessageContent.svelte`, `MessagePrintSheet.svelte`
+and `tauri.conf.json`; the print rules in `app.css` were read with them. The hash
+was recomputed from the literal and both policies compared. The end-to-end build
+of the audited code ran beside one of the code before it as the control and, in a
+copy outside the tree, one with a candidate fix. The paper was the engine's own
+PDF, taken over the DevTools protocol, with every line of the message looked for
+in it. The messages were prose, sentences of different lengths in English and
+Czech, 8 to 60 paragraphs, and messages of images. The engines were WebView2 159
+in a throwaway wry 0.58.2 window that was never shown, full Edge 159 without a
+window, and the headless shell, at display scales of 100 to 200 percent and three
+text sizes. The frame was also made to post what a hostile body might, remote
+images went to local servers that count connections and never answer, and
+`print.functional.e2e.ts` ran against the control, with the scrollbars shown and
+with prose for its body. Not run: the print dialog, a printer, the installed app
+and a screen reader.
+
+**Method (2.19).** One pass over the rest of the fix of a print cut short (#1190)
+and the claims of 2.18, by a session that wrote none of it, under the default
+rule of [AUDIT_GUIDE.md](AUDIT_GUIDE.md) §5. Under `Code paths` the delta since
+`2a79678f` is `mailFrame.ts` and `tauri.conf.json`. The hash was recomputed from
+the literal, and both policies were compared value by value with those before the
+fix. In copies outside the tree: `mailFrame.test.ts` and
+`print.functional.e2e.ts` at the audited commit, with the script of `2a79678f`,
+without the timer and without the check of the width; ten messages built to take
+the body's width or to stand in for it; a frame kept without a width; a layout
+staged to come late; and values posted by the frame. The prints ran in WebView2
+159, in throwaway wry 0.58.2 windows with the arguments of
+`webview_browser_args`, and in full Edge 159, up to ten windows at once, half of
+them on the script of `2a79678f` as the control. They printed the long message of
+2.17 and its message of images, `window.print` was replaced as there, and no
+debugger was attached to the frame. New in this pass, the paper: the engine's own
+PDF, in the headless shell, in WebView2 and, for the open message, in Edge,
+searched for the last line of the message. Not run: the print dialog, a printer
+and the installed app.
 
 **Method (2.17).** One pass over the fix of a print cut short (#1188) and the
 claims it changed, by a session that wrote none of it, under the default rule of
@@ -955,7 +1015,7 @@ is one page for as long as it runs, reloads aside.
     cut in WebView2. Bound the wait as well, so that a measurement falls just
     before the sheet's five seconds, and print a message longer than its frame in
     the test. The hash changes again.
-  - **Fixed for that state** (2.18, #1190), waiting for an independent pass. The
+  - **Fixed for that state** (2.18, #1190), confirmed by the pass of 2.19. The
     forwarder asks the width of the body, which is 0 until the document has a
     layout, and measures again at least every 320 ms for about five seconds, 21
     times at most, so that a layout that comes late in that time is measured
@@ -967,6 +1027,289 @@ is one page for as long as it runs, reloads aside.
     longer than its frame. Its new case fails with the script of 2.16, and all
     three fail without the timer. Not run: the print dialog, paper and the
     installed app.
+  - **Independent pass (2.19): the fix holds.** Every control showed cut prints
+    and the fix none. Long messages printed one at a time in WebView2: 84 of 2218
+    cut before, 0 of 2216 after, at 100 and at 150 percent; in Edge 29 of 1167
+    before, 0 of 1147 after. Prints of eight messages in WebView2: a cut one in 1
+    of 301 before, in none of 321 after. After the fix no frame reported a second
+    height.
+  - **No message can take the body's width.** Forms, images and objects named after
+    `body` or `offsetWidth`, styles, a `hidden` or `dir` on a second `<body>`, a
+    `<frameset>`, SVG, MathML and `<template>` around a style: the sanitizer leaves
+    none of it, and the body kept the width of its frame less its margins. The
+    check is a read, so there is nothing else in it to gain.
+  - **The timer is bounded and cheap.** A frame without a width asks 21 times in
+    about 5.3 seconds and stops. On a table of three cells spanning a thousand
+    columns with twenty thousand paragraphs the first ask took 82 ms and the rest
+    a fraction of one, since the layout is kept. Shown again, it reports its height
+    through the `ResizeObserver`.
+  - **Made precise: how late is still in time.** A layout staged 4.7 seconds after
+    the document started was measured and printed whole; at 4.9 it was not, because
+    the next ask falls past the sheet's five seconds.
+  - **The test claims hold.** With the script of `2a79678f` three unit tests and the
+    new e2e case fail; without the timer four and all three; without the check of
+    the width two and two. In full Edge two of the three new e2e cases fail with the
+    fix in place, where their comment says they say nothing: the staging does not
+    reach the frame, so the message stays short. The suites do not run there.
+
+### Observations of the pass of 2.19 (recorded, not chased)
+
+Both are older than #1188 and #1190 and the same with the script before. They
+cost the end of a printed message and nothing leaves the boundary. 2.20 changed
+both; what the pass of 2.21 found left of them, and 2.22 fixed, is below.
+
+- **A message is measured at the width of the screen and printed at the width of
+  the paper** (Medium, functional). The frame gets the height its document has on
+  screen. Where the paper is narrower the text wraps into more lines, does not fit
+  that height, and the end is missing with nothing to say so.
+  - **The open message** (Ctrl+P) is measured in the reading pane. With the
+    message alone in a window 1280 pixels wide the body is about 890, and on A4
+    the last 12 of 60 paragraphs were missing, in WebView2, Edge and the headless
+    shell alike, and on Letter in the headless shell. From a window 1900 pixels
+    wide 25 were. It came out whole on A4 and A3 landscape. This needs no timing:
+    every such print is cut.
+  - **The ticked messages** are measured at 180 mm, which app.css calls about the
+    printable width. On A4 with margins of 10 to 25 mm and on Letter they came out
+    whole. On A5 17 of the 60 paragraphs were missing, and on A4 at a scale of
+    125 percent 10.
+  - **Up to `v0.2.2`** an installed app cut more than this, at the height of the
+    pane, since no height was reported at all (F7).
+  - **Why no test saw it.** The e2e test of a long open message counts sheets and
+    expects more than one, which a cut print also has.
+  - **Upgrade path, taken in 2.20:** measure at the width of the paper, or add to the
+    height what the narrower paper can take, and look for the last line in the PDF.
+  - **Fixed in part** (2.20, #1196; the pass of 2.21). The body has one of
+    three widths on paper, 400, 640 or 960 pixels, by the width of the paper, and
+    the forwarder reports the height of its document at each of them. It sets the
+    width of its own document for that and takes it off again before anything is
+    painted. 2.20 called the height exact, so that neither the end is cut nor blank
+    sheets are added. The pass of 2.21 found that false for ordinary text: the
+    printed frame gives its lines less width than it measured with.
+  - **Found with it: images.** An image as wide as the body grows with the paper
+    where text shrinks, so ticked messages of large images, measured at 638 pixels
+    and printed at about 677, lost their end on A4 and on Letter. The same fix
+    covers it.
+  - **Found with it: a trusted sender's message could print cut every time.** The
+    choice to load remote images was seeded in an effect after the first render, so
+    the frame got the document without images and at once the one with them. In Edge
+    the second document then often had no layout for good, and so no height: 8 of 14
+    prints were cut. The choice is now made on the first render, from the same
+    allow-list value, and the frame gets one document; 14 of 14 printed whole. Since
+    `MessageDetail` and `MessagePrintSheet` mount one component per message, a
+    choice made for one message cannot reach another.
+  - **Measured.** A message of sixty paragraphs and one of five images, open and
+    ticked, from windows of 900, 1280 and 1920 pixels, on A4 portrait and landscape,
+    A5, Letter and A4 at 150 percent, in two text sizes, with the last line looked
+    for in the PDF: 16 of 34 prints were cut before in the headless shell and none of
+    34 after, there and in Edge 159. In WebView2 159, in a window never shown and with
+    the mock backend, 32 of 32 printed whole. The message of sixty paragraphs was one
+    sentence repeated, which breaks at the same places in the narrower frame, so none
+    of these prints could show what is left. With the code before the fix, the new
+    e2e tests for A4 and A5 find a document taller than its frame from the wide
+    window and 1358 blank pixels from the narrow one. Not run: the print dialog,
+    paper and the installed app.
+  - **What it leaves.** A height is still capped at 20 000 pixels, about twenty
+    sheets.
+- **A frame that never gets to measure itself prints cut** (Low, functional). The
+  forwarder begins on `load` and stops after about five seconds, as the sheet does,
+  so two things leave a long message at its height on screen.
+  - **A remote image that never answers** holds `load` back for good. The sheet
+    waits out its five seconds and prints the first 7 of 60 paragraphs; the open
+    message prints the same. Only a message whose images the user allowed can do
+    this, and only to its own print.
+  - **A window out of sight.** In Edge a minimized window lays nothing out. When it
+    came back after eight seconds the print began at once, before the height was
+    there, in 4 of 4; after two seconds the height came first. WebView2 in the
+    throwaway window kept the page visible when it was minimized and printed it
+    whole. Its page can go hidden under other windows, which was seen and could not
+    be repeated on purpose.
+  - **Upgrade path, taken in part in 2.20:** begin to measure before `load`, count the
+    sheet's wait only while the page is visible, and say so when a body prints
+    unmeasured.
+  - **Fixed for the image** (2.20, #1196), confirmed by the pass of 2.21 but for
+    the last lines, which it loses like any other message. The
+    forwarder measures from `DOMContentLoaded` on and says whether the document has
+    loaded. The sheet still waits for `load` or its five seconds, and then prints the
+    message whole without the image. Seen with a server that takes the connection and
+    never answers, in the headless shell, Edge and WebView2. **Open:** a window out of
+    sight, as before.
+
+### Observations of the pass of 2.21
+
+The first is fixed in 2.22, the others are recorded and not fixed. None of them
+reaches confidentiality or integrity: they cost a printed message part of its text or
+its shape, and nothing leaves the boundary.
+
+- **A long message still prints without its last lines** (Medium, functional,
+  **fixed** in 2.22). The document is measured at 640 pixels with no scrollbar, so its lines
+  have 616. The frame comes to the print with the vertical scrollbar it has on
+  screen, and keeps it: with the scrollbar's 15 pixels gone the text wraps into more
+  lines, which no longer fit the measured height, so the scrollbar stays. The widest
+  line that still fitted in print was between 598 and 602 pixels in WebView2, Edge
+  and the headless shell, and 616 once the scrollbars were turned off.
+  - **How often.** Eight messages of prose, 8 to 60 paragraphs, in WebView2 at display
+    scales of 100 and 150 percent. Cut, of 16 prints each:
+
+    | Print              | Before #1196 | #1196 | Candidate |
+    | ------------------ | ------------ | ----- | --------- |
+    | Ticked, A4         | 0            | 8     | 0         |
+    | Ticked, Letter     | 0            | 9     | 0         |
+    | Ticked, A5         | 16           | 15    | 0         |
+    | Open, A4           | 16           | 11    | 0         |
+    | Open, Letter       | 16           | 10    | 0         |
+    | Open, A4 landscape | 0            | 6     | 0         |
+    | Open, A5           | 16           | 15    | 0         |
+    | Open, A4 at 150 %  | 16           | 15    | 0         |
+
+    Edge at 100, 125 and 200 percent gave the same picture: 126 of 192 prints cut,
+    118 before and none with the candidate.
+
+  - **How much.** At most 67 words on A4 and 160 on A5, where the open message used to
+    lose up to 430 and 1144. So #1196 leaves the open message much better off, and
+    the ticked one on A4 and Letter, and the open one on A4 landscape, worse off:
+    those printed whole.
+  - **Why no test saw it.** The e2e message repeats one sentence, and Playwright hides
+    the scrollbars of its headless browser. With the scrollbars shown the suite still
+    passes; with them shown and prose for the body, three of its four paper cases
+    fail, A4 from both windows and A5. The image in that message is also not "wider
+    than any paper", as its comment says: the sanitizer drops `width` and `height`,
+    and what is left is one pixel.
+  - **Upgrade path, taken in 2.22:** keep the scrollbar out of the print. The candidate adds
+    `@media print{html{overflow:hidden}}` to the frame's own style, which moves the
+    three style hashes in `mailFrame.ts` and neither policy of `tauri.conf.json`. It
+    was tried in a copy only, where a few prints ended with one blank sheet. The e2e message has to become prose, with the
+    scrollbars shown.
+  - **Fixed** (2.22, #1198) and confirmed by the pass of 2.23, but for a last line at
+    some display scales (below). The candidate, as it was
+    tried: `@media print{html{overflow:hidden}}` ends the frame's own style, and the
+    three style hashes in `mailFrame.ts` follow it. The script, its hash and
+    `tauri.conf.json` do not change. Nothing on screen does either.
+  - **Measured.** Eight other messages of prose, 8 to 60 paragraphs of 8 to 97 words,
+    open and ticked, on A4 both ways, Letter, A5 and A4 at 150 percent, at display
+    scales of 100 and 150 percent, with every paragraph looked for in the PDF. With
+    the fix none of 160 prints in the headless shell with its scrollbars shown, 224
+    in Edge 159 and 171 in WebView2 159, in a window never shown, was cut, though two
+    in Edge had a blank body, the third observation below; before it 24 of 32 in the headless shell and 62 of 64 ticked ones in Edge did. In
+    WebView2 21 further attempts ended before the app had loaded. A
+    blank sheet still follows some messages, about one print in ten, as it did before.
+  - **The e2e tests** now show the scrollbars, print prose and an image that is wider
+    than the paper by its own size, and cover a ticked message on A4 and A5. Against
+    the code before this fix five of their six paper cases fail. Not run: the print
+    dialog, paper and the installed app.
+- **A long message leaves a sheet empty before it begins** (Low, functional), older
+  than #1196 and the same with the code before it. A body that does not fit under
+  the header starts on the third sheet: the header is alone on the first and the
+  second is empty. A short message gets the same from a tall window, since a body is
+  never measured shorter than its frame on screen: two paragraphs take four sheets on
+  A4 landscape, two of them empty. A line that falls on a sheet break is printed in
+  two halves, one on each sheet.
+- **Now and then a ticked message comes out of WebView2 as empty sheets**
+  (functional, not weighed yet), older than #1196. Its header prints and the body's
+  sheets are blank: 10 of 200 prints with the fix and 6 of 200 before it, none of 120
+  in Edge. It looks like a frame that was not painted yet: with one second of waiting
+  before the print it was none of 120, against 1 of 120 without. 2.22 saw it in Edge
+  too, in 2 of 80 ticked prints while three engines printed at once, and in none of
+  64 on a computer left alone. The window was never
+  shown, so whether the app on screen does it is not known and has to be tried first.
+  **Explained** by the pass of 2.23 (below): not a frame that was not painted yet but one
+  taken away too early, and the real print preview does not do it.
+- **A huge message with an image that never arrives keeps its frame busy** (Low,
+  functional). The timer counts its waits and not the work between them, so "about
+  five seconds" holds for a message that lays out quickly. A table of 4000 rows took
+  23 seconds of work, against 1.4 before. The app does not stall: the frame has a
+  process of its own, and only a message whose images the user allowed can do it.
+- **Narrow bands.** A margin of 12.7 mm leaves A4 698 pixels, just under the limit of
+  700, so the body gets the 400 of A5 and covers about half of the sheet. Nothing is
+  lost by it.
+- **A print moves the reading position of the open message** (Low, functional), older
+  than #1196. After a print the body stood at 0 before the fix and now stands near
+  where it was, 2537 for 2000, in Edge and the headless shell. The reading cursor of
+  a screen reader was not tried.
+
+What held:
+
+- **The posted heights.** Too few or too many, strings, objects, negatives, `NaN` and
+  the infinities are refused or clamped, and a billion becomes 20 000. One shape gets
+  past the check, an array of three holes, which `every` skips: the print then has
+  `undefinedpx` for a height and shows less of that one message. It takes a script in
+  the frame, which the policy blocks, and such a script could post three small heights
+  as well.
+- **The width and the scroll position.** The script sets the width of its own document
+  and takes it off in the same task. A body scrolled to its end while an image hung
+  never moved in any painted frame, eight presses of PageDown and one of End landed
+  where they do without the fix, and focus and a selection inside the body stayed.
+- **Remote images.** With nobody trusted no host was asked. With one of three ticked
+  senders trusted only that one's host was. Load images pressed on one message did not
+  carry over to the next, nor to the same one opened again.
+- **Images and trusted senders.** Messages of large images, and of a sender whose images
+  always load, printed whole on A4 and Letter where the control cut them.
+
+### Observations of the pass of 2.23 (recorded, not chased)
+
+The fix holds. Of 3658 prints of prose with a body on them 12 lost anything at the end,
+all of them prints of one message and only its last line. With the code before the fix
+it was 3089 of 3665. None of what follows reaches confidentiality or integrity, and none
+of it is new with #1198.
+
+- **With large text and a display scale of 125 to 175 percent the last line can be cut
+  into** (Low, functional). At those scales the engine gives letters on screen slightly
+  other widths than on paper. A word that just fits when the height is measured goes to
+  the next line in print, and the message is one line longer than its frame.
+  - **How often.** 41 of 3258 prints with the large text size at 125, 150 and 175 percent,
+    in all three engines, open and ticked, on A4 both ways and at 150 percent and on A5.
+    None of 9988 at any other combination, 100 and 200 percent and the two smaller sizes
+    included.
+  - **How much.** The line stands two or three pixels too low, so its letters lose their
+    lower part. In one message the whole last line was gone. The real preview has it too:
+    six messages that the PDF cut were cut there.
+  - **The cause was read off the lines.** Between the screen at the print width and the
+    paper 14 of 146 lines differed in one of the messages, 12 of 206 and 1 of 48 in two
+    others, and none in a message at 100 percent.
+  - **Why no test sees it.** The suite runs at a scale of 100 percent.
+  - **Upgrade path, not tried:** a line of reserve in the height, for the price of a blank
+    sheet now and then, or a frame a few pixels wider on paper than it was measured.
+- **A table wider than the paper loses its columns on the right** (Low, functional), the
+  same with the code before the fix. On screen the frame scrolls to them. Of a table with
+  14 columns A4 showed 8, on its side 12 and A5 5. A body scrolled sideways came out over
+  the DevTools protocol from where it stood, without the columns on the left.
+- **Why a ticked message can come out with a blank body.** This is the
+  cause of what 2.21 and 2.22 saw. The sheet is removed on `afterprint`. A print over the
+  DevTools protocol sends that event once the page itself is drawn, while the body's
+  frame, which has a process of its own, is still drawing. A heavier message loses that
+  race: one with a table of 40 rows came out blank in 40 of 40 prints in Edge and 40 of 40
+  in WebView2 with nothing else running, and in none of 80 with the event held back. Thirty
+  paragraphs of prose came out whole in 80 of 80 on an idle computer, and up to 40 of 450
+  ticked prints were blank with twelve browsers at work, the control alike.
+  - **The app is not known to do it.** With the real preview the event comes only after the
+    dialog has closed, and 37 of 37 previews had the body, 20 of them of that table. The
+    prints of 2.21 went over the protocol. The system print dialog was not tried.
+  - **Upgrade path, if it shows there:** keep the sheet a moment longer than `afterprint`.
+- **An open message that was scrolled can lose its beginning in the same way of printing.**
+  As much is missing at the top as was scrolled past: after two presses of PageDown in 38
+  of 48 prints over the protocol in WebView2, in a window on screen 1000 pixels wide at 200
+  percent. With the code before #1196 it was none of 24 there, and 1 of 30 at 150 percent
+  in a window never shown, so #1196 made it frequent, and #1198 did not change it.
+  - **The app is not known to do it.** The real preview had the whole message in 39 of 39,
+    20 of them at 200 percent.
+  - **Upgrade path, tried in a copy only:** the forwarder scrolls its document to the top on
+    `beforeprint`. None of 24 prints lost anything, against 15 of 24 without. It moves the
+    script's hash in `mailFrame.ts` and in both policies of `tauri.conf.json`.
+
+What held:
+
+- **The three hashes** match the literal, the script and its hash did not move, and the
+  style is the old one with the one rule after it. The app's own policy admits it, since
+  its `style-src` allows inline styles.
+- **Nothing changes on screen.** 58 pairs of screenshots, with and without the fix, of
+  seven messages at three display scales, both scrollbars among them, were the same to the
+  byte, and so were the sizes and the scroll range the frame reports.
+- **Content wider than the frame** is not lost where it was not before. In no print of a
+  table did the fix show fewer cells than the control, scrolled sideways or not; it often
+  showed more.
+- **The tests.** The suite passes with the fix. Without it five of the six paper cases of
+  `print.functional.e2e.ts` and the three new unit tests fail, as 2.22 says.
+- **A blank sheet at the end** followed 137 of the 3658 prints, less than the one in ten of
+  2.22.
 
 ### Observations of the pass of 2.9 (recorded, not chased)
 
@@ -1117,6 +1460,65 @@ bridge restores working links without changing the sandbox.
   [mailFrame.ts](../frontend/src/lib/mail/mailFrame.ts).
 
 ## 7. Change log
+
+- **2.23** (2026-12-23) — **the independent pass over 2.22, re-verified against
+  `b38bf23a`**, the squash commit of #1198, clearing one acknowledgement, by a session
+  that wrote none of it. The rule was the default of [AUDIT_GUIDE.md](AUDIT_GUIDE.md) §5
+  (the method paragraph of 2.23). **No security finding, and the fix holds:** a long
+  message keeps its last lines on every paper, open and ticked, nothing changes on screen,
+  and wide content loses nothing it did not lose before. One claim is narrowed: with large
+  text at a display scale of 125 to 175 percent the last line can still be cut into (Low,
+  functional, open). The blank body of a ticked message has its cause, and like a new
+  observation on a scrolled message it was seen only in the PDF over the DevTools
+  protocol, not in the real print preview. Verdict: **PASS**.
+
+- **2.22** (2026-12-23) — **a long message keeps its last lines in print** (#1198),
+  the defect the pass of 2.21 found in the fix of 2.20, fixed with the candidate of
+  that pass. The frame's own style gets one rule for print that takes its scrollbar
+  off, so the text has the width it was measured at. The three style hashes move in
+  `mailFrame.ts`; the forwarder, the sandbox, the rest of the policy and what the
+  frame may load do not. The drift is acknowledged, the anchor stays `469ed45f`, and
+  the fix waits for a pass by another session. Verdict: **PASS**, the smaller
+  observations of 2.21 open.
+- **2.21** (2026-12-23) — **the independent pass over 2.20, re-verified against
+  `469ed45f`**, the squash commit of #1196, clearing one acknowledgement, by a
+  session that wrote none of it. The rule was the default of
+  [AUDIT_GUIDE.md](AUDIT_GUIDE.md) §5 (the method paragraph of 2.21). **No security
+  finding.** The hash and both policies are right, the posted heights, the width
+  and the scroll position give a hostile body nothing, and no image loads for a
+  sender who is not trusted. **The fix holds in part:** the claim that the measured
+  height is exact was false and is corrected. A long message of ordinary text still
+  loses its last lines, and a ticked one on A4 and Letter does so since #1196
+  (Medium, functional, open), with a candidate fix tried in a copy. Five smaller
+  observations are recorded beside it. Verdict: **PASS**, one functional
+  observation open (Medium).
+
+- **2.20** (2026-12-23) — **a long message prints whole whatever the paper and the pane**
+  (#1196), on the maintainer's decision to fix it before the release. Both printing
+  observations of 2.19 are fixed, but for a window out of sight, and two more routes
+  to the same cut print found on the way. The forwarder posts three heights and
+  whether the document has loaded, where it posted one height; the parent checks
+  their number and type and clamps each as before. It writes one thing it did not,
+  the width of its own document, and may scroll that document back to where it was.
+  Its hash changes in `mailFrame.ts` and in both policies of `tauri.conf.json`; the
+  sandbox, the rest of both policies and what the frame may load do not. Remote
+  images load under the same two choices as before. The drift is acknowledged, the
+  anchor stays `1daae33c`, and the fix waits for a pass by another session. Verdict:
+  **PASS**, one functional observation open in part (Low).
+
+- **2.19** (2026-12-23) — **the independent pass over the fix of 2.18: re-verified
+  against `1daae33c`**, the squash commit of #1190, clearing one acknowledgement,
+  by a session that wrote none of it. The rule was the default of
+  [AUDIT_GUIDE.md](AUDIT_GUIDE.md) §5 (the method paragraph of 2.19). The fix
+  holds: with the script before it beside it as the control, no long message
+  printed cut in WebView2 or in Edge. The hash and both policies are right, no
+  message can take the body's width, and the timer is bounded. No claim of 2.18
+  was false; how late a layout may come is made precise. **Two observations
+  recorded**, both older than the fix: a long message loses its end where the
+  paper is narrower than the width it was measured at, which includes the open
+  message on A4 (Medium, functional), and a frame that never gets to measure
+  itself prints cut (Low, functional). Neither is fixed here. Verdict: **PASS**, no
+  security finding open.
 
 - **2.18** (2026-12-22) — **a long ticked message no longer prints cut in the state
   2.17 found**, on the maintainer's decision to fix it. The forwarder reports no

@@ -429,6 +429,89 @@ every section.
 The skeleton of a new sheet is in [RELEASE_PROCESS.md](../docs/RELEASE_PROCESS.md)
 "Templates", next to the commands that fill its object id table.
 
+### Candidate 2026-12-23 — tag `v0.2.3-beta.1` (see the object ids below)
+
+```text
+Platform:  Windows 11 Pro x64, the desktop (§0–§2)
+Tester:    machine half automated; §3–§9 are the maintainer's
+```
+
+| path                         | object id      |
+| ---------------------------- | -------------- |
+| `backend/src`                | `49b049432b95` |
+| `backend/pom.xml`            | `286ac8e14142` |
+| `backend/scripts`            | `01e462f97b09` |
+| `frontend/src`               | `bb5004018bbc` |
+| `frontend/src-tauri`         | `33b75a8c96d2` |
+| `frontend/package.json`      | `6fae3f3a3ddb` |
+| `frontend/package-lock.json` | `c1d5176df90d` |
+
+- [x] **§0 Version** — `npm run bump:version 0.2.3-beta.1` and `npm run check:versions` OK on all seven files.
+- [x] **§1 Backend build** — `clean verify` on the tree this cut tags, the version already bumped: 0 failures and 0 errors on surefire and failsafe; the two skips are `MailSyncQresyncDovecotIT` and `FlagWriteOutageDovecotIT` without Docker, which CI runs. SpotBugs reports no bug instance. `mail-backend-0.2.3-beta.1.jar` produced. Sidecar packaged by `npm run sidecar:rebuild:windows` with `--allow-placeholder-oauth`, so this local image carries no OAuth client values and signs nobody in with Google or Microsoft; the signed build bakes them in from its own secrets and checks them. The image holds the application jar and 106 libraries in `lib\`, started to ready from a copy outside `target\`, and the packaged sidecar smoke passed, the delete inside the trash included. `regen:licenses:all` after `npm ci`, on the built jar, changed nothing. The run without a system JDK is taken on the installed candidate.
+- [x] **§2 Frontend automation** — on the same tree, after `npm ci`: `generate:api` (no drift in `schema.d.ts`), `check:i18n`, `build`, `test:unit`, and `test:e2e`, the functional project and then the a11y suite, all passed with no flake and no re-run. Playwright 1.66.0 ran on Chromium revision 1259, the one CI installs.
+- [ ] **§3 Fresh install**
+- [ ] **§3a Installer behaviour**
+- [ ] **§3b Updater**
+- [ ] **§4 Account flows**
+- [ ] **§5 Mail workflows**
+- [ ] **§6 Sidecar lifecycle**
+- [ ] **§7 Diagnostics**
+- [ ] **§8 Long run**
+- [x] **§9** — Blockers: none open. Known issues, as in `CHANGELOG.md` and `docs/release-notes/v0.2.3-beta.1.md`: three on printing, named for the first time (a print started with the window out of sight or longer than about twenty sheets; the last line of large text at a display scale of 125 to 175 percent; a table wider than the paper), and the three of 0.2.2 that remain: Gmail only for accounts on the test list; the transient IMAP connection failure; and a hostile server that can still run the service out of memory when two such accounts sync at once, with the sync of an account paused after three restarts in a row. This beta takes no manual section: §3 to §8 stay unticked, and §3b is taken once it is published. Heard or accepted by the maintainer during development, each with its note on the pull request: new Inbox mail announced over IDLE in the installed app, with Outlook.com (#1133, #1135); the retry of a connection closed at folder open, accepted (#1141); the report sent from its own form (#1144); Ctrl+M in the dev app (#1147); the command palette (#1149, #1152, #1161); the installer, its upgrade over an installed release and the uninstaller (#1155, #1165); and the start-up said once (#1166). Not yet seen or heard, from "Not verified" notes no `Heard by the maintainer: …` or `Accepted by the maintainer: …` note answers: the message body in an installed build, that is its keys, links and **Načíst obrázky**, and a held Delete (#1184 to #1186); printing through the system dialog, on paper and from an installed build (#1188, #1190, #1196, #1198); a screen-reader pass of Ctrl+. and Ctrl+, (#1178); Ctrl+M in an installed build (#1147); the start-up with JAWS (#1166, #1168); Gmail's half minute in an installed build (#1135); the error screen after a start that stalls once the service is up, covered by unit tests only (#1171); and the masked logs of an installed app (#1181, #1182). Machine half: the signed build [51330474321](https://github.com/TheVoxRox/mail/actions/runs/51330474321) from the tag, and Release Candidate Smoke [51333318934](https://github.com/TheVoxRox/mail/actions/runs/51333318934), green on a fresh install and on the update from the published `v0.2.2` over its running installation, which reports "Backend 0.2.2 with schema 4 before, 0.2.3-beta.1 with schema 5 after", so V5 ran, on the packaged sidecar with Tomcat 11.0.30 (#1176). The draft is a prerelease carrying the installer, `.sig`, `.sha256` and `latest.json`; the installer is built from `4a39bf0` on `refs/tags/v0.2.3-beta.1` by its build provenance, and `npm run release:status` reads `latest.json` as consistent. The scheduled vulnerability scan of 2026-12-23 passed ([51316413981](https://github.com/TheVoxRox/mail/actions/runs/51316413981)). §8a: `npm run check` green; `PRIVACY.md` and `PRIVACY.en.md` changed since `v0.2.2`, and voxrox.org carries their version of 2026-12-19 in both languages; `SECURITY.md` did not change; `END_USER_README.md` matches this version. §8b: one new temporary pin since `v0.2.2`, `tomcat.version` in `backend/pom.xml`, with its removal condition beside it (#1176); `backend/dependency-check-suppressions.xml`, `frontend/npm-audit-accepted.json`, `frontend/src-tauri/.cargo/audit.toml` and `.github/dependabot.yml` are unchanged. Approved: the maintainer, 2026-12-23, by merging #1200.
+
+Findings:
+
+- **This cut takes everything merged since `v0.2.2` (`1fae317`),** #1131 to
+  #1193, and #1196 to #1199. What ships: new Inbox mail watched over IMAP IDLE, with
+  the migration
+  `V5__Idle_watch_crash_guard` (#1133, #1140 to #1142, #1179); the first message
+  into a folder that was empty announced (#1134); the headers of the synced
+  folders filled in the background, so search finds older mail (#1137); no
+  second copy in Sent on Outlook (#1146); addresses and URL queries kept out of
+  the logs (#1181, #1182); **Napište nám** sending by itself (#1144); **Ctrl+M**
+  (#1147) and **Ctrl+.** with **Ctrl+,** (#1178); the palette's focus and
+  announcements (#1149, #1152, #1157, #1161); the start-up said once and a
+  stalled one ended (#1166, #1168, #1171); the installer's Cancel, confirm page
+  and empty folder (#1165); keys, links and remote images inside a message body
+  in an installed app, without cookies or error reports to an image's server,
+  and a held Delete deleting one message (#1184 to #1186); messages
+  printed whole, ticked or open (#1188, #1190, #1196, #1198); and Tauri 2.13.1,
+  Svelte 5.61, SvelteKit 3.5.3,
+  bits-ui 2.24.1, Tomcat 11.0.30 and SQLite 3.55.0 (#1154 to #1158, #1176). The
+  rest is release records, audits, tests and workflows.
+- **§3b does not carry.** `frontend/src-tauri/src/lib.rs`, which the updater
+  rests on, moved in #1168 and #1186, and the shell to Tauri 2.13.1. It is taken
+  after publishing, as RELEASE_PROCESS step 5 says: an installation on the beta
+  channel takes this release through its updater.
+- **Not seen in an installed build.** The app's own content policy, which broke
+  the message body in every release up to `v0.2.2`, is applied only there. The
+  fixes were measured in WebView2 outside the app and under the policy in the
+  end-to-end tests; no installation has run them (#1184 to #1186, #1188, #1190,
+  #1196, #1198).
+- **The print fixes of #1196 and #1198 came after the first cut of this sheet**, on
+  the maintainer's decision. They touch the frontend and `tauri.conf.json`, so §2 was
+  run again on the tree with them; the backend paths kept their object ids, so §1
+  stands. The pass over #1196 (#1197) found it lost the last lines of ordinary text;
+  #1198 fixes that, and the pass over it (#1199, content rendering audit 2.23)
+  confirmed it. A print started while the window is out of sight, a message over
+  about twenty sheets, the last line of large text at a display scale of 125 to
+  175 percent and a table wider than the paper can still be cut; the changelog's
+  known issues name all four. The blank body of a ticked message, named there
+  before, came from how the prints were measured and is no longer listed: the real
+  print preview had the body in 37 of 37.
+- **The tag freezes `V5__Idle_watch_crash_guard`.** No tag carries it yet, so it
+  is free to change until this one exists; after it, a change to its columns is
+  a `V6` (`check:migrations`).
+- **The scheduled vulnerability scan is green**, the run of 2026-12-23 on `main`
+  ([51316413981](https://github.com/TheVoxRox/mail/actions/runs/51316413981)). The
+  one before it was red on Tomcat 11.0.27, CVE-2026-118028, which #1176 moved to
+  11.0.30 (#1175).
+- **`npm audit` reports one moderate advisory**, GHSA-67xj-gfww-g738 in
+  `postcss-selector-parser`, which only `eslint-plugin-svelte` pulls in; nothing
+  the app ships carries it, and `npm run audit:ci` passes below high.
+- **The privacy policy changed since `v0.2.2`**, to the version of 2026-12-19,
+  and voxrox.org carries that version in both languages.
+
 ### Candidate 2026-12-15 — tag `v0.2.2` (see the object ids below)
 
 ```text
