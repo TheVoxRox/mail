@@ -86,6 +86,46 @@ test.describe('Vyprázdnění koše a spamu', () => {
 		expect(JSON.parse(emptyRequests[0])).toMatchObject({ folderRef: 'TRASH' });
 	});
 
+	/*
+	 * The server had refused to move a message out of the trash, which nothing says
+	 * at that moment. The grouped list reads the local copy alone, so right after the
+	 * emptying it is empty: only the answer tells the user of the message.
+	 */
+	test('zprávu, kterou server odmítl přesunout, hlášení po vyprázdnění uvede a zůstane, dokud se nezavře', async ({
+		page
+	}) => {
+		await setPrefs(page, { locale: 'cs', readingPane: 'right', messageGrouping: 'grouped' });
+		await page.addInitScript(() => {
+			const original = window.fetch.bind(window);
+			window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+				const response = await original(input, init);
+				const url = input instanceof Request ? input.url : String(input);
+				if (!/\/folders\/empty$/.test(url)) return response;
+				return Response.json({ removed: 1, unreadCount: 1, refusedLeft: 1 });
+			};
+		});
+		await openApp(page, `/mail/${fixture.accountId}/TRASH`);
+		await page
+			.getByRole('toolbar', { name: 'Hromadné akce' })
+			.getByRole('button', { name: 'Vyprázdnit koš' })
+			.click();
+		await page
+			.getByRole('dialog', { name: 'Vyprázdnit koš' })
+			.getByRole('button', { name: 'Smazat trvale' })
+			.click();
+
+		const notice = page
+			.getByRole('region', { name: 'Oznámení' })
+			.getByText(
+				'Trvale smazána 1 zpráva. 1 zpráva ve složce zůstala, protože ji server odmítl přesunout, když jste ji z ní přesouvali. Příští vyprázdnění ji smaže.'
+			);
+		await expect(notice).toBeVisible();
+		await expect(page.getByText('Tato složka je prázdná.')).toBeFocused();
+		// Every other toast is gone after five seconds.
+		await page.waitForTimeout(5500);
+		await expect(notice).toBeVisible();
+	});
+
 	test('vyprázdnění spamu řekne, že se do koše nic nepřesune', async ({ page }) => {
 		await openApp(page, `/mail/${fixture.accountId}/JUNK`);
 		await expect(page.locator(`[role="row"][data-stable-id="${fixture.junkId}"]`)).toBeVisible();

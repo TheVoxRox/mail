@@ -150,6 +150,7 @@
 		"emptyingFolder": "Vyprazdňuji…",
 		"emptyJunkConfirm": "{count, plural, one {Trvale smazat {count} zprávu ze složky Spam?} few {Trvale smazat {count} zprávy ze složky Spam?} other {Trvale smazat {count} zpráv ze složky Spam?}} Do koše se nic nepřesune. Tuto akci nelze vzít zpět.",
 		"emptyFolderDone": "{count, plural, one {Trvale smazána {count} zpráva.} few {Trvale smazány {count} zprávy.} other {Trvale smazáno {count} zpráv.}}",
+		"emptyFolderRefusedLeft": "{count, plural, one {{count} zpráva ve složce zůstala, protože ji server odmítl přesunout, když jste ji z ní přesouvali. Příští vyprázdnění ji smaže.} few {{count} zprávy ve složce zůstaly, protože je server odmítl přesunout, když jste je z ní přesouvali. Příští vyprázdnění je smaže.} other {{count} zpráv ve složce zůstalo, protože je server odmítl přesunout, když jste je z ní přesouvali. Příští vyprázdnění je smaže.}}",
 		"markedReadAnnounce": "Označeno jako přečtené.",
 		"markedUnreadAnnounce": "Označeno jako nepřečtené.",
 		"noArchiveFolder": "Účet nemá složku Archiv, zpráva zůstala na místě.",

@@ -916,13 +916,14 @@ class MailFacadeTest {
             when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
             recordedAs(FOLDER_TRASH, FolderRole.TRASH);
             when(imapActionService.emptyFolder(ACCOUNT_ID, FOLDER_TRASH, UID_VALIDITY, UID_NEXT))
-                    .thenReturn(new ImapActionService.EmptiedFolder(3, "UID EXPUNGE", 1, true));
+                    .thenReturn(new ImapActionService.EmptiedFolder(3, "UID EXPUNGE", 1, 2));
 
             EmptyFolderResponse response = mailFacade.emptyFolder(ACCOUNT_ID,
                     new EmptyFolderRequest(FOLDER_TRASH, UID_VALIDITY, UID_NEXT));
 
             assertThat(response.removed()).isEqualTo(3);
             assertThat(response.unreadCount()).as("the unread left, as the emptying counted it").isEqualTo(1);
+            assertThat(response.refusedLeft()).isEqualTo(2);
             verify(folderCountCache).invalidate(ACCOUNT_ID, FOLDER_TRASH);
             // A refused move left a message, which only a sync puts on screen.
             verify(mailSyncService).syncAndBackfillAsync(account, FOLDER_TRASH, 0);
@@ -934,7 +935,7 @@ class MailFacadeTest {
             when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
             recordedAs(FOLDER_JUNK, FolderRole.JUNK);
             when(imapActionService.emptyFolder(ACCOUNT_ID, FOLDER_JUNK, UID_VALIDITY, UID_NEXT))
-                    .thenReturn(new ImapActionService.EmptiedFolder(1, "UID EXPUNGE", 0, false));
+                    .thenReturn(new ImapActionService.EmptiedFolder(1, "UID EXPUNGE", 0, 0));
 
             EmptyFolderResponse response = mailFacade.emptyFolder(ACCOUNT_ID,
                     new EmptyFolderRequest(FOLDER_JUNK, UID_VALIDITY, UID_NEXT));

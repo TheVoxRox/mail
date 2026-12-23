@@ -126,7 +126,11 @@ describe('emptyFolder', () => {
 		(selectedMessage as unknown as Writable<unknown>).set(null);
 		(messagesState as unknown as Writable<unknown>).set({ status: 'idle' });
 		vi.mocked(previewEmptyFolder).mockResolvedValue(PREVIEW);
-		vi.mocked(emptyFolderOnServer).mockResolvedValue({ removed: 42, unreadCount: 0 });
+		vi.mocked(emptyFolderOnServer).mockResolvedValue({
+			removed: 42,
+			unreadCount: 0,
+			refusedLeft: 0
+		});
 		vi.mocked(confirmAction).mockResolvedValue(true);
 		listingAfterReload([]);
 	});
@@ -151,9 +155,40 @@ describe('emptyFolder', () => {
 		});
 	});
 
+	it('says how many messages the server would not let go, until the user closes it', async () => {
+		vi.mocked(emptyFolderOnServer).mockResolvedValue({
+			removed: 40,
+			unreadCount: 0,
+			refusedLeft: 2
+		});
+		await emptyFolder(1, TRASH);
+		expect(vi.mocked(pushToast).mock.calls).toEqual([
+			[
+				'messages.emptyFolderDone {"count":40} messages.emptyFolderRefusedLeft {"count":2}',
+				{ tone: 'error', ttl: 0 }
+			]
+		]);
+
+		// Nothing went, so the count of the deleted is left out.
+		vi.mocked(emptyFolderOnServer).mockResolvedValue({
+			removed: 0,
+			unreadCount: 0,
+			refusedLeft: 2
+		});
+		await emptyFolder(1, TRASH);
+		expect(pushToast).toHaveBeenLastCalledWith('messages.emptyFolderRefusedLeft {"count":2}', {
+			tone: 'error',
+			ttl: 0
+		});
+	});
+
 	it('sets the folder’s unread badge from the emptying’s own count, without asking the folder list again', async () => {
 		(folders as unknown as Writable<FolderResponse[]>).set([{ ...TRASH, unreadCount: 7 }]);
-		vi.mocked(emptyFolderOnServer).mockResolvedValue({ removed: 42, unreadCount: 1 });
+		vi.mocked(emptyFolderOnServer).mockResolvedValue({
+			removed: 42,
+			unreadCount: 1,
+			refusedLeft: 0
+		});
 
 		await emptyFolder(1, TRASH);
 
@@ -306,7 +341,11 @@ describe('emptyFolderAction', () => {
 	it('empties the folder it was made for, and reports its own busy state to the list', async () => {
 		vi.mocked(previewEmptyFolder).mockResolvedValue(PREVIEW);
 		vi.mocked(confirmAction).mockResolvedValue(true);
-		vi.mocked(emptyFolderOnServer).mockResolvedValue({ removed: 42, unreadCount: 0 });
+		vi.mocked(emptyFolderOnServer).mockResolvedValue({
+			removed: 42,
+			unreadCount: 0,
+			refusedLeft: 0
+		});
 		const set = vi.fn();
 		emptyFolderAction(1, TRASH, label, { isBusy: () => false, set })?.onEmpty();
 

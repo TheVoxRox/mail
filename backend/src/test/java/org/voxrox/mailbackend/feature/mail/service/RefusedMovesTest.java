@@ -39,7 +39,7 @@ class RefusedMovesTest {
     void sparesUntilToldAndBack() {
         assertThat(spared()).as("nobody told").containsExactlyInAnyOrder(10L, 11L, 12L);
 
-        refusedMoves.tell(ACCOUNT_ID, TRASH);
+        tellOfBoth();
 
         assertThat(spared()).as("told; 11 is not back, 12 waits").containsExactlyInAnyOrder(11L, 12L);
     }
@@ -47,7 +47,7 @@ class RefusedMovesTest {
     @Test
     @DisplayName("A message a sync brings back while the emptying runs is left alone, told or not")
     void sparesWhatCameBackMeanwhile() {
-        refusedMoves.tell(ACCOUNT_ID, TRASH);
+        tellOfBoth();
         Set<Long> seen = refusedMoves.seen(ACCOUNT_ID, TRASH);
         when(pendingMoves.findRefusedWithRow(ACCOUNT_ID, TRASH)).thenReturn(List.of(back, missing));
 
@@ -57,7 +57,7 @@ class RefusedMovesTest {
     @Test
     @DisplayName("Moved out and refused once more, the message is left alone once more")
     void aSecondRefusalIsToldAgain() {
-        refusedMoves.tell(ACCOUNT_ID, TRASH);
+        tellOfBoth();
 
         refusedMoves.refuse(back.getId());
 
@@ -67,25 +67,31 @@ class RefusedMovesTest {
     }
 
     @Test
-    @DisplayName("Only a refused move the user has not seen the message of holds the folder, not a refused delete")
-    void whatIsUnseen() {
+    @DisplayName("The user is told of the messages the emptying met, and of no other")
+    void countsWhatItTells() {
         PendingServerMoveEntity purge = new PendingServerMoveEntity(3L, ACCOUNT_ID, TRASH, UID_VALIDITY, 13L, null);
-        when(pendingMoves.findRefused(ACCOUNT_ID, TRASH)).thenReturn(List.of(back, purge));
+        PendingServerMoveEntity renumbered = new PendingServerMoveEntity(4L, ACCOUNT_ID, TRASH, UID_VALIDITY - 1, 14L,
+                "Archive");
+        when(pendingMoves.findRefused(ACCOUNT_ID, TRASH)).thenReturn(List.of(back, missing, purge, renumbered));
+        when(pendingMoves.findRefusedWithRow(ACCOUNT_ID, TRASH)).thenReturn(List.of(back, missing));
 
-        assertThat(refusedMoves.hasUnseen(ACCOUNT_ID, TRASH, Set.of())).isTrue();
-        refusedMoves.tell(ACCOUNT_ID, TRASH);
-        assertThat(refusedMoves.hasUnseen(ACCOUNT_ID, TRASH, Set.of(back.getId()))).isFalse();
+        assertThat(refusedMoves.tellOfLeft(ACCOUNT_ID, TRASH, UID_VALIDITY, Set.of(10L, 13L, 14L))).isOne();
+
+        assertThat(refusedMoves.seen(ACCOUNT_ID, TRASH)).containsExactly(back.getId());
     }
 
     @Test
     @DisplayName("A message moved and refused again while the emptying runs is left alone")
     void sparesWhatWasMovedAgainMeanwhile() {
-        refusedMoves.tell(ACCOUNT_ID, TRASH);
+        tellOfBoth();
         Set<Long> seen = refusedMoves.seen(ACCOUNT_ID, TRASH);
         refusedMoves.refuse(back.getId());
 
         assertThat(refusedMoves.uidsToSpare(ACCOUNT_ID, TRASH, UID_VALIDITY, seen)).contains(10L);
-        assertThat(refusedMoves.hasUnseen(ACCOUNT_ID, TRASH, seen)).isTrue();
+    }
+
+    private void tellOfBoth() {
+        refusedMoves.tellOfLeft(ACCOUNT_ID, TRASH, UID_VALIDITY, Set.of(10L, 11L));
     }
 
     private Set<Long> spared() {

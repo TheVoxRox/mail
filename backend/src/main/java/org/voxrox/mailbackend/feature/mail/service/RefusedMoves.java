@@ -17,9 +17,8 @@ import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepositor
  * wherever in the list that is. Emptying that folder deleted the message for
  * good, together with what the user did throw away (audit B1-31). So the record
  * of a refused move is kept past the message's return, and an emptying of the
- * folder leaves the message where it is, once: it then stands alone in the
- * folder the user emptied, which is what tells them. The next emptying takes
- * it.
+ * folder leaves the message where it is, once, and its answer says how many it
+ * left and why, which is what tells the user. The next emptying takes it.
  * <p>
  * What has been told lives in memory. After a restart a message is left behind
  * once more, which errs on the side of keeping it.
@@ -29,7 +28,7 @@ public class RefusedMoves {
 
     private final PendingServerMoveRepository pendingMoves;
 
-    /** Ids of the records the user has been told of, by a folder left with them. */
+    /** Ids of the records the user has been told of, by an emptying's answer. */
     private final Set<Long> told = ConcurrentHashMap.newKeySet();
 
     public RefusedMoves(PendingServerMoveRepository pendingMoves) {
@@ -70,24 +69,26 @@ public class RefusedMoves {
                 .filter(uid -> !seenUids.contains(uid)).collect(Collectors.toSet());
     }
 
-    /**
-     * Whether the folder holds a message the user believes moved: the server
-     * refused that, and the record is not in {@code seen}. A refused delete inside
-     * the folder does not count: the user wanted that message gone.
-     */
-    boolean hasUnseen(Long accountId, String folderName, Set<Long> seen) {
-        return pendingMoves.findRefused(accountId, folderName).stream()
-                .anyMatch(move -> move.getTargetFolder() != null && !isStillSeen(move, seen));
-    }
-
     /** Moved and refused once more since {@code seen} was asked for, it is not. */
     private boolean isStillSeen(PendingServerMoveEntity move, Set<Long> seen) {
         return seen.contains(move.getId()) && told.contains(move.getId());
     }
 
-    /** The user is being told of every refused move out of the folder. */
-    void tell(Long accountId, String folderName) {
-        pendingMoves.findRefused(accountId, folderName).forEach(move -> told.add(move.getId()));
+    /**
+     * The user is being told how many messages an emptying left in the folder
+     * because the server refused to move them. Counted and told in one step, so
+     * that none is told of without being in the number.
+     *
+     * @param uids
+     *            the messages the emptying met in the folder and left alone
+     */
+    int tellOfLeft(Long accountId, String folderName, long uidValidity, Set<Long> uids) {
+        List<PendingServerMoveEntity> left = pendingMoves.findRefused(accountId, folderName).stream()
+                .filter(move -> move.getTargetFolder() != null && move.getUidValidity() == uidValidity
+                        && uids.contains(move.getUid()))
+                .toList();
+        left.forEach(move -> told.add(move.getId()));
+        return left.size();
     }
 
     /**

@@ -21,6 +21,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.mail.Folder;
 import jakarta.mail.Message;
@@ -760,7 +761,7 @@ class MessageDownloaderTest {
             downloader.restoreRefusedMoves(context(), 0);
             verify(pendingMoves, never()).deleteRefused(any(), any(), anyList());
 
-            refusedMoves.tell(ACCOUNT_ID, FOLDER);
+            assertThat(refusedMoves.tellOfLeft(ACCOUNT_ID, FOLDER, 1L, Set.of(30L))).isOne();
             downloader.restoreRefusedMoves(context(), 0);
             verify(pendingMoves).deleteRefused(ACCOUNT_ID, FOLDER, List.of(30L));
             verify(messageFetcher, never()).fetchBatch(any(), any(), any());
@@ -778,7 +779,7 @@ class MessageDownloaderTest {
             when(pendingMoves.findRefusedWithRow(ACCOUNT_ID, FOLDER)).thenReturn(List.of()).thenReturn(moves);
             onServer(30L);
             when(messageFetcher.fetchBatch(any(), eq(uidFolder), eq(FOLDER))).thenReturn(List.of());
-            refusedMoves.tell(ACCOUNT_ID, FOLDER);
+            assertThat(refusedMoves.tellOfLeft(ACCOUNT_ID, FOLDER, 1L, Set.of(30L))).isOne();
 
             downloader.restoreRefusedMoves(context(), 0);
 

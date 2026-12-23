@@ -537,8 +537,8 @@ be emptied as one action on the whole folder. Three choices:
   never destroys a message the user moved out of it before it began. Neither does
   it when the server refused that move. The app showed the move as done and says
   nothing of the refusal, so the emptying leaves that message in the folder
-  once, also when it is back in the list already: alone in an emptied folder it
-  is seen, and the next emptying takes it (since 2026-12-23; until then the
+  once, also when it is back in the list already, and says so with its result, in
+  a message that stays until it is closed; the next emptying takes it (since 2026-12-23; until then the
   emptying deleted it, IMAP/SMTP audit B1-31). A notice at the refusal itself
   would replace this. A move
   out of the folder while it is being emptied is refused, and the user makes

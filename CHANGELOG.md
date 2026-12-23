@@ -26,8 +26,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   another program had deleted the target folder. Such a message is still in the
   trash on the server and comes back to the list with a later sync, but nothing
   says so, and emptying the trash deleted it for good without a word. The emptying now
-  leaves it in the folder once, where it is seen, and the next emptying removes it.
-  It has been so since the emptying came in, in 0.2.2 (IMAP/SMTP audit 2.19,
+  leaves it in the folder once and says so beside the number of deleted messages, in a
+  message that stays until you close it. The next emptying removes it.
+  It has been so since the emptying came in, in 0.2.2 (IMAP/SMTP audit 2.21,
   finding B1-31) (#1201).
 - A message whose move the server refused comes back to the open list by itself
   also when it is older than every other message downloaded from its folder. It was
@@ -40,7 +41,8 @@ Entries before 2026-09-17 predate that split and are left as written.
   confirms it on the server side and leaves one thing open, rated Low: the list
   grouped by conversation says that the emptied folder is empty while a message
   the server would not move is still in it, so the user may not learn of it
-  before the next emptying removes it. The fix is described, not made.
+  before the next emptying removes it. Fixed since (IMAP/SMTP audit 2.21), and waiting for a pass over
+  that fix.
 - A second independent pass over the fix of B1-31 (IMAP/SMTP audit 2.18, #1201)
   confirms it but for one narrow way, rated Low: in a trash mirrored to the
   local limit of 10,000 messages, one that a sync brings back and prunes in the

@@ -50,7 +50,7 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "b481f89aa433c91045ebb19f2a1f92d68f45f1d8"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "f20c331b7f84f18b10e09157a08e600a5e6d1797"
     },
     "acknowledgements": [
       {
@@ -64,6 +64,21 @@
       {
         "date": "2026-12-23",
         "note": "B1-31 closed in the way the pass of 2.18 left open. New: RefusedMoves, which keeps what the user has been told of. MessageDownloader no longer settles a refused move by its message's return, MailSyncService announces what a backfill brought back without settling it, ImapActionService asks RefusedMoves, before anything else, what an emptying may take and tells it afterwards, MailFacade starts the sync that shows what was left. Every changed line was read, by the session that wrote it. Verdict unchanged (2.19)."
+      },
+      {
+        "date": "2026-12-23",
+        "note": "B1-31 closed for the grouped list after the pass of 2.20. The answer to an emptying carries how many messages it left because the server had refused to move them. RefusedMoves.tellOfLeft counts and tells in one step, over the messages the emptying met in the folder; hasUnseen and tell are gone. MailFacade starts the sync when that number is not zero. The shares, the bounds and the expunge are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.21)."
+      }
+    ]
+  },
+  "docs/API_SURFACE_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "b6a380c6bc281c4e4d7d26e98bc356cb5f4f04d0"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-23",
+        "note": "EmptyFolderResponse, the answer to emptying a folder, has a third number, the messages left because the server had refused to move them (#1201). No request type, bound, endpoint or error changes. Every changed line was read, by the session that wrote it. Verdict unchanged (1.44)."
       }
     ]
   }

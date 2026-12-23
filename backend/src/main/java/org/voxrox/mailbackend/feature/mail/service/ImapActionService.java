@@ -750,7 +750,7 @@ public class ImapActionService {
      * (seen 2026-12-07).
      *
      * @return how many messages were removed, how, how many unread are left, and
-     *         whether a refused move left its message in the folder
+     *         how many messages stayed because the server had refused to move them
      */
     public EmptiedFolder emptyFolder(Long accountId, String folderName, long uidValidity, long uidNext) {
         // Before the replay, so that every move out of the folder the user made is
@@ -789,8 +789,7 @@ public class ImapActionService {
                 folderListCache.invalidate(accountId);
             }
         }
-        boolean refusedLeft = refusedMoves.hasUnseen(accountId, folderName, seen);
-        refusedMoves.tell(accountId, folderName);
+        int refusedLeft = refusedMoves.tellOfLeft(accountId, folderName, uidValidity, progress.met);
         return new EmptiedFolder(progress.removed,
                 how.isEmpty() ? "nothing sent" : how.stream().map(Expunge::toString).collect(Collectors.joining(", ")),
                 unreadLeft, refusedLeft);
@@ -822,6 +821,8 @@ public class ImapActionService {
         private long highestRemoved;
         /** UIDs left for a move out of the folder. It only grows. */
         private final Set<Long> spared = new HashSet<>();
+        /** The spared UIDs that are in the folder. */
+        private final Set<Long> met = new HashSet<>();
         /**
          * Records of refused moves whose messages go too ({@link RefusedMoves#seen}).
          */
@@ -875,6 +876,7 @@ public class ImapActionService {
                 break;
             }
             if (progress.spared.contains(uid)) {
+                progress.met.add(uid);
                 continue;
             }
             if (uid <= progress.highestRemoved) {
@@ -959,10 +961,11 @@ public class ImapActionService {
     /**
      * What {@link #emptyFolder} removed, how the server expunged it, and how many
      * unread messages the folder holds after it, as the connection that emptied it
-     * counts them. {@code refusedLeft}: a message was left in it because the server
-     * refused a move out of the folder, and a sync has to bring it to the list.
+     * counts them. {@code refusedLeft} counts the messages left in it because the
+     * server refused a move out of the folder; a sync has to bring them to the
+     * list.
      */
-    public record EmptiedFolder(int removed, String expunge, int unreadLeft, boolean refusedLeft) {
+    public record EmptiedFolder(int removed, String expunge, int unreadLeft, int refusedLeft) {
     }
 
     /**
