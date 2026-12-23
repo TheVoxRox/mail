@@ -184,6 +184,13 @@ describe('pushErrorToast', () => {
 		]);
 	});
 
+	it('stays until closed when the backend says it only once', () => {
+		pushErrorToast(problemError('FOLDER_HOLDS_REFUSED_MOVES'));
+		const [toast] = get(toasts);
+		expect(toast).toEqual(expect.objectContaining({ tone: 'error', ttl: 0 }));
+		expect(toast).not.toHaveProperty('action');
+	});
+
 	it('is a plain error toast on its usual timer for any other error', () => {
 		const err = problemError('MAIL_AUTHENTICATION_FAILED');
 		pushErrorToast(err);

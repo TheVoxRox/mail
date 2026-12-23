@@ -278,11 +278,12 @@ public class FolderManagementService {
             if (pendingMoves.countMovesTouching(accountId, folderRef) > 0) {
                 throw busy(folderRef);
             }
-            if (refusedMoves.hasUnseen(accountId, folderRef, seen)) {
-                refusedMoves.tell(accountId, folderRef);
-                throw new MailOperationException(ErrorCode.FOLDER_BUSY,
-                        "The server refused a move out of folder " + folderRef + "; its message is still in it.",
-                        HttpStatus.CONFLICT, "error.folder.refusedMoveComesBack");
+            int refused = refusedMoves.tellUnlessSeen(accountId, folderRef, seen);
+            if (refused > 0) {
+                throw new MailOperationException(ErrorCode.FOLDER_HOLDS_REFUSED_MOVES,
+                        "The server refused " + refused + " move(s) out of folder " + folderRef
+                                + "; the message(s) are still in it.",
+                        HttpStatus.CONFLICT, "error.folder.refusedMoveComesBack", refused);
             }
             ImapFolderStatus status = ImapFolderStatus.of(folder);
             if (status.messageCount() != request.messageCount() || status.uidValidity() != request.uidValidity()

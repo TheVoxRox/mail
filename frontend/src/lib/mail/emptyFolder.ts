@@ -165,14 +165,28 @@ async function confirmAndEmpty(
 			pushErrorToast(err);
 		}
 		await showWhatIsLeft(accountId, folder.folderRef, emptied?.unreadCount ?? null);
-		if (emptied) {
-			pushToast(t('messages.emptyFolderDone', { values: { count: emptied.removed } }), {
-				tone: 'success'
-			});
-		}
+		if (emptied) sayWhatHappened(emptied);
 	} finally {
 		busy(false);
 	}
+}
+
+/**
+ * How many messages went and, when the server had refused to move some out of
+ * the folder, how many were left there for that. Nothing else tells the user of
+ * the refusal, and the next emptying deletes those messages, so this one is an
+ * error and stays on screen until it is closed. One toast, not two: the second
+ * announcement would cut the first one off.
+ */
+function sayWhatHappened({ removed, refusedLeft }: EmptyFolderResponse): void {
+	const t = get(_);
+	const done = t('messages.emptyFolderDone', { values: { count: removed } });
+	if (refusedLeft === 0) {
+		pushToast(done, { tone: 'success' });
+		return;
+	}
+	const left = t('messages.emptyFolderRefusedLeft', { values: { count: refusedLeft } });
+	pushToast(removed === 0 ? left : `${done} ${left}`, { tone: 'error', ttl: 0 });
 }
 
 /**

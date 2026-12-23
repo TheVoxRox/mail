@@ -183,12 +183,14 @@ class FolderManagementServiceTest {
     void refusesWhileARefusedMoveIsToComeBack() throws Exception {
         List<PendingServerMoveEntity> refused = List
                 .of(new PendingServerMoveEntity(1L, ACCOUNT, WORK, 7L, 5L, "Archive"));
-        when(pendingMoves.findRefused(ACCOUNT, WORK)).thenReturn(refused);
+        PendingServerMoveEntity purge = new PendingServerMoveEntity(2L, ACCOUNT, WORK, 7L, 6L, null);
+        when(pendingMoves.findRefused(ACCOUNT, WORK)).thenReturn(List.of(refused.getFirst(), purge));
 
         assertThatThrownBy(() -> service.delete(ACCOUNT, confirmed()))
                 .isInstanceOfSatisfying(MailOperationException.class, e -> {
-                    assertThat(e.getCode()).isEqualTo(ErrorCode.FOLDER_BUSY);
+                    assertThat(e.getCode()).isEqualTo(ErrorCode.FOLDER_HOLDS_REFUSED_MOVES);
                     assertThat(e.getMessageKey()).isEqualTo("error.folder.refusedMoveComesBack");
+                    assertThat(e.getMessageArgs()).as("the refused delete inside is not counted").containsExactly(1);
                 });
 
         verify(protocol, never()).delete(any());
@@ -202,11 +204,11 @@ class FolderManagementServiceTest {
         order.verify(sync).syncAndBackfillAsync(account, WORK, 0);
 
         // Told, but the message is not back: still refused.
-        assertCode(() -> service.delete(ACCOUNT, confirmed()), ErrorCode.FOLDER_BUSY);
+        assertCode(() -> service.delete(ACCOUNT, confirmed()), ErrorCode.FOLDER_HOLDS_REFUSED_MOVES);
         // Brought back by a sync only while the delete ran: nobody has seen it.
         doAnswer(_ -> when(pendingMoves.findRefusedWithRow(ACCOUNT, WORK)).thenReturn(refused)).when(imapActionService)
                 .replayAllPendingMoves(ACCOUNT);
-        assertCode(() -> service.delete(ACCOUNT, confirmed()), ErrorCode.FOLDER_BUSY);
+        assertCode(() -> service.delete(ACCOUNT, confirmed()), ErrorCode.FOLDER_HOLDS_REFUSED_MOVES);
         verify(protocol, never()).delete(any());
         // Back before the delete began: the folder goes.
         service.delete(ACCOUNT, confirmed());

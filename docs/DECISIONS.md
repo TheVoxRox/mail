@@ -537,8 +537,8 @@ be emptied as one action on the whole folder. Three choices:
   never destroys a message the user moved out of it before it began. Neither does
   it when the server refused that move. The app showed the move as done and says
   nothing of the refusal, so the emptying leaves that message in the folder
-  once, also when it is back in the list already: alone in an emptied folder it
-  is seen, and the next emptying takes it (since 2026-12-23; until then the
+  once, also when it is back in the list already, and says so with its result, in
+  a message that stays until it is closed; the next emptying takes it (since 2026-12-23; until then the
   emptying deleted it, IMAP/SMTP audit B1-31). A notice at the refusal itself
   would replace this. A move
   out of the folder while it is being emptied is refused, and the user makes
@@ -597,8 +597,9 @@ name, and deletes it. Each item names its folder. The palette has the same four.
 - **A folder with subfolders is not deleted.** Servers differ on what happens to
   them, so the user deletes them first.
 - **A refused move stops the delete once.** Nothing says so when the server refuses
-  a move, so the answer to the delete does, and the next try goes through once the
-  message is back in the list. Emptying a folder leaves such a message in it once
+  a move, so the answer to the delete does, with how many messages it is about, and
+  the next try goes through once they are back in the list. It stays on screen until
+  closed, since it is said once. Emptying a folder leaves such messages in it once
   instead. A notice at the refusal itself would replace both.
 - **A delete is for good**, and the confirmation says how many messages go.
   Moving the folder to the trash, as Outlook does, would leave a folder inside

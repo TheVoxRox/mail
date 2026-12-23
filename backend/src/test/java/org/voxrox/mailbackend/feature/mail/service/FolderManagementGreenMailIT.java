@@ -2,6 +2,7 @@ package org.voxrox.mailbackend.feature.mail.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -10,6 +11,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -28,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.MessageSource;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.util.AopTestUtils;
 import org.voxrox.mailbackend.core.init.StorageContextInitializer;
@@ -137,6 +141,9 @@ class FolderManagementGreenMailIT {
     private ImapActionService imapActionService;
     @Autowired
     private PendingServerMoveRepository pendingMoves;
+
+    @Autowired
+    private MessageSource messageSource;
 
     private AccountEntity account;
 
@@ -329,9 +336,7 @@ class FolderManagementGreenMailIT {
             assertThat(pendingMoves.countWaiting(account.getId(), "Work")).isEqualTo(refusedBeforeThePreview ? 0 : 1);
 
             FolderDeletePreviewResponse preview = folderManagement.previewDelete(account.getId(), "Work");
-            assertThatThrownBy(() -> folderManagement.delete(account.getId(), confirmed("Work", preview)))
-                    .isInstanceOfSatisfying(MailOperationException.class,
-                            e -> assertThat(e.getMessageKey()).isEqualTo("error.folder.refusedMoveComesBack"));
+            assertRefusedFor(1, preview);
             assertThat(subjectsIn("Work")).containsExactly("Moved out", "Stays");
 
             // The refusal started the sync; nothing here runs one. "Moved out" is the
@@ -370,9 +375,7 @@ class FolderManagementGreenMailIT {
 
         FolderDeletePreviewResponse preview = folderManagement.previewDelete(account.getId(), "Work");
         for (int back : List.of(31, 41)) {
-            assertThatThrownBy(() -> folderManagement.delete(account.getId(), confirmed("Work", preview)))
-                    .isInstanceOfSatisfying(MailOperationException.class,
-                            e -> assertThat(e.getMessageKey()).isEqualTo("error.folder.refusedMoveComesBack"));
+            assertRefusedFor(40, preview);
             awaitRows("Work", back);
             assertThat(rows("Work")).hasSize(back);
         }
@@ -400,14 +403,39 @@ class FolderManagementGreenMailIT {
         mirror("Work");
         assertThat(rows("Work")).as("back in the list").hasSize(3);
 
-        assertThatThrownBy(() -> folderManagement.delete(account.getId(), confirmed("Work", preview)))
-                .isInstanceOfSatisfying(MailOperationException.class,
-                        e -> assertThat(e.getMessageKey()).isEqualTo("error.folder.refusedMoveComesBack"));
+        assertRefusedFor(1, preview);
         assertThat(subjectsIn("Work")).hasSize(3);
 
         folderManagement.delete(account.getId(), confirmed("Work", preview));
         assertThat(serverFolders()).doesNotContain("Work");
         assertThat(pendingMoves.findAll()).isEmpty();
+    }
+
+    /*
+     * A target that is gone refuses every move to it. The fourth audit pass of
+     * 2026-12-23 lost two of three messages after an answer that spoke of one.
+     */
+    @Test
+    @DisplayName("The refusal says how many messages the server would not move, in words in both languages")
+    void saysHowManyMessagesAreStillThere() throws Exception {
+        folderManagement.create(account.getId(), new CreateFolderRequest("Work", null));
+        folderManagement.create(account.getId(), new CreateFolderRequest("Target", null));
+        append("Work", "One", "Two", "Three", "Stays");
+        mirror("Work");
+        withStore(store -> store.getFolder("Target").delete(false));
+        for (String subject : List.of("One", "Two", "Three")) {
+            messageService.deleteByUser(row("Work", subject).getStableId(), "Target");
+        }
+
+        MailOperationException refusal = assertRefusedFor(3, folderManagement.previewDelete(account.getId(), "Work"));
+
+        for (String language : List.of("cs", "en")) {
+            assertThat(messageSource.getMessage(Objects.requireNonNull(refusal.getMessageKey()),
+                    refusal.getMessageArgs(), Locale.forLanguageTag(language))).contains(": 3. ");
+        }
+        assertThat(subjectsIn("Work")).hasSize(4);
+        // The sync the refusal started must not run into the next test.
+        awaitRows("Work", 4);
     }
 
     @Test
@@ -475,6 +503,15 @@ class FolderManagementGreenMailIT {
     }
 
     /** Waits for the sync the refusal started; the assertions follow. */
+    private MailOperationException assertRefusedFor(int messages, FolderDeletePreviewResponse preview) {
+        MailOperationException refusal = catchThrowableOfType(MailOperationException.class,
+                () -> folderManagement.delete(account.getId(), confirmed("Work", preview)));
+        assertThat(refusal.getCode()).isEqualTo(ErrorCode.FOLDER_HOLDS_REFUSED_MOVES);
+        assertThat(refusal.getMessageKey()).isEqualTo("error.folder.refusedMoveComesBack");
+        assertThat(refusal.getMessageArgs()).as("the number told").containsExactly(messages);
+        return refusal;
+    }
+
     private void awaitRows(String folderName, int count) throws InterruptedException {
         long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
         while (rows(folderName).size() < count && System.nanoTime() < deadline) {

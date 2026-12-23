@@ -50,7 +50,7 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "b0675bccdfcf2b2712ea4cb1e5337c167ebc93fe",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "a4b51817df9ea2045918f1c792021d72fe9c2b00",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "7ded0737f626e468eb72c943890f96591127eefb",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/FolderSyncStateRepository.java": "c72095fd00503266677658947b5e014ba4b3161e"
     },
@@ -81,20 +81,32 @@
       },
       {
         "date": "2026-12-23",
-        "note": "B1-31 closed for the delete of a folder in the shape the pass of 2.27 left open. FolderManagementService asks RefusedMoves, before anything else, which refused moves the user has been told of, refuses the delete for every other and tells them by that answer. RefusedMoves is that of 2.19; PendingServerMoveRepository loses countRefusedMovesOut. The sync, the emptying and the rename are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.28)."
+        "note": "B1-31 closed for the grouped list after the pass of 2.20. The answer to an emptying carries how many messages it left because the server had refused to move them. RefusedMoves.tellOfLeft counts and tells in one step, over the messages the emptying met in the folder; hasUnseen and tell are gone. MailFacade starts the sync when that number is not zero. The shares, the bounds and the expunge are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.21)."
+      },
+      {
+        "date": "2026-12-23",
+        "note": "B1-31 closed for the delete of a folder in the shape the pass of 2.27 left open. FolderManagementService asks RefusedMoves, before anything else, which refused moves the user has been told of, refuses the delete for every other and tells them by that answer, which since 2.30 carries how many there are, under the code FOLDER_HOLDS_REFUSED_MOVES. RefusedMoves is that of 2.21 with tellUnlessSeen; PendingServerMoveRepository loses countRefusedMovesOut. The sync, the emptying and the rename are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.28, 2.30)."
       }
     ]
   },
   "docs/API_SURFACE_AUDIT.md": {
     "reviewedTrees": {
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/controller": "9fa0a70f238c20c48ef4b9338866f76e3c791ac3",
-      "backend/src/main/java/org/voxrox/mailbackend/exception": "8ce342370ffff4df18c8a389988abfeea8653b1d",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "17f002b04e767324b8ccd89c0d96ffe89345e826"
+      "backend/src/main/java/org/voxrox/mailbackend/exception": "d365e865d0aba62eecceeed0b8fb19a06c2c6ae5",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "abd62d2ce1a840b713ef19ccd19178b9593edeae"
     },
     "acknowledgements": [
       {
         "date": "2026-12-22",
         "note": "Four endpoints of MailFolderController create, rename and delete a folder of the user's own (#973), with four request and response types and two error codes, FOLDER_BUSY and FOLDER_REFUSED_BY_SERVER. Every field is bounded, and what a bean constraint cannot say is refused with a fixed key before the server is sent a command. The other endpoints, the authentication and the error handler are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (1.45)."
+      },
+      {
+        "date": "2026-12-23",
+        "note": "EmptyFolderResponse, the answer to emptying a folder, has a third number, the messages left because the server had refused to move them (#1201). No request type, bound, endpoint or error changes. Every changed line was read, by the session that wrote it. Verdict unchanged (1.44)."
+      },
+      {
+        "date": "2026-12-23",
+        "note": "ErrorCode has one more value, FOLDER_HOLDS_REFUSED_MOVES, the 409 for a delete of a folder that still holds messages the server refused to move, whose text has their number as its argument. No endpoint, request or response body changes. Every changed line was read, by the session that wrote it. Verdict unchanged (1.49)."
       }
     ]
   }

@@ -1156,8 +1156,25 @@ class ImapActionServiceTest {
             ImapActionService.EmptiedFolder emptied = service.emptyFolder(ACCOUNT_ID, TRASH, UID_VALIDITY, UID_NEXT);
 
             assertThat(emptied.removed()).isEqualTo(1);
+            assertThat(emptied.refusedLeft()).as("its move only waits").isZero();
             verify(folder).setFlags(new Message[]{byUid.get(11L)}, new Flags(Flags.Flag.DELETED), true);
             verify(folder).expunge(new Message[]{byUid.get(11L)});
+        }
+
+        @Test
+        @DisplayName("Counts the messages left for a refused move, but not one another client has removed")
+        void countsTheRefusedOnesLeft() throws Exception {
+            selectionsHold(new long[]{10, 11});
+            advertises(folder, "UIDPLUS");
+            when(pendingMoves.findUidsMovedOut(ACCOUNT_ID, TRASH, UID_VALIDITY)).thenReturn(List.of(9L, 10L));
+            when(pendingMoves.findRefused(ACCOUNT_ID, TRASH))
+                    .thenReturn(List.of(new PendingServerMoveEntity(1L, ACCOUNT_ID, TRASH, UID_VALIDITY, 9L, "Archive"),
+                            new PendingServerMoveEntity(2L, ACCOUNT_ID, TRASH, UID_VALIDITY, 10L, "Archive")));
+
+            ImapActionService.EmptiedFolder emptied = service.emptyFolder(ACCOUNT_ID, TRASH, UID_VALIDITY, UID_NEXT);
+
+            assertThat(emptied.removed()).isEqualTo(1);
+            assertThat(emptied.refusedLeft()).isEqualTo(1);
         }
 
         @Test

@@ -205,6 +205,7 @@ class EmptyFolderGreenMailIT {
 
         assertThat(response.removed()).isEqualTo(2);
         assertThat(response.unreadCount()).isZero();
+        assertThat(response.refusedLeft()).isZero();
         assertThat(subjectsIn(TRASH)).isEmpty();
     }
 
@@ -264,6 +265,7 @@ class EmptyFolderGreenMailIT {
         emptying.join(30_000);
 
         assertThat(response.get().removed()).isEqualTo(2);
+        assertThat(response.get().refusedLeft()).as("told of").isOne();
         assertThat(subjectsIn(TRASH)).as("left on the server").containsExactly("Taken out of the trash");
         assertComesBack("Taken out of the trash");
     }
@@ -277,7 +279,7 @@ class EmptyFolderGreenMailIT {
         assertThat(rowsIn(TRASH)).as("not back yet: older than every row").extracting(MessageEntity::getSubject)
                 .containsExactly("Thrown away");
 
-        assertThat(emptyTheTrash()).isEqualTo(1);
+        assertThat(emptyTheTrash()).isEqualTo(new EmptyFolderResponse(1, 1, 1));
 
         assertThat(subjectsIn(TRASH)).as("left on the server").containsExactly("Taken out of the trash");
         assertComesBack("Taken out of the trash");
@@ -303,14 +305,14 @@ class EmptyFolderGreenMailIT {
                 new EmptyFolderRequest(TRASH, preview.uidValidity(), preview.uidNext()));
 
         assertThat(response.removed()).isEqualTo(2);
+        assertThat(response.refusedLeft()).as("told of").isOne();
         assertThat(subjectsIn(TRASH)).as("left on the server").containsExactly("Taken out of the trash");
         assertComesBack("Taken out of the trash");
     }
 
     /*
-     * The emptying itself starts the sync that puts the message on screen. It is
-     * then all the folder holds, so the user has seen it, and the next emptying
-     * takes it.
+     * The emptying itself starts the sync that puts the message on screen. Its
+     * answer has told the user of the message, so the next emptying takes it.
      */
     private void assertComesBack(String... subjects) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
@@ -320,17 +322,16 @@ class EmptyFolderGreenMailIT {
         assertThat(rowsIn(TRASH)).as("on screen, with no sync asked for here").extracting(MessageEntity::getSubject)
                 .containsExactlyInAnyOrder(subjects);
 
-        assertThat(emptyTheTrash()).as("the next emptying").isEqualTo(subjects.length);
+        assertThat(emptyTheTrash()).as("the next emptying").isEqualTo(new EmptyFolderResponse(subjects.length, 0, 0));
         assertThat(subjectsIn(TRASH)).isEmpty();
         syncTheTrash();
         assertThat(pendingMoves.findAll()).as("the refused move is settled").isEmpty();
     }
 
-    private int emptyTheTrash() {
+    private EmptyFolderResponse emptyTheTrash() {
         FolderEmptyPreviewResponse preview = mailFacade.previewEmptyFolder(account.getId(), TRASH);
-        return mailFacade
-                .emptyFolder(account.getId(), new EmptyFolderRequest(TRASH, preview.uidValidity(), preview.uidNext()))
-                .removed();
+        return mailFacade.emptyFolder(account.getId(),
+                new EmptyFolderRequest(TRASH, preview.uidValidity(), preview.uidNext()));
     }
 
     /** One cycle of the trash, without the backfill that a listing adds. */
@@ -422,6 +423,7 @@ class EmptyFolderGreenMailIT {
 
         assertThat(subjectsIn(TRASH)).as("left on the server").containsExactly(subject, ARRIVED_SINCE);
         assertThat(response.removed()).isEqualTo(1);
+        assertThat(response.refusedLeft()).as("told of").isOne();
         assertComesBack(subject, ARRIVED_SINCE);
     }
 
