@@ -82,25 +82,29 @@ import { REMOTE_IMAGE_ATTR, sanitizeMailHtml } from './content-sanitizer.js';
  * the parent: `handleMessageShortcut` reads `ctrlKey || metaKey`, while
  * `handleWorkspaceShortcut` bails on `metaKey`.
  *
- * The last part measures the document for printing. Measuring once on `load` is
- * not enough: the engine may run the frame in a process of its own, where the
- * document can load before the frame has been given its size. At no width it
- * measures 0, or a height the message will not have: text wrapped to nothing is
- * taller, an image shrunk to nothing is gone. A moment later the frame can have
- * its width and the document still no layout, and then it measures as tall as the
- * frame's own box, which cuts a long message. The body has no width in either
- * state, so it is the one asked, not the window. Until it has one the document
- * reports nothing and is measured again on a timer, for about five seconds, as
- * long as the print sheet waits, and at least every 320 ms, so that a layout
- * that comes late in that time is still measured within it. The
- * `ResizeObserver` cannot stand in for the timer in the print sheet: it runs
- * with rendering, and a frame off screen is not rendered.
+ * The last part measures the document for printing, at the widths the paper
+ * gives it (MAIL_FRAME_PRINT_WIDTHS) and not at the one it has on screen: the
+ * reading pane is wider or narrower than the paper, and a height taken there
+ * cut the end of a long message or added blank sheets after it. The document is
+ * given each width in turn and its own back before anything is painted, and the
+ * scroll position too, which a shorter layout can move.
+ *
+ * Measuring once on `load` is not enough. The engine may run the frame in a
+ * process of its own, where the document can load before the frame has been
+ * given its size, and in that state it measures 0, or as tall as the frame's own
+ * box. The body has no width then, so it is the one asked. And `load` waits for
+ * every image, so one whose server never answers would leave the message without
+ * a height. The document is therefore measured from `DOMContentLoaded` on, on a
+ * timer, until it has been measured loaded, or for about five seconds, as long
+ * as the print sheet waits. The `ResizeObserver` cannot stand in for the timer
+ * in the print sheet: it runs with rendering, and a frame off screen is not
+ * rendered.
  */
 export const MAIL_FRAME_SCRIPT =
-	'window.addEventListener("keydown",function(e){if(!e.isTrusted)return;if(!e.altKey&&(e.ctrlKey||e.metaKey)&&(e.shiftKey?/^[rgiw]$/i.test(e.key):/^[kpmrfquy]$/i.test(e.key)||e.ctrlKey&&!e.metaKey&&/^(KeyN|Digit[123]|Numpad[123])$/.test(e.code)))e.preventDefault();window.parent.postMessage({__voxroxMailFrameKey:true,key:e.key,code:e.code,ctrlKey:e.ctrlKey,metaKey:e.metaKey,altKey:e.altKey,shiftKey:e.shiftKey,repeat:e.repeat},"*");});window.addEventListener("click",function(e){if(!e.isTrusted)return;var a=e.target.closest?e.target.closest("a[href]"):null;if(!a)return;e.preventDefault();window.parent.postMessage({__voxroxMailFrameLink:true,href:a.href},"*");});var _h=0;function _r(){var b=document.body,n;if(!b||!b.offsetWidth)return;n=Math.max(document.documentElement.scrollHeight,b.scrollHeight);if(n===_h)return;_h=n;window.parent.postMessage({__voxroxMailFrameHeight:true,height:n},"*");}function _t(d,s){_r();if(!_h&&s<4800)setTimeout(_t,d,Math.min(d*2,320),s+d);}window.addEventListener("load",function(){_t(10,0);if(window.ResizeObserver)new ResizeObserver(_r).observe(document.documentElement);});';
+	'window.addEventListener("keydown",function(e){if(!e.isTrusted)return;if(!e.altKey&&(e.ctrlKey||e.metaKey)&&(e.shiftKey?/^[rgiw]$/i.test(e.key):/^[kpmrfquy]$/i.test(e.key)||e.ctrlKey&&!e.metaKey&&/^(KeyN|Digit[123]|Numpad[123])$/.test(e.code)))e.preventDefault();window.parent.postMessage({__voxroxMailFrameKey:true,key:e.key,code:e.code,ctrlKey:e.ctrlKey,metaKey:e.metaKey,altKey:e.altKey,shiftKey:e.shiftKey,repeat:e.repeat},"*");});window.addEventListener("click",function(e){if(!e.isTrusted)return;var a=e.target.closest?e.target.closest("a[href]"):null;if(!a)return;e.preventDefault();window.parent.postMessage({__voxroxMailFrameLink:true,href:a.href},"*");});var _h="",_l=false;function _m(w){var e=document.documentElement;e.style.width=w+"px";return Math.max(e.scrollHeight,document.body.scrollHeight);}function _r(){var b=document.body,x,y,l,n,k;if(!b||!b.offsetWidth)return;x=window.scrollX;y=window.scrollY;l=document.readyState==="complete";n=[400,640,960].map(_m);document.documentElement.style.width="";if(window.scrollX!==x||window.scrollY!==y)window.scrollTo(x,y);k=n+"|"+l;if(k===_h)return;_h=k;_l=l;window.parent.postMessage({__voxroxMailFrameHeight:true,heights:n,loaded:l},"*");}function _t(d,s){_r();if(!_l&&s<4800)setTimeout(_t,d,Math.min(d*2,320),s+d);}window.addEventListener("DOMContentLoaded",function(){_t(10,0);if(window.ResizeObserver)new ResizeObserver(_r).observe(document.documentElement);});window.addEventListener("load",function(){_t(10,0);});';
 
 /** Base64 SHA-256 of MAIL_FRAME_SCRIPT — asserted in mailFrame.test.ts. */
-export const MAIL_FRAME_SCRIPT_SHA256 = '6Q3oScnh3MImVwj5tDRFi2F4sKYe8/KSGdBt/SKhsfI=';
+export const MAIL_FRAME_SCRIPT_SHA256 = '0/AAvk23Eqzekgxvsict0eYim2z4myxR2PZBxpFxNFg=';
 
 /**
  * Base stylesheet for the mail body, one per text-size step. The sanitizer
@@ -118,9 +122,14 @@ export const MAIL_FRAME_SCRIPT_SHA256 = '6Q3oScnh3MImVwj5tDRFi2F4sKYe8/KSGdBt/SK
  * style sets the frame's root to the app's value for its step and the body to
  * 0.875rem, which is the 14px the medium step always had. A frame carries one
  * of them, and its CSP admits that one only.
+ *
+ * The print rule keeps the scrollbar off the paper. A message longer than its
+ * pane has one on screen and brought it to the print, where it took 15 pixels
+ * from every line. The text wrapped into more lines than were measured for it,
+ * so it still overflowed and the scrollbar stayed: the last lines were lost.
  */
 const frameStyle = (rootFontSize: string) =>
-	`:root{color-scheme:light;font-size:${rootFontSize}}body{margin:12px;background:#ffffff;color:#0b1219;font-family:system-ui,sans-serif;font-size:0.875rem;line-height:1.6;overflow-wrap:break-word}a{color:#00566b}img{max-width:100%;height:auto}table{max-width:100%;border-collapse:collapse}blockquote{margin:8px 0 8px 4px;padding-left:12px;border-left:3px solid #dae0e8;color:#4b5763}pre{white-space:pre-wrap}`;
+	`:root{color-scheme:light;font-size:${rootFontSize}}body{margin:12px;background:#ffffff;color:#0b1219;font-family:system-ui,sans-serif;font-size:0.875rem;line-height:1.6;overflow-wrap:break-word}a{color:#00566b}img{max-width:100%;height:auto}table{max-width:100%;border-collapse:collapse}blockquote{margin:8px 0 8px 4px;padding-left:12px;border-left:3px solid #dae0e8;color:#4b5763}pre{white-space:pre-wrap}@media print{html{overflow:hidden}}`;
 
 export const MAIL_FRAME_STYLE: Record<TextSize, string> = {
 	small: frameStyle(ROOT_FONT_SIZE.small),
@@ -130,9 +139,9 @@ export const MAIL_FRAME_STYLE: Record<TextSize, string> = {
 
 /** Base64 SHA-256 of each MAIL_FRAME_STYLE — asserted in mailFrame.test.ts. */
 export const MAIL_FRAME_STYLE_SHA256: Record<TextSize, string> = {
-	small: 'ueGVO8AfCm5f4wkhfnmw8f52sqx9b4Qa4xbAvOCMGr0=',
-	medium: 'STU7Z4JM4ZeUyDnrHFfChrf7wAdWiJ6apTSwX2R1kwc=',
-	large: 'kLNfSCLg+fy4B3SDXwsRtS1cGcrrUKOb70fhhzVMcuM='
+	small: 'J4aX3ryRjIDQw3ulTuLtJ4K6qIbHik8Of0JvdYIvHOE=',
+	medium: 'lmLMO2umoLVgm6bkski3atSFOCbsBGUR+x4UTBxyw6k=',
+	large: 'eXvDNItJ3Mh3HtpM1cWHuNosmDKWNa1rssnB+jd9jXE='
 };
 
 /**
@@ -268,6 +277,17 @@ export function isMailFrameLinkMessage(data: unknown): data is MailFrameLinkMess
 export const MAX_MAIL_FRAME_PRINT_HEIGHT = 20_000;
 
 /**
+ * The widths a message body has on paper, in CSS pixels. The parent cannot know
+ * the paper before the print dialog opens, and nothing can be measured once it
+ * has, so the body gets one of these widths and the height measured at it. Which
+ * one is up to the print rules in app.css, by the width of the paper: the first
+ * for A5 or an enlarged print, the second for A4 and Letter, the third for the
+ * same on their side. MAIL_FRAME_SCRIPT repeats the numbers, since it is pinned
+ * by its bytes, and so does app.css; mailFrame.test.ts holds the three together.
+ */
+export const MAIL_FRAME_PRINT_WIDTHS = [400, 640, 960] as const;
+
+/**
  * Shape of the message the frame forwarder posts once it has measured itself.
  *
  * The frame is the only thing that can measure it: the sandbox is opaque-origin
@@ -279,14 +299,23 @@ export const MAX_MAIL_FRAME_PRINT_HEIGHT = 20_000;
  */
 export interface MailFrameHeightMessage {
 	__voxroxMailFrameHeight: true;
-	height: number;
+	/** One per MAIL_FRAME_PRINT_WIDTHS, in that order. */
+	heights: number[];
+	/** False while something in the document, an image, is still on its way. */
+	loaded: boolean;
 }
 
 /** Narrowing guard for an untrusted `MessageEvent.data`. */
 export function isMailFrameHeightMessage(data: unknown): data is MailFrameHeightMessage {
 	if (typeof data !== 'object' || data === null) return false;
 	const d = data as Record<string, unknown>;
-	return d.__voxroxMailFrameHeight === true && typeof d.height === 'number';
+	return (
+		d.__voxroxMailFrameHeight === true &&
+		typeof d.loaded === 'boolean' &&
+		Array.isArray(d.heights) &&
+		d.heights.length === MAIL_FRAME_PRINT_WIDTHS.length &&
+		d.heights.every((height) => typeof height === 'number')
+	);
 }
 
 /**
@@ -299,28 +328,38 @@ export function clampMailFramePrintHeight(height: number): number {
 	return Math.min(Math.round(height), MAX_MAIL_FRAME_PRINT_HEIGHT);
 }
 
-/** A frame height, and the document it was measured on. */
-export interface MailFramePrintHeight {
+/** The heights of a frame's document, and the document they were measured on. */
+export interface MailFramePrintHeights {
 	srcdoc: string;
-	height: number;
+	/** One per MAIL_FRAME_PRINT_WIDTHS, clamped. */
+	heights: number[];
 }
 
 /** Nothing measured yet. */
-export const NO_MAIL_FRAME_PRINT_HEIGHT: MailFramePrintHeight = { srcdoc: '', height: 0 };
+export const NO_MAIL_FRAME_PRINT_HEIGHTS: MailFramePrintHeights = { srcdoc: '', heights: [] };
 
 /**
- * The height to give the frame for this print, or 0 for "keep the one it has".
+ * The style properties that give the frame its size on paper, by name, or null
+ * for "keep the one it has". app.css reads them (`iframe[data-print-measured]`).
  *
  * A measurement belongs to the document it was taken on, and the frame gets a
  * new one whenever the remote images are loaded or the text size changes — the
  * element is reused, so nothing else marks the change. The new document
- * reports its own height only once it has loaded, and a print started in that
- * gap would otherwise stretch the new body to the previous document's height:
+ * reports its own heights only once it has been parsed, and a print started in
+ * that gap would otherwise stretch the new body to the previous document's:
  * blank sheets when it is shorter, and, when it is the longer of the two, the
  * clipped print this whole path exists to prevent.
  */
-export function printHeightFor(measured: MailFramePrintHeight, srcdoc: string): number {
-	return measured.height > 0 && measured.srcdoc === srcdoc ? measured.height : 0;
+export function printHeightProperties(
+	measured: MailFramePrintHeights,
+	srcdoc: string
+): Array<[name: string, value: string]> | null {
+	if (measured.srcdoc !== srcdoc || measured.heights.length === 0) return null;
+	if (measured.heights.some((height) => height <= 0)) return null;
+	return MAIL_FRAME_PRINT_WIDTHS.map((width, i) => [
+		`--mail-print-height-${width}`,
+		`${measured.heights[i]}px`
+	]);
 }
 
 /**

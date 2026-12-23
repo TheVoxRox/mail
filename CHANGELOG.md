@@ -19,6 +19,18 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+### Repo
+
+- CI runs every Rust unit test of the shell that Linux can compile, where it ran
+  the log redactor's alone. Among them is the one that keeps the webview's
+  network error reports off (F9), which until now failed only on a developer's
+  machine (#1191).
+- The release decision for `v0.2.3-beta.1`: §9 of the 2026-12-23 candidate sheet and
+  the release notes, with the signed build and its smoke linked and what nobody has
+  seen or heard yet named (#1200).
+
+## [0.2.3-beta.1] - 2026-12-23
+
 ### Backend
 
 - New mail in the Inbox is downloaded and announced within about half a
@@ -108,6 +120,16 @@ Entries before 2026-09-17 predate that split and are left as written.
   **Ctrl+.** in the body moves on by one message, as it does elsewhere
   (docs/DECISIONS.md, "The app's own policy admits what the message body needs";
   content rendering audit 2.10, F7) (#1184).
+- A long message prints whole on A4, whatever the width of the reading pane. It
+  was measured as wide as it is on screen and printed as wide as the paper, so
+  from an ordinary window Ctrl+P left out the end, and nothing said so: a fifth of
+  a message of sixty paragraphs, more from a wider window. A narrow pane added
+  blank sheets instead. The message is now measured at the width it gets on
+  paper, and prints without the scrollbar that narrowed its lines there, for A4,
+  Letter, A5, the same on their side and an enlarged print. Three more prints that
+  lost their end do not: ticked messages made of large images,
+  messages of a sender whose images always load, and a message with an image that
+  never arrives (content rendering audit 2.20 and 2.22) (#1196, #1198).
 - Printing ticked messages no longer now and then waits five seconds and then
   cuts a long message off. The sheet waits for each message to say how tall it
   is, and a message could be asked before the browser had given it any width: it
@@ -228,6 +250,18 @@ Entries before 2026-09-17 predate that split and are left as written.
   release stalls there no way to receive the fix but a manual download. Now
   the error screen comes with **Zkusit znovu**, **Restartovat službu pošty**
   and **Zkontrolovat aktualizace**, and the startup update check runs (#1171).
+- **Ctrl+.** and **Ctrl+,** in an open message open the next and the previous
+  one, as in Outlook. Going on to the next message took Escape, an arrow in
+  the list and Enter. The reading cursor lands in the new message's body and a
+  screen reader is told its subject, since the row that would have said it was
+  never visited. The order is the list's: the keys turn its page when the open
+  message is at the edge, go through an expanded conversation message by
+  message, and take a collapsed one as its newest message. At the end of the
+  list, or when the open message is not in it, they say so. The list beside a
+  reading pane follows, so Tab goes back to the row of the message being read.
+  They are listed in **Klávesové zkratky**. In a message opened from search
+  results they do nothing, like the other keys for an open message
+  (#1178).
 
 ### Tauri / Release
 
@@ -275,24 +309,82 @@ Entries before 2026-09-17 predate that split and are left as written.
   landing is said once. The cost is a tree kept current for users without a
   screen reader too (docs/DECISIONS.md, "The webview builds its accessibility
   tree from the start") (#1167, #1168).
-- **Ctrl+.** and **Ctrl+,** in an open message open the next and the previous
-  one, as in Outlook. Going on to the next message took Escape, an arrow in
-  the list and Enter. The reading cursor lands in the new message's body and a
-  screen reader is told its subject, since the row that would have said it was
-  never visited. The order is the list's: the keys turn its page when the open
-  message is at the edge, go through an expanded conversation message by
-  message, and take a collapsed one as its newest message. At the end of the
-  list, or when the open message is not in it, they say so. The list beside a
-  reading pane follows, so Tab goes back to the row of the message being read.
-  They are listed in **Klávesové zkratky**. In a message opened from search
-  results they do nothing, like the other keys for an open message.
+
+### Migrations
+
+- `V5__Idle_watch_crash_guard` runs once, on the first start after the update.
+  It adds two columns to `accounts`, `idle_started_at` and `idle_crashes`, the
+  guard that stops watching an account's Inbox when its server keeps ending the
+  mail service (#971). Nothing stored is rewritten. Before the migration runs,
+  the backend writes `db/mail.db.backup-pre-v0.2.3-beta.1`; a start that fails,
+  or data that looks wrong afterwards, is recovered from that backup as
+  [OPERATIONS.md](backend/OPERATIONS.md) "Update troubleshooting" describes.
+  The updater and the installer refuse a downgrade, so the way back from a
+  faulty build is a newer one, not 0.2.2. An installation older than
+  0.2.2-beta.3, 0.2.1 among them, runs `V4__Message_protection` first, one older
+  than 0.2.2-beta.2 `V3__Pending_server_writes` before that, and one older than
+  0.2.1-beta.2 `V2__Fold_keys_and_strip_text` before both.
+
+### Known issues
+
+Reconciled with §9 of the 2026-12-23 candidate sheet, per
+[RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. Three are named here for
+the first time, and the three of 0.2.2 remain:
+
+- **A printed message can be cut when the window is out of sight** as the print
+  starts, minimized for one, and one longer than about twenty sheets is cut there.
+- **The last line of a printed message can lose the lower part of its letters**
+  with large text and Windows scaling of 125 to 175 percent: about one print in
+  eighty in tests, and rarely the whole line.
+- **A table wider than the paper prints without its columns on the right.** On
+  screen the message scrolls to them; paper turned on its side takes more of them.
+- **A transient IMAP hiccup, `failed to create new store connection`, appears
+  in the log a couple of times a day.** A bounded retry with backoff recovers it
+  on the next attempt.
+- **Google sign-in works only for accounts on the test list.** The OAuth
+  consent screen stays in `Testing`.
+- **A hostile mail server can still run the mail service out of memory when
+  two such accounts sync at once.** What one account keeps is bounded by an
+  account budget, so a single hostile server costs only its own account. Three
+  restarts in a row still pause that account's sync.
+
+### Manual steps
+
+- **For the user:** an installation switched to the beta channel, on any release
+  from 0.2.0-beta.2 to 0.2.2, takes this release through the updater; the stable
+  channel stays on 0.2.2. An installation of 0.1.0 or 0.2.0-beta.1 trusts only the
+  retired signing key and installs this release by hand: run its installer over
+  the existing installation, which keeps mail, accounts and settings. The first
+  start runs the migration above.
+- **For the operator:** voxrox.org already carries the privacy policy of
+  this release, the version of 2026-12-19. What the message body does under the app's
+  own content policy (#1184 to #1186) and printing (#1188, #1190,
+  #1196, #1198) have never run
+  in an installed build; try them on the candidate: Delete and Escape, a link and
+  **Načíst obrázky** with the reading cursor in a message, and a long message
+  printed. Not heard with a screen reader yet: **Ctrl+.** and **Ctrl+,** (#1178).
 
 ### Repo
 
-- CI runs every Rust unit test of the shell that Linux can compile, where it ran
-  the log redactor's alone. Among them is the one that keeps the webview's
-  network error reports off (F9), which until now failed only on a developer's
-  machine (#1191).
+- The independent pass over the last print fix (#1198): content rendering audit 2.23 is
+  re-verified against `b38bf23a`, clearing its acknowledgement. No security finding, and
+  a long message keeps its last lines. With large text at a display scale of 125 to 175
+  percent about one print in eighty still has its last line cut into, recorded and open.
+  The blank body of a ticked message has its cause: it comes from how the prints were
+  measured, and the real print preview had the body every time (#1199).
+- The independent pass over the fix of a long print (#1196): content rendering audit
+  2.21 and updater audit 1.44 are re-verified against `469ed45f`, clearing both
+  acknowledgements. No security finding, but the fix holds only in part: a long
+  message of ordinary text still prints without its last lines, and a ticked one on
+  A4 and Letter does so since that fix. It is recorded with a candidate (#1197), and fixed with
+  it in #1198. The e2e tests of printing now show the scrollbars and print prose,
+  without which they could not see it.
+- The independent pass over the rest of the fix of a print cut short (#1190):
+  content rendering audit 2.19 and updater audit 1.42 are re-verified against
+  `1daae33c`, clearing both acknowledgements. No security finding, and the fix
+  holds. Two older defects of printing are recorded and not fixed: an open message
+  loses its end on A4 when the reading pane is wider than the paper, and a body that
+  never measures itself prints cut (#1193).
 - The independent pass over the fix of a print cut short (#1188): content
   rendering audit 2.17 and updater audit 1.40 are re-verified against `2a79678f`,
   clearing both acknowledgements. No security finding. One claim is corrected: a
@@ -447,6 +539,8 @@ Entries before 2026-09-17 predate that split and are left as written.
   which the updater audit covers, and is acknowledged in its ledger. The switch
   changes how the page is exposed to assistive technologies; no update check,
   channel, signature or install path moves (#1168).
+- The `0.2.3-beta.1` cut: the version in the seven files `bump:version` writes,
+  and the 2026-12-23 candidate sheet with §0 to §2 ticked (#1195).
 
 ## [0.2.2] - 2026-12-15
 
