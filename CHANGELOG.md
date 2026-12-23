@@ -298,6 +298,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over the fix of a long print (#1196): content rendering audit
+  2.21 and updater audit 1.44 are re-verified against `469ed45f`, clearing both
+  acknowledgements. No security finding, but the fix holds only in part: a long
+  message of ordinary text still prints without its last lines, and a ticked one on
+  A4 and Letter does so since that fix. It is recorded with a candidate and not
+  fixed (#1197).
 - The independent pass over the rest of the fix of a print cut short (#1190):
   content rendering audit 2.19 and updater audit 1.42 are re-verified against
   `1daae33c`, clearing both acknowledgements. No security finding, and the fix
