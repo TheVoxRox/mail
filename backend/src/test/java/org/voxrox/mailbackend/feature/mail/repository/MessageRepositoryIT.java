@@ -767,6 +767,24 @@ class MessageRepositoryIT {
         assertThat(pendingMoves.deleteRefused(account.getId(), "INBOX", List.of(7L))).isOne();
     }
 
+    @Test
+    @DisplayName("Emptying a folder spares a waiting and a refused move out of it, under its own UIDVALIDITY, and no delete")
+    void theEmptyingSparesMovesOutOfTheFolder() {
+        AccountEntity account = newAccount("moved-out@example.com");
+        MessageEntity waiting = newMessage(account, 7L, "<mo7@example.com>", null, "T-mo7", "<mo7@example.com>");
+        MessageEntity refused = newMessage(account, 8L, "<mo8@example.com>", null, "T-mo8", "<mo8@example.com>");
+        MessageEntity purged = newMessage(account, 9L, "<mo9@example.com>", null, "T-mo9", "<mo9@example.com>");
+        pendingMoves.recordMove(waiting.getStableId(), "Archive");
+        pendingMoves.recordMove(refused.getStableId(), "Archive");
+        pendingMoves.recordPurge(purged.getStableId());
+        pendingMoves.markRefused(
+                pendingMoves.findWaitingOfUid(account.getId(), "INBOX", refused.getUid()).getFirst().getId());
+
+        assertThat(pendingMoves.findUidsMovedOut(account.getId(), "INBOX", 1L)).containsExactlyInAnyOrder(7L, 8L);
+        assertThat(pendingMoves.findUidsMovedOut(account.getId(), "INBOX", 2L)).as("another UIDVALIDITY").isEmpty();
+        assertThat(pendingMoves.findUidsMovedOut(account.getId(), "Archive", 1L)).as("the target").isEmpty();
+    }
+
     /*
      * The local half of emptying a folder (#1078), as MessageService.deleteEmptied
      * composes it: the server has removed what the folder held below the bound.

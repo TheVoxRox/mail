@@ -107,6 +107,17 @@ public interface PendingServerMoveRepository extends JpaRepository<PendingServer
     List<Long> findRefusedUids(@Param("accId") Long accountId, @Param("folder") String folderName,
             @Param("uidValidity") long uidValidity);
 
+    /**
+     * The messages the user moved out of the folder that may still be in it on the
+     * server: the move waits, or the server refused it and the folder's next sync
+     * is to bring the message back. Emptying the folder leaves them alone. A delete
+     * inside the folder is not among them, since emptying carries it out.
+     */
+    @Query("SELECT p.uid FROM PendingServerMoveEntity p WHERE p.accountId = :accId AND p.folderName = :folder "
+            + "AND p.uidValidity = :uidValidity AND p.targetFolder IS NOT NULL")
+    List<Long> findUidsMovedOut(@Param("accId") Long accountId, @Param("folder") String folderName,
+            @Param("uidValidity") long uidValidity);
+
     /*
      * The server said no. Kept, not deleted: the folder's next sync downloads the
      * message back, and only then is the row deleted.

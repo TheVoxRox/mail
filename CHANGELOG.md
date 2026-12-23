@@ -19,6 +19,16 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+### Backend
+
+- Emptying the trash or the junk folder no longer deletes a message the user had
+  moved out of it when the mail server refused the move, for example because
+  another program had deleted the target folder. Such a message is still in the
+  trash on the server and comes back to the list with the next sync, but until
+  then it is not on screen, so emptying the trash deleted it for good without a
+  word. It has been so since the emptying came in, in 0.2.2 (IMAP/SMTP audit 2.15,
+  finding B1-31).
+
 ### Repo
 
 - CI runs every Rust unit test of the shell that Linux can compile, where it ran

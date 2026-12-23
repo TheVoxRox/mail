@@ -37,7 +37,9 @@ import org.voxrox.mailbackend.feature.account.service.AccountService;
 import org.voxrox.mailbackend.feature.mail.dto.EmptyFolderRequest;
 import org.voxrox.mailbackend.feature.mail.dto.EmptyFolderResponse;
 import org.voxrox.mailbackend.feature.mail.dto.FolderEmptyPreviewResponse;
+import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 
 import com.icegreen.greenmail.junit5.GreenMailExtension;
 import com.icegreen.greenmail.util.ServerSetup;
@@ -74,6 +76,8 @@ class EmptyFolderGreenMailIT {
     private static final String INBOX = "INBOX";
     private static final String TRASH = "Trash";
     private static final String JUNK = "Junk";
+    /** Where a message is moved from the trash, until another client deletes it. */
+    private static final String TARGET = "Target";
 
     /** Arrives after the preview, so the emptying leaves it. */
     private static final String ARRIVED_SINCE = "Arrived after the preview";
@@ -119,6 +123,12 @@ class EmptyFolderGreenMailIT {
     private MailSyncService mailSyncService;
     @Autowired
     private MessageRepository messageRepository;
+    @Autowired
+    private MessageService messageService;
+    @Autowired
+    private ImapActionService imapActionService;
+    @Autowired
+    private PendingServerMoveRepository pendingMoves;
 
     private AccountEntity account;
 
@@ -133,7 +143,7 @@ class EmptyFolderGreenMailIT {
             return accountRepository.findByEmail(EMAIL).orElseThrow();
         });
         withStore(store -> {
-            for (String name : List.of(TRASH, JUNK)) {
+            for (String name : List.of(TRASH, JUNK, TARGET)) {
                 Folder folder = store.getFolder(name);
                 if (!folder.exists()) {
                     folder.create(Folder.HOLDS_MESSAGES);
@@ -191,6 +201,30 @@ class EmptyFolderGreenMailIT {
         assertThat(subjectsIn(TRASH)).isEmpty();
     }
 
+    /*
+     * The user took the message out of the trash, and the server said no: it is
+     * still in the trash there, is not on screen, and is to come back. Emptying the
+     * trash before it does would destroy a message the user asked to keep.
+     */
+    @Test
+    @DisplayName("Emptying the trash keeps a message whose move out of it the server refused, and the next sync brings it back")
+    void keepsAMessageWhoseMoveOutWasRefused() throws Exception {
+        moveOutToAFolderThatIsGone("Taken out of the trash");
+        imapActionService.replayPendingMoves(account.getId(), TRASH);
+        assertThat(pendingMoves.countWaiting(account.getId(), TRASH)).as("the server has refused the move").isZero();
+
+        assertEmptyingKeeps("Taken out of the trash");
+    }
+
+    @Test
+    @DisplayName("Emptying the trash keeps a message whose move the server refuses as the emptying begins")
+    void keepsAMessageWhoseMoveIsRefusedByTheEmptyingsOwnReplay() throws Exception {
+        moveOutToAFolderThatIsGone("Taken out of the trash");
+        assertThat(pendingMoves.countWaiting(account.getId(), TRASH)).as("the move still waits").isOne();
+
+        assertEmptyingKeeps("Taken out of the trash");
+    }
+
     @Test
     @DisplayName("The inbox cannot be emptied, and keeps its mail")
     void refusesTheInbox() throws Exception {
@@ -229,6 +263,39 @@ class EmptyFolderGreenMailIT {
         assertThat(subjectsIn(folderName)).as("left on the server").containsExactly(ARRIVED_SINCE);
         assertThat(messageRepository.countByAccountIdAndFolderName(account.getId(), folderName)).as("rows left here")
                 .isZero();
+    }
+
+    /**
+     * Mirrors a trash of the message and one more, then moves the message to a
+     * folder another client has deleted meanwhile. The move is only recorded here.
+     */
+    private void moveOutToAFolderThatIsGone(String subject) throws Exception {
+        append(TRASH, subject, "Thrown away");
+        mirrorTheAccount();
+        withStore(store -> store.getFolder(TARGET).delete(false));
+        messageService.deleteByUser(rowsIn(TRASH).stream().filter(row -> subject.equals(row.getSubject())).findFirst()
+                .orElseThrow().getStableId(), TARGET);
+    }
+
+    /** Empties the trash, which leaves the message alone, there and then here. */
+    private void assertEmptyingKeeps(String subject) throws Exception {
+        FolderEmptyPreviewResponse preview = mailFacade.previewEmptyFolder(account.getId(), TRASH);
+        append(TRASH, ARRIVED_SINCE);
+        EmptyFolderResponse response = mailFacade.emptyFolder(account.getId(),
+                new EmptyFolderRequest(TRASH, preview.uidValidity(), preview.uidNext()));
+
+        assertThat(subjectsIn(TRASH)).as("left on the server").containsExactly(subject, ARRIVED_SINCE);
+        assertThat(response.removed()).isEqualTo(1);
+        assertThat(rowsIn(TRASH)).as("on screen before the next sync").isEmpty();
+
+        mirrorTheAccount();
+        assertThat(rowsIn(TRASH)).as("on screen after the next sync").extracting(MessageEntity::getSubject)
+                .containsExactlyInAnyOrder(subject, ARRIVED_SINCE);
+        assertThat(pendingMoves.findAll()).as("the refused move is settled").isEmpty();
+    }
+
+    private List<MessageEntity> rowsIn(String folderName) {
+        return messageRepository.findAll().stream().filter(row -> folderName.equals(row.getFolderName())).toList();
     }
 
     /** The account's pass, which records the folders' roles and mirrors them. */

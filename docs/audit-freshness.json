@@ -47,5 +47,16 @@
     "",
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
-  ]
+  ],
+  "docs/IMAP_SMTP_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "3938de39f8267acf9a4690bce59ba217b67680ad"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-23",
+        "note": "Emptying the trash or the junk folder leaves alone a message whose move out of it the server refused (B1-31, section 4af). ImapActionService.emptyChunk spares every UID PendingServerMoveRepository.findUidsMovedOut names, waiting or refused, to the end of the emptying, and waitingMoveUids is gone. The role check, the bounds of the preview, the size of a share and the expunge are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.15)."
+      }
+    ]
+  }
 }

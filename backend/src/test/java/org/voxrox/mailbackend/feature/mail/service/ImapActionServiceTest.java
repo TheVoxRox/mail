@@ -1141,17 +1141,15 @@ class ImapActionServiceTest {
 
         /*
          * The move's record already deleted the row, and the move is the user's later
-         * word on that message. A delete inside the folder that still waits is what
-         * emptying does anyway.
+         * word on that message, whether it waits or the server refused it. Which
+         * records those are, the repository's own test says.
          */
         @Test
-        @DisplayName("Leaves out a message whose move out of the folder still waits, and removes one whose delete waits")
-        void leavesOutAWaitingMove() throws Exception {
+        @DisplayName("Leaves out a message the user moved out of the folder that is still in it")
+        void leavesOutAMessageMovedOut() throws Exception {
             selectionsHold(new long[]{10, 11});
             advertises(folder, "UIDPLUS");
-            when(pendingMoves.findWaiting(ACCOUNT_ID, TRASH))
-                    .thenReturn(List.of(new PendingServerMoveEntity(1L, ACCOUNT_ID, TRASH, UID_VALIDITY, 10L, "INBOX"),
-                            new PendingServerMoveEntity(2L, ACCOUNT_ID, TRASH, UID_VALIDITY, 11L, null)));
+            when(pendingMoves.findUidsMovedOut(ACCOUNT_ID, TRASH, UID_VALIDITY)).thenReturn(List.of(10L));
 
             ImapActionService.EmptiedFolder emptied = service.emptyFolder(ACCOUNT_ID, TRASH, UID_VALIDITY, UID_NEXT);
 
@@ -1338,23 +1336,24 @@ class ImapActionServiceTest {
         }
 
         /*
-         * A move the server refused after a share spared its message: the message stays
-         * at the front of the folder, below UIDs already removed, and is the emptying's
-         * to remove after all.
+         * Between two shares a sync can bring the message of a refused move back and
+         * delete its record. The user took it out of the folder before the emptying was
+         * confirmed, so it stays, at the front of the folder and below UIDs already
+         * removed.
          */
         @Test
-        @DisplayName("Removes a message an earlier share spared for a move the server then refused")
-        void removesASparedMessageOnceItsMoveNoLongerWaits() throws Exception {
+        @DisplayName("Keeps a message an earlier share spared, although its move no longer has a record")
+        void keepsASparedMessageOnceItsMoveHasNoRecord() throws Exception {
             int chunk = ImapActionService.MAX_EMPTY_CHUNK;
             selectionsHold(LongStream.rangeClosed(1, chunk + 2L).toArray(), new long[]{1, chunk + 2L});
             advertises(folder, "UIDPLUS");
-            when(pendingMoves.findWaiting(ACCOUNT_ID, TRASH))
-                    .thenReturn(List.of(new PendingServerMoveEntity(1L, ACCOUNT_ID, TRASH, UID_VALIDITY, 1L, "INBOX")))
+            when(pendingMoves.findUidsMovedOut(ACCOUNT_ID, TRASH, UID_VALIDITY)).thenReturn(List.of(1L))
                     .thenReturn(List.of());
 
             ImapActionService.EmptiedFolder emptied = service.emptyFolder(ACCOUNT_ID, TRASH, UID_VALIDITY, 3L * chunk);
 
-            assertThat(emptied.removed()).isEqualTo(chunk + 2);
+            assertThat(emptied.removed()).isEqualTo(chunk + 1);
+            assertThat(expunged).doesNotContain(byUid.get(1L));
             verify(messageService).deleteEmptied(ACCOUNT_ID, TRASH, UID_VALIDITY, 3L * chunk);
         }
 
