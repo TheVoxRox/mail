@@ -31,6 +31,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- An independent pass over the fix of B1-31 (IMAP/SMTP audit 2.16, #1201) reopens
+  it: emptying the trash still deletes a message whose move out of it the server
+  refused when a sync has just dropped the record of that move, for example one
+  that ran right before the emptying. The fix is described, not made.
 - CI runs every Rust unit test of the shell that Linux can compile, where it ran
   the log redactor's alone. Among them is the one that keeps the webview's
   network error reports off (F9), which until now failed only on a developer's
