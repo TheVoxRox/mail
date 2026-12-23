@@ -596,6 +596,10 @@ name, and deletes it. Each item names its folder. The palette has the same four.
   and Gmail's All Mail, Starred and Important, are refused.
 - **A folder with subfolders is not deleted.** Servers differ on what happens to
   them, so the user deletes them first.
+- **A refused move stops the delete once.** Nothing says so when the server refuses
+  a move, so the answer to the delete does, and the next try goes through once the
+  message is back in the list. Emptying a folder leaves such a message in it once
+  instead. A notice at the refusal itself would replace both.
 - **A delete is for good**, and the confirmation says how many messages go.
   Moving the folder to the trash, as Outlook does, would leave a folder inside
   the trash, which emptying the trash does not remove. On Gmail the messages stay

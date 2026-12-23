@@ -28,10 +28,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   palette offers the same. A renamed folder keeps its downloaded mail. Before
   deleting, the app says how many messages go with the folder, and it deletes
   nothing when the folder changed in the meantime, has folders inside it, or a
-  message is still being moved out of it or is coming back because the server
-  refused the move. The system folders cannot be renamed or deleted, nor can a
+  message is still being moved out of it. When the server had refused such a move, the
+  first delete is refused and says that the message is still in the folder; the next
+  one goes through. The system folders cannot be renamed or deleted, nor can a
   folder that holds one be renamed (docs/DECISIONS.md, "The folders are changed from one menu in the
-  mail pane"; IMAP/SMTP audit 2.24, API surface audit 1.47) (#973).
+  mail pane"; IMAP/SMTP audit 2.26, API surface audit 1.47) (#973).
 - Emptying the trash or the junk folder no longer deletes a message the user had
   moved out of it when the mail server refused the move, for example because
   another program had deleted the target folder. Such a message is still in the
@@ -58,7 +59,8 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The pass over the second fix of B1-31 for the delete of a folder: IMAP/SMTP audit
   2.25. Every way the pass before it found is closed. The finding stays open in a
   narrower shape: a message whose move the server refused can come back to a page of the
-  list the user is not on, and then goes with the folder without a word (#1194).
+  list the user is not on, and then goes with the folder without a word. Fixed since
+  (IMAP/SMTP audit 2.26), and waiting for a pass over that fix (#1194).
 - The pass over the fixes to the folder changes (#973): IMAP/SMTP audit 2.23 and API
   surface audit 1.47. The rename beside a system folder (A11) is confirmed fixed. The loss
   of a message whose move the server refused (B1-31, Medium) was reopened: a sync between

@@ -50,7 +50,7 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "746a0b4362082d572bffcaf8f09c498ff4cdddb4",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "b0675bccdfcf2b2712ea4cb1e5337c167ebc93fe",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "7ded0737f626e468eb72c943890f96591127eefb",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/FolderSyncStateRepository.java": "c72095fd00503266677658947b5e014ba4b3161e"
     },
@@ -78,6 +78,10 @@
       {
         "date": "2026-12-23",
         "note": "B1-31 closed in the way the pass of 2.18 left open. New: RefusedMoves, which keeps what the user has been told of. MessageDownloader no longer settles a refused move by its message's return, MailSyncService announces what a backfill brought back without settling it, ImapActionService asks RefusedMoves, before anything else, what an emptying may take and tells it afterwards, MailFacade starts the sync that shows what was left. Every changed line was read, by the session that wrote it. Verdict unchanged (2.19)."
+      },
+      {
+        "date": "2026-12-23",
+        "note": "B1-31 closed for the delete of a folder in the shape the pass of 2.25 left open. FolderManagementService asks RefusedMoves, before anything else, which refused moves the user has been told of, refuses the delete for every other and tells them by that answer. RefusedMoves is that of 2.19; PendingServerMoveRepository loses countRefusedMovesOut. The sync, the emptying and the rename are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.26)."
       }
     ]
   },
