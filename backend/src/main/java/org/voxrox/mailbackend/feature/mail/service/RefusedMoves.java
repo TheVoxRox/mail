@@ -84,16 +84,9 @@ public class RefusedMoves {
                 .anyMatch(move -> move.getTargetFolder() != null && !seen.contains(move.getId()));
     }
 
-    /**
-     * The folder has been left with the messages of every refused move out of it,
-     * or the user has just been told of them.
-     *
-     * @return whether there are any
-     */
-    boolean tell(Long accountId, String folderName) {
-        List<PendingServerMoveEntity> refused = pendingMoves.findRefused(accountId, folderName);
-        refused.forEach(move -> told.add(move.getId()));
-        return !refused.isEmpty();
+    /** The user is being told of every refused move out of the folder. */
+    void tell(Long accountId, String folderName) {
+        pendingMoves.findRefused(accountId, folderName).forEach(move -> told.add(move.getId()));
     }
 
     /**

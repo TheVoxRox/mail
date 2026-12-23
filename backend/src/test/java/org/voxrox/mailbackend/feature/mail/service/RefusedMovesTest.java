@@ -39,7 +39,7 @@ class RefusedMovesTest {
     void sparesUntilToldAndBack() {
         assertThat(spared()).as("nobody told").containsExactlyInAnyOrder(10L, 11L, 12L);
 
-        assertThat(refusedMoves.tell(ACCOUNT_ID, TRASH)).isTrue();
+        refusedMoves.tell(ACCOUNT_ID, TRASH);
 
         assertThat(spared()).as("told; 11 is not back, 12 waits").containsExactlyInAnyOrder(11L, 12L);
     }
@@ -67,11 +67,13 @@ class RefusedMovesTest {
     }
 
     @Test
-    @DisplayName("Nothing refused, nothing to tell")
-    void nothingToTell() {
-        when(pendingMoves.findRefused(ACCOUNT_ID, TRASH)).thenReturn(List.of());
+    @DisplayName("Only a refused move the user has not seen the message of holds the folder, not a refused delete")
+    void whatIsUnseen() {
+        PendingServerMoveEntity purge = new PendingServerMoveEntity(3L, ACCOUNT_ID, TRASH, UID_VALIDITY, 13L, null);
+        when(pendingMoves.findRefused(ACCOUNT_ID, TRASH)).thenReturn(List.of(back, purge));
 
-        assertThat(refusedMoves.tell(ACCOUNT_ID, TRASH)).isFalse();
+        assertThat(refusedMoves.hasUnseen(ACCOUNT_ID, TRASH, Set.of())).isTrue();
+        assertThat(refusedMoves.hasUnseen(ACCOUNT_ID, TRASH, Set.of(back.getId()))).isFalse();
     }
 
     private Set<Long> spared() {
