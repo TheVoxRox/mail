@@ -471,9 +471,9 @@ Three choices the maintainer made on 2026-12-01:
   here for good, because the hole scan reaches only the inside of the window. A
   refused message below the oldest row is not downloaded, because a row below a
   gap would make the next hole scan download the whole gap. It is the older tail,
-  which the backfill and the lazy page fetch reach, and its record stays until
-  they do: without it, emptying the folder deleted a message the user had not seen
-  return (2026-12-23, IMAP/SMTP audit B1-31).
+  which the backfill and the lazy page fetch reach. The record stays even past the
+  return: without it, emptying the folder deleted a message the user believed moved
+  (2026-12-23, IMAP/SMTP audit B1-31; see the emptying below).
 - **The account's pass carries out the records of every folder, the user's own
   included.** The pass syncs only the folders with a role, so a move out of any
   other folder would wait until the user opened it again.
@@ -535,10 +535,12 @@ be emptied as one action on the whole folder. Three choices:
   it has. A failure therefore reaches the user at once and loses nothing, and
   the moves waiting to leave the folder are carried out first, so emptying
   never destroys a message the user moved out of it before it began. Neither does
-  it when the server refused that move: the message stays in the folder and comes
-  back to the list with a later sync, none of which settles its record while the
-  folder is being emptied (since 2026-12-23; until then the emptying deleted it,
-  IMAP/SMTP audit B1-31). A move
+  it when the server refused that move. The app showed the move as done and says
+  nothing of the refusal, so the emptying leaves that message in the folder
+  once, also when it is back in the list already: alone in an emptied folder it
+  is seen, and the next emptying takes it (since 2026-12-23; until then the
+  emptying deleted it, IMAP/SMTP audit B1-31). A notice at the refusal itself
+  would replace this. A move
   out of the folder while it is being emptied is refused, and the user makes
   it once the emptying ends: the audit pass of 2026-12-07 found that a move
   made while a share ran was expunged with the folder, and since

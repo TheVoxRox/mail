@@ -1,0 +1,86 @@
+package org.voxrox.mailbackend.feature.mail.service;
+
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Component;
+import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
+import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
+
+/**
+ * Whether the user can know that the server refused a move they made.
+ * <p>
+ * The app shows a move as done at once, and nothing says so when the server
+ * then refuses it: the message comes back to its folder with a later sync,
+ * wherever in the list that is. Emptying that folder deleted the message for
+ * good, together with what the user did throw away (audit B1-31). So the record
+ * of a refused move is kept past the message's return, and an emptying of the
+ * folder leaves the message where it is, once: it then stands alone in the
+ * folder the user emptied, which is what tells them. The next emptying takes
+ * it.
+ * <p>
+ * What has been told lives in memory. After a restart a message is left behind
+ * once more, which errs on the side of keeping it.
+ */
+@Component
+public class RefusedMoves {
+
+    private final PendingServerMoveRepository pendingMoves;
+
+    /** Ids of the records the user has been told of, by a folder left with them. */
+    private final Set<Long> told = ConcurrentHashMap.newKeySet();
+
+    public RefusedMoves(PendingServerMoveRepository pendingMoves) {
+        this.pendingMoves = pendingMoves;
+    }
+
+    /**
+     * The server refused this move. A record keeps its id when the user moves a
+     * message that came back once more, so what was told of the move before does
+     * not count for this one.
+     */
+    void refuse(Long moveId) {
+        told.remove(moveId);
+        pendingMoves.markRefused(moveId);
+    }
+
+    /**
+     * The messages an emptying of the folder leaves alone: each with a move out of
+     * the folder that waits, or that the server refused, unless the user was told
+     * of the refusal and the message is back in the list.
+     */
+    Set<Long> uidsToSpare(Long accountId, String folderName, long uidValidity) {
+        Set<Long> seen = pendingMoves.findRefusedWithRow(accountId, folderName).stream()
+                .filter(move -> move.getUidValidity() == uidValidity && told.contains(move.getId()))
+                .map(PendingServerMoveEntity::getUid).collect(Collectors.toSet());
+        return pendingMoves.findUidsMovedOut(accountId, folderName, uidValidity).stream()
+                .filter(uid -> !seen.contains(uid)).collect(Collectors.toSet());
+    }
+
+    /**
+     * The folder has been left with the messages of every refused move out of it.
+     *
+     * @return whether there are any
+     */
+    boolean tell(Long accountId, String folderName) {
+        List<PendingServerMoveEntity> refused = pendingMoves.findRefused(accountId, folderName);
+        refused.forEach(move -> told.add(move.getId()));
+        return !refused.isEmpty();
+    }
+
+    /**
+     * Whether the record of a refused move whose message has its row back has
+     * nothing left to do. A refused delete inside the folder never has: the user
+     * wanted that message gone, so an emptying may take it.
+     */
+    boolean isSettledByItsRow(PendingServerMoveEntity move) {
+        return move.getTargetFolder() == null || told.contains(move.getId());
+    }
+
+    /** The records are deleted. */
+    void forget(List<PendingServerMoveEntity> moves) {
+        moves.forEach(move -> told.remove(move.getId()));
+    }
+}

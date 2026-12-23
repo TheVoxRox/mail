@@ -763,7 +763,8 @@ class MessageRepositoryIT {
         assertThat(pendingMoves.findWaitingUids(account.getId(), "INBOX", 1L, List.of(7L))).as("after the refusal")
                 .isEmpty();
         assertThat(pendingMoves.countWaiting(account.getId(), "INBOX")).isZero();
-        assertThat(pendingMoves.findRefusedUids(account.getId(), "INBOX", 1L)).containsExactly(7L);
+        assertThat(pendingMoves.findRefused(account.getId(), "INBOX")).extracting(PendingServerMoveEntity::getUid)
+                .containsExactly(7L);
         assertThat(pendingMoves.deleteRefused(account.getId(), "INBOX", List.of(7L))).isOne();
     }
 
@@ -786,8 +787,8 @@ class MessageRepositoryIT {
     }
 
     @Test
-    @DisplayName("A refused move is settled once its message has a row again, under the same UIDVALIDITY, and not before")
-    void aRefusedMoveIsSettledByItsRow() {
+    @DisplayName("Of the refused moves those whose message has a row again are told apart, under the same UIDVALIDITY")
+    void refusedMovesWithTheirRowBack() {
         AccountEntity account = newAccount("settled@example.com");
         MessageEntity back = newMessage(account, 7L, "<st7@example.com>", null, "T-st7", "<st7@example.com>");
         MessageEntity missing = newMessage(account, 8L, "<st8@example.com>", null, "T-st8", "<st8@example.com>");
@@ -801,9 +802,14 @@ class MessageRepositoryIT {
         }
         messageRepository.deleteByStableId(missing.getStableId());
 
-        assertThat(pendingMoves.deleteRefusedWithRow(account.getId(), "INBOX", 2L)).as("another UIDVALIDITY").isZero();
-        assertThat(pendingMoves.deleteRefusedWithRow(account.getId(), "INBOX", 1L)).isOne();
-        assertThat(pendingMoves.findUidsMovedOut(account.getId(), "INBOX", 1L)).containsExactlyInAnyOrder(8L, 9L);
+        assertThat(pendingMoves.findRefused(account.getId(), "INBOX")).extracting(PendingServerMoveEntity::getUid)
+                .containsExactly(7L, 8L);
+        assertThat(pendingMoves.findRefusedWithRow(account.getId(), "INBOX"))
+                .extracting(PendingServerMoveEntity::getUid).containsExactly(7L);
+        assertThat(pendingMoves.findRefusedWithRow(account.getId(), "Archive")).isEmpty();
+        messageRepository.findByStableId(back.getStableId()).ifPresent(row -> row.setUidValidity(2L));
+        entityManager.flush();
+        assertThat(pendingMoves.findRefusedWithRow(account.getId(), "INBOX")).as("another UIDVALIDITY").isEmpty();
     }
 
     /*

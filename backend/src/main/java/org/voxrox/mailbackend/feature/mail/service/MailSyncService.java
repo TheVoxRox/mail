@@ -1111,8 +1111,6 @@ public class MailSyncService {
                                 int low = Math.max(startSeq, high - window + 1);
                                 fetched += messageDownloader.downloadSequenceRange(ctx, low, high);
                             }
-                            // The page being listed shows them, so there is no one to tell.
-                            messageDownloader.settleRestoredMoves(ctx);
                             log.info("{} Lazy page fetch {}: page {} (seq {}-{}), {} messages added.", LogCategory.SYNC,
                                     folderName, page, startSeq, endSeq, fetched);
                         } catch (MessagingException e) {
@@ -1354,6 +1352,7 @@ public class MailSyncService {
                         FolderSyncContext ctx = new FolderSyncContext(account, folderName, folder, uidFolder,
                                 syncState);
 
+                        Set<Long> backBefore = messageDownloader.restoredMoves(ctx);
                         int window = mailProps.sync().windowSize();
                         int fetched = 0;
                         for (long high = endSeq; high >= startSeq; high -= window) {
@@ -1365,7 +1364,8 @@ public class MailSyncService {
                          * message whose move the server refused is, since the user saw it leave the
                          * list (#1063).
                          */
-                        int restored = messageDownloader.settleRestoredMoves(ctx);
+                        int restored = (int) messageDownloader.restoredMoves(ctx).stream()
+                                .filter(uid -> !backBefore.contains(uid)).count();
                         if (restored > 0) {
                             log.info("{} {} message(s) whose move the server refused are back in {}.", LogCategory.SYNC,
                                     restored, folderName);

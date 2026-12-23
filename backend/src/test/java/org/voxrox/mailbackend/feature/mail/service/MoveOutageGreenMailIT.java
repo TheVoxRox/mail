@@ -290,7 +290,9 @@ class MoveOutageGreenMailIT {
                     .containsExactlyInAnyOrder("older", "kept");
             softly.assertThat(inboxHere).as("local inbox after the next pass").containsExactlyInAnyOrder("older",
                     "kept");
-            softly.assertThat(left).as("records left after the next pass").isEmpty();
+            // Kept past the return: an emptying of the folder has to know of it (B1-31).
+            softly.assertThat(left).as("records left after the next pass").hasSize(1)
+                    .allMatch(PendingServerMoveEntity::isRefused);
         });
     }
 

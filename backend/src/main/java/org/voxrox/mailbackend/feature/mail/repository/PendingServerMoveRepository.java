@@ -99,19 +99,26 @@ public interface PendingServerMoveRepository extends JpaRepository<PendingServer
             @Param("uidValidity") long uidValidity, @Param("uids") List<Long> uids);
 
     /**
-     * The refused moves out of the folder, whose messages its next sync downloads
-     * back.
+     * The refused moves out of the folder and deletes inside it, whose messages its
+     * next sync downloads back.
      */
-    @Query("SELECT p.uid FROM PendingServerMoveEntity p WHERE p.accountId = :accId AND p.folderName = :folder "
-            + "AND p.uidValidity = :uidValidity AND p.refused = true ORDER BY p.uid ASC")
-    List<Long> findRefusedUids(@Param("accId") Long accountId, @Param("folder") String folderName,
-            @Param("uidValidity") long uidValidity);
+    @Query("SELECT p FROM PendingServerMoveEntity p WHERE p.accountId = :accId AND p.folderName = :folder "
+            + "AND p.refused = true ORDER BY p.uid ASC")
+    List<PendingServerMoveEntity> findRefused(@Param("accId") Long accountId, @Param("folder") String folderName);
+
+    /** Those of {@link #findRefused} whose message has its row back. */
+    @Query("SELECT p FROM PendingServerMoveEntity p WHERE p.accountId = :accId AND p.folderName = :folder "
+            + "AND p.refused = true AND EXISTS (SELECT 1 FROM MessageEntity m WHERE m.account.id = p.accountId "
+            + "AND m.folderName = p.folderName AND m.uidValidity = p.uidValidity AND m.uid = p.uid) "
+            + "ORDER BY p.uid ASC")
+    List<PendingServerMoveEntity> findRefusedWithRow(@Param("accId") Long accountId,
+            @Param("folder") String folderName);
 
     /**
      * The messages the user moved out of the folder that may still be in it on the
-     * server: the move waits, or the server refused it and the folder's next sync
-     * is to bring the message back. Emptying the folder leaves them alone. A delete
-     * inside the folder is not among them, since emptying carries it out.
+     * server: the move waits, or the server refused it. Emptying the folder leaves
+     * them alone, but for the refused ones the user knows of (RefusedMoves). A
+     * delete inside the folder is not among them, since emptying carries it out.
      */
     @Query("SELECT p.uid FROM PendingServerMoveEntity p WHERE p.accountId = :accId AND p.folderName = :folder "
             + "AND p.uidValidity = :uidValidity AND p.targetFolder IS NOT NULL")
@@ -120,7 +127,7 @@ public interface PendingServerMoveRepository extends JpaRepository<PendingServer
 
     /*
      * The server said no. Kept, not deleted: a sync downloads the message back, and
-     * only once it has its row again is this one deleted.
+     * an emptying of the folder has to know of it. Called by RefusedMoves alone.
      */
     @Modifying
     @Transactional
@@ -163,8 +170,8 @@ public interface PendingServerMoveRepository extends JpaRepository<PendingServer
             @Param("uidValidity") long uidValidity, @Param("uidBound") long uidBound);
 
     /*
-     * The refused moves out of the folder whose messages are no longer on the
-     * server: nothing is left for them to do.
+     * The refused moves out of the folder with nothing left to do: the message is
+     * no longer on the server, or is back and the user has been told.
      */
     @Modifying
     @Transactional
@@ -172,21 +179,6 @@ public interface PendingServerMoveRepository extends JpaRepository<PendingServer
             + "AND p.refused = true AND p.uid IN :uids")
     int deleteRefused(@Param("accId") Long accountId, @Param("folder") String folderName,
             @Param("uids") List<Long> uids);
-
-    /*
-     * The refused moves out of the folder whose messages have their row back,
-     * whichever download brought it. A record whose message is still missing here
-     * stays: it is all that tells an emptying or a delete of the folder that the
-     * user has not seen that message return (audit B1-31).
-     */
-    @Modifying
-    @Transactional
-    @Query("DELETE FROM PendingServerMoveEntity p WHERE p.accountId = :accId AND p.folderName = :folder "
-            + "AND p.uidValidity = :uidValidity AND p.refused = true "
-            + "AND EXISTS (SELECT 1 FROM MessageEntity m WHERE m.account.id = p.accountId "
-            + "AND m.folderName = p.folderName AND m.uidValidity = p.uidValidity AND m.uid = p.uid)")
-    int deleteRefusedWithRow(@Param("accId") Long accountId, @Param("folder") String folderName,
-            @Param("uidValidity") long uidValidity);
 
     /*
      * Rows of the folder from before its UIDVALIDITY moved. Their UIDs name other

@@ -23,6 +23,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import jakarta.mail.Folder;
 import jakarta.mail.MessagingException;
@@ -941,14 +942,17 @@ class MailSyncServiceTest {
             when(folder.getMessageCount()).thenReturn(52);
             when(syncStateService.getOrCreateState(eq(ACCOUNT_ID), eq("INBOX"), eq(FolderRole.USER)))
                     .thenReturn(new FolderSyncStateEntity());
-            when(messageDownloader.settleRestoredMoves(any())).thenReturn(0, 2);
+            // Before and after each of the two backfills: UID 3 was back already.
+            when(messageDownloader.restoredMoves(any())).thenReturn(Set.of(3L), Set.of(3L), Set.of(3L),
+                    Set.of(1L, 2L, 3L));
 
             service.syncAndBackfill(account, "INBOX", 0);
             verify(eventPublisher, never()).publishEvent(argThat((Object event) -> changesTheList(event)));
 
             service.syncAndBackfill(account, "INBOX", 0);
-            verify(eventPublisher).publishEvent(argThat((Object event) -> changesTheList(event)
-                    && ((MailSyncCompletedEvent) event).arrivedMessagesCount() == 0));
+            verify(eventPublisher).publishEvent(argThat(
+                    (Object event) -> changesTheList(event) && ((MailSyncCompletedEvent) event).newMessagesCount() == 2
+                            && ((MailSyncCompletedEvent) event).arrivedMessagesCount() == 0));
         }
 
         private static boolean changesTheList(Object event) {
@@ -1452,7 +1456,6 @@ class MailSyncServiceTest {
             InOrder windows = inOrder(messageDownloader);
             windows.verify(messageDownloader).downloadSequenceRange(any(), eq(1591), eq(1690));
             windows.verify(messageDownloader).downloadSequenceRange(any(), eq(1491), eq(1590));
-            windows.verify(messageDownloader).settleRestoredMoves(any());
             windows.verifyNoMoreInteractions();
             verify(folderCountCache).put(ACCOUNT_ID, "INBOX", 1790L);
         }
@@ -1554,7 +1557,6 @@ class MailSyncServiceTest {
 
             assertThat(total).isEqualTo(1790L);
             verify(messageDownloader).downloadSequenceRange(any(), eq(1491), eq(1540));
-            verify(messageDownloader).settleRestoredMoves(any());
             verifyNoMoreInteractions(messageDownloader);
         }
 

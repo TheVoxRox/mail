@@ -11,6 +11,7 @@ import org.voxrox.mailbackend.feature.contact.service.CorrespondentService;
 import org.voxrox.mailbackend.feature.mail.dto.MessageProtection;
 import org.voxrox.mailbackend.feature.mail.entity.FolderSyncStateEntity;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
+import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageStableId;
 import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
@@ -51,13 +52,15 @@ public class MessageDownloader {
     private final PendingServerMoveRepository pendingMoves;
     private final MessageProtectionRepository protections;
     private final FolderEmptyingGuard emptyingGuard;
+    private final RefusedMoves refusedMoves;
 
     public MessageDownloader(MessageRepository messageRepository, MessageFetcher messageFetcher,
             SyncStateService syncStateService, TransactionTemplate transactionTemplate, MailClientProperties mailProps,
             MessageMapper messageMapper, ThreadingService threadingService, CorrespondentService correspondentService,
             PendingServerMoveRepository pendingMoves, MessageProtectionRepository protections,
-            FolderEmptyingGuard emptyingGuard) {
+            FolderEmptyingGuard emptyingGuard, RefusedMoves refusedMoves) {
         this.emptyingGuard = emptyingGuard;
+        this.refusedMoves = refusedMoves;
         this.pendingMoves = pendingMoves;
         this.protections = protections;
         this.messageRepository = messageRepository;
@@ -528,12 +531,12 @@ public class MessageDownloader {
      * lazy page fetch reach it, and a row below a gap would make the next hole scan
      * download the whole gap.
      * <p>
-     * A record goes when its message has a row again or is no longer on the server,
-     * and not before: a message without either was once deleted for good with the
-     * folder the user emptied (audit B1-31). So the server is asked for every
-     * refused message, and one left to the older tail keeps its record until
-     * {@link #settleRestoredMoves} follows the download that reaches it. While the
-     * folder is being emptied nothing comes back and no record goes.
+     * A record outlives the return of its message: an emptying of the folder has to
+     * know that the user has not been told of the refusal (audit B1-31). It goes
+     * when the message is no longer on the server, or once the user has been told
+     * and the message was already back when this pass began ({@link RefusedMoves}).
+     * Not in the pass that brings it back, whose end may prune it from a full
+     * window again. While the folder is being emptied no record goes.
      *
      * @return the number of messages downloaded back
      */
@@ -545,7 +548,7 @@ public class MessageDownloader {
         // Records from before the folder was renumbered name other messages now, or
         // none: nothing can be carried out or brought back for them.
         pendingMoves.deleteOfOtherUidValidity(ctx.getAccountId(), ctx.folderName(), uidValidity);
-        List<Long> refused = pendingMoves.findRefusedUids(ctx.getAccountId(), ctx.folderName(), uidValidity);
+        List<PendingServerMoveEntity> refused = pendingMoves.findRefused(ctx.getAccountId(), ctx.folderName());
         if (refused.isEmpty() || emptyingGuard.isBeingEmptied(ctx.getAccountId(), ctx.folderName())) {
             return 0;
         }
@@ -554,18 +557,26 @@ public class MessageDownloader {
                     LogCategory.SYNC, refused.size(), ctx.folderName());
             return 0;
         }
-        Set<Long> gone = refusedNoLongerOnServer(ctx, refused);
+        Set<Long> back = restoredMoves(ctx);
+        Set<Long> gone = refusedNoLongerOnServer(ctx, refused.stream().map(PendingServerMoveEntity::getUid).toList());
         Long oldestRow = messageRepository.findMinUid(ctx.getAccountId(), ctx.folderName());
-        List<Long> toRestore = refused.stream().filter(uid -> !gone.contains(uid))
+        List<Long> toRestore = refused.stream().map(PendingServerMoveEntity::getUid)
+                .filter(uid -> !gone.contains(uid) && !back.contains(uid))
                 .filter(uid -> oldestRow == null || uid >= oldestRow).toList();
         int restored = reconcileServerOnlyUids(ctx, toRestore, alreadyDownloaded);
         int settled = emptyingGuard.settleUnlessEmptying(ctx.getAccountId(), ctx.folderName(), () -> {
-            gone.stream().gather(Gatherers.windowFixed(mailProps.sync().batchSize()))
+            List<PendingServerMoveEntity> done = refused.stream().filter(move -> gone.contains(move.getUid())
+                    || (back.contains(move.getUid()) && refusedMoves.isSettledByItsRow(move))).toList();
+            done.stream().map(PendingServerMoveEntity::getUid)
+                    .gather(Gatherers.windowFixed(mailProps.sync().batchSize()))
                     .forEach(batch -> pendingMoves.deleteRefused(ctx.getAccountId(), ctx.folderName(), batch));
-            return gone.size() + pendingMoves.deleteRefusedWithRow(ctx.getAccountId(), ctx.folderName(), uidValidity);
+            refusedMoves.forget(done);
+            return done.size();
         });
-        log.info("{} The server refused {} move(s) out of {}; {} message(s) are back here, {} record(s) settled.",
-                LogCategory.SYNC, refused.size(), ctx.folderName(), restored, settled);
+        if (restored > 0 || settled > 0) {
+            log.info("{} The server refused {} move(s) out of {}; {} message(s) are back here, {} record(s) settled.",
+                    LogCategory.SYNC, refused.size(), ctx.folderName(), restored, settled);
+        }
         return restored;
     }
 
@@ -589,19 +600,13 @@ public class MessageDownloader {
     }
 
     /**
-     * Settles the refused moves whose messages a download below the mirror's edge
-     * has just brought back; {@link #restoreRefusedMoves} leaves those to it.
-     *
-     * @return how many of them are back, which the client has not been told
+     * The UIDs of the refused moves whose messages are back in the mirror. A
+     * download below its edge brings some back too; {@link #restoreRefusedMoves}
+     * leaves those to it.
      */
-    public int settleRestoredMoves(FolderSyncContext ctx) {
-        Long uidValidity = ctx.syncState().getUidValidity();
-        if (uidValidity == null
-                || pendingMoves.findRefusedUids(ctx.getAccountId(), ctx.folderName(), uidValidity).isEmpty()) {
-            return 0;
-        }
-        return emptyingGuard.settleUnlessEmptying(ctx.getAccountId(), ctx.folderName(),
-                () -> pendingMoves.deleteRefusedWithRow(ctx.getAccountId(), ctx.folderName(), uidValidity));
+    public Set<Long> restoredMoves(FolderSyncContext ctx) {
+        return pendingMoves.findRefusedWithRow(ctx.getAccountId(), ctx.folderName()).stream()
+                .map(PendingServerMoveEntity::getUid).collect(Collectors.toSet());
     }
 
     /**
