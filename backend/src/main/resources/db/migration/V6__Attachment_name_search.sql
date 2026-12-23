@@ -15,6 +15,11 @@
 -- was sent as inline does not decide: Apple Mail sends an attached photo
 -- that way too, under the name the user gave it.
 --
+-- After "outlook-" the name has to look made up: one run of letters and
+-- digits with both in it. outlook-chyba.png and outlook-2026.png are names a
+-- person gives. A made-up name that happens to hold no digit is found, which
+-- is the smaller fault.
+--
 -- The view is the index's content table, so the rule stands in one place and
 -- an FTS5 'rebuild' or 'integrity-check' follows it.
 -- =====================================================================
@@ -23,7 +28,9 @@ SELECT id, file_name
   FROM attachments
  WHERE NOT (coalesce(content_type, '') LIKE 'image/%'
             AND (lower(file_name) GLOB 'image[0-9][0-9][0-9].*'
-                 OR lower(file_name) GLOB 'outlook-*'));
+                 OR (lower(file_name) GLOB 'outlook-*[a-z]*.*'
+                     AND lower(file_name) GLOB 'outlook-*[0-9]*.*'
+                     AND lower(file_name) NOT GLOB 'outlook-*[^a-z0-9]*.*')));
 
 CREATE VIRTUAL TABLE attachment_search USING fts5(
     file_name,

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -249,6 +250,22 @@ class MessageRepositoryIT {
         assertThat(searchIds(account, "png")).containsExactly(photo.getId());
         assertThat(searchIds(account, "image001")).containsExactly(document.getId());
         assertThat(searchIds(account, "outlook")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A picture a person named after Outlook is searched")
+    void picturesNamedAfterOutlookAreSearched() {
+        AccountEntity account = newAccount("fts-outlook@example.com");
+        withAttachment(account, 1L, "Outlook-ab12cd34.PNG", "image/png");
+        List<Long> named = new ArrayList<>();
+        long uid = 2L;
+        for (String name : List.of("outlook-chyba.png", "Outlook-2026.png", "outlook-chyba 2.png", "outlook-krok-1.png",
+                "outlook-p\u0159ehled1.png", "outlook-verze1.2b.png")) {
+            named.add(withAttachment(account, uid++, name, "image/png").getId());
+        }
+
+        assertThat(searchIds(account, "outlook")).containsExactlyInAnyOrderElementsOf(named);
+        assertThat(searchIds(account, "chyba")).hasSize(2);
     }
 
     @Test

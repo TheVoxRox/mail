@@ -28,7 +28,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   `faktura novak` finds the invoice from Novák. A picture a mail program named by
   itself, such as `image001.png` in a signature, is left out. The search page
   and the user guide say so (docs/DECISIONS.md, "Search words may match in the
-  message or in an attachment's name"; IMAP/SMTP audit 2.15) (#1129, #1192).
+  message or in an attachment's name"; IMAP/SMTP audit 2.17) (#1129, #1192).
 - A search with the word AND, OR or NOT in capitals no longer fails: it is
   searched for as any other word (#1192).
 
@@ -39,8 +39,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   seen or heard yet named (#1200).
 - The independent pass over the search in attachment names, before its merge:
   IMAP/SMTP audit 2.16. Nothing blocks; two claims narrowed. Recorded as Low: a
-  picture a user named `outlook-….png` is left out too, a search of very many
-  words is slower than before, and a pasted file name that holds its accents as
+  picture a user named `outlook-….png` was left out too, since narrowed to names
+  that look made up, such as `Outlook-x1y2z3.png`; a search of very many
+  words is slower than before; and a pasted file name that holds its accents as
   separate characters, as macOS can write it, is not found (#1192).
 
 ## [0.2.3-beta.1] - 2026-12-23

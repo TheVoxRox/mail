@@ -72,7 +72,7 @@ export function getThread(
 	});
 }
 
-/** Full-text search across folders (subject/from/body). */
+/** Full-text search across folders (subject/from/body and attachment names). */
 export function searchMessages(
 	accountId: number,
 	query: string,
