@@ -50,25 +50,12 @@
   ],
   "docs/CONTENT_RENDERING_AUDIT.md": {
     "reviewedTrees": {
-      "frontend/src/lib/mail/mailFrame.ts": "da8bffd2bf0bd2a73844f6264ca011d937c77de0",
-      "frontend/src/lib/components/message-detail": "01ab60ab1cc96ff1e5cf33e1e5c1d3fa2c2f0ce4",
-      "frontend/src-tauri/tauri.conf.json": "a76550b74cbe81d03ad983b1fafc6f57d6288746"
+      "frontend/src/lib/mail/mailFrame.ts": "0417ba32d82459b8cde86a3d542e2ef9408491b3"
     },
     "acknowledgements": [
       {
         "date": "2026-12-23",
-        "note": "The fix of both printing observations of 2.19: the body's forwarder measures its document at the three widths the paper can give it, from DOMContentLoaded on, and posts three heights and whether the document has loaded; it sets the width of its own document for the measurement and takes it off again, and restores its scroll position. The parent checks the number and type of the heights, clamps each as before and hands them to the print rules. The choice to load remote images is made on the first render instead of in an effect after it, from the same allow-list value. The forwarder's hash moved in mailFrame.ts and in csp and devCsp of tauri.conf.json. The sandbox, the frame's policy but for the hash, the sanitizer and what the frame may load are unchanged. Every changed line was read, by the session that wrote it. Verdict PASS (2.20)."
-      }
-    ]
-  },
-  "docs/UPDATER_AUDIT.md": {
-    "reviewedTrees": {
-      "frontend/src-tauri/tauri.conf.json": "a76550b74cbe81d03ad983b1fafc6f57d6288746"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-23",
-        "note": "tauri.conf.json alone moved, by the hash of the message body's forwarder in script-src of csp and devCsp, which follows the changed script. connect-src, the endpoints, the public key, allowDowngrades and the bundle settings are unchanged. Every changed line was read, by the session that wrote it. Verdict PASS (1.43)."
+        "note": "The fix of the print observation of 2.21: the frame's own style ends with @media print{html{overflow:hidden}}, so the scrollbar a long message has on screen takes no width from its lines on paper. The three style hashes in mailFrame.ts follow, and each was recomputed from the literal. The forwarder and its hash, the sandbox, the rest of the frame's policy, both policies of tauri.conf.json, the sanitizer and what the frame may load are unchanged. Every changed line was read, by the session that wrote it. Verdict PASS (2.22)."
       }
     ]
   }

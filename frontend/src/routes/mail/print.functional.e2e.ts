@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openApp, setPrefs, waitForFocus } from '../e2e-helpers';
 
 /*
@@ -8,13 +8,31 @@ import { openApp, setPrefs, waitForFocus } from '../e2e-helpers';
  * happened to be on screen. Print media is emulated rather than a PDF compared,
  * except where only the sheet count can answer the question.
  */
-/** Sixty paragraphs, and an image wider than any paper. */
+/*
+ * Playwright hides the scrollbars of its headless browser, and the app has them.
+ * A message longer than its pane comes to the print with one, and the 15 pixels
+ * it takes from the lines cut the end of the message with every test green.
+ */
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
+
+/**
+ * An image wider than any paper, by its own size since the sanitizer drops
+ * `width` and `height`, and sixty paragraphs of prose. Prose, because one
+ * sentence repeated breaks at the same words in a frame a little narrower than
+ * the one it was measured in, and so hides that it was.
+ */
+const WORDS =
+	'a the of and we to in it is on by was offer month there before invoice meeting delivery together agreement department confirmation';
 const LONG_BODY =
-	'<p><img width="1400" height="700" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></p>' +
-	Array.from(
-		{ length: 60 },
-		(_, i) => `<p>Paragraph ${i}. ${'A sentence long enough to wrap on paper. '.repeat(6)}</p>`
-	).join('');
+	'<p><img src="data:image/gif;base64,R0lGODlheAW8AoAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></p>' +
+	Array.from({ length: 60 }, (_, i) => {
+		const words = WORDS.split(' ');
+		const prose = Array.from(
+			{ length: 25 + ((i * 17) % 60) },
+			(_, k) => words[(i * 7 + k * k + k * 3) % words.length]
+		);
+		return `<p>Paragraph ${i}. ${prose.join(' ')}.</p>`;
+	}).join('');
 
 /** Gives every message this body; page.route does not see what the mock worker answers. */
 const serveBody = (page: Page, content: string) =>
@@ -33,6 +51,46 @@ const serveBody = (page: Page, content: string) =>
 			});
 		};
 	}, content);
+
+/**
+ * Stages the paper as print media in a viewport as wide as the sheet between
+ * its margins, and asks the frame whether its document fits: a PDF would show
+ * the sheets and not what is missing from them.
+ */
+const expectWholeOnPaper = async (
+	page: Page,
+	frame: Locator,
+	{ paperWidth, bodyWidth }: { paperWidth: number; bodyWidth: number }
+) => {
+	const body = await (await frame.elementHandle())?.contentFrame();
+	if (!body) throw new Error('the body has no frame');
+	await expect(body.getByText('Last line')).toBeAttached();
+	// Measured once the frame has a size for the print to borrow.
+	await expect
+		.poll(async () => {
+			await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+			return (await frame.getAttribute('style')) ?? '';
+		})
+		.not.toBe('');
+
+	await page.setViewportSize({ width: paperWidth, height: 800 });
+	await page.emulateMedia({ media: 'print' });
+
+	// The frame's document follows the frame a moment later.
+	const width = () => frame.evaluate((el) => el.clientWidth);
+	await expect
+		.poll(async () => (await body.evaluate(() => window.innerWidth)) - (await width()))
+		.toBe(0);
+	const height = await frame.evaluate((el) => el.clientHeight);
+	const { document, lastLine } = await body.evaluate(() => ({
+		document: window.document.documentElement.scrollHeight,
+		lastLine: [...window.document.querySelectorAll('p')].at(-1)?.getBoundingClientRect().bottom
+	}));
+	expect(document).toBe(height);
+	// What follows the last line is its margin and the body's, not a sheet.
+	expect(height - (lastLine ?? 0)).toBeLessThan(60);
+	expect(await width()).toBe(bodyWidth);
+};
 
 test.describe('Tisk zprávy', () => {
 	const PAGES = /\/Type\s*\/Page[^s]/g;
@@ -221,9 +279,7 @@ test.describe('Tisk zprávy', () => {
 	/*
 	 * The body was measured at the width of the reading pane and printed at the
 	 * width of the paper: from a wide window the end of a long message was not on
-	 * paper, and from a narrow one blank sheets followed it. The paper is staged
-	 * as print media in a viewport as wide as the sheet between its margins, so
-	 * the frame can be asked whether its document fits. The image is in it
+	 * paper, and from a narrow one blank sheets followed it. The image is in it
 	 * because text grows on a narrower paper and an image shrinks.
 	 */
 	for (const { windowWidth, paper, paperWidth, bodyWidth } of [
@@ -238,36 +294,10 @@ test.describe('Tisk zprávy', () => {
 			await page.setViewportSize({ width: windowWidth, height: 800 });
 			await serveBody(page, `${LONG_BODY}<p>Last line</p>`);
 			await openApp(page, '/mail/1/INBOX/msg-01');
-			const frame = page.locator('[data-print="document"] iframe');
-			const body = await (await frame.elementHandle())?.contentFrame();
-			if (!body) throw new Error('the body has no frame');
-			await expect(body.getByText('Last line')).toBeAttached();
-			// Measured once the frame has a size for the print to borrow.
-			await expect
-				.poll(async () => {
-					await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
-					await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
-					return (await frame.getAttribute('style')) ?? '';
-				})
-				.not.toBe('');
-
-			await page.setViewportSize({ width: paperWidth, height: 800 });
-			await page.emulateMedia({ media: 'print' });
-
-			// The frame's document follows the frame a moment later.
-			const width = () => frame.evaluate((el) => el.clientWidth);
-			await expect
-				.poll(async () => (await body.evaluate(() => window.innerWidth)) - (await width()))
-				.toBe(0);
-			const height = await frame.evaluate((el) => el.clientHeight);
-			const { document, lastLine } = await body.evaluate(() => ({
-				document: window.document.documentElement.scrollHeight,
-				lastLine: [...window.document.querySelectorAll('p')].at(-1)?.getBoundingClientRect().bottom
-			}));
-			expect(document).toBe(height);
-			// What follows the last line is its margin and the body's, not a sheet.
-			expect(height - (lastLine ?? 0)).toBeLessThan(60);
-			expect(await width()).toBe(bodyWidth);
+			await expectWholeOnPaper(page, page.locator('[data-print="document"] iframe'), {
+				paperWidth,
+				bodyWidth
+			});
 		});
 	}
 
@@ -330,6 +360,29 @@ const closePrintDialog = async (page: Page) =>
 const sheet = (page: Page) => page.locator('[data-print="selection"]');
 
 test.describe('Tisk vybraných zpráv', () => {
+	/*
+	 * The off-screen sheet is about as wide as A4, so what the open message lost
+	 * the ticked one did not, until both took their size from the same rules.
+	 */
+	for (const { paper, paperWidth, bodyWidth } of [
+		{ paper: 'A4', paperWidth: 717, bodyWidth: 640 },
+		{ paper: 'A5', paperWidth: 483, bodyWidth: 400 }
+	]) {
+		test(`dlouhá zaškrtnutá zpráva se na ${paper} vytiskne celá`, async ({ page }) => {
+			await serveBody(page, `${LONG_BODY}<p>Last line</p>`);
+			await openApp(page, '/mail/1/INBOX');
+			await recordPrints(page);
+			await page.getByRole('checkbox', { name: 'Select message Projektové podklady' }).check();
+			await page
+				.getByRole('toolbar', { name: 'Bulk actions', exact: true })
+				.getByRole('button', { name: 'Print selected' })
+				.click();
+			await expect.poll(async () => (await prints(page)).length).toBe(1);
+
+			await expectWholeOnPaper(page, sheet(page).locator('iframe'), { paperWidth, bodyWidth });
+		});
+	}
+
 	test('tlačítko v hromadném panelu vytiskne zaškrtnuté zprávy v pořadí seznamu, každou na svůj list', async ({
 		page
 	}) => {

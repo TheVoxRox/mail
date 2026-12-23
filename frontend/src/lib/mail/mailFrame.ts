@@ -122,9 +122,14 @@ export const MAIL_FRAME_SCRIPT_SHA256 = '0/AAvk23Eqzekgxvsict0eYim2z4myxR2PZBxpF
  * style sets the frame's root to the app's value for its step and the body to
  * 0.875rem, which is the 14px the medium step always had. A frame carries one
  * of them, and its CSP admits that one only.
+ *
+ * The print rule keeps the scrollbar off the paper. A message longer than its
+ * pane has one on screen and brought it to the print, where it took 15 pixels
+ * from every line. The text wrapped into more lines than were measured for it,
+ * so it still overflowed and the scrollbar stayed: the last lines were lost.
  */
 const frameStyle = (rootFontSize: string) =>
-	`:root{color-scheme:light;font-size:${rootFontSize}}body{margin:12px;background:#ffffff;color:#0b1219;font-family:system-ui,sans-serif;font-size:0.875rem;line-height:1.6;overflow-wrap:break-word}a{color:#00566b}img{max-width:100%;height:auto}table{max-width:100%;border-collapse:collapse}blockquote{margin:8px 0 8px 4px;padding-left:12px;border-left:3px solid #dae0e8;color:#4b5763}pre{white-space:pre-wrap}`;
+	`:root{color-scheme:light;font-size:${rootFontSize}}body{margin:12px;background:#ffffff;color:#0b1219;font-family:system-ui,sans-serif;font-size:0.875rem;line-height:1.6;overflow-wrap:break-word}a{color:#00566b}img{max-width:100%;height:auto}table{max-width:100%;border-collapse:collapse}blockquote{margin:8px 0 8px 4px;padding-left:12px;border-left:3px solid #dae0e8;color:#4b5763}pre{white-space:pre-wrap}@media print{html{overflow:hidden}}`;
 
 export const MAIL_FRAME_STYLE: Record<TextSize, string> = {
 	small: frameStyle(ROOT_FONT_SIZE.small),
@@ -134,9 +139,9 @@ export const MAIL_FRAME_STYLE: Record<TextSize, string> = {
 
 /** Base64 SHA-256 of each MAIL_FRAME_STYLE — asserted in mailFrame.test.ts. */
 export const MAIL_FRAME_STYLE_SHA256: Record<TextSize, string> = {
-	small: 'ueGVO8AfCm5f4wkhfnmw8f52sqx9b4Qa4xbAvOCMGr0=',
-	medium: 'STU7Z4JM4ZeUyDnrHFfChrf7wAdWiJ6apTSwX2R1kwc=',
-	large: 'kLNfSCLg+fy4B3SDXwsRtS1cGcrrUKOb70fhhzVMcuM='
+	small: 'J4aX3ryRjIDQw3ulTuLtJ4K6qIbHik8Of0JvdYIvHOE=',
+	medium: 'lmLMO2umoLVgm6bkski3atSFOCbsBGUR+x4UTBxyw6k=',
+	large: 'eXvDNItJ3Mh3HtpM1cWHuNosmDKWNa1rssnB+jd9jXE='
 };
 
 /**

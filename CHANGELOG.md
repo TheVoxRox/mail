@@ -115,10 +115,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   from an ordinary window Ctrl+P left out the end, and nothing said so: a fifth of
   a message of sixty paragraphs, more from a wider window. A narrow pane added
   blank sheets instead. The message is now measured at the width it gets on
-  paper, for A4, Letter, A5, the same on their side and an enlarged print. Three
-  more prints that lost their end do not: ticked messages made of large images,
+  paper, and prints without the scrollbar that narrowed its lines there, for A4,
+  Letter, A5, the same on their side and an enlarged print. Three more prints that
+  lost their end do not: ticked messages made of large images,
   messages of a sender whose images always load, and a message with an image that
-  never arrives (content rendering audit 2.20) (#1196).
+  never arrives (content rendering audit 2.20 and 2.22) (#1196, #1198).
 - Printing ticked messages no longer now and then waits five seconds and then
   cuts a long message off. The sheet waits for each message to say how tall it
   is, and a message could be asked before the browser had given it any width: it
@@ -317,11 +318,14 @@ Entries before 2026-09-17 predate that split and are left as written.
 ### Known issues
 
 Provisional until §9 of the 2026-12-23 candidate sheet is filled, per
-[RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. One is named here for the
-first time, older than this release, and the three of 0.2.2 remain:
+[RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. Two are named here for the
+first time, both older than this release, and the three of 0.2.2 remain:
 
 - **A printed message can be cut when the window is out of sight** as the print
   starts, minimized for one, and one longer than about twenty sheets is cut there.
+- **A ticked message can come out of the printer with its header and a blank
+  body.** Seen now and then in tests, on a busy computer, and not yet in the
+  app.
 - **A transient IMAP hiccup, `failed to create new store connection`, appears
   in the log a couple of times a day.** A bounded retry with backoff recovers it
   on the next attempt.
@@ -342,13 +346,21 @@ first time, older than this release, and the three of 0.2.2 remain:
   start runs the migration above.
 - **For the operator:** voxrox.org already carries the privacy policy of
   this release, the version of 2026-12-19. What the message body does under the app's
-  own content policy (#1184 to #1186) and printing (#1188, #1190, #1196) have never run
+  own content policy (#1184 to #1186) and printing (#1188, #1190,
+  #1196, #1198) have never run
   in an installed build; try them on the candidate: Delete and Escape, a link and
   **Načíst obrázky** with the reading cursor in a message, and a long message
   printed. Not heard with a screen reader yet: **Ctrl+.** and **Ctrl+,** (#1178).
 
 ### Repo
 
+- The independent pass over the fix of a long print (#1196): content rendering audit
+  2.21 and updater audit 1.44 are re-verified against `469ed45f`, clearing both
+  acknowledgements. No security finding, but the fix holds only in part: a long
+  message of ordinary text still prints without its last lines, and a ticked one on
+  A4 and Letter does so since that fix. It is recorded with a candidate (#1197), and fixed with
+  it in #1198. The e2e tests of printing now show the scrollbars and print prose,
+  without which they could not see it.
 - The independent pass over the rest of the fix of a print cut short (#1190):
   content rendering audit 2.19 and updater audit 1.42 are re-verified against
   `1daae33c`, clearing both acknowledgements. No security finding, and the fix
