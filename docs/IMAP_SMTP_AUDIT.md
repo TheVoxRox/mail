@@ -6826,8 +6826,10 @@ backfill, the two cases of 2.15.
 What is left. A cycle that ends between the preview and the confirmation brings
 the message back to the list and settles its record, and the emptying the user then
 confirms takes it as any other message in the trash; the window is the time the
-question is on screen, and the list behind it shows the message. A message at the
-local window limit keeps its record until the user pages down to it. The three Low
+question is on screen, and the list behind it shows the message. A folder that
+stays at the local window limit of 10,000 messages does not take back a message that
+newer mail has pushed below it: the emptying spares it and leaves the folder small
+enough for the next sync to bring it. The three Low
 items below stay as recorded.
 
 **Confirmed by the pass.** With `ImapActionService` as before #1201, both
