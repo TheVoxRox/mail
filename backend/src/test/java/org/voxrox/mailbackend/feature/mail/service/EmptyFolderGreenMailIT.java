@@ -9,6 +9,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import jakarta.mail.Flags;
 import jakarta.mail.Folder;
@@ -40,6 +44,7 @@ import org.voxrox.mailbackend.feature.mail.dto.FolderEmptyPreviewResponse;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
+import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
 
 import com.icegreen.greenmail.junit5.GreenMailExtension;
 import com.icegreen.greenmail.util.ServerSetup;
@@ -121,6 +126,8 @@ class EmptyFolderGreenMailIT {
     private MailFacade mailFacade;
     @Autowired
     private MailSyncService mailSyncService;
+    @Autowired
+    private ImapConnectionManager connectionManager;
     @Autowired
     private MessageRepository messageRepository;
     @Autowired
@@ -223,6 +230,94 @@ class EmptyFolderGreenMailIT {
         assertThat(pendingMoves.countWaiting(account.getId(), TRASH)).as("the move still waits").isOne();
 
         assertEmptyingKeeps("Taken out of the trash");
+    }
+
+    /*
+     * The two ways the audit pass of 2026-12-23 lost the message after the fix of
+     * B1-31: a sync deleted the record of the refused move, which is all the
+     * emptying knows the message by.
+     */
+    @Test
+    @DisplayName("Emptying the trash keeps the message although a sync of the trash gets in ahead of its first share")
+    void keepsAMessageASyncBroughtBackAheadOfTheEmptying() throws Exception {
+        append(TRASH, "Older, so that the sync itself brings the other back");
+        moveOutToAFolderThatIsGone("Taken out of the trash");
+        imapActionService.replayPendingMoves(account.getId(), TRASH);
+        FolderEmptyPreviewResponse preview = mailFacade.previewEmptyFolder(account.getId(), TRASH);
+
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CompletableFuture<Void> lane = CompletableFuture
+                .runAsync(() -> connectionManager.executeWithLock(account.getId(), Lane.BACKGROUND, _ -> {
+                    held.countDown();
+                    await(release);
+                    return null;
+                }));
+        await(held);
+        Thread sync = queuedInTheLane(() -> syncTheTrash());
+        AtomicReference<EmptyFolderResponse> response = new AtomicReference<>();
+        Thread emptying = queuedInTheLane(() -> response.set(mailFacade.emptyFolder(account.getId(),
+                new EmptyFolderRequest(TRASH, preview.uidValidity(), preview.uidNext()))));
+        release.countDown();
+        lane.get(30, TimeUnit.SECONDS);
+        sync.join(30_000);
+        emptying.join(30_000);
+
+        assertThat(response.get().removed()).isEqualTo(2);
+        assertThat(subjectsIn(TRASH)).as("left on the server").containsExactly("Taken out of the trash");
+        assertComesBack("Taken out of the trash");
+    }
+
+    @Test
+    @DisplayName("Emptying the trash keeps the message although a sync that did not bring it back has run")
+    void keepsAMessageOlderThanTheMirrorAfterASync() throws Exception {
+        moveOutToAFolderThatIsGone("Taken out of the trash");
+        imapActionService.replayPendingMoves(account.getId(), TRASH);
+        syncTheTrash();
+        assertThat(rowsIn(TRASH)).as("not back yet: older than every row").extracting(MessageEntity::getSubject)
+                .containsExactly("Thrown away");
+
+        FolderEmptyPreviewResponse preview = mailFacade.previewEmptyFolder(account.getId(), TRASH);
+        mailFacade.emptyFolder(account.getId(),
+                new EmptyFolderRequest(TRASH, preview.uidValidity(), preview.uidNext()));
+
+        assertThat(subjectsIn(TRASH)).as("left on the server").containsExactly("Taken out of the trash");
+        assertComesBack("Taken out of the trash");
+    }
+
+    private void assertComesBack(String subject) {
+        syncTheTrash();
+        assertThat(rowsIn(TRASH)).as("on screen after one sync").extracting(MessageEntity::getSubject)
+                .containsExactly(subject);
+        assertThat(pendingMoves.findAll()).as("the refused move is settled").isEmpty();
+    }
+
+    /** One cycle of the trash, without the backfill that a listing adds. */
+    private void syncTheTrash() {
+        AopTestUtils.<MailSyncService>getUltimateTargetObject(mailSyncService)
+                .performFullSyncCycle(accountRepository.findById(account.getId()).orElseThrow(), TRASH);
+    }
+
+    /** Starts the work and returns once it waits for the account's lane. */
+    private static Thread queuedInTheLane(Runnable work) throws InterruptedException {
+        Thread thread = Thread.ofPlatform().start(work);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (thread.getState() != Thread.State.WAITING && thread.getState() != Thread.State.TIMED_WAITING) {
+            assertThat(System.nanoTime()).as("waits for the lane").isLessThan(deadline);
+            Thread.sleep(10);
+        }
+        // Past any shorter wait on the way there, such as for a database connection.
+        Thread.sleep(300);
+        return thread;
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(30, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        }
     }
 
     @Test

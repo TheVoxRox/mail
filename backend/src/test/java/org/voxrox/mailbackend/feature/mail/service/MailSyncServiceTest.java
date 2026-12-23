@@ -931,6 +931,31 @@ class MailSyncServiceTest {
         }
 
         @Test
+        @DisplayName("A backfill that brings back refused moves tells the client; one of older history alone does not")
+        void announcesRefusedMovesTheBackfillBroughtBack() throws Exception {
+            Folder folder = mock(Folder.class);
+            stubSyncProperties();
+            stubExecuteInFolderRunCallback(folder);
+            stubTransactionTemplateExecuteRunCallback();
+            when(messageRepository.countByAccountIdAndFolderName(ACCOUNT_ID, "INBOX")).thenReturn(40L);
+            when(folder.getMessageCount()).thenReturn(52);
+            when(syncStateService.getOrCreateState(eq(ACCOUNT_ID), eq("INBOX"), eq(FolderRole.USER)))
+                    .thenReturn(new FolderSyncStateEntity());
+            when(messageDownloader.settleRestoredMoves(any())).thenReturn(0, 2);
+
+            service.syncAndBackfill(account, "INBOX", 0);
+            verify(eventPublisher, never()).publishEvent(argThat((Object event) -> changesTheList(event)));
+
+            service.syncAndBackfill(account, "INBOX", 0);
+            verify(eventPublisher).publishEvent(argThat((Object event) -> changesTheList(event)
+                    && ((MailSyncCompletedEvent) event).arrivedMessagesCount() == 0));
+        }
+
+        private static boolean changesTheList(Object event) {
+            return event instanceof MailSyncCompletedEvent completed && completed.changedLocalCopy();
+        }
+
+        @Test
         @DisplayName("A sparse UID space no longer stalls the backfill — the batch is full whatever the UIDs are")
         void backfillProgressesOverSparseUidSpace() throws Exception {
             /*
@@ -1427,6 +1452,7 @@ class MailSyncServiceTest {
             InOrder windows = inOrder(messageDownloader);
             windows.verify(messageDownloader).downloadSequenceRange(any(), eq(1591), eq(1690));
             windows.verify(messageDownloader).downloadSequenceRange(any(), eq(1491), eq(1590));
+            windows.verify(messageDownloader).settleRestoredMoves(any());
             windows.verifyNoMoreInteractions();
             verify(folderCountCache).put(ACCOUNT_ID, "INBOX", 1790L);
         }
@@ -1528,6 +1554,7 @@ class MailSyncServiceTest {
 
             assertThat(total).isEqualTo(1790L);
             verify(messageDownloader).downloadSequenceRange(any(), eq(1491), eq(1540));
+            verify(messageDownloader).settleRestoredMoves(any());
             verifyNoMoreInteractions(messageDownloader);
         }
 

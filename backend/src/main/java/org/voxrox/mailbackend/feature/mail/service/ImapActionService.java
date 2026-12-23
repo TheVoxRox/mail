@@ -888,8 +888,11 @@ public class ImapActionService {
         /*
          * Every message of the server below this bound was a candidate, and has gone or
          * is kept for a move whose record already deleted its row, so every row below
-         * it is of a message the server no longer has. The last selection takes the
-         * preview's bound, which also covers rows of messages another client removed.
+         * it is of a message the server no longer has. But for the row of a kept one a
+         * sync had just brought back: it goes too, and since its record outlives the
+         * emptying (FolderEmptyingGuard), a later sync brings it back again. The last
+         * selection takes the preview's bound, which also covers rows of messages
+         * another client removed.
          */
         messageService.deleteEmptied(accountId, folderName, uidValidity, last ? uidNext : highest + 1);
         progress.removed += doomed.size();

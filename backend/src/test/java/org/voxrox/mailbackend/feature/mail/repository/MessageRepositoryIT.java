@@ -785,6 +785,27 @@ class MessageRepositoryIT {
         assertThat(pendingMoves.findUidsMovedOut(account.getId(), "Archive", 1L)).as("the target").isEmpty();
     }
 
+    @Test
+    @DisplayName("A refused move is settled once its message has a row again, under the same UIDVALIDITY, and not before")
+    void aRefusedMoveIsSettledByItsRow() {
+        AccountEntity account = newAccount("settled@example.com");
+        MessageEntity back = newMessage(account, 7L, "<st7@example.com>", null, "T-st7", "<st7@example.com>");
+        MessageEntity missing = newMessage(account, 8L, "<st8@example.com>", null, "T-st8", "<st8@example.com>");
+        MessageEntity waiting = newMessage(account, 9L, "<st9@example.com>", null, "T-st9", "<st9@example.com>");
+        for (MessageEntity message : List.of(back, missing, waiting)) {
+            pendingMoves.recordMove(message.getStableId(), "Archive");
+        }
+        for (MessageEntity refused : List.of(back, missing)) {
+            pendingMoves.markRefused(
+                    pendingMoves.findWaitingOfUid(account.getId(), "INBOX", refused.getUid()).getFirst().getId());
+        }
+        messageRepository.deleteByStableId(missing.getStableId());
+
+        assertThat(pendingMoves.deleteRefusedWithRow(account.getId(), "INBOX", 2L)).as("another UIDVALIDITY").isZero();
+        assertThat(pendingMoves.deleteRefusedWithRow(account.getId(), "INBOX", 1L)).isOne();
+        assertThat(pendingMoves.findUidsMovedOut(account.getId(), "INBOX", 1L)).containsExactlyInAnyOrder(8L, 9L);
+    }
+
     /*
      * The local half of emptying a folder (#1078), as MessageService.deleteEmptied
      * composes it: the server has removed what the folder held below the bound.

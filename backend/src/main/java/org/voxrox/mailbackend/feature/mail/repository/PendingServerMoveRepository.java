@@ -119,8 +119,8 @@ public interface PendingServerMoveRepository extends JpaRepository<PendingServer
             @Param("uidValidity") long uidValidity);
 
     /*
-     * The server said no. Kept, not deleted: the folder's next sync downloads the
-     * message back, and only then is the row deleted.
+     * The server said no. Kept, not deleted: a sync downloads the message back, and
+     * only once it has its row again is this one deleted.
      */
     @Modifying
     @Transactional
@@ -163,8 +163,8 @@ public interface PendingServerMoveRepository extends JpaRepository<PendingServer
             @Param("uidValidity") long uidValidity, @Param("uidBound") long uidBound);
 
     /*
-     * The refused moves out of the folder whose messages are back, or no longer on
-     * the server: nothing is left for them to do.
+     * The refused moves out of the folder whose messages are no longer on the
+     * server: nothing is left for them to do.
      */
     @Modifying
     @Transactional
@@ -172,6 +172,21 @@ public interface PendingServerMoveRepository extends JpaRepository<PendingServer
             + "AND p.refused = true AND p.uid IN :uids")
     int deleteRefused(@Param("accId") Long accountId, @Param("folder") String folderName,
             @Param("uids") List<Long> uids);
+
+    /*
+     * The refused moves out of the folder whose messages have their row back,
+     * whichever download brought it. A record whose message is still missing here
+     * stays: it is all that tells an emptying or a delete of the folder that the
+     * user has not seen that message return (audit B1-31).
+     */
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM PendingServerMoveEntity p WHERE p.accountId = :accId AND p.folderName = :folder "
+            + "AND p.uidValidity = :uidValidity AND p.refused = true "
+            + "AND EXISTS (SELECT 1 FROM MessageEntity m WHERE m.account.id = p.accountId "
+            + "AND m.folderName = p.folderName AND m.uidValidity = p.uidValidity AND m.uid = p.uid)")
+    int deleteRefusedWithRow(@Param("accId") Long accountId, @Param("folder") String folderName,
+            @Param("uidValidity") long uidValidity);
 
     /*
      * Rows of the folder from before its UIDVALIDITY moved. Their UIDs name other
