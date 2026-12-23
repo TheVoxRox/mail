@@ -44,6 +44,7 @@ import org.voxrox.mailbackend.feature.mail.dto.DeleteFolderRequest;
 import org.voxrox.mailbackend.feature.mail.dto.FolderResponse;
 import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
 import org.voxrox.mailbackend.feature.mail.dto.RenameFolderRequest;
+import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
 import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 
 /**
@@ -74,8 +75,8 @@ class FolderManagementServiceTest {
     @BeforeEach
     void setUp() throws Exception {
         service = new FolderManagementService(accountService, connectionManager, imapFolderService, imapActionService,
-                mirror, pendingMoves, locks, guard, new FolderListCache(), mock(FolderCountCache.class),
-                new RetryTemplate(), sync, Duration.ZERO);
+                mirror, pendingMoves, locks, guard, new RefusedMoves(pendingMoves), new FolderListCache(),
+                mock(FolderCountCache.class), new RetryTemplate(), sync, Duration.ZERO);
         when(account.getEmail()).thenReturn("jan.novak@example.com");
         when(accountService.getAccountOrThrow(ACCOUNT)).thenReturn(account);
         when(imapFolderService.getFolders(ACCOUNT))
@@ -179,7 +180,9 @@ class FolderManagementServiceTest {
     @Test
     @DisplayName("A message whose move out was refused keeps the folder, and the sync that brings it back starts")
     void refusesWhileARefusedMoveIsToComeBack() throws Exception {
-        when(pendingMoves.countRefusedMovesOut(ACCOUNT, WORK)).thenReturn(1L);
+        List<PendingServerMoveEntity> refused = List
+                .of(new PendingServerMoveEntity(1L, ACCOUNT, WORK, 7L, 5L, "Archive"));
+        when(pendingMoves.findRefused(ACCOUNT, WORK)).thenReturn(refused);
 
         assertThatThrownBy(() -> service.delete(ACCOUNT, confirmed()))
                 .isInstanceOfSatisfying(MailOperationException.class, e -> {
@@ -191,11 +194,17 @@ class FolderManagementServiceTest {
         // Waiting before refused, so a move refused between the two is counted.
         InOrder counts = inOrder(pendingMoves);
         counts.verify(pendingMoves).countMovesTouching(ACCOUNT, WORK);
-        counts.verify(pendingMoves, atLeastOnce()).countRefusedMovesOut(ACCOUNT, WORK);
+        counts.verify(pendingMoves, atLeastOnce()).findRefused(ACCOUNT, WORK);
         // After the folder's lock is given back, or the cycle would find it taken.
         InOrder order = inOrder(locks, sync);
         order.verify(locks).unlockFolder(ACCOUNT, WORK);
         order.verify(sync).syncAndBackfillAsync(account, WORK, 0);
+
+        // Told, but the message is not back: still refused. Back: the folder goes.
+        assertCode(() -> service.delete(ACCOUNT, confirmed()), ErrorCode.FOLDER_BUSY);
+        when(pendingMoves.findRefusedWithRow(ACCOUNT, WORK)).thenReturn(refused);
+        service.delete(ACCOUNT, confirmed());
+        verify(protocol).delete(WORK);
     }
 
     @Test

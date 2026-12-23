@@ -29,8 +29,8 @@ import org.voxrox.mailbackend.exception.MailOperationException;
  * emptying does what it asks.
  * <p>
  * The other half is how long a record lives. The emptying knows a message the
- * user moved out by its record alone, so none is settled as brought back while
- * the folder is being emptied, which is checked under the same lock.
+ * user moved out by its record alone, so none is settled while the folder is
+ * being emptied, which is checked under the same lock.
  * <p>
  * One lock for every account and folder. What it holds is the short local
  * transaction that records a move or settles refused ones, which SQLite

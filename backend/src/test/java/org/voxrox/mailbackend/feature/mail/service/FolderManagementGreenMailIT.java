@@ -336,10 +336,9 @@ class FolderManagementGreenMailIT {
 
             // The refusal started the sync; nothing here runs one. "Moved out" is the
             // oldest message of the folder, below every row that is left.
-            awaitSettled("Work", 2, 0);
+            awaitRows("Work", 2);
             assertThat(rows("Work")).extracting(MessageEntity::getSubject).containsExactlyInAnyOrder("Moved out",
                     "Stays");
-            assertThat(pendingMoves.findAll()).isEmpty();
 
             FolderDeletePreviewResponse again = folderManagement.previewDelete(account.getId(), "Work");
             folderManagement.delete(account.getId(), confirmed("Work", again));
@@ -374,12 +373,41 @@ class FolderManagementGreenMailIT {
             assertThatThrownBy(() -> folderManagement.delete(account.getId(), confirmed("Work", preview)))
                     .isInstanceOfSatisfying(MailOperationException.class,
                             e -> assertThat(e.getMessageKey()).isEqualTo("error.folder.refusedMoveComesBack"));
-            awaitSettled("Work", back, 41 - back);
+            awaitRows("Work", back);
             assertThat(rows("Work")).hasSize(back);
         }
 
         folderManagement.delete(account.getId(), confirmed("Work", preview));
         assertThat(serverFolders()).doesNotContain("Work");
+    }
+
+    /*
+     * Back in the list, on whatever page, but nothing has said so: the third audit
+     * pass of 2026-12-23 lost it with the folder at the first try.
+     */
+    @Test
+    @DisplayName("A message that came back while the user was asked keeps the folder once, and the next try deletes it")
+    void keepsAFolderOnceForAMessageThatIsBack() throws Exception {
+        folderManagement.create(account.getId(), new CreateFolderRequest("Work", null));
+        folderManagement.create(account.getId(), new CreateFolderRequest("Target", null));
+        append("Work", "Older", "Moved out", "Stays");
+        mirror("Work");
+        withStore(store -> store.getFolder("Target").delete(false));
+        messageService.deleteByUser(row("Work", "Moved out").getStableId(), "Target");
+        imapActionService.replayPendingMoves(account.getId(), "Work");
+        FolderDeletePreviewResponse preview = folderManagement.previewDelete(account.getId(), "Work");
+        mirror("Work");
+        mirror("Work");
+        assertThat(rows("Work")).as("back in the list").hasSize(3);
+
+        assertThatThrownBy(() -> folderManagement.delete(account.getId(), confirmed("Work", preview)))
+                .isInstanceOfSatisfying(MailOperationException.class,
+                        e -> assertThat(e.getMessageKey()).isEqualTo("error.folder.refusedMoveComesBack"));
+        assertThat(subjectsIn("Work")).hasSize(3);
+
+        folderManagement.delete(account.getId(), confirmed("Work", preview));
+        assertThat(serverFolders()).doesNotContain("Work");
+        assertThat(pendingMoves.findAll()).isEmpty();
     }
 
     @Test
@@ -447,9 +475,9 @@ class FolderManagementGreenMailIT {
     }
 
     /** Waits for the sync the refusal started; the assertions follow. */
-    private void awaitSettled(String folderName, int rows, long records) throws InterruptedException {
+    private void awaitRows(String folderName, int count) throws InterruptedException {
         long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-        while ((rows(folderName).size() < rows || pendingMoves.count() > records) && System.nanoTime() < deadline) {
+        while (rows(folderName).size() < count && System.nanoTime() < deadline) {
             Thread.sleep(50);
         }
     }

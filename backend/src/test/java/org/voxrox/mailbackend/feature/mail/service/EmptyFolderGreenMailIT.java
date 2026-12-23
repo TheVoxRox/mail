@@ -277,19 +277,60 @@ class EmptyFolderGreenMailIT {
         assertThat(rowsIn(TRASH)).as("not back yet: older than every row").extracting(MessageEntity::getSubject)
                 .containsExactly("Thrown away");
 
-        FolderEmptyPreviewResponse preview = mailFacade.previewEmptyFolder(account.getId(), TRASH);
-        mailFacade.emptyFolder(account.getId(),
-                new EmptyFolderRequest(TRASH, preview.uidValidity(), preview.uidNext()));
+        assertThat(emptyTheTrash()).isEqualTo(1);
 
         assertThat(subjectsIn(TRASH)).as("left on the server").containsExactly("Taken out of the trash");
         assertComesBack("Taken out of the trash");
     }
 
-    private void assertComesBack(String subject) {
+    /*
+     * Back in the list, but nothing said so: it stands wherever its date puts it,
+     * and may have come while the question was open (found by the audit passes of
+     * 2026-12-23).
+     */
+    @Test
+    @DisplayName("A message that came back before the emptying, or while the user was asked, is left in the folder once")
+    void keepsAMessageThatIsBackInTheListOnce() throws Exception {
+        append(TRASH, "Older, so that the sync itself brings the other back");
+        moveOutToAFolderThatIsGone("Taken out of the trash");
+        imapActionService.replayPendingMoves(account.getId(), TRASH);
+        FolderEmptyPreviewResponse preview = mailFacade.previewEmptyFolder(account.getId(), TRASH);
         syncTheTrash();
-        assertThat(rowsIn(TRASH)).as("on screen after one sync").extracting(MessageEntity::getSubject)
-                .containsExactly(subject);
+        syncTheTrash();
+        assertThat(rowsIn(TRASH)).as("back in the list").hasSize(3);
+
+        EmptyFolderResponse response = mailFacade.emptyFolder(account.getId(),
+                new EmptyFolderRequest(TRASH, preview.uidValidity(), preview.uidNext()));
+
+        assertThat(response.removed()).isEqualTo(2);
+        assertThat(subjectsIn(TRASH)).as("left on the server").containsExactly("Taken out of the trash");
+        assertComesBack("Taken out of the trash");
+    }
+
+    /*
+     * The emptying itself starts the sync that puts the message on screen. It is
+     * then all the folder holds, so the user has seen it, and the next emptying
+     * takes it.
+     */
+    private void assertComesBack(String... subjects) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (rowsIn(TRASH).size() < subjects.length && System.nanoTime() < deadline) {
+            Thread.sleep(50);
+        }
+        assertThat(rowsIn(TRASH)).as("on screen, with no sync asked for here").extracting(MessageEntity::getSubject)
+                .containsExactlyInAnyOrder(subjects);
+
+        assertThat(emptyTheTrash()).as("the next emptying").isEqualTo(subjects.length);
+        assertThat(subjectsIn(TRASH)).isEmpty();
+        syncTheTrash();
         assertThat(pendingMoves.findAll()).as("the refused move is settled").isEmpty();
+    }
+
+    private int emptyTheTrash() {
+        FolderEmptyPreviewResponse preview = mailFacade.previewEmptyFolder(account.getId(), TRASH);
+        return mailFacade
+                .emptyFolder(account.getId(), new EmptyFolderRequest(TRASH, preview.uidValidity(), preview.uidNext()))
+                .removed();
     }
 
     /** One cycle of the trash, without the backfill that a listing adds. */
@@ -381,12 +422,7 @@ class EmptyFolderGreenMailIT {
 
         assertThat(subjectsIn(TRASH)).as("left on the server").containsExactly(subject, ARRIVED_SINCE);
         assertThat(response.removed()).isEqualTo(1);
-        assertThat(rowsIn(TRASH)).as("on screen before the next sync").isEmpty();
-
-        mirrorTheAccount();
-        assertThat(rowsIn(TRASH)).as("on screen after the next sync").extracting(MessageEntity::getSubject)
-                .containsExactlyInAnyOrder(subject, ARRIVED_SINCE);
-        assertThat(pendingMoves.findAll()).as("the refused move is settled").isEmpty();
+        assertComesBack(subject, ARRIVED_SINCE);
     }
 
     private List<MessageEntity> rowsIn(String folderName) {

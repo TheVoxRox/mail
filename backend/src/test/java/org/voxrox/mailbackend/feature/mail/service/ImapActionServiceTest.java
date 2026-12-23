@@ -117,7 +117,7 @@ class ImapActionServiceTest {
         // ImapActionService reads only mailProps.sync().batchSize().
         return new ImapActionService(folderExecutor, connectionManager, metrics, folderListCache, pendingFlagWrites,
                 pendingMoves, syncStateService, messageService, new MailClientProperties(null, null, sync, null),
-                emptyingGuard);
+                emptyingGuard, new RefusedMoves(pendingMoves));
     }
 
     /**

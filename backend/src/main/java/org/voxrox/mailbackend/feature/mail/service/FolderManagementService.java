@@ -95,6 +95,7 @@ public class FolderManagementService {
     private final PendingServerMoveRepository pendingMoves;
     private final SyncLockManager lockManager;
     private final FolderEmptyingGuard emptyingGuard;
+    private final RefusedMoves refusedMoves;
     private final FolderListCache folderListCache;
     private final FolderCountCache folderCountCache;
     private final RetryTemplate dbWriteRetryTemplate;
@@ -105,21 +106,21 @@ public class FolderManagementService {
     public FolderManagementService(AccountService accountService, ImapConnectionManager connectionManager,
             ImapFolderService imapFolderService, ImapActionService imapActionService,
             FolderMirrorService folderMirrorService, PendingServerMoveRepository pendingMoves,
-            SyncLockManager lockManager, FolderEmptyingGuard emptyingGuard, FolderListCache folderListCache,
-            FolderCountCache folderCountCache, @Qualifier("dbWriteRetryTemplate") RetryTemplate dbWriteRetryTemplate,
-            MailSyncService mailSyncService) {
+            SyncLockManager lockManager, FolderEmptyingGuard emptyingGuard, RefusedMoves refusedMoves,
+            FolderListCache folderListCache, FolderCountCache folderCountCache,
+            @Qualifier("dbWriteRetryTemplate") RetryTemplate dbWriteRetryTemplate, MailSyncService mailSyncService) {
         this(accountService, connectionManager, imapFolderService, imapActionService, folderMirrorService, pendingMoves,
-                lockManager, emptyingGuard, folderListCache, folderCountCache, dbWriteRetryTemplate, mailSyncService,
-                DEFAULT_LOCK_WAIT);
+                lockManager, emptyingGuard, refusedMoves, folderListCache, folderCountCache, dbWriteRetryTemplate,
+                mailSyncService, DEFAULT_LOCK_WAIT);
     }
 
     // Package-private constructor for tests with a short wait.
     FolderManagementService(AccountService accountService, ImapConnectionManager connectionManager,
             ImapFolderService imapFolderService, ImapActionService imapActionService,
             FolderMirrorService folderMirrorService, PendingServerMoveRepository pendingMoves,
-            SyncLockManager lockManager, FolderEmptyingGuard emptyingGuard, FolderListCache folderListCache,
-            FolderCountCache folderCountCache, RetryTemplate dbWriteRetryTemplate, MailSyncService mailSyncService,
-            Duration lockWait) {
+            SyncLockManager lockManager, FolderEmptyingGuard emptyingGuard, RefusedMoves refusedMoves,
+            FolderListCache folderListCache, FolderCountCache folderCountCache, RetryTemplate dbWriteRetryTemplate,
+            MailSyncService mailSyncService, Duration lockWait) {
         this.accountService = accountService;
         this.connectionManager = connectionManager;
         this.imapFolderService = imapFolderService;
@@ -128,6 +129,7 @@ public class FolderManagementService {
         this.pendingMoves = pendingMoves;
         this.lockManager = lockManager;
         this.emptyingGuard = emptyingGuard;
+        this.refusedMoves = refusedMoves;
         this.folderListCache = folderListCache;
         this.folderCountCache = folderCountCache;
         this.dbWriteRetryTemplate = dbWriteRetryTemplate;
@@ -233,9 +235,11 @@ public class FolderManagementService {
      * and a move made meanwhile is refused ({@link FolderEmptyingGuard}).
      * <p>
      * Refused too when the server refused a move out of the folder: the user saw
-     * the message go, and it is still here (audit B1-31). Its record goes once the
-     * message has its row back, so the refusal starts the sync that opening the
-     * folder does, which also reaches a message older than every other row.
+     * the message go, and it is still here (audit B1-31). This answer is the first
+     * they hear of it, also when a sync has brought the message back meanwhile
+     * ({@link RefusedMoves}), so the next try goes through, once the message has
+     * its row. The refusal starts the sync that opening the folder does, which also
+     * reaches a message older than every other row.
      */
     public void delete(Long accountId, DeleteFolderRequest request) {
         AccountEntity account = accountService.getAccountOrThrow(accountId);
@@ -252,7 +256,7 @@ public class FolderManagementService {
             } finally {
                 emptyingGuard.end(accountId, folderRef);
                 // The folder's lock is back by now, or the cycle would find it taken.
-                if (pendingMoves.countRefusedMovesOut(accountId, folderRef) > 0) {
+                if (refusedMoves.hasUnseen(accountId, folderRef)) {
                     mailSyncService.syncAndBackfillAsync(account, folderRef, 0);
                 }
             }
@@ -273,10 +277,10 @@ public class FolderManagementService {
             if (pendingMoves.countMovesTouching(accountId, folderRef) > 0) {
                 throw busy(folderRef);
             }
-            if (pendingMoves.countRefusedMovesOut(accountId, folderRef) > 0) {
+            if (refusedMoves.hasUnseen(accountId, folderRef)) {
+                refusedMoves.tell(accountId, folderRef);
                 throw new MailOperationException(ErrorCode.FOLDER_BUSY,
-                        "The server refused a move out of folder " + folderRef
-                                + "; its message is to come back before the folder can go.",
+                        "The server refused a move out of folder " + folderRef + "; its message is still in it.",
                         HttpStatus.CONFLICT, "error.folder.refusedMoveComesBack");
             }
             ImapFolderStatus status = ImapFolderStatus.of(folder);

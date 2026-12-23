@@ -35,9 +35,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 - Emptying the trash or the junk folder no longer deletes a message the user had
   moved out of it when the mail server refused the move, for example because
   another program had deleted the target folder. Such a message is still in the
-  trash on the server and comes back to the list with a later sync, but until
-  then it is not on screen, so emptying the trash deleted it for good without a
-  word. It has been so since the emptying came in, in 0.2.2 (IMAP/SMTP audit 2.17,
+  trash on the server and comes back to the list with a later sync, but nothing
+  says so, and emptying the trash deleted it for good without a word. The emptying now
+  leaves it in the folder once, where it is seen, and the next emptying removes it.
+  It has been so since the emptying came in, in 0.2.2 (IMAP/SMTP audit 2.19,
   finding B1-31) (#1201).
 - A message whose move the server refused comes back to the open list by itself
   also when it is older than every other message downloaded from its folder. It was
@@ -68,11 +69,15 @@ Entries before 2026-09-17 predate that split and are left as written.
   move the mail server refused is deleted for good with its folder (B1-31, Medium), and that a
   rename takes a system folder below the folder along (A11, Low). Both were fixed after it
   (#1194).
+- A second independent pass over the fix of B1-31 (IMAP/SMTP audit 2.18, #1201)
+  confirms it but for one narrow way, rated Low: in a trash mirrored to the
+  local limit of 10,000 messages, one that a sync brings back and prunes in the
+  same run was still deleted with the trash. Fixed since, and waiting for a pass over
+  that fix.
 - An independent pass over the fix of B1-31 (IMAP/SMTP audit 2.16) reopened it:
   emptying the trash still deleted a message whose move out of it the server
   refused when a sync had just dropped the record of that move, for example one
-  that ran right before the emptying. Fixed since, and waiting for a pass over that
-  fix (#1201).
+  that ran right before the emptying. Fixed after it (#1201).
 - CI runs every Rust unit test of the shell that Linux can compile, where it ran
   the log redactor's alone. Among them is the one that keeps the webview's
   network error reports off (F9), which until now failed only on a developer's

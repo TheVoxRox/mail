@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -18,6 +17,7 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +32,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -43,6 +42,7 @@ import org.voxrox.mailbackend.feature.contact.service.CorrespondentService;
 import org.voxrox.mailbackend.feature.mail.dto.MessageProtection;
 import org.voxrox.mailbackend.feature.mail.entity.FolderSyncStateEntity;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
+import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageStableId;
 import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
@@ -81,15 +81,17 @@ class MessageDownloaderTest {
     private UIDFolder uidFolder;
 
     private final FolderEmptyingGuard emptyingGuard = new FolderEmptyingGuard();
+    private RefusedMoves refusedMoves;
     private MessageDownloader downloader;
     private AccountEntity account;
     private FolderSyncStateEntity syncState;
 
     @BeforeEach
     void setUp() {
+        refusedMoves = new RefusedMoves(pendingMoves);
         downloader = new MessageDownloader(messageRepository, messageFetcher, syncStateService, transactionTemplate,
                 mailProps, messageMapper, threadingService, correspondentService, pendingMoves, protections,
-                emptyingGuard);
+                emptyingGuard, refusedMoves);
 
         account = new AccountEntity();
         account.setId(ACCOUNT_ID);
@@ -734,26 +736,81 @@ class MessageDownloaderTest {
         }
 
         @Test
-        @DisplayName("A refused move's message is downloaded back, and its record goes once it has its row")
+        @DisplayName("A refused move's message is downloaded back, and its record stays")
         void aRefusedMoveComesBack() throws Exception {
-            when(pendingMoves.findRefusedUids(ACCOUNT_ID, FOLDER, 1L)).thenReturn(List.of(30L));
+            refused(30L);
             when(messageRepository.findMinUid(ACCOUNT_ID, FOLDER)).thenReturn(10L);
             onServer(30L);
             when(messageFetcher.fetchBatch(any(), eq(uidFolder), eq(FOLDER))).thenReturn(List.of());
 
             downloader.restoreRefusedMoves(context(), 0);
 
-            InOrder order = inOrder(messageFetcher, pendingMoves);
-            order.verify(messageFetcher).fetchBatch(any(), eq(uidFolder), eq(FOLDER));
-            order.verify(pendingMoves).deleteRefusedWithRow(ACCOUNT_ID, FOLDER, 1L);
+            verify(messageFetcher).fetchBatch(any(), eq(uidFolder), eq(FOLDER));
             verify(pendingMoves).deleteOfOtherUidValidity(ACCOUNT_ID, FOLDER, 1L);
             verify(pendingMoves, never()).deleteRefused(any(), any(), anyList());
         }
 
         @Test
+        @DisplayName("Back in the list, the message is not downloaded again; its record goes once the user has been told")
+        void aRestoredMoveIsSettledOnceTold() throws Exception {
+            List<PendingServerMoveEntity> moves = refused(30L);
+            when(pendingMoves.findRefusedWithRow(ACCOUNT_ID, FOLDER)).thenReturn(moves);
+            onServer(30L);
+
+            downloader.restoreRefusedMoves(context(), 0);
+            verify(pendingMoves, never()).deleteRefused(any(), any(), anyList());
+
+            refusedMoves.tell(ACCOUNT_ID, FOLDER);
+            downloader.restoreRefusedMoves(context(), 0);
+            verify(pendingMoves).deleteRefused(ACCOUNT_ID, FOLDER, List.of(30L));
+            verify(messageFetcher, never()).fetchBatch(any(), any(), any());
+        }
+
+        /*
+         * The end of the pass can prune what it has just brought back from a full
+         * window, and the record is then all that is left of the message (found by the
+         * audit pass of 2026-12-23).
+         */
+        @Test
+        @DisplayName("The pass that brings a message back does not settle its record, told or not")
+        void thePassThatRestoresDoesNotSettle() throws Exception {
+            List<PendingServerMoveEntity> moves = refused(30L);
+            when(pendingMoves.findRefusedWithRow(ACCOUNT_ID, FOLDER)).thenReturn(List.of()).thenReturn(moves);
+            onServer(30L);
+            when(messageFetcher.fetchBatch(any(), eq(uidFolder), eq(FOLDER))).thenReturn(List.of());
+            refusedMoves.tell(ACCOUNT_ID, FOLDER);
+
+            downloader.restoreRefusedMoves(context(), 0);
+
+            verify(messageFetcher).fetchBatch(any(), eq(uidFolder), eq(FOLDER));
+            verify(pendingMoves, never()).deleteRefused(any(), any(), anyList());
+        }
+
+        @Test
+        @DisplayName("A refused delete inside the folder is settled once its message is back, with nothing to tell")
+        void aRefusedDeleteIsSettledByItsRow() throws Exception {
+            List<PendingServerMoveEntity> purge = List
+                    .of(new PendingServerMoveEntity(1L, ACCOUNT_ID, FOLDER, 1L, 30L, null));
+            when(pendingMoves.findRefused(ACCOUNT_ID, FOLDER)).thenReturn(purge);
+            when(pendingMoves.findRefusedWithRow(ACCOUNT_ID, FOLDER)).thenReturn(purge);
+            onServer(30L);
+
+            downloader.restoreRefusedMoves(context(), 0);
+
+            verify(pendingMoves).deleteRefused(ACCOUNT_ID, FOLDER, List.of(30L));
+        }
+
+        private List<PendingServerMoveEntity> refused(long... uids) {
+            List<PendingServerMoveEntity> moves = Arrays.stream(uids)
+                    .mapToObj(uid -> new PendingServerMoveEntity(uid, ACCOUNT_ID, FOLDER, 1L, uid, "Archive")).toList();
+            when(pendingMoves.findRefused(ACCOUNT_ID, FOLDER)).thenReturn(moves);
+            return moves;
+        }
+
+        @Test
         @DisplayName("A refused move whose message the server no longer has is settled, wherever it was")
         void aRefusedMoveOfAGoneMessageIsSettled() throws Exception {
-            when(pendingMoves.findRefusedUids(ACCOUNT_ID, FOLDER, 1L)).thenReturn(List.of(5L, 30L));
+            refused(5L, 30L);
             when(messageRepository.findMinUid(ACCOUNT_ID, FOLDER)).thenReturn(10L);
             when(uidFolder.getMessagesByUID(any(long[].class))).thenReturn(new Message[2]);
 
@@ -766,35 +823,33 @@ class MessageDownloaderTest {
         @Test
         @DisplayName("While the folder is being emptied nothing comes back and no record goes")
         void anEmptyingKeepsTheRecords() throws Exception {
-            when(pendingMoves.findRefusedUids(ACCOUNT_ID, FOLDER, 1L)).thenReturn(List.of(30L));
+            refused(30L);
             emptyingGuard.begin(ACCOUNT_ID, FOLDER);
 
             assertThat(downloader.restoreRefusedMoves(context(), 0)).isZero();
-            assertThat(downloader.settleRestoredMoves(context())).isZero();
 
             verify(uidFolder, never()).getMessagesByUID(any(long[].class));
-            verify(pendingMoves, never()).deleteRefusedWithRow(any(), any(), anyLong());
+            verify(pendingMoves, never()).deleteRefused(any(), any(), anyList());
         }
 
         @Test
         @DisplayName("An emptying that begins during the download keeps the records too")
         void anEmptyingBegunMeanwhileKeepsTheRecords() throws Exception {
-            when(pendingMoves.findRefusedUids(ACCOUNT_ID, FOLDER, 1L)).thenReturn(List.of(30L));
-            onServer(30L);
-            when(messageFetcher.fetchBatch(any(), eq(uidFolder), eq(FOLDER))).thenAnswer(_ -> {
+            refused(5L, 30L);
+            when(uidFolder.getMessagesByUID(any(long[].class))).thenAnswer(_ -> {
                 emptyingGuard.begin(ACCOUNT_ID, FOLDER);
-                return List.of();
+                return new Message[2];
             });
 
             downloader.restoreRefusedMoves(context(), 0);
 
-            verify(pendingMoves, never()).deleteRefusedWithRow(any(), any(), anyLong());
+            verify(pendingMoves, never()).deleteRefused(any(), any(), anyList());
         }
 
         @Test
         @DisplayName("A refused move below the oldest row is not downloaded below a gap, and keeps its record")
         void aRefusedMoveBelowTheWindowIsNotDownloaded() throws Exception {
-            when(pendingMoves.findRefusedUids(ACCOUNT_ID, FOLDER, 1L)).thenReturn(List.of(5L));
+            refused(5L);
             when(messageRepository.findMinUid(ACCOUNT_ID, FOLDER)).thenReturn(10L);
             onServer(5L);
 
@@ -814,7 +869,7 @@ class MessageDownloaderTest {
         @DisplayName("A pass that has filled the window leaves the refused moves for the next one")
         void aFullWindowLeavesTheRefusedMovesForTheNextPass() throws Exception {
             when(mailProps.sync()).thenReturn(small);
-            when(pendingMoves.findRefusedUids(ACCOUNT_ID, FOLDER, 1L)).thenReturn(List.of(30L));
+            refused(30L);
 
             int restored = downloader.restoreRefusedMoves(context(), 3);
 

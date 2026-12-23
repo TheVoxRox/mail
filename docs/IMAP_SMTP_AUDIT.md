@@ -6687,7 +6687,7 @@ gives. Read or run as follows:
   tests pass. Neither failure message names the Windows account or the
   computer, counted rather than printed.
 
-## 4af. Finding B1-31 (Medium) — a message whose move the server refused goes with the folder the user empties — **FIXED AT 2.17**
+## 4af. Finding B1-31 (Medium) — a message whose move the server refused goes with the folder the user empties — **FIXED AT 2.17 BUT FOR ONE NARROW WAY (LOW), OPEN AT 2.18**
 
 **Found** on 2026-12-23 by the pass over #1194, which adds the delete of a
 folder and had the same shape; that pass read it in the emptying of the trash
@@ -6812,8 +6812,8 @@ the page fetch reaches it, and `settleRestoredMoves` then settles it. After the
 first two the client is told with a `sync_completed`, which it was not before, so
 the list on screen shows the message. And no record goes while the folder is being
 emptied: `FolderEmptyingGuard.settleUnlessEmptying` checks and deletes under the
-lock that starts an emptying. A cycle that finds the folder being emptied brings
-nothing back at all.
+lock that starts an emptying. `restoreRefusedMoves` then brings nothing back;
+the cycle's hole scan still can (corrected at 2.18, below).
 
 The three ways above were run again with the pass's own probes: the message stays
 on the server each time, and after two shares the next cycle brings it back. Two
@@ -6824,13 +6824,112 @@ out: with every refused record settled as before,
 backfill, the two cases of 2.15.
 
 What is left. A cycle that ends between the preview and the confirmation brings
-the message back to the list and settles its record, and the emptying the user then
-confirms takes it as any other message in the trash; the window is the time the
-question is on screen, and the list behind it shows the message. A folder that
-stays at the local window limit of 10,000 messages does not take back a message that
-newer mail has pushed below it: the emptying spares it and leaves the folder small
-enough for the next sync to bring it. The three Low
-items below stay as recorded.
+the message back to the list and settles its record, and the emptying the user
+then confirms takes it as any other message in the trash; the window is the time
+the question is on screen. The list behind it shows the message where it falls
+on a loaded page (2.18). A message that newer mail had pushed below the local
+window limit of 10,000 before the cycle looked is not taken back: the emptying
+spares it and leaves the folder small enough for the next sync to bring it. The
+three Low items below stay as recorded.
+
+**The pass over 2.17** (2.18, by the session of 2.16, at `f37c060c`). The three
+ways of 2.16 are closed, run again. One more is left, in the statement that
+settles: `deleteRefusedWithRow` asks whether the message has a row at that
+moment, and the same cycle may delete that row a moment later.
+`enforceLocalWindowLimitAsync` prunes the mirror to the newest
+`local-window-limit` messages at the end of every cycle, so where the message
+returns to the bottom of a full mirror and newer mail came in the same cycle,
+its record is settled, its row is pruned, and it is back in the state of 2.16:
+on the server, not in the list, with no record. The emptying then deletes it.
+
+Run against GreenMail with the limit set to 5: a trash of ten messages, the
+seventh moved out and refused, three newer ones arriving before the next cycle.
+After that cycle the mirror held 9 to 13 and no record; listing the trash did
+not bring the seventh back, since the mirror was at its limit; the emptying
+removed all 13. **Severity of what is left: Low.** The loss and the silence are
+those of B1-31, but it needs a trash mirrored to the limit, a refused move of a
+message at the very bottom of that mirror, and in one cycle at least as many
+newer messages as reach it. It was not run at the shipped limit of 10,000, nor
+through the running app.
+
+**Proposed fix.** Settle a record only when its row is one the pruning keeps:
+`deleteRefusedWithRow` also takes the lowest UID among the newest
+`local-window-limit` rows, from `findLatestUids` as the pruner has it, and
+leaves a record below it. Tried as a prototype and taken out again: the run
+above keeps its message, spared by the emptying, and `EmptyFolderGreenMailIT`,
+`MoveOutageGreenMailIT`, `MessageRepositoryIT`, `MessageDownloaderTest` and
+`MailSyncServiceTest` pass with it, the calls in the last three given the new
+argument where they name it.
+
+**What the pass confirmed.** By reading, a record of a refused move goes in
+three places only: with its row, with an answer of the server that it no longer
+has the UID, or with a UIDVALIDITY of the past; no other statement deletes one.
+A `NO`, a `BAD` or a closed connection is not such an answer: Angus throws, and
+the records stay (read in the 2.0.5 bytecode). An `OK` without the message would
+be one, which only a server that answers wrongly gives. Of 80 messages with the
+75 oldest refused, the grouped list brought 30 back for each listing, 30, 30 and
+15, with one event each and none after; an emptying after the first listing took
+the 35 that had a row and left the other 45, all of which came back. The flat
+list and a scheduled pass brought all 75 back at once (run). No event counted
+anything as arrived, so none is announced as new mail, and none repeats, since a
+settled record cannot settle again: no refresh loop. The guard's monitor covers
+local statements only, nobody enters it with a transaction open, and no holder
+waits for the lane, so there is no cycle to deadlock in; a hold is bounded by
+the wait for a connection of the pool and for SQLite's write lock (read).
+
+With one part out at a time: every refused record settled as before,
+`aRefusedMoveComesBack`, `aRefusedMoveBelowTheWindowIsNotDownloaded` and
+`keepsAMessageOlderThanTheMirrorAfterASync` fail; either check of the guard
+alone, only the `MessageDownloaderTest` cases of an emptying, and with both out
+also `keepsAMessageASyncBroughtBackAheadOfTheEmptying`, as 2.17 says; the
+settling after a backfill, the two cases of 2.15 and
+`announcesRefusedMovesTheBackfillBroughtBack`; its event, the last of these; the
+settling after a page fetch, two cases of `MailSyncServiceTest`; the row
+condition, `aRefusedMoveIsSettledByItsRow` and the GreenMail case; the question
+to the server, two of `MessageDownloaderTest`. The row's UIDVALIDITY in
+`deleteRefusedWithRow` is held by no test; one folder's rows never carry two, so
+nothing is reached through it (run, but for the last clause).
+
+**Corrected at 2.18.** 2.17 said that a cycle which finds the folder being
+emptied brings nothing back at all, and the javadoc of `restoreRefusedMoves`
+says it still. The hole scan runs before it and does not ask: with 5,010
+messages and a cycle between the two shares, a refused message between two
+others had its row again during the emptying (run). It costs nothing, since the
+record stays, the last share deletes the row, and the next cycle brings the
+message back.
+
+**The fix (2.19).** The settling of 2.17 asked whether the message is back in the
+mirror. What the emptying has to know is whether the user can have seen it: the
+app shows a move as done at once and says nothing when the server refuses it. So
+a returned message no longer ends its record (`RefusedMoves`):
+
+- An emptying leaves the message of every refused move in the folder, back in the
+  list or not, and starts the sync that shows it. It is then all the emptied
+  folder holds, but for mail that came since, which is what tells the user. The
+  next emptying takes it, if it has its row by then.
+- The record goes when the message is no longer on the server, or with the first
+  cycle that finds the message back and the user told. That is never the cycle
+  that brought the message back, whose end may prune it again, so the narrow way
+  of 2.18 is closed without asking for the pruner's bound.
+- A second refused move of the same message counts as untold.
+
+This also closes the item “A message that returns while the question is on
+screen” below, by its second upgrade path. A record now lives longer: each cycle
+of the folder asks the server for the UIDs of its refused moves, as the item “A
+record that stays” describes, until an emptying or the message's leaving. What the
+user was told lives in memory, so after a restart an emptying can leave a message
+once more.
+
+Run against GreenMail: the probes of 2.16 and 2.18, where the message pruned in the
+cycle that brought it back and the one that returned under the question are both
+left on the server. Three of the 21
+probes fail: two because the records
+outlive the return, which is the change, and the renumbered folder, accepted below.
+`keepsAMessageThatIsBackInTheListOnce` and every other case of a refused move in
+`EmptyFolderGreenMailIT` end with a second emptying that takes the message.
+**Taken out and seen to fail:** the telling, so that only a message without a row is
+spared, two GreenMail cases; the sync after the emptying, all five; the settling
+only of what was told, and the forgetting at a second refusal, `RefusedMovesTest`.
 
 **Confirmed by the pass.** With `ImapActionService` as before #1201, both
 GreenMail cases fail on the message missing from the server, and
@@ -6868,6 +6967,17 @@ and its unread count includes that message (run).
   out of one folder were refused and their messages then removed by another
   client. Past it the connection closes and the user empties again: availability,
   within the account. Upgrade path: end a share at `emptyChunkSize` messages.
+- _A message that returns while the question is on screen_ (2.18). The first
+  item of “What is left”: the preview counted it, the user confirms, and it goes
+  (run). **Closed at 2.19**: the emptying leaves it once.
+- _A record that stays_ (2.18). A message below a mirror that stays at the limit
+  keeps its record for good (run, three passes), and so does one whose headers
+  the client cannot map, which gets no row whatever happens (read). Each cycle
+  of the folder then asks the server for it, one `UID FETCH` for each
+  `batch-size` of such UIDs, and writes one line to the log. The first ends with
+  the next emptying. The second is never emptied by the app, and no list shows
+  it; unread, it stays in the count the answer gives. Accepted: nothing is lost.
+  Upgrade path: name the messages an emptying left out.
 
 ## 4ag. Finding B1-31 (Medium) — a message whose move the server refused goes with the folder the user deletes — **REOPENED BY THE 2.25 PASS**
 
@@ -7458,6 +7568,37 @@ RENAME.
   `ImapActionService` unchanged. No STRIDE row moves. Waits for its pass, anchor
   `35c76331` unchanged, the drift acknowledged in `docs/audit-freshness.json`.
   Verdict unchanged: **PASS, two findings accepted**.
+
+- **2.19** (2026-12-23) — **B1-31 closed in the way 2.18 left open** (§4af), by the
+  author of the change. The return of a message no longer settles the record of its
+  refused move. An emptying leaves the message in the folder once, where the user
+  finds it, and the next one takes it. That covers the message pruned in the cycle
+  that brought it back, and the one that returns while the question is on screen,
+  recorded at 2.18. The three passes' probes were run again. The javadoc of
+  `restoreRefusedMoves` no longer claims that nothing comes back during an emptying.
+  No migration, no STRIDE row moves. The fix waits for a pass by another session,
+  anchor `35c76331` unchanged, the drift acknowledged. Verdict: **PASS, two findings
+  accepted**.
+
+- **2.18** (2026-12-23) — **the pass over 2.17, which it does not pass by its
+  rule: B1-31 stays open in one narrow way, rated Low** (§4af), by the session
+  of 2.16, which wrote none of the code, at `f37c060c`, the head of #1201. The
+  rule was the default of [AUDIT_GUIDE.md](AUDIT_GUIDE.md) §5, stated before it
+  began: a claim false at the code, or a finding that reaches confidentiality or
+  integrity, blocks; an availability finding within the boundary, or an
+  observation on code the change did not touch, is recorded and not chased; one
+  pass, over the fix and the claims it changed. The three ways of 2.16 are
+  closed. Left is a message the cycle brings back and the local window limit
+  prunes in that same cycle: its record is settled, and the emptying deletes it,
+  run against GreenMail with the limit set to 5. A fix is proposed and was tried
+  as a prototype. **Two claims corrected**: that a cycle which finds the folder
+  being emptied brings nothing back at all, which the hole scan does, without
+  harm; and that the list behind the question shows a message that has returned,
+  which holds for a loaded page. **Recorded, not chased**, two Low items with
+  their upgrade paths. Each part of the fix taken out fails a test, but for one
+  condition nothing reaches. No code or test changes; anchor `35c76331`
+  unchanged until #1201 lands. Verdict: **B1-31 open in one narrow way (Low),
+  otherwise PASS, two findings accepted**.
 
 - **2.17** (2026-12-23) — **B1-31 (Medium) fixed** (§4af), by the author of the
   change, after the pass of 2.16 reopened it. The record of a refused move is
