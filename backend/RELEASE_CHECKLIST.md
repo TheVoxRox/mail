@@ -462,7 +462,7 @@ Tester:    machine half automated; §3–§9 are the maintainer's
 Findings:
 
 - **This cut takes everything merged since `v0.2.2` (`1fae317`),** #1131 to
-  #1193, and #1196 to #1198. What ships: new Inbox mail watched over IMAP IDLE, with
+  #1193, and #1196 to #1199. What ships: new Inbox mail watched over IMAP IDLE, with
   the migration
   `V5__Idle_watch_crash_guard` (#1133, #1140 to #1142, #1179); the first message
   into a folder that was empty announced (#1134); the headers of the synced
@@ -492,18 +492,20 @@ Findings:
   the maintainer's decision. They touch the frontend and `tauri.conf.json`, so §2 was
   run again on the tree with them; the backend paths kept their object ids, so §1
   stands. The pass over #1196 (#1197) found it lost the last lines of ordinary text;
-  #1198 fixes that and waits for a pass of its own (content rendering audit
-  2.22). A print started while the window is out of sight, and a
-  message over about twenty sheets, can still be cut; the changelog's known issues
-  name both.
+  #1198 fixes that, and the pass over it (#1199, content rendering audit 2.23)
+  confirmed it. A print started while the window is out of sight, a message over
+  about twenty sheets, the last line of large text at a display scale of 125 to
+  175 percent and a table wider than the paper can still be cut; the changelog's
+  known issues name all four. The blank body of a ticked message, named there
+  before, came from how the prints were measured and is no longer listed: the real
+  print preview had the body in 37 of 37.
 - **The tag freezes `V5__Idle_watch_crash_guard`.** No tag carries it yet, so it
   is free to change until this one exists; after it, a change to its columns is
   a `V6` (`check:migrations`).
-- **The last scheduled vulnerability scan is red**, the run of 2026-12-22
-  ([51039583846](https://github.com/TheVoxRox/mail/actions/runs/51039583846)) on
-  Tomcat 11.0.27, CVE-2026-118028. #1176 moves Tomcat to 11.0.30, and a run on its
-  branch passed ([51044915743](https://github.com/TheVoxRox/mail/actions/runs/51044915743)).
-  The next scheduled run on `main` answers it before §9 (#1175).
+- **The scheduled vulnerability scan is green**, the run of 2026-12-23 on `main`
+  ([51316413981](https://github.com/TheVoxRox/mail/actions/runs/51316413981)). The
+  one before it was red on Tomcat 11.0.27, CVE-2026-118028, which #1176 moved to
+  11.0.30 (#1175).
 - **`npm audit` reports one moderate advisory**, GHSA-67xj-gfww-g738 in
   `postcss-selector-parser`, which only `eslint-plugin-svelte` pulls in; nothing
   the app ships carries it, and `npm run audit:ci` passes below high.

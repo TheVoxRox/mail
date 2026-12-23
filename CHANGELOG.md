@@ -318,14 +318,16 @@ Entries before 2026-09-17 predate that split and are left as written.
 ### Known issues
 
 Provisional until §9 of the 2026-12-23 candidate sheet is filled, per
-[RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. Two are named here for the
-first time, both older than this release, and the three of 0.2.2 remain:
+[RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. Three are named here for
+the first time, and the three of 0.2.2 remain:
 
 - **A printed message can be cut when the window is out of sight** as the print
   starts, minimized for one, and one longer than about twenty sheets is cut there.
-- **A ticked message can come out of the printer with its header and a blank
-  body.** Seen now and then in tests, on a busy computer, and not yet in the
-  app.
+- **The last line of a printed message can lose the lower part of its letters**
+  with large text and Windows scaling of 125 to 175 percent: about one print in
+  eighty in tests, and rarely the whole line.
+- **A table wider than the paper prints without its columns on the right.** On
+  screen the message scrolls to them; paper turned on its side takes more of them.
 - **A transient IMAP hiccup, `failed to create new store connection`, appears
   in the log a couple of times a day.** A bounded retry with backoff recovers it
   on the next attempt.
