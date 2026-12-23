@@ -113,10 +113,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   from an ordinary window Ctrl+P left out the end, and nothing said so: a fifth of
   a message of sixty paragraphs, more from a wider window. A narrow pane added
   blank sheets instead. The message is now measured at the width it gets on
-  paper, for A4, Letter, A5, the same on their side and an enlarged print. Three
-  more prints that lost their end do not: ticked messages made of large images,
+  paper, and prints without the scrollbar that narrowed its lines there, for A4,
+  Letter, A5, the same on their side and an enlarged print. Three more prints that
+  lost their end do not: ticked messages made of large images,
   messages of a sender whose images always load, and a message with an image that
-  never arrives (content rendering audit 2.20) (#1196).
+  never arrives (content rendering audit 2.20 and 2.22) (#1196, #1198).
 - Printing ticked messages no longer now and then waits five seconds and then
   cuts a long message off. The sheet waits for each message to say how tall it
   is, and a message could be asked before the browser had given it any width: it
@@ -302,8 +303,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   2.21 and updater audit 1.44 are re-verified against `469ed45f`, clearing both
   acknowledgements. No security finding, but the fix holds only in part: a long
   message of ordinary text still prints without its last lines, and a ticked one on
-  A4 and Letter does so since that fix. It is recorded with a candidate and not
-  fixed (#1197).
+  A4 and Letter does so since that fix. It is recorded with a candidate (#1197), and fixed with
+  it in #1198. The e2e tests of printing now show the scrollbars and print prose,
+  without which they could not see it.
 - The independent pass over the rest of the fix of a print cut short (#1190):
   content rendering audit 2.19 and updater audit 1.42 are re-verified against
   `1daae33c`, clearing both acknowledgements. No security finding, and the fix
