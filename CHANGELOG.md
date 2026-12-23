@@ -37,6 +37,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The release decision for `v0.2.3-beta.1`: §9 of the 2026-12-23 candidate sheet and
   the release notes, with the signed build and its smoke linked and what nobody has
   seen or heard yet named (#1200).
+- The independent pass over the search in attachment names, before its merge:
+  IMAP/SMTP audit 2.16. Nothing blocks; two claims narrowed. Recorded as Low: a
+  picture a user named `outlook-….png` is left out too, a search of very many
+  words is slower than before, and a pasted file name that holds its accents as
+  separate characters, as macOS can write it, is not found (#1192).
 
 ## [0.2.3-beta.1] - 2026-12-23
 
