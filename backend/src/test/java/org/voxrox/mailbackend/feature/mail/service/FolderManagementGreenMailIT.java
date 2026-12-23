@@ -11,6 +11,8 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Properties;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import jakarta.mail.Folder;
 import jakarta.mail.Message;
@@ -334,7 +336,7 @@ class FolderManagementGreenMailIT {
 
             // The refusal started the sync; nothing here runs one. "Moved out" is the
             // oldest message of the folder, below every row that is left.
-            awaitRows("Work", 2);
+            awaitSettled("Work", 2, 0);
             assertThat(rows("Work")).extracting(MessageEntity::getSubject).containsExactlyInAnyOrder("Moved out",
                     "Stays");
             assertThat(pendingMoves.findAll()).isEmpty();
@@ -343,6 +345,41 @@ class FolderManagementGreenMailIT {
             folderManagement.delete(account.getId(), confirmed("Work", again));
             assertThat(serverFolders()).doesNotContain("Work");
         }
+    }
+
+    /*
+     * The ways the second audit pass of 2026-12-23 still lost messages: a sync that
+     * had run since deleted the records without bringing the messages back, and a
+     * backfill brings thirty at a time.
+     */
+    @Test
+    @DisplayName("Forty messages whose moves were refused keep the folder until every one is back, whatever synced it since")
+    void keepsAFolderUntilEveryMessageIsBack() throws Exception {
+        folderManagement.create(account.getId(), new CreateFolderRequest("Work", null));
+        folderManagement.create(account.getId(), new CreateFolderRequest("Target", null));
+        List<String> movedOut = IntStream.range(0, 40).mapToObj(i -> "Moved out " + i).toList();
+        append("Work", Stream.concat(movedOut.stream(), Stream.of("Stays")).toArray(String[]::new));
+        mirror("Work");
+        withStore(store -> store.getFolder("Target").delete(false));
+        for (String subject : movedOut) {
+            messageService.deleteByUser(row("Work", subject).getStableId(), "Target");
+        }
+        imapActionService.replayPendingMoves(account.getId(), "Work");
+        AopTestUtils.<MailSyncService>getUltimateTargetObject(mailSyncService)
+                .performFullSyncCycle(accountRepository.findById(account.getId()).orElseThrow(), "Work");
+        assertThat(rows("Work")).as("the cycle alone brings back none of the oldest").hasSize(1);
+
+        FolderDeletePreviewResponse preview = folderManagement.previewDelete(account.getId(), "Work");
+        for (int back : List.of(31, 41)) {
+            assertThatThrownBy(() -> folderManagement.delete(account.getId(), confirmed("Work", preview)))
+                    .isInstanceOfSatisfying(MailOperationException.class,
+                            e -> assertThat(e.getMessageKey()).isEqualTo("error.folder.refusedMoveComesBack"));
+            awaitSettled("Work", back, 41 - back);
+            assertThat(rows("Work")).hasSize(back);
+        }
+
+        folderManagement.delete(account.getId(), confirmed("Work", preview));
+        assertThat(serverFolders()).doesNotContain("Work");
     }
 
     @Test
@@ -410,9 +447,9 @@ class FolderManagementGreenMailIT {
     }
 
     /** Waits for the sync the refusal started; the assertions follow. */
-    private void awaitRows(String folderName, int count) throws InterruptedException {
+    private void awaitSettled(String folderName, int rows, int records) throws InterruptedException {
         long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-        while (rows(folderName).size() < count && System.nanoTime() < deadline) {
+        while ((rows(folderName).size() < rows || pendingMoves.count() > records) && System.nanoTime() < deadline) {
             Thread.sleep(50);
         }
     }

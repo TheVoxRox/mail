@@ -31,7 +31,18 @@ Entries before 2026-09-17 predate that split and are left as written.
   message is still being moved out of it or is coming back because the server
   refused the move. The system folders cannot be renamed or deleted, nor can a
   folder that holds one be renamed (docs/DECISIONS.md, "The folders are changed from one menu in the
-  mail pane"; IMAP/SMTP audit 2.20, API surface audit 1.46) (#973).
+  mail pane"; IMAP/SMTP audit 2.22, API surface audit 1.47) (#973).
+- Emptying the trash or the junk folder no longer deletes a message the user had
+  moved out of it when the mail server refused the move, for example because
+  another program had deleted the target folder. Such a message is still in the
+  trash on the server and comes back to the list with a later sync, but until
+  then it is not on screen, so emptying the trash deleted it for good without a
+  word. It has been so since the emptying came in, in 0.2.2 (IMAP/SMTP audit 2.17,
+  finding B1-31) (#1201).
+- A message whose move the server refused comes back to the open list by itself
+  also when it is older than every other message downloaded from its folder. It was
+  downloaded before too, but the list did not show it until it was opened again
+  (#1201).
 
 ### Frontend
 
@@ -45,14 +56,19 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 - The pass over the fixes to the folder changes (#973): IMAP/SMTP audit 2.21 and API
   surface audit 1.47. The rename beside a system folder (A11) is confirmed fixed. The loss
-  of a message whose move the server refused (B1-31, Medium) is reopened: a sync between
-  the refusal and the delete still lets it go with the folder, and a fix is proposed
-  (#1194).
+  of a message whose move the server refused (B1-31, Medium) was reopened: a sync between
+  the refusal and the delete still let it go with the folder. Fixed since, and waiting for
+  a pass over that fix (#1194).
 - The independent pass over the folders the user creates, renames and deletes (#973):
   IMAP/SMTP audit 2.19 and API surface audit 1.45. It found that a message whose
   move the mail server refused is deleted for good with its folder (B1-31, Medium), and that a
-  rename takes a system folder below the folder along (A11, Low). Both are fixed and wait for
-  a pass over the fix (#1194).
+  rename takes a system folder below the folder along (A11, Low). Both were fixed after it
+  (#1194).
+- An independent pass over the fix of B1-31 (IMAP/SMTP audit 2.16) reopened it:
+  emptying the trash still deleted a message whose move out of it the server
+  refused when a sync had just dropped the record of that move, for example one
+  that ran right before the emptying. Fixed since, and waiting for a pass over that
+  fix (#1201).
 - CI runs every Rust unit test of the shell that Linux can compile, where it ran
   the log redactor's alone. Among them is the one that keeps the webview's
   network error reports off (F9), which until now failed only on a developer's

@@ -2,6 +2,7 @@ package org.voxrox.mailbackend.feature.mail.service;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.IntSupplier;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -12,8 +13,8 @@ import org.voxrox.mailbackend.exception.MailOperationException;
  * The folders being emptied (#1078), and the one lock that the record of a
  * user's move out of a folder and the start of that folder's emptying take.
  * <p>
- * Emptying spares a message whose move out of the folder waits for the server
- * ({@code ImapActionService.waitingMoveUids}), but it can spare only a move it
+ * Emptying spares a message the user moved out of the folder
+ * ({@code PendingServerMoveRepository.findUidsMovedOut}), but only a move it
  * can see. A move recorded while a share of the emptying runs, after that share
  * read the waiting moves, was expunged with the folder, and its dispatch then
  * found the UID gone and settled the move as carried out: the message the user
@@ -27,9 +28,13 @@ import org.voxrox.mailbackend.exception.MailOperationException;
  * after the mark is refused. A delete inside the folder is not held, since the
  * emptying does what it asks.
  * <p>
+ * The other half is how long a record lives. The emptying knows a message the
+ * user moved out by its record alone, so none is settled as brought back while
+ * the folder is being emptied, which is checked under the same lock.
+ * <p>
  * One lock for every account and folder. What it holds is the short local
- * transaction that records a move, which SQLite serialises with every other
- * writer anyway.
+ * transaction that records a move or settles refused ones, which SQLite
+ * serialises with every other writer anyway.
  */
 @Component
 public class FolderEmptyingGuard {
@@ -46,10 +51,25 @@ public class FolderEmptyingGuard {
      * recorded.
      */
     public synchronized void recordMoveOut(Long accountId, String folderName, Runnable record) {
-        if (emptying.contains(new Key(accountId, folderName))) {
+        if (isBeingEmptied(accountId, folderName)) {
             throw beingEmptied(folderName);
         }
         record.run();
+    }
+
+    /**
+     * Runs {@code settle}, which deletes records of refused moves out of
+     * {@code folderName}, unless that folder is being emptied: then nothing runs,
+     * and the folder's next sync settles them.
+     *
+     * @return what {@code settle} returned, or 0 when it did not run
+     */
+    synchronized int settleUnlessEmptying(Long accountId, String folderName, IntSupplier settle) {
+        return isBeingEmptied(accountId, folderName) ? 0 : settle.getAsInt();
+    }
+
+    synchronized boolean isBeingEmptied(Long accountId, String folderName) {
+        return emptying.contains(new Key(accountId, folderName));
     }
 
     /**

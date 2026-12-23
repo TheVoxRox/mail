@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -78,6 +80,7 @@ class MessageDownloaderTest {
     @Mock
     private UIDFolder uidFolder;
 
+    private final FolderEmptyingGuard emptyingGuard = new FolderEmptyingGuard();
     private MessageDownloader downloader;
     private AccountEntity account;
     private FolderSyncStateEntity syncState;
@@ -85,7 +88,8 @@ class MessageDownloaderTest {
     @BeforeEach
     void setUp() {
         downloader = new MessageDownloader(messageRepository, messageFetcher, syncStateService, transactionTemplate,
-                mailProps, messageMapper, threadingService, correspondentService, pendingMoves, protections);
+                mailProps, messageMapper, threadingService, correspondentService, pendingMoves, protections,
+                emptyingGuard);
 
         account = new AccountEntity();
         account.setId(ACCOUNT_ID);
@@ -730,30 +734,80 @@ class MessageDownloaderTest {
         }
 
         @Test
-        @DisplayName("A refused move's message is downloaded back, and its record goes")
+        @DisplayName("A refused move's message is downloaded back, and its record goes once it has its row")
         void aRefusedMoveComesBack() throws Exception {
             when(pendingMoves.findRefusedUids(ACCOUNT_ID, FOLDER, 1L)).thenReturn(List.of(30L));
             when(messageRepository.findMinUid(ACCOUNT_ID, FOLDER)).thenReturn(10L);
-            when(uidFolder.getMessagesByUID(new long[]{30L})).thenReturn(new Message[]{mock(Message.class)});
+            onServer(30L);
             when(messageFetcher.fetchBatch(any(), eq(uidFolder), eq(FOLDER))).thenReturn(List.of());
 
             downloader.restoreRefusedMoves(context(), 0);
 
-            verify(uidFolder).getMessagesByUID(new long[]{30L});
+            InOrder order = inOrder(messageFetcher, pendingMoves);
+            order.verify(messageFetcher).fetchBatch(any(), eq(uidFolder), eq(FOLDER));
+            order.verify(pendingMoves).deleteRefusedWithRow(ACCOUNT_ID, FOLDER, 1L);
             verify(pendingMoves).deleteOfOtherUidValidity(ACCOUNT_ID, FOLDER, 1L);
-            verify(pendingMoves).deleteRefused(ACCOUNT_ID, FOLDER, List.of(30L));
+            verify(pendingMoves, never()).deleteRefused(any(), any(), anyList());
         }
 
         @Test
-        @DisplayName("A refused move below the oldest row is left to the lazy page fetch, not downloaded below a gap")
-        void aRefusedMoveBelowTheWindowIsNotDownloaded() throws Exception {
-            when(pendingMoves.findRefusedUids(ACCOUNT_ID, FOLDER, 1L)).thenReturn(List.of(5L));
+        @DisplayName("A refused move whose message the server no longer has is settled, wherever it was")
+        void aRefusedMoveOfAGoneMessageIsSettled() throws Exception {
+            when(pendingMoves.findRefusedUids(ACCOUNT_ID, FOLDER, 1L)).thenReturn(List.of(5L, 30L));
             when(messageRepository.findMinUid(ACCOUNT_ID, FOLDER)).thenReturn(10L);
+            when(uidFolder.getMessagesByUID(any(long[].class))).thenReturn(new Message[2]);
+
+            int restored = downloader.restoreRefusedMoves(context(), 0);
+
+            assertThat(restored).isZero();
+            verify(pendingMoves).deleteRefused(ACCOUNT_ID, FOLDER, List.of(5L, 30L));
+        }
+
+        @Test
+        @DisplayName("While the folder is being emptied nothing comes back and no record goes")
+        void anEmptyingKeepsTheRecords() throws Exception {
+            when(pendingMoves.findRefusedUids(ACCOUNT_ID, FOLDER, 1L)).thenReturn(List.of(30L));
+            emptyingGuard.begin(ACCOUNT_ID, FOLDER);
+
+            assertThat(downloader.restoreRefusedMoves(context(), 0)).isZero();
+            assertThat(downloader.settleRestoredMoves(context())).isZero();
+
+            verify(uidFolder, never()).getMessagesByUID(any(long[].class));
+            verify(pendingMoves, never()).deleteRefusedWithRow(any(), any(), anyLong());
+        }
+
+        @Test
+        @DisplayName("An emptying that begins during the download keeps the records too")
+        void anEmptyingBegunMeanwhileKeepsTheRecords() throws Exception {
+            when(pendingMoves.findRefusedUids(ACCOUNT_ID, FOLDER, 1L)).thenReturn(List.of(30L));
+            onServer(30L);
+            when(messageFetcher.fetchBatch(any(), eq(uidFolder), eq(FOLDER))).thenAnswer(_ -> {
+                emptyingGuard.begin(ACCOUNT_ID, FOLDER);
+                return List.of();
+            });
 
             downloader.restoreRefusedMoves(context(), 0);
 
-            verify(uidFolder, never()).getMessagesByUID(any(long[].class));
-            verify(pendingMoves).deleteRefused(ACCOUNT_ID, FOLDER, List.of(5L));
+            verify(pendingMoves, never()).deleteRefusedWithRow(any(), any(), anyLong());
+        }
+
+        @Test
+        @DisplayName("A refused move below the oldest row is not downloaded below a gap, and keeps its record")
+        void aRefusedMoveBelowTheWindowIsNotDownloaded() throws Exception {
+            when(pendingMoves.findRefusedUids(ACCOUNT_ID, FOLDER, 1L)).thenReturn(List.of(5L));
+            when(messageRepository.findMinUid(ACCOUNT_ID, FOLDER)).thenReturn(10L);
+            onServer(5L);
+
+            downloader.restoreRefusedMoves(context(), 0);
+
+            verify(messageFetcher, never()).fetchBatch(any(), any(), any());
+            verify(pendingMoves, never()).deleteRefused(any(), any(), anyList());
+        }
+
+        private void onServer(long uid) throws Exception {
+            Message message = mock(Message.class);
+            when(uidFolder.getMessagesByUID(new long[]{uid})).thenReturn(new Message[]{message});
+            when(uidFolder.getUID(message)).thenReturn(uid);
         }
 
         @Test

@@ -50,11 +50,14 @@ public class MessageDownloader {
     private final CorrespondentService correspondentService;
     private final PendingServerMoveRepository pendingMoves;
     private final MessageProtectionRepository protections;
+    private final FolderEmptyingGuard emptyingGuard;
 
     public MessageDownloader(MessageRepository messageRepository, MessageFetcher messageFetcher,
             SyncStateService syncStateService, TransactionTemplate transactionTemplate, MailClientProperties mailProps,
             MessageMapper messageMapper, ThreadingService threadingService, CorrespondentService correspondentService,
-            PendingServerMoveRepository pendingMoves, MessageProtectionRepository protections) {
+            PendingServerMoveRepository pendingMoves, MessageProtectionRepository protections,
+            FolderEmptyingGuard emptyingGuard) {
+        this.emptyingGuard = emptyingGuard;
         this.pendingMoves = pendingMoves;
         this.protections = protections;
         this.messageRepository = messageRepository;
@@ -521,10 +524,16 @@ public class MessageDownloader {
      * <p>
      * Shares the pass's room in the local window, as the holes do. With no room
      * left, the records wait for the next pass. A refused message below the oldest
-     * row is not downloaded: that is the older tail, where the lazy page fetch
-     * reaches it, and a row below a gap would make the next hole scan download the
-     * whole gap. Every other refused record is deleted after the download, whether
-     * the message came back or the server no longer had it.
+     * row is not downloaded: that is the older tail, where the backfill and the
+     * lazy page fetch reach it, and a row below a gap would make the next hole scan
+     * download the whole gap.
+     * <p>
+     * A record goes when its message has a row again or is no longer on the server,
+     * and not before: a message without either was once deleted for good with the
+     * folder the user emptied (audit B1-31). So the server is asked for every
+     * refused message, and one left to the older tail keeps its record until
+     * {@link #settleRestoredMoves} follows the download that reaches it. While the
+     * folder is being emptied nothing comes back and no record goes.
      *
      * @return the number of messages downloaded back
      */
@@ -537,7 +546,7 @@ public class MessageDownloader {
         // none: nothing can be carried out or brought back for them.
         pendingMoves.deleteOfOtherUidValidity(ctx.getAccountId(), ctx.folderName(), uidValidity);
         List<Long> refused = pendingMoves.findRefusedUids(ctx.getAccountId(), ctx.folderName(), uidValidity);
-        if (refused.isEmpty()) {
+        if (refused.isEmpty() || emptyingGuard.isBeingEmptied(ctx.getAccountId(), ctx.folderName())) {
             return 0;
         }
         if (mailProps.sync().localWindowLimit() - alreadyDownloaded <= 0) {
@@ -545,14 +554,54 @@ public class MessageDownloader {
                     LogCategory.SYNC, refused.size(), ctx.folderName());
             return 0;
         }
+        Set<Long> gone = refusedNoLongerOnServer(ctx, refused);
         Long oldestRow = messageRepository.findMinUid(ctx.getAccountId(), ctx.folderName());
-        List<Long> toRestore = oldestRow == null ? refused : refused.stream().filter(uid -> uid >= oldestRow).toList();
+        List<Long> toRestore = refused.stream().filter(uid -> !gone.contains(uid))
+                .filter(uid -> oldestRow == null || uid >= oldestRow).toList();
         int restored = reconcileServerOnlyUids(ctx, toRestore, alreadyDownloaded);
-        refused.stream().gather(Gatherers.windowFixed(mailProps.sync().batchSize()))
-                .forEach(batch -> pendingMoves.deleteRefused(ctx.getAccountId(), ctx.folderName(), batch));
-        log.info("{} The server refused {} move(s) out of {}; {} message(s) are back here.", LogCategory.SYNC,
-                refused.size(), ctx.folderName(), restored);
+        int settled = emptyingGuard.settleUnlessEmptying(ctx.getAccountId(), ctx.folderName(), () -> {
+            gone.stream().gather(Gatherers.windowFixed(mailProps.sync().batchSize()))
+                    .forEach(batch -> pendingMoves.deleteRefused(ctx.getAccountId(), ctx.folderName(), batch));
+            return gone.size() + pendingMoves.deleteRefusedWithRow(ctx.getAccountId(), ctx.folderName(), uidValidity);
+        });
+        log.info("{} The server refused {} move(s) out of {}; {} message(s) are back here, {} record(s) settled.",
+                LogCategory.SYNC, refused.size(), ctx.folderName(), restored, settled);
         return restored;
+    }
+
+    /** Which of the refused messages the open folder no longer holds. */
+    private Set<Long> refusedNoLongerOnServer(FolderSyncContext ctx, List<Long> refused) throws MessagingException {
+        Set<Long> gone = new LinkedHashSet<>();
+        for (List<Long> batch : refused.stream().gather(Gatherers.windowFixed(mailProps.sync().batchSize())).toList()) {
+            Message[] found = ctx.uidFolder().getMessagesByUID(batch.stream().mapToLong(Long::longValue).toArray());
+            if (found == null) {
+                continue;
+            }
+            Set<Long> present = new HashSet<>();
+            for (Message message : found) {
+                if (message != null) {
+                    present.add(ctx.uidFolder().getUID(message));
+                }
+            }
+            batch.stream().filter(uid -> !present.contains(uid)).forEach(gone::add);
+        }
+        return gone;
+    }
+
+    /**
+     * Settles the refused moves whose messages a download below the mirror's edge
+     * has just brought back; {@link #restoreRefusedMoves} leaves those to it.
+     *
+     * @return how many of them are back, which the client has not been told
+     */
+    public int settleRestoredMoves(FolderSyncContext ctx) {
+        Long uidValidity = ctx.syncState().getUidValidity();
+        if (uidValidity == null
+                || pendingMoves.findRefusedUids(ctx.getAccountId(), ctx.folderName(), uidValidity).isEmpty()) {
+            return 0;
+        }
+        return emptyingGuard.settleUnlessEmptying(ctx.getAccountId(), ctx.folderName(),
+                () -> pendingMoves.deleteRefusedWithRow(ctx.getAccountId(), ctx.folderName(), uidValidity));
     }
 
     /**

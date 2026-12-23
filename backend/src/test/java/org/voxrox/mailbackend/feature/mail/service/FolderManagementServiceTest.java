@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -187,6 +188,10 @@ class FolderManagementServiceTest {
                 });
 
         verify(protocol, never()).delete(any());
+        // Waiting before refused, so a move refused between the two is counted.
+        InOrder counts = inOrder(pendingMoves);
+        counts.verify(pendingMoves).countMovesTouching(ACCOUNT, WORK);
+        counts.verify(pendingMoves, atLeastOnce()).countRefusedMovesOut(ACCOUNT, WORK);
         // After the folder's lock is given back, or the cycle would find it taken.
         InOrder order = inOrder(locks, sync);
         order.verify(locks).unlockFolder(ACCOUNT, WORK);

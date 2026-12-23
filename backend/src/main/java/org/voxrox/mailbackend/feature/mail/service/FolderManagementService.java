@@ -233,8 +233,8 @@ public class FolderManagementService {
      * and a move made meanwhile is refused ({@link FolderEmptyingGuard}).
      * <p>
      * Refused too when the server refused a move out of the folder: the user saw
-     * the message go, and it is still here (audit B1-31). Only a cycle of the
-     * folder settles that move, so the refusal starts the one that opening the
+     * the message go, and it is still here (audit B1-31). Its record goes once the
+     * message has its row back, so the refusal starts the sync that opening the
      * folder does, which also reaches a message older than every other row.
      */
     public void delete(Long accountId, DeleteFolderRequest request) {
@@ -268,14 +268,16 @@ public class FolderManagementService {
             IMAPFolder folder = ImapFolderStatus.requireFolder(store, folderRef);
             requireNoSpecialUse(folder);
             requireNoSubfolders(folder);
+            // The waiting ones first: a move goes from waiting to refused and never back,
+            // so one refused between the two counts is seen by the second.
+            if (pendingMoves.countMovesTouching(accountId, folderRef) > 0) {
+                throw busy(folderRef);
+            }
             if (pendingMoves.countRefusedMovesOut(accountId, folderRef) > 0) {
                 throw new MailOperationException(ErrorCode.FOLDER_BUSY,
                         "The server refused a move out of folder " + folderRef
                                 + "; its message is to come back before the folder can go.",
                         HttpStatus.CONFLICT, "error.folder.refusedMoveComesBack");
-            }
-            if (pendingMoves.countMovesTouching(accountId, folderRef) > 0) {
-                throw busy(folderRef);
             }
             ImapFolderStatus status = ImapFolderStatus.of(folder);
             if (status.messageCount() != request.messageCount() || status.uidValidity() != request.uidValidity()

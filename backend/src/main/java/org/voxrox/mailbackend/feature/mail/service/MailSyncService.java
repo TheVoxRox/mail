@@ -1111,6 +1111,8 @@ public class MailSyncService {
                                 int low = Math.max(startSeq, high - window + 1);
                                 fetched += messageDownloader.downloadSequenceRange(ctx, low, high);
                             }
+                            // The page being listed shows them, so there is no one to tell.
+                            messageDownloader.settleRestoredMoves(ctx);
                             log.info("{} Lazy page fetch {}: page {} (seq {}-{}), {} messages added.", LogCategory.SYNC,
                                     folderName, page, startSeq, endSeq, fetched);
                         } catch (MessagingException e) {
@@ -1357,6 +1359,18 @@ public class MailSyncService {
                         for (long high = endSeq; high >= startSeq; high -= window) {
                             long low = Math.max(startSeq, high - window + 1L);
                             fetched += messageDownloader.downloadSequenceRange(ctx, (int) low, (int) high);
+                        }
+                        /*
+                         * Older history is not announced: the client asks for it page by page. A
+                         * message whose move the server refused is, since the user saw it leave the
+                         * list (#1063).
+                         */
+                        int restored = messageDownloader.settleRestoredMoves(ctx);
+                        if (restored > 0) {
+                            log.info("{} {} message(s) whose move the server refused are back in {}.", LogCategory.SYNC,
+                                    restored, folderName);
+                            eventPublisher.publishEvent(new MailSyncCompletedEvent(account.getId(), folderName,
+                                    restored, 0, 0, Instant.now()));
                         }
                         log.info("{} {} of {}: sequence {}-{}, {} message(s) added.", LogCategory.SYNC, why.label,
                                 folderName, startSeq, endSeq, fetched);
