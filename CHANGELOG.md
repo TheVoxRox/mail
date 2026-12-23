@@ -19,6 +19,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+### Repo
+
+- The release decision for `v0.2.3-beta.1`: §9 of the 2026-12-23 candidate sheet and
+  the release notes, with the signed build and its smoke linked and what nobody has
+  seen or heard yet named (#1200).
+
 ## [0.2.3-beta.1] - 2026-12-23
 
 ### Backend
@@ -317,7 +323,7 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Known issues
 
-Provisional until §9 of the 2026-12-23 candidate sheet is filled, per
+Reconciled with §9 of the 2026-12-23 candidate sheet, per
 [RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. Three are named here for
 the first time, and the three of 0.2.2 remain:
 
