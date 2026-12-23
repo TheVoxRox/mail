@@ -71,6 +71,11 @@ describe('MAIL_FRAME_STYLE_SHA256', () => {
 		expect(MAIL_FRAME_STYLE[size]).toContain('background:#ffffff');
 	});
 
+	it.each(TEXT_SIZES)('keeps the scrollbar of the %s frame off the paper', (size) => {
+		// It would narrow the lines below the width they were measured at, and cut the end.
+		expect(MAIL_FRAME_STYLE[size]).toContain('@media print{html{overflow:hidden}}');
+	});
+
 	it('sizes the body against the app’s root size for each step', () => {
 		// The frame is its own document, so the app's <html> font size never
 		// reaches it; each step carries the app's own value instead.
