@@ -73,7 +73,19 @@ class RefusedMovesTest {
         when(pendingMoves.findRefused(ACCOUNT_ID, TRASH)).thenReturn(List.of(back, purge));
 
         assertThat(refusedMoves.hasUnseen(ACCOUNT_ID, TRASH, Set.of())).isTrue();
+        refusedMoves.tell(ACCOUNT_ID, TRASH);
         assertThat(refusedMoves.hasUnseen(ACCOUNT_ID, TRASH, Set.of(back.getId()))).isFalse();
+    }
+
+    @Test
+    @DisplayName("A message moved and refused again while the emptying runs is left alone")
+    void sparesWhatWasMovedAgainMeanwhile() {
+        refusedMoves.tell(ACCOUNT_ID, TRASH);
+        Set<Long> seen = refusedMoves.seen(ACCOUNT_ID, TRASH);
+        refusedMoves.refuse(back.getId());
+
+        assertThat(refusedMoves.uidsToSpare(ACCOUNT_ID, TRASH, UID_VALIDITY, seen)).contains(10L);
+        assertThat(refusedMoves.hasUnseen(ACCOUNT_ID, TRASH, seen)).isTrue();
     }
 
     private Set<Long> spared() {
