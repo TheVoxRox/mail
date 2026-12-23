@@ -299,6 +299,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over the last print fix (#1198): content rendering audit 2.23 is
+  re-verified against `b38bf23a`, clearing its acknowledgement. No security finding, and
+  a long message keeps its last lines. With large text at a display scale of 125 to 175
+  percent about one print in eighty still has its last line cut into, recorded and open.
+  The blank body of a ticked message has its cause: it comes from how the prints were
+  measured, and the real print preview had the body every time (#1199).
 - The independent pass over the fix of a long print (#1196): content rendering audit
   2.21 and updater audit 1.44 are re-verified against `469ed45f`, clearing both
   acknowledgements. No security finding, but the fix holds only in part: a long
