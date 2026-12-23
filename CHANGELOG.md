@@ -47,6 +47,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   that look made up, such as `Outlook-x1y2z3.png`; a search of very many
   words is slower than before; and a pasted file name that holds its accents as
   separate characters, as macOS can write it, is not found (#1192).
+- The independent pass over that narrowed rule: IMAP/SMTP audit 2.18. Nothing
+  blocks. Measured on names in public mail, Outlook on the web writes eight
+  random letters and digits, and about one such name in five holds no digit and
+  is searched (Low) (#1192).
 
 ## [0.2.3-beta.1] - 2026-12-23
 
