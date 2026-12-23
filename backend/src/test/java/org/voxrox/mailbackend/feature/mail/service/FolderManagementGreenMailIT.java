@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -45,6 +46,7 @@ import org.voxrox.mailbackend.feature.mail.dto.RenameFolderRequest;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.repository.FolderSyncStateRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 
 import com.icegreen.greenmail.junit5.GreenMailExtension;
 import com.icegreen.greenmail.util.ServerSetup;
@@ -125,6 +127,14 @@ class FolderManagementGreenMailIT {
     private FolderSyncStateRepository syncStateRepository;
     @Autowired
     private FolderListCache folderListCache;
+    @Autowired
+    private FolderMirrorService folderMirrorService;
+    @Autowired
+    private MessageService messageService;
+    @Autowired
+    private ImapActionService imapActionService;
+    @Autowired
+    private PendingServerMoveRepository pendingMoves;
 
     private AccountEntity account;
 
@@ -148,6 +158,10 @@ class FolderManagementGreenMailIT {
             return null;
         });
         folderListCache.invalidate(account.getId());
+        // The local copy goes too: GreenMail numbers a folder made again under the same
+        // name from one, in the same second under the same UIDVALIDITY.
+        syncStateRepository.findAll()
+                .forEach(state -> folderMirrorService.forget(account.getId(), state.getFolderName()));
     }
 
     @Test
@@ -293,6 +307,84 @@ class FolderManagementGreenMailIT {
         assertThat(serverFolders()).contains("Work", "Work.2026");
     }
 
+    /*
+     * The user moved the message out and saw it go, and the server said no: it is
+     * still in the folder there and is to come back (audit B1-31).
+     */
+    @Test
+    @DisplayName("A message whose move out was refused keeps the folder, comes back by itself, and the folder can then be deleted")
+    void keepsAFolderAMessageIsComingBackTo() throws Exception {
+        for (boolean refusedBeforeThePreview : List.of(true, false)) {
+            folderManagement.create(account.getId(), new CreateFolderRequest("Work", null));
+            folderManagement.create(account.getId(), new CreateFolderRequest("Target", null));
+            append("Work", "Moved out", "Stays");
+            mirror("Work");
+            withStore(store -> store.getFolder("Target").delete(false));
+            messageService.deleteByUser(row("Work", "Moved out").getStableId(), "Target");
+            if (refusedBeforeThePreview) {
+                imapActionService.replayPendingMoves(account.getId(), "Work");
+            }
+            assertThat(pendingMoves.countWaiting(account.getId(), "Work")).isEqualTo(refusedBeforeThePreview ? 0 : 1);
+
+            FolderDeletePreviewResponse preview = folderManagement.previewDelete(account.getId(), "Work");
+            assertThatThrownBy(() -> folderManagement.delete(account.getId(), confirmed("Work", preview)))
+                    .isInstanceOfSatisfying(MailOperationException.class,
+                            e -> assertThat(e.getMessageKey()).isEqualTo("error.folder.refusedMoveComesBack"));
+            assertThat(subjectsIn("Work")).containsExactly("Moved out", "Stays");
+
+            // The refusal started the sync; nothing here runs one. "Moved out" is the
+            // oldest message of the folder, below every row that is left.
+            awaitRows("Work", 2);
+            assertThat(rows("Work")).extracting(MessageEntity::getSubject).containsExactlyInAnyOrder("Moved out",
+                    "Stays");
+            assertThat(pendingMoves.findAll()).isEmpty();
+
+            FolderDeletePreviewResponse again = folderManagement.previewDelete(account.getId(), "Work");
+            folderManagement.delete(account.getId(), confirmed("Work", again));
+            assertThat(serverFolders()).doesNotContain("Work");
+        }
+    }
+
+    @Test
+    @DisplayName("A delete inside the folder that the server refused does not keep it, and its record goes with the folder")
+    void aRefusedDeleteInsideDoesNotKeepTheFolder() throws Exception {
+        folderManagement.create(account.getId(), new CreateFolderRequest("Work", null));
+        append("Work", "Deleted by the user");
+        mirror("Work");
+        messageService.deleteByUser(row("Work", "Deleted by the user").getStableId(), null);
+        pendingMoves.findWaiting(account.getId(), "Work").forEach(record -> pendingMoves.markRefused(record.getId()));
+
+        FolderDeletePreviewResponse preview = folderManagement.previewDelete(account.getId(), "Work");
+        folderManagement.delete(account.getId(), confirmed("Work", preview));
+
+        assertThat(serverFolders()).doesNotContain("Work");
+        assertThat(pendingMoves.findAll()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Moves that wait for the server follow the folder's new name, out of it, into it and into its subfolder")
+    void carriesWaitingMovesOverARename() throws Exception {
+        folderManagement.create(account.getId(), new CreateFolderRequest("Work", null));
+        folderManagement.create(account.getId(), new CreateFolderRequest("In", "Work"));
+        folderManagement.create(account.getId(), new CreateFolderRequest("Other", null));
+        append("Work", "Out");
+        append("Other", "Into");
+        append("Work.In", "Up");
+        mirror("Work");
+        mirror("Other");
+        mirror("Work.In");
+        messageService.deleteByUser(row("Work", "Out").getStableId(), "Other");
+        messageService.deleteByUser(row("Other", "Into").getStableId(), "Work.In");
+        messageService.deleteByUser(row("Work.In", "Up").getStableId(), "Work");
+
+        folderManagement.rename(account.getId(), new RenameFolderRequest("Work", "Job"));
+        imapActionService.replayAllPendingMoves(account.getId());
+
+        assertThat(subjectsIn("Job")).containsExactly("Up");
+        assertThat(subjectsIn("Job.In")).containsExactly("Into");
+        assertThat(subjectsIn("Other")).containsExactly("Out");
+    }
+
     @Test
     @DisplayName("The inbox and the trash can be neither renamed nor deleted")
     void refusesSystemFolders() throws Exception {
@@ -315,6 +407,18 @@ class FolderManagementGreenMailIT {
     private void mirror(String folderName) {
         AopTestUtils.<MailSyncService>getUltimateTargetObject(mailSyncService)
                 .syncAndBackfill(accountRepository.findById(account.getId()).orElseThrow(), folderName, 0);
+    }
+
+    /** Waits for the sync the refusal started; the assertions follow. */
+    private void awaitRows(String folderName, int count) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (rows(folderName).size() < count && System.nanoTime() < deadline) {
+            Thread.sleep(50);
+        }
+    }
+
+    private MessageEntity row(String folderName, String subject) {
+        return rows(folderName).stream().filter(m -> subject.equals(m.getSubject())).findFirst().orElseThrow();
     }
 
     private List<Long> rowIds(String folderName) {

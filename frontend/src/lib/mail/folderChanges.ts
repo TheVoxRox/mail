@@ -133,8 +133,9 @@ async function confirmAndDelete(accountId: number, folder: FolderResponse): Prom
 	const wasShowing = isShowing(accountId, folder.folderRef);
 	await showFolders(accountId);
 	if (wasShowing) {
+		// In place of the deleted folder, which Back would show as an empty one.
 		if (folder.parentRef) await goToFolder(accountId, folder.parentRef, { replace: true });
-		else await goToInbox();
+		else await goToInbox({ replace: true });
 	}
 	pushToast(t('folders.deleted', { values }), { tone: 'success' });
 }

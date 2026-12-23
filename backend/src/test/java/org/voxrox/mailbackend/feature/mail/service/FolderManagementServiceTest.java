@@ -62,6 +62,8 @@ class FolderManagementServiceTest {
     private final PendingServerMoveRepository pendingMoves = mock(PendingServerMoveRepository.class);
     private final SyncLockManager locks = mock(SyncLockManager.class);
     private final FolderEmptyingGuard guard = mock(FolderEmptyingGuard.class);
+    private final MailSyncService sync = mock(MailSyncService.class);
+    private final AccountEntity account = mock(AccountEntity.class);
     private final IMAPStore store = mock(IMAPStore.class);
     private final IMAPFolder folder = mock(IMAPFolder.class);
     private final IMAPProtocol protocol = mock(IMAPProtocol.class);
@@ -72,8 +74,7 @@ class FolderManagementServiceTest {
     void setUp() throws Exception {
         service = new FolderManagementService(accountService, connectionManager, imapFolderService, imapActionService,
                 mirror, pendingMoves, locks, guard, new FolderListCache(), mock(FolderCountCache.class),
-                new RetryTemplate(), Duration.ZERO);
-        AccountEntity account = mock(AccountEntity.class);
+                new RetryTemplate(), sync, Duration.ZERO);
         when(account.getEmail()).thenReturn("jan.novak@example.com");
         when(accountService.getAccountOrThrow(ACCOUNT)).thenReturn(account);
         when(imapFolderService.getFolders(ACCOUNT))
@@ -87,7 +88,7 @@ class FolderManagementServiceTest {
         when(folder.getFullName()).thenReturn(WORK);
         when(folder.getSeparator()).thenReturn('/');
         when(folder.getAttributes()).thenReturn(new String[]{"\\HasNoChildren"});
-        when(folder.list("%")).thenReturn(new Folder[0]);
+        when(folder.list(any())).thenReturn(new Folder[0]);
         // As Angus does it: what the server refused comes wrapped.
         when(folder.doCommand(any())).thenAnswer(call -> {
             try {
@@ -172,6 +173,72 @@ class FolderManagementServiceTest {
         order.verify(pendingMoves).countMovesTouching(ACCOUNT, WORK);
         order.verify(guard).end(ACCOUNT, WORK);
         verify(protocol, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("A message whose move out was refused keeps the folder, and the sync that brings it back starts")
+    void refusesWhileARefusedMoveIsToComeBack() throws Exception {
+        when(pendingMoves.countRefusedMovesOut(ACCOUNT, WORK)).thenReturn(1L);
+
+        assertThatThrownBy(() -> service.delete(ACCOUNT, confirmed()))
+                .isInstanceOfSatisfying(MailOperationException.class, e -> {
+                    assertThat(e.getCode()).isEqualTo(ErrorCode.FOLDER_BUSY);
+                    assertThat(e.getMessageKey()).isEqualTo("error.folder.refusedMoveComesBack");
+                });
+
+        verify(protocol, never()).delete(any());
+        // After the folder's lock is given back, or the cycle would find it taken.
+        InOrder order = inOrder(locks, sync);
+        order.verify(locks).unlockFolder(ACCOUNT, WORK);
+        order.verify(sync).syncAndBackfillAsync(account, WORK, 0);
+    }
+
+    @Test
+    @DisplayName("A deleted folder is not synced again")
+    void aDeletedFolderIsNotSynced() throws Exception {
+        service.delete(ACCOUNT, confirmed());
+
+        verify(protocol).delete(WORK);
+        verifyNoInteractions(sync);
+    }
+
+    @Test
+    @DisplayName("Each of the three confirmed numbers alone keeps a folder that changed")
+    void eachNumberAloneKeepsTheFolder() throws Exception {
+        for (String line : List.of("(MESSAGES 3 UIDNEXT 9 UIDVALIDITY 5)", "(MESSAGES 2 UIDNEXT 10 UIDVALIDITY 5)",
+                "(MESSAGES 2 UIDNEXT 9 UIDVALIDITY 6)")) {
+            Status changed = new Status(new Response("* STATUS Work " + line));
+            when(protocol.status(any(), any())).thenReturn(changed);
+
+            assertCode(() -> service.delete(ACCOUNT, confirmed()), ErrorCode.FOLDER_CHANGED);
+        }
+        verify(protocol, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("A folder that holds a system folder is not renamed, whether the app or the server says it is one")
+    void refusesToRenameAroundASystemFolder() throws Exception {
+        when(imapFolderService.getFolders(ACCOUNT))
+                .thenReturn(List.of(new FolderResponse(WORK, WORK, 0, FolderRole.USER),
+                        new FolderResponse("Trash", "Work/Trash", 0, FolderRole.TRASH, WORK)));
+        assertHoldsASystemFolder();
+
+        when(imapFolderService.getFolders(ACCOUNT))
+                .thenReturn(List.of(new FolderResponse(WORK, WORK, 0, FolderRole.USER),
+                        new FolderResponse("All", "Work/All", 0, FolderRole.USER, WORK)));
+        IMAPFolder allMail = mock(IMAPFolder.class);
+        when(allMail.getAttributes()).thenReturn(new String[]{"\\HasNoChildren", "\\All"});
+        when(folder.list("*")).thenReturn(new Folder[]{allMail});
+        assertHoldsASystemFolder();
+
+        verify(protocol, never()).rename(any(), any());
+        verifyNoInteractions(mirror);
+    }
+
+    private void assertHoldsASystemFolder() {
+        assertThatThrownBy(() -> service.rename(ACCOUNT, new RenameFolderRequest(WORK, "Job"))).isInstanceOfSatisfying(
+                ValidationException.class,
+                e -> assertThat(e.getMessageKey()).isEqualTo("validation.folder.holdsSystemFolder"));
     }
 
     @Test

@@ -2,6 +2,7 @@ package org.voxrox.mailbackend.feature.mail.service;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -97,6 +98,7 @@ public class FolderManagementService {
     private final FolderListCache folderListCache;
     private final FolderCountCache folderCountCache;
     private final RetryTemplate dbWriteRetryTemplate;
+    private final MailSyncService mailSyncService;
     private final Duration lockWait;
 
     @Autowired
@@ -104,9 +106,11 @@ public class FolderManagementService {
             ImapFolderService imapFolderService, ImapActionService imapActionService,
             FolderMirrorService folderMirrorService, PendingServerMoveRepository pendingMoves,
             SyncLockManager lockManager, FolderEmptyingGuard emptyingGuard, FolderListCache folderListCache,
-            FolderCountCache folderCountCache, @Qualifier("dbWriteRetryTemplate") RetryTemplate dbWriteRetryTemplate) {
+            FolderCountCache folderCountCache, @Qualifier("dbWriteRetryTemplate") RetryTemplate dbWriteRetryTemplate,
+            MailSyncService mailSyncService) {
         this(accountService, connectionManager, imapFolderService, imapActionService, folderMirrorService, pendingMoves,
-                lockManager, emptyingGuard, folderListCache, folderCountCache, dbWriteRetryTemplate, DEFAULT_LOCK_WAIT);
+                lockManager, emptyingGuard, folderListCache, folderCountCache, dbWriteRetryTemplate, mailSyncService,
+                DEFAULT_LOCK_WAIT);
     }
 
     // Package-private constructor for tests with a short wait.
@@ -114,7 +118,8 @@ public class FolderManagementService {
             ImapFolderService imapFolderService, ImapActionService imapActionService,
             FolderMirrorService folderMirrorService, PendingServerMoveRepository pendingMoves,
             SyncLockManager lockManager, FolderEmptyingGuard emptyingGuard, FolderListCache folderListCache,
-            FolderCountCache folderCountCache, RetryTemplate dbWriteRetryTemplate, Duration lockWait) {
+            FolderCountCache folderCountCache, RetryTemplate dbWriteRetryTemplate, MailSyncService mailSyncService,
+            Duration lockWait) {
         this.accountService = accountService;
         this.connectionManager = connectionManager;
         this.imapFolderService = imapFolderService;
@@ -126,6 +131,7 @@ public class FolderManagementService {
         this.folderListCache = folderListCache;
         this.folderCountCache = folderCountCache;
         this.dbWriteRetryTemplate = dbWriteRetryTemplate;
+        this.mailSyncService = mailSyncService;
         this.lockWait = lockWait;
     }
 
@@ -160,7 +166,8 @@ public class FolderManagementService {
     /**
      * Gives one of the user's own folders a new name, where it stands. The folders
      * below it go with it (RFC 3501 §6.3.5), and so does the local copy of each:
-     * see {@link FolderMirrorService#rename}.
+     * see {@link FolderMirrorService#rename}. So a folder with a system folder
+     * below it keeps its name, or the trash would move with it.
      */
     public FolderResponse rename(Long accountId, RenameFolderRequest request) {
         AccountEntity account = accountService.getAccountOrThrow(accountId);
@@ -172,10 +179,12 @@ public class FolderManagementService {
         return audited("mail_folder_rename", account, oldName, () -> {
             char separator = separatorOf(accountId, oldName);
             List<String> affected = withDescendants(listed, oldName, separator);
+            requireNoSystemFolderAmong(listed, affected);
             String renamed = holding(accountId, affected, () -> Objects
                     .requireNonNull(connectionManager.executeWithLock(accountId, Lane.BACKGROUND, store -> {
                         IMAPFolder folder = ImapFolderStatus.requireFolder(store, oldName);
                         requireNoSpecialUse(folder);
+                        requireNoSpecialUseBelow(folder);
                         requireNoSeparator(name, separator);
                         int cut = separator == '\0' ? -1 : oldName.lastIndexOf(separator);
                         String newName = requireFits(oldName.substring(0, cut + 1) + name);
@@ -222,6 +231,11 @@ public class FolderManagementService {
      * it or into it still waits for the server: that message would go with the
      * folder, or have nowhere to arrive. The waiting ones are carried out first,
      * and a move made meanwhile is refused ({@link FolderEmptyingGuard}).
+     * <p>
+     * Refused too when the server refused a move out of the folder: the user saw
+     * the message go, and it is still here (audit B1-31). Only a cycle of the
+     * folder settles that move, so the refusal starts the one that opening the
+     * folder does, which also reaches a message older than every other row.
      */
     public void delete(Long accountId, DeleteFolderRequest request) {
         AccountEntity account = accountService.getAccountOrThrow(accountId);
@@ -237,6 +251,10 @@ public class FolderManagementService {
                 });
             } finally {
                 emptyingGuard.end(accountId, folderRef);
+                // The folder's lock is back by now, or the cycle would find it taken.
+                if (pendingMoves.countRefusedMovesOut(accountId, folderRef) > 0) {
+                    mailSyncService.syncAndBackfillAsync(account, folderRef, 0);
+                }
             }
             folderListCache.invalidate(accountId);
             folderCountCache.invalidate(accountId, folderRef);
@@ -250,6 +268,12 @@ public class FolderManagementService {
             IMAPFolder folder = ImapFolderStatus.requireFolder(store, folderRef);
             requireNoSpecialUse(folder);
             requireNoSubfolders(folder);
+            if (pendingMoves.countRefusedMovesOut(accountId, folderRef) > 0) {
+                throw new MailOperationException(ErrorCode.FOLDER_BUSY,
+                        "The server refused a move out of folder " + folderRef
+                                + "; its message is to come back before the folder can go.",
+                        HttpStatus.CONFLICT, "error.folder.refusedMoveComesBack");
+            }
             if (pendingMoves.countMovesTouching(accountId, folderRef) > 0) {
                 throw busy(folderRef);
             }
@@ -408,11 +432,39 @@ public class FolderManagementService {
     }
 
     private static void requireNoSpecialUse(IMAPFolder folder) throws MessagingException {
-        for (String attribute : folder.getAttributes()) {
-            if (OTHER_SPECIAL_USE.contains(attribute.toLowerCase(Locale.ROOT))) {
-                throw systemFolder(folder.getFullName());
+        if (hasOtherSpecialUse(folder)) {
+            throw systemFolder(folder.getFullName());
+        }
+    }
+
+    /**
+     * In one LIST, so that a folder of many subfolders costs no command for each.
+     */
+    private static void requireNoSpecialUseBelow(IMAPFolder folder) throws MessagingException {
+        if (folder.getSeparator() == '\0') {
+            return;
+        }
+        for (Folder below : folder.list("*")) {
+            if (below instanceof IMAPFolder imapFolder && hasOtherSpecialUse(imapFolder)) {
+                throw holdsSystemFolder(folder.getFullName());
             }
         }
+    }
+
+    private static void requireNoSystemFolderAmong(List<FolderResponse> listed, List<String> affected) {
+        if (listed.stream().anyMatch(f -> f.role() != FolderRole.USER && affected.contains(f.folderRef()))) {
+            throw holdsSystemFolder(affected.getFirst());
+        }
+    }
+
+    private static boolean hasOtherSpecialUse(IMAPFolder folder) throws MessagingException {
+        return Arrays.stream(folder.getAttributes())
+                .anyMatch(attribute -> OTHER_SPECIAL_USE.contains(attribute.toLowerCase(Locale.ROOT)));
+    }
+
+    private static ValidationException holdsSystemFolder(String folderRef) {
+        return new ValidationException("Folder " + folderRef + " holds a system folder.",
+                "validation.folder.holdsSystemFolder");
     }
 
     private static ValidationException systemFolder(String folderRef) {

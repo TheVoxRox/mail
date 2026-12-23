@@ -200,6 +200,15 @@ public interface PendingServerMoveRepository extends JpaRepository<PendingServer
             + "AND ((p.folderName = :folder AND p.targetFolder IS NOT NULL) OR p.targetFolder = :folder)")
     long countMovesTouching(@Param("accId") Long accountId, @Param("folder") String folderName);
 
+    /*
+     * The moves out of the folder the server refused. Their messages are in it on
+     * the server, not on screen, and come back with its next sync. A refused delete
+     * inside the folder is not among them: the user wanted that message gone.
+     */
+    @Query("SELECT COUNT(p) FROM PendingServerMoveEntity p WHERE p.accountId = :accId AND p.folderName = :folder "
+            + "AND p.refused = true AND p.targetFolder IS NOT NULL")
+    long countRefusedMovesOut(@Param("accId") Long accountId, @Param("folder") String folderName);
+
     /* The folder is gone from the server, and every message in it. */
     @Modifying
     @Transactional

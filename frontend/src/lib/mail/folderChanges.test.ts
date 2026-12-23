@@ -146,7 +146,7 @@ describe('deleteFolder', () => {
 
 		showing('Work');
 		await deleteFolder(1, WORK);
-		expect(goToInbox).toHaveBeenCalledOnce();
+		expect(goToInbox).toHaveBeenCalledExactlyOnceWith({ replace: true });
 	});
 
 	it('says when the messages outlive the folder, and when there are none', async () => {

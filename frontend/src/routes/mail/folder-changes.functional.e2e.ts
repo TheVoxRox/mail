@@ -26,6 +26,23 @@ async function choose(page: Page, item: string): Promise<void> {
 	await entry.press('Enter');
 }
 
+/** Holds the rename's answer back until the returned function is called. */
+async function holdRename(page: Page): Promise<() => Promise<void>> {
+	await page.evaluate(() => {
+		const real = window.fetch;
+		const gate = new Promise<void>((open) => {
+			(window as unknown as { answerRename: () => void }).answerRename = open;
+		});
+		window.fetch = async (input, init) => {
+			const url = input instanceof Request ? input.url : String(input);
+			if (url.endsWith('/folders/rename')) await gate;
+			return real(input, init);
+		};
+	});
+	return () =>
+		page.evaluate(() => (window as unknown as { answerRename: () => void }).answerRename());
+}
+
 test.describe('Zakládání, přejmenování a mazání složek', () => {
 	test('nabídka v systémové složce jen zakládá, ve vlastní i přejmenuje a smaže', async ({
 		page
@@ -126,6 +143,83 @@ test.describe('Zakládání, přejmenování a mazání složek', () => {
 			'href',
 			new RegExp(`${encodeURIComponent('Zakázky/2024')}$`)
 		);
+	});
+
+	/*
+	 * The dialog holds its own while the server works. It used to close on Escape,
+	 * the refusal then had nowhere to appear, and no folder dialog opened again
+	 * until the page was reloaded.
+	 */
+	test('Escape ani klik vedle nezavře dialog, dokud server pracuje; odmítnutí se ukáže u názvu', async ({
+		page
+	}) => {
+		for (const leave of ['Escape', 'click'] as const) {
+			await openApp(page, `/mail/1/${PROJECTS}`);
+			const release = await holdRename(page);
+			await choose(page, 'Přejmenovat složku Projekty…');
+			const dialog = page.getByRole('dialog', { name: 'Přejmenovat složku Projekty' });
+			const name = dialog.getByRole('textbox', { name: 'Název složky' });
+			await name.fill('inbox');
+			await name.press('Enter');
+			await expect(dialog.getByRole('button', { name: 'Ukládám' })).toBeVisible();
+
+			if (leave === 'Escape') await name.press('Escape');
+			else await page.mouse.click(5, 5);
+			// bits-ui acts on a click outside 10 ms later, and an answer that came in
+			// between would let the dialog close with good reason.
+			await page.waitForTimeout(100);
+			await expect(dialog).toBeVisible();
+
+			await release();
+			await expect(name).toHaveAccessibleDescription(/Složka s tímto názvem tu už je\./);
+			await expect(name).toBeFocused();
+
+			// With the answer in, Escape leaves, and the next dialog opens.
+			await name.press('Escape');
+			await expect(dialog).toHaveCount(0);
+			await choose(page, 'Nová složka…');
+			await expect(page.getByRole('dialog', { name: 'Nová složka' })).toBeVisible();
+		}
+	});
+
+	test('dlouhý název složky se v nabídce i v dialozích zalomí', async ({ page }) => {
+		const long = 'x'.repeat(180);
+		await openApp(page, `/mail/1/${SUBFOLDER}`);
+		await choose(page, 'Přejmenovat složku 2024…');
+		const name = page.getByRole('textbox', { name: 'Název složky' });
+		await name.fill(long);
+		await name.press('Enter');
+		await page.waitForURL(`**${long}`);
+
+		await menuButton(page).press('Enter');
+		const menu = await page.getByRole('menu', { name: 'Akce se složkou' }).boundingBox();
+		expect(menu?.width).toBeLessThanOrEqual(400);
+
+		await page.getByRole('menuitem', { name: /^Smazat složku/ }).press('Enter');
+		const heading = page.getByRole('dialog').getByRole('heading');
+		await expect(heading).toBeVisible();
+		expect(await heading.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+	});
+
+	test('po smazání složky nejvyšší úrovně se otevře doručená pošta a Zpět smazanou složku neukáže', async ({
+		page
+	}) => {
+		const confirmDelete = async (folder: string) => {
+			await choose(page, `Smazat složku ${folder}…`);
+			await page.getByRole('dialog').getByRole('button', { name: 'Smazat složku' }).click();
+			await expect(folderLink(page, folder)).toHaveCount(0);
+		};
+		await openApp(page, `/mail/1/${SUBFOLDER}`);
+		await confirmDelete('2024');
+		await folderLink(page, 'Odeslané').click();
+		await page.waitForURL('**/mail/1/SENT');
+		await folderLink(page, 'Projekty').click();
+		await page.waitForURL(`**/mail/1/${PROJECTS}`);
+		await confirmDelete('Projekty');
+		await page.waitForURL('**/mail/1/INBOX');
+
+		await page.goBack();
+		await expect(page).toHaveURL(/\/mail\/1\/SENT$/);
 	});
 
 	test('složka s podsložkou se nesmaže; podsložka po potvrzení ano a otevře se nadřazená', async ({

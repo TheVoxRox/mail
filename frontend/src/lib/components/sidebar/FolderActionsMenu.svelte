@@ -61,7 +61,8 @@
 			</Button>
 		{/snippet}
 	</DropdownMenu.Trigger>
-	<MenuContent label={$_('folders.menu')} width="md">
+	<!-- The items name the folder, whose name can take 255 characters. -->
+	<MenuContent label={$_('folders.menu')} width="md" class="max-w-96 wrap-anywhere">
 		<DropdownMenu.Item class={menuItemVariants()} onSelect={() => createFolder(accountId, null)}>
 			{$_('folders.menuCreate')}
 		</DropdownMenu.Item>

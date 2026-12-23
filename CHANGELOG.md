@@ -28,17 +28,26 @@ Entries before 2026-09-17 predate that split and are left as written.
   palette offers the same. A renamed folder keeps its downloaded mail. Before
   deleting, the app says how many messages go with the folder, and it deletes
   nothing when the folder changed in the meantime, has folders inside it, or a
-  message is still being moved out of it. The system folders cannot be renamed
-  or deleted (docs/DECISIONS.md, "The folders are changed from one menu in the
-  mail pane"; IMAP/SMTP audit 2.15, API surface audit 1.44) (#973).
+  message is still being moved out of it or is coming back because the server
+  refused the move. The system folders cannot be renamed or deleted, nor can a
+  folder that holds one be renamed (docs/DECISIONS.md, "The folders are changed from one menu in the
+  mail pane"; IMAP/SMTP audit 2.17, API surface audit 1.46) (#973).
+
+### Frontend
+
+- A dialog that is saving stays open when Escape is pressed or the mouse is
+  clicked beside it. It used to close; when the server then refused, nothing said
+  so, and the same dialog did not open again until the page was reloaded. The
+  folder name dialog, the three contact label and merge dialogs and the update
+  prompt share the fix (#973).
 
 ### Repo
 
 - The independent pass over the folders the user creates, renames and deletes (#973):
-  IMAP/SMTP audit 2.16 and API surface audit 1.45. It does not pass yet. A message whose
-  move the mail server refused is deleted for good with its folder (B1-31, Medium), and a
-  rename takes a system folder below the folder along (A11, Low). Both have a proposed fix
-  (#1194).
+  IMAP/SMTP audit 2.16 and API surface audit 1.45. It found that a message whose
+  move the mail server refused is deleted for good with its folder (B1-31, Medium), and that a
+  rename takes a system folder below the folder along (A11, Low). Both are fixed and wait for
+  a pass over the fix (#1194).
 - The release decision for `v0.2.3-beta.1`: §9 of the 2026-12-23 candidate sheet and
   the release notes, with the signed build and its smoke linked and what nobody has
   seen or heard yet named (#1200).
