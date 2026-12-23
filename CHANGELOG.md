@@ -108,6 +108,15 @@ Entries before 2026-09-17 predate that split and are left as written.
   **Ctrl+.** in the body moves on by one message, as it does elsewhere
   (docs/DECISIONS.md, "The app's own policy admits what the message body needs";
   content rendering audit 2.10, F7) (#1184).
+- A long message prints whole on A4, whatever the width of the reading pane. It
+  was measured as wide as it is on screen and printed as wide as the paper, so
+  from an ordinary window Ctrl+P left out the end, and nothing said so: a fifth of
+  a message of sixty paragraphs, more from a wider window. A narrow pane added
+  blank sheets instead. The message is now measured at the width it gets on
+  paper, for A4, Letter, A5, the same on their side and an enlarged print. Three
+  more prints that lost their end do not: ticked messages made of large images,
+  messages of a sender whose images always load, and a message with an image that
+  never arrives (content rendering audit 2.20) (#1196).
 - Printing ticked messages no longer now and then waits five seconds and then
   cuts a long message off. The sheet waits for each message to say how tall it
   is, and a message could be asked before the browser had given it any width: it

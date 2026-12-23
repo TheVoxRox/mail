@@ -8,6 +8,32 @@ import { openApp, setPrefs, waitForFocus } from '../e2e-helpers';
  * happened to be on screen. Print media is emulated rather than a PDF compared,
  * except where only the sheet count can answer the question.
  */
+/** Sixty paragraphs, and an image wider than any paper. */
+const LONG_BODY =
+	'<p><img width="1400" height="700" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></p>' +
+	Array.from(
+		{ length: 60 },
+		(_, i) => `<p>Paragraph ${i}. ${'A sentence long enough to wrap on paper. '.repeat(6)}</p>`
+	).join('');
+
+/** Gives every message this body; page.route does not see what the mock worker answers. */
+const serveBody = (page: Page, content: string) =>
+	page.addInitScript((content) => {
+		if (window !== window.top) return;
+		const origFetch = window.fetch;
+		window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+			const url =
+				typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+			const response = await origFetch(input, init);
+			if (!/\/content(\?|$)/.test(url)) return response;
+			const body = { ...(await response.json()), content, remoteImagesAllowedForSender: true };
+			return new Response(JSON.stringify(body), {
+				status: response.status,
+				headers: { 'content-type': 'application/json' }
+			});
+		};
+	}, content);
+
 test.describe('Tisk zprávy', () => {
 	const PAGES = /\/Type\s*\/Page[^s]/g;
 
@@ -186,13 +212,92 @@ test.describe('Tisk zprávy', () => {
 		const sheets = (pdf.toString('latin1').match(PAGES) ?? []).length;
 		expect(sheets).toBeGreaterThan(1);
 
-		// The height is borrowed for the print and handed back, so the reading
+		// The size is borrowed for the print and handed back, so the reading
 		// pane is exactly what it was.
+		await expect(frame).not.toHaveAttribute('data-print-measured');
+		expect((await frame.getAttribute('style')) ?? '').toBe('');
+	});
+
+	/*
+	 * The body was measured at the width of the reading pane and printed at the
+	 * width of the paper: from a wide window the end of a long message was not on
+	 * paper, and from a narrow one blank sheets followed it. The paper is staged
+	 * as print media in a viewport as wide as the sheet between its margins, so
+	 * the frame can be asked whether its document fits. The image is in it
+	 * because text grows on a narrower paper and an image shrinks.
+	 */
+	for (const { windowWidth, paper, paperWidth, bodyWidth } of [
+		{ windowWidth: 1920, paper: 'A4', paperWidth: 717, bodyWidth: 640 },
+		{ windowWidth: 900, paper: 'A4', paperWidth: 717, bodyWidth: 640 },
+		{ windowWidth: 1920, paper: 'A4 na šířku', paperWidth: 1047, bodyWidth: 960 },
+		{ windowWidth: 1920, paper: 'A5', paperWidth: 483, bodyWidth: 400 }
+	]) {
+		test(`zpráva z okna ${windowWidth} px se na ${paper} vytiskne celá a bez prázdných listů`, async ({
+			page
+		}) => {
+			await page.setViewportSize({ width: windowWidth, height: 800 });
+			await serveBody(page, `${LONG_BODY}<p>Last line</p>`);
+			await openApp(page, '/mail/1/INBOX/msg-01');
+			const frame = page.locator('[data-print="document"] iframe');
+			const body = await (await frame.elementHandle())?.contentFrame();
+			if (!body) throw new Error('the body has no frame');
+			await expect(body.getByText('Last line')).toBeAttached();
+			// Measured once the frame has a size for the print to borrow.
+			await expect
+				.poll(async () => {
+					await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+					await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+					return (await frame.getAttribute('style')) ?? '';
+				})
+				.not.toBe('');
+
+			await page.setViewportSize({ width: paperWidth, height: 800 });
+			await page.emulateMedia({ media: 'print' });
+
+			// The frame's document follows the frame a moment later.
+			const width = () => frame.evaluate((el) => el.clientWidth);
+			await expect
+				.poll(async () => (await body.evaluate(() => window.innerWidth)) - (await width()))
+				.toBe(0);
+			const height = await frame.evaluate((el) => el.clientHeight);
+			const { document, lastLine } = await body.evaluate(() => ({
+				document: window.document.documentElement.scrollHeight,
+				lastLine: [...window.document.querySelectorAll('p')].at(-1)?.getBoundingClientRect().bottom
+			}));
+			expect(document).toBe(height);
+			// What follows the last line is its margin and the body's, not a sheet.
+			expect(height - (lastLine ?? 0)).toBeLessThan(60);
+			expect(await width()).toBe(bodyWidth);
+		});
+	}
+
+	/*
+	 * With a trusted sender the frame used to get the document without images and
+	 * at once the one with them. Edge could leave the second without a layout for
+	 * good, so the message had no height and printed cut. The headless shell never
+	 * does, so what is held here is the cause: one document, not two.
+	 */
+	test('zpráva od důvěryhodného odesílatele dostane do rámce rovnou dokument s obrázky', async ({
+		page
+	}) => {
+		await serveBody(page, LONG_BODY);
+		await page.addInitScript(() => {
+			if (window !== window.top) return;
+			const w = window as unknown as { __replaced: number };
+			w.__replaced = 0;
+			new MutationObserver((changes) => {
+				w.__replaced += changes.length;
+			}).observe(document, { subtree: true, attributes: true, attributeFilter: ['srcdoc'] });
+		});
+		await openApp(page, '/mail/1/INBOX/msg-01');
+
+		await expect(page.locator('[data-print="document"] iframe')).toHaveAttribute(
+			'srcdoc',
+			/img-src data: https:/
+		);
 		expect(
-			await page.evaluate(
-				() => (document.querySelector('iframe') as HTMLIFrameElement).style.height
-			)
-		).toBe('');
+			await page.evaluate(() => (window as unknown as { __replaced: number }).__replaced)
+		).toBe(0);
 	});
 });
 
@@ -444,8 +549,9 @@ test.describe('Tisk vybraných zpráv', () => {
 					// The browser sends this before it lays the paper out.
 					window.dispatchEvent(new Event('beforeprint'));
 					w.__paperHeight =
-						document.querySelector<HTMLIFrameElement>('[data-print="selection"] iframe')?.style
-							.height ?? null;
+						document
+							.querySelector<HTMLIFrameElement>('[data-print="selection"] iframe')
+							?.style.getPropertyValue('--mail-print-height-640') ?? null;
 				};
 			});
 
@@ -457,19 +563,59 @@ test.describe('Tisk vybraných zpráv', () => {
 			const paperHeight = async () =>
 				page.evaluate(() => (window as unknown as { __paperHeight: string | null }).__paperHeight);
 			await expect.poll(paperHeight, { timeout: 3000 }).not.toBeNull();
-			// The height the document has in the sheet's own box, which the print
-			// borrowed, so the box is given back before it is read.
+			// The height the document has once laid out, at the width of A4.
 			const body = sheet(page).locator('iframe');
-			await body.evaluate((el) => (el.style.height = ''));
 			const frame = await (await body.elementHandle())?.contentFrame();
 			await expect
-				.poll(async () => `${await frame?.evaluate(() => document.documentElement.scrollHeight)}px`)
+				.poll(
+					async () =>
+						`${await frame?.evaluate(() => {
+							document.documentElement.style.width = '640px';
+							return document.documentElement.scrollHeight;
+						})}px`
+				)
 				.toBe(await paperHeight());
 			const boxHeight = await body.evaluate((el) => el.clientHeight);
 			expect(parseInt((await paperHeight()) ?? '', 10)).toBeGreaterThan(boxHeight);
 			await closePrintDialog(page);
 		});
 	}
+
+	/*
+	 * The body's load event waits for every image. One whose server never
+	 * answers left the message without a height, and the sheet, once its five
+	 * seconds were up, printed as much of it as fits the frame's box.
+	 */
+	test('zpráva s obrázkem, který nikdy nedorazí, se vytiskne celá', async ({ page, context }) => {
+		let asked = 0;
+		await context.route('https://images.example.com/**', () => {
+			asked += 1;
+		});
+		await serveBody(
+			page,
+			`<p><img width="300" height="200" data-voxrox-remote-src="https://images.example.com/slow.png"></p>${LONG_BODY}`
+		);
+		await openApp(page, '/mail/1/INBOX');
+		await recordPrints(page);
+		await page.getByRole('checkbox', { name: 'Select message Projektové podklady' }).check();
+
+		await page
+			.getByRole('toolbar', { name: 'Bulk actions', exact: true })
+			.getByRole('button', { name: 'Print selected' })
+			.click();
+
+		await expect.poll(async () => (await prints(page)).length, { timeout: 8000 }).toBe(1);
+		expect(asked).toBeGreaterThan(0);
+		await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+		await page.emulateMedia({ media: 'print' });
+		// Sixty paragraphs, each of them several lines; the frame's box is under 600.
+		const height = await sheet(page)
+			.locator('iframe')
+			.evaluate((el) => el.clientHeight);
+		expect(height).toBeGreaterThan(3000);
+		await page.emulateMedia({ media: 'screen' });
+		await closePrintDialog(page);
+	});
 
 	test('Ctrl+P tiskne zaškrtnuté, když fokus není v otevřené zprávě, a otevřenou, když je', async ({
 		page
