@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
 	clampMailFramePrintHeight,
 	isMailFrameHeightMessage,
 	MAX_MAIL_FRAME_PRINT_HEIGHT,
-	NO_MAIL_FRAME_PRINT_HEIGHT,
-	printHeightFor,
+	MAIL_FRAME_PRINT_WIDTHS,
+	NO_MAIL_FRAME_PRINT_HEIGHTS,
+	printHeightProperties,
 	MAIL_FRAME_SCRIPT,
 	MAIL_FRAME_SCRIPT_SHA256,
 	MAIL_FRAME_STYLE,
@@ -497,16 +498,24 @@ describe('mailFrameKeyToEvent', () => {
 });
 
 describe('frame height reporting', () => {
+	const report = { __voxroxMailFrameHeight: true, heights: [1900, 1200, 800], loaded: true };
+
 	it('accepts what the forwarder posts', () => {
-		expect(isMailFrameHeightMessage({ __voxroxMailFrameHeight: true, height: 1200 })).toBe(true);
+		expect(isMailFrameHeightMessage(report)).toBe(true);
+		expect(isMailFrameHeightMessage({ ...report, loaded: false })).toBe(true);
 	});
 
-	it('rejects anything that is not that message', () => {
-		expect(isMailFrameHeightMessage(null)).toBe(false);
-		expect(isMailFrameHeightMessage({ height: 1200 })).toBe(false);
-		expect(isMailFrameHeightMessage({ __voxroxMailFrameHeight: true })).toBe(false);
-		expect(isMailFrameHeightMessage({ __voxroxMailFrameHeight: true, height: '1200' })).toBe(false);
-		expect(isMailFrameHeightMessage({ __voxroxMailFrameHeight: 'yes', height: 1200 })).toBe(false);
+	it.each([
+		['nothing', null],
+		['no marker', { heights: report.heights, loaded: true }],
+		['another marker', { ...report, __voxroxMailFrameHeight: 'yes' }],
+		['no heights', { __voxroxMailFrameHeight: true, loaded: true }],
+		['a single height', { ...report, heights: 1200 }],
+		['too few heights', { ...report, heights: [1900, 1200] }],
+		['a height that is not a number', { ...report, heights: [1900, '1200', 800] }],
+		['no word on loading', { __voxroxMailFrameHeight: true, heights: report.heights }]
+	])('rejects a message with %s', (_what, data) => {
+		expect(isMailFrameHeightMessage(data)).toBe(false);
 	});
 
 	it('keeps a plausible height, rounded', () => {
@@ -526,20 +535,39 @@ describe('frame height reporting', () => {
 		expect(clampMailFramePrintHeight(50_000_000)).toBe(MAX_MAIL_FRAME_PRINT_HEIGHT);
 	});
 
-	it('gives the frame a height only for the document that was measured', () => {
-		const measured = { srcdoc: '<p>first</p>', height: 9000 };
+	it('gives the frame its heights only for the document that was measured', () => {
+		const measured = { srcdoc: '<p>first</p>', heights: [9000, 6000, 4000] };
 
-		expect(printHeightFor(measured, '<p>first</p>')).toBe(9000);
+		expect(printHeightProperties(measured, '<p>first</p>')).toEqual([
+			['--mail-print-height-400', '9000px'],
+			['--mail-print-height-640', '6000px'],
+			['--mail-print-height-960', '4000px']
+		]);
 		// The element is reused when another message is opened, so a measurement
 		// that belongs to the previous body must not be applied to this one: it
 		// prints blank sheets when the new message is shorter, and clips it when
 		// it is longer, which is the failure this path exists to prevent.
-		expect(printHeightFor(measured, '<p>second</p>')).toBe(0);
+		expect(printHeightProperties(measured, '<p>second</p>')).toBeNull();
 	});
 
-	it('has nothing to give before the first frame has reported', () => {
-		expect(printHeightFor(NO_MAIL_FRAME_PRINT_HEIGHT, '<p>first</p>')).toBe(0);
-		expect(printHeightFor({ srcdoc: '<p>first</p>', height: 0 }, '<p>first</p>')).toBe(0);
+	it('has nothing to give before the first frame has reported, or for a refused height', () => {
+		expect(printHeightProperties(NO_MAIL_FRAME_PRINT_HEIGHTS, '')).toBeNull();
+		expect(printHeightProperties(NO_MAIL_FRAME_PRINT_HEIGHTS, '<p>first</p>')).toBeNull();
+		expect(
+			printHeightProperties({ srcdoc: '<p>first</p>', heights: [900, 0, 400] }, '<p>first</p>')
+		).toBeNull();
+	});
+
+	it('measures at the widths the print rules give the body', () => {
+		// Three copies of the same numbers: the script is pinned by its bytes and
+		// a style sheet cannot import. A height measured at another width than the
+		// body has on paper cuts the message or prints blank sheets.
+		expect(MAIL_FRAME_SCRIPT).toContain(`[${MAIL_FRAME_PRINT_WIDTHS.join(',')}].map(_m)`);
+		const css = readFileSync('src/app.css', 'utf8');
+		const pairs = [
+			...css.matchAll(/width: (\d+)px !important;\s*height: var\(--mail-print-height-(\d+)\)/g)
+		].map((match) => [Number(match[1]), Number(match[2])]);
+		expect(pairs).toEqual(MAIL_FRAME_PRINT_WIDTHS.map((width) => [width, width]));
 	});
 
 	it('measures the document from inside, because the parent cannot', () => {
@@ -550,80 +578,128 @@ describe('frame height reporting', () => {
 	});
 
 	/*
-	 * The forwarder runs here against a document whose size the test sets, in a
-	 * window that has its width from the start, as Edge has it in the later of the
-	 * two states without a layout. The width in `size` is the body's. It runs with
-	 * the timer in the test's hands and no ResizeObserver, which is what a frame
-	 * off screen amounts to: the engine has one there and never runs it.
+	 * The forwarder runs here against a document whose size the test sets: its
+	 * height at each print width, and the width of its body, 0 while there is no
+	 * layout. It runs with the timer in the test's hands and no ResizeObserver,
+	 * which is what a frame off screen amounts to: the engine has one there and
+	 * never runs it.
 	 */
-	function runForwarder(size: { height: number; width: number }) {
-		const posted: number[] = [];
+	type Size = { heights: number[]; width: number };
+	function runForwarder(size: Size, { scrollY = 0 } = {}) {
+		const posted: Array<{ heights: number[]; loaded: boolean }> = [];
 		const waits: number[] = [];
-		let next: (() => void) | null = null;
-		let onLoad = () => {};
+		const timers: Array<() => void> = [];
+		const handlers = new Map<string, () => void>();
+		let width = '';
+		let y = scrollY;
+		const style = {
+			get width() {
+				return width;
+			},
+			// Another width is another layout, and a shorter one moves the scroll.
+			set width(value: string) {
+				width = value;
+				y = 0;
+			}
+		};
 		const root = {
+			style,
 			get scrollHeight() {
-				return size.height;
+				const at = MAIL_FRAME_PRINT_WIDTHS.findIndex((width) => style.width === `${width}px`);
+				if (at < 0) throw new Error(`measured at "${style.width}", not at a print width`);
+				return size.heights[at];
 			},
 			get offsetWidth() {
 				return size.width;
 			}
 		};
-		new Function('window', 'document', 'setTimeout', MAIL_FRAME_SCRIPT)(
-			{
-				innerWidth: 638,
-				addEventListener: (type: string, handler: () => void) => {
-					if (type === 'load') onLoad = handler;
-				},
-				parent: {
-					postMessage: (data: unknown) => {
-						if (isMailFrameHeightMessage(data)) posted.push(data.height);
+		const document = { documentElement: root, body: root, readyState: 'interactive' };
+		const window = {
+			scrollX: 0,
+			get scrollY() {
+				return y;
+			},
+			scrollTo: vi.fn(),
+			addEventListener: (type: string, handler: () => void) => handlers.set(type, handler),
+			parent: {
+				postMessage: (data: unknown) => {
+					if (isMailFrameHeightMessage(data)) {
+						posted.push({ heights: data.heights, loaded: data.loaded });
 					}
 				}
-			},
-			{ documentElement: root, body: root },
+			}
+		};
+		new Function('window', 'document', 'setTimeout', MAIL_FRAME_SCRIPT)(
+			window,
+			document,
 			(run: (...args: number[]) => void, wait: number, ...args: number[]) => {
 				waits.push(wait);
-				next = () => run(...args);
+				timers.push(() => run(...args));
 			}
 		);
-		onLoad();
-		/** Runs the waiting timer; false when there is none. */
+		handlers.get('DOMContentLoaded')?.();
+		/** Runs the oldest waiting timer; false when there is none. */
 		const tick = () => {
-			const run = next;
-			next = null;
+			const run = timers.shift();
 			run?.();
-			return run !== null;
+			return run !== undefined;
 		};
-		return { posted, waits, tick };
+		const load = () => {
+			document.readyState = 'complete';
+			handlers.get('load')?.();
+		};
+		return { posted, waits, tick, load, style, scrollTo: window.scrollTo };
 	}
+	const MEASURED = [7000, 4600, 3100];
 
-	it('measures a document that has its size once, on load', () => {
-		const { posted, tick } = runForwarder({ height: 466, width: 638 });
-		expect(posted).toEqual([466]);
-		expect(tick()).toBe(false);
+	it('measures the document at every print width and gives it its own width back', () => {
+		const { posted, tick, load, style } = runForwarder({ heights: MEASURED, width: 638 });
+		load();
+		expect(posted).toEqual([
+			{ heights: MEASURED, loaded: false },
+			{ heights: MEASURED, loaded: true }
+		]);
+		expect(style.width).toBe('');
+		while (tick());
+		expect(posted).toHaveLength(2);
 	});
 
-	// All three were measured: 801 is the height of text at no width, and 518 that
-	// of the frame's box, which a document without a layout reports.
-	it.each([0, 801, 518])(
+	it('puts the reading position back when measuring moved it', () => {
+		const { scrollTo } = runForwarder({ heights: MEASURED, width: 522 }, { scrollY: 800 });
+		expect(scrollTo).toHaveBeenCalledWith(0, 800);
+	});
+
+	it('has heights to print with while an image never arrives', () => {
+		const size = { heights: MEASURED, width: 638 };
+		const { posted, tick } = runForwarder(size);
+		expect(posted).toEqual([{ heights: MEASURED, loaded: false }]);
+
+		// Another image does arrive, in a frame off screen where only the timer runs.
+		size.heights = [7400, 5000, 3500];
+		tick();
+		expect(posted.at(-1)).toEqual({ heights: [7400, 5000, 3500], loaded: false });
+	});
+
+	// Both were measured: a document without a layout is as tall as nothing, or
+	// as the frame's box.
+	it.each([0, 518])(
 		'reports nothing while the body has no width (height %i) and measures again until it has one',
 		(early) => {
-			const size = { height: early, width: 0 };
-			const { posted, tick } = runForwarder(size);
+			const size = { heights: [early, early, early], width: 0 };
+			const { posted, tick, load } = runForwarder(size);
+			load();
 			tick();
 			expect(posted).toEqual([]);
 
-			Object.assign(size, { height: 6264, width: 638 });
-			tick();
+			Object.assign(size, { heights: MEASURED, width: 638 });
+			while (tick());
 
-			expect(posted).toEqual([6264]);
-			expect(tick()).toBe(false);
+			expect(posted).toEqual([{ heights: MEASURED, loaded: true }]);
 		}
 	);
 
 	it('gives up after about the five seconds the print sheet waits', () => {
-		const { posted, waits, tick } = runForwarder({ height: 0, width: 0 });
+		const { posted, waits, tick } = runForwarder({ heights: [0, 0, 0], width: 0 });
 		while (tick()) {
 			if (waits.length > 50) throw new Error('the forwarder never stops measuring');
 		}

@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { getContext, tick } from 'svelte';
+	import { getContext, tick, untrack } from 'svelte';
 	import { _ } from '#lib/i18n/index.js';
 	import {
 		buildMailFrameSrcdoc,
 		countRemoteImages,
 		clampMailFramePrintHeight,
 		isMailFrameHeightMessage,
-		NO_MAIL_FRAME_PRINT_HEIGHT,
-		printHeightFor,
+		NO_MAIL_FRAME_PRINT_HEIGHTS,
+		printHeightProperties,
 		isMailFrameKeyMessage,
 		isMailFrameLinkMessage,
 		isOpenableMailLink,
@@ -43,7 +43,7 @@
 		printOnly?: boolean;
 		/**
 		 * Print-only: called once the body has a height worth printing — when the
-		 * frame reports its measured document, or at once for plain text. The
+		 * frame reports its document loaded and measured, or at once for plain text. The
 		 * sheet waits for every body before it opens the print dialog.
 		 */
 		onPrintReady?: () => void;
@@ -91,17 +91,15 @@
 	/*
 	 * Remote images are blocked by default (tracking-pixel defense, audit F2). The
 	 * user can load them for this message (ephemeral) or trust the sender (persisted
-	 * via the allow-list). The decision resets whenever the open message changes,
-	 * re-seeded from whether the sender is already trusted.
+	 * via the allow-list). The decision belongs to one message, and so does this
+	 * component: MessageDetail and MessagePrintSheet mount one per stableId.
+	 *
+	 * It starts from whether the sender is already trusted, on the first render
+	 * and not in an effect after it. An effect gave the frame the document without
+	 * images and at once the one with them, and the engine could leave the second
+	 * without a layout for good, so it had no height and printed cut.
 	 */
-	let loadRemoteImages = $state(false);
-	let remoteImagesStableId: string | null = null;
-	$effect(() => {
-		// Seed on first render and re-seed whenever the open message changes.
-		if (remoteImagesStableId === stableId) return;
-		remoteImagesStableId = stableId;
-		loadRemoteImages = remoteImagesAllowedForSender;
-	});
+	let loadRemoteImages = $state(untrack(() => remoteImagesAllowedForSender));
 
 	const remoteImageCount = $derived(renderAsHtml ? countRemoteImages(content) : 0);
 	const showRemoteBanner = $derived(remoteImageCount > 0 && !loadRemoteImages);
@@ -243,8 +241,8 @@
 		if (printOnly && !renderAsHtml && textElement) signalPrintReady();
 	});
 
-	/** Last height the frame reported, clamped, with the document it measured. */
-	let printHeight = NO_MAIL_FRAME_PRINT_HEIGHT;
+	/** Last heights the frame reported, clamped, with the document it measured. */
+	let printHeights = NO_MAIL_FRAME_PRINT_HEIGHTS;
 
 	/*
 	 * The body renders in a script-sandboxed, opaque-origin iframe whose only
@@ -274,11 +272,13 @@
 			if (isMailFrameHeightMessage(event.data)) {
 				// Kept with the document it describes: the element is reused when the
 				// remote images are loaded, so the srcdoc is what tells them apart.
-				printHeight = {
+				printHeights = {
 					srcdoc: node.srcdoc,
-					height: clampMailFramePrintHeight(event.data.height)
+					heights: event.data.heights.map(clampMailFramePrintHeight)
 				};
-				signalPrintReady();
+				// Until its images are in, the body has a height but is not worth
+				// printing yet; the sheet stops waiting for them on its own.
+				if (event.data.loaded) signalPrintReady();
 			}
 		}
 
@@ -287,26 +287,30 @@
 		 * scrollbar. On paper there is no scrolling: whatever the box does not
 		 * show is simply not printed, which is how a print of a long message used
 		 * to end mid-sentence without saying so. Between these two events the
-		 * frame is given the height its own document reported, so the body runs
-		 * onto as many sheets as it needs; Chromium paginates the frame once
-		 * nothing clips it (app.css lifts the reading path's overflow for print).
+		 * frame is given the heights its own document reported, one for each width
+		 * the paper can give it, and app.css picks the pair that fits the paper, so
+		 * the body runs onto as many sheets as it needs; Chromium paginates the
+		 * frame once nothing clips it (app.css lifts the reading path's overflow
+		 * for print).
 		 *
 		 * Set on the element rather than through state, because the browser reads
 		 * the layout as soon as the last beforeprint handler returns and will not
-		 * wait for a framework to flush. Restored afterwards to exactly what was
-		 * there, so a print leaves no trace in the pane.
+		 * wait for a framework to flush. Taken off again afterwards, so a print
+		 * leaves no trace in the pane.
 		 */
-		let heightBeforePrint: string | null = null;
+		let printProperties: ReturnType<typeof printHeightProperties> = null;
 		function onBeforePrint() {
-			const height = printHeightFor(printHeight, node.srcdoc);
-			if (height <= 0 || heightBeforePrint !== null) return;
-			heightBeforePrint = node.style.height;
-			node.style.height = `${height}px`;
+			if (printProperties !== null) return;
+			printProperties = printHeightProperties(printHeights, node.srcdoc);
+			if (printProperties === null) return;
+			for (const [name, value] of printProperties) node.style.setProperty(name, value);
+			node.dataset.printMeasured = '';
 		}
 		function onAfterPrint() {
-			if (heightBeforePrint === null) return;
-			node.style.height = heightBeforePrint;
-			heightBeforePrint = null;
+			if (printProperties === null) return;
+			for (const [name] of printProperties) node.style.removeProperty(name);
+			delete node.dataset.printMeasured;
+			printProperties = null;
 		}
 
 		window.addEventListener('message', onMessage);
