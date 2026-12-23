@@ -77,7 +77,7 @@
       },
       {
         "date": "2026-12-23",
-        "note": "B1-31 closed in the way the pass of 2.18 left open. New: RefusedMoves, which keeps what the user has been told of. MessageDownloader no longer settles a refused move by its message's return, MailSyncService announces what a backfill brought back without settling it, ImapActionService asks RefusedMoves what an emptying spares and tells it afterwards, MailFacade starts the sync that shows what was left. Every changed line was read, by the session that wrote it. Verdict unchanged (2.19)."
+        "note": "B1-31 closed in the way the pass of 2.18 left open. New: RefusedMoves, which keeps what the user has been told of. MessageDownloader no longer settles a refused move by its message's return, MailSyncService announces what a backfill brought back without settling it, ImapActionService asks RefusedMoves, before anything else, what an emptying may take and tells it afterwards, MailFacade starts the sync that shows what was left. Every changed line was read, by the session that wrote it. Verdict unchanged (2.19)."
       }
     ]
   },

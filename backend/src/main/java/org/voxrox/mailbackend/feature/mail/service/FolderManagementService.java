@@ -248,15 +248,16 @@ public class FolderManagementService {
         audited("mail_folder_delete", account, folderRef, () -> {
             emptyingGuard.begin(accountId, folderRef);
             try {
+                Set<Long> seen = refusedMoves.seen(accountId, folderRef);
                 imapActionService.replayAllPendingMoves(accountId);
                 holding(accountId, List.of(folderRef), () -> {
-                    deleteOnServer(accountId, request);
+                    deleteOnServer(accountId, request, seen);
                     return folderRef;
                 });
             } finally {
                 emptyingGuard.end(accountId, folderRef);
                 // The folder's lock is back by now, or the cycle would find it taken.
-                if (refusedMoves.hasUnseen(accountId, folderRef)) {
+                if (refusedMoves.hasUnseen(accountId, folderRef, refusedMoves.seen(accountId, folderRef))) {
                     mailSyncService.syncAndBackfillAsync(account, folderRef, 0);
                 }
             }
@@ -266,7 +267,7 @@ public class FolderManagementService {
         });
     }
 
-    private void deleteOnServer(Long accountId, DeleteFolderRequest request) {
+    private void deleteOnServer(Long accountId, DeleteFolderRequest request, Set<Long> seen) {
         String folderRef = request.folderRef();
         connectionManager.executeWithLock(accountId, Lane.BACKGROUND, store -> {
             IMAPFolder folder = ImapFolderStatus.requireFolder(store, folderRef);
@@ -277,7 +278,7 @@ public class FolderManagementService {
             if (pendingMoves.countMovesTouching(accountId, folderRef) > 0) {
                 throw busy(folderRef);
             }
-            if (refusedMoves.hasUnseen(accountId, folderRef)) {
+            if (refusedMoves.hasUnseen(accountId, folderRef, seen)) {
                 refusedMoves.tell(accountId, folderRef);
                 throw new MailOperationException(ErrorCode.FOLDER_BUSY,
                         "The server refused a move out of folder " + folderRef + "; its message is still in it.",

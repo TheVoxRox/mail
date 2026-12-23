@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -200,9 +201,14 @@ class FolderManagementServiceTest {
         order.verify(locks).unlockFolder(ACCOUNT, WORK);
         order.verify(sync).syncAndBackfillAsync(account, WORK, 0);
 
-        // Told, but the message is not back: still refused. Back: the folder goes.
+        // Told, but the message is not back: still refused.
         assertCode(() -> service.delete(ACCOUNT, confirmed()), ErrorCode.FOLDER_BUSY);
-        when(pendingMoves.findRefusedWithRow(ACCOUNT, WORK)).thenReturn(refused);
+        // Brought back by a sync only while the delete ran: nobody has seen it.
+        doAnswer(_ -> when(pendingMoves.findRefusedWithRow(ACCOUNT, WORK)).thenReturn(refused)).when(imapActionService)
+                .replayAllPendingMoves(ACCOUNT);
+        assertCode(() -> service.delete(ACCOUNT, confirmed()), ErrorCode.FOLDER_BUSY);
+        verify(protocol, never()).delete(any());
+        // Back before the delete began: the folder goes.
         service.delete(ACCOUNT, confirmed());
         verify(protocol).delete(WORK);
     }

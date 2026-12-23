@@ -51,29 +51,37 @@ public class RefusedMoves {
     }
 
     /**
-     * The messages an emptying of the folder leaves alone: each with a move out of
-     * the folder that waits, or that the server refused, unless the user was told
-     * of the refusal and the message is back in the list.
+     * The records of the refused moves the user has been told of and whose message
+     * is back in the list. Asked before the folder's emptying or its delete does
+     * anything else: a sync still running can bring a message back meanwhile, and
+     * nobody has seen that one.
      */
-    Set<Long> uidsToSpare(Long accountId, String folderName, long uidValidity) {
-        Set<Long> seen = pendingMoves.findRefusedWithRow(accountId, folderName).stream()
-                .filter(move -> move.getUidValidity() == uidValidity && told.contains(move.getId()))
+    Set<Long> seen(Long accountId, String folderName) {
+        return pendingMoves.findRefusedWithRow(accountId, folderName).stream().map(PendingServerMoveEntity::getId)
+                .filter(told::contains).collect(Collectors.toSet());
+    }
+
+    /**
+     * The messages an emptying of the folder leaves alone: each with a move out of
+     * the folder that waits, or that the server refused, but for the refused ones
+     * in {@code seen}.
+     */
+    Set<Long> uidsToSpare(Long accountId, String folderName, long uidValidity, Set<Long> seen) {
+        Set<Long> seenUids = pendingMoves.findRefused(accountId, folderName).stream()
+                .filter(move -> move.getUidValidity() == uidValidity && seen.contains(move.getId()))
                 .map(PendingServerMoveEntity::getUid).collect(Collectors.toSet());
         return pendingMoves.findUidsMovedOut(accountId, folderName, uidValidity).stream()
-                .filter(uid -> !seen.contains(uid)).collect(Collectors.toSet());
+                .filter(uid -> !seenUids.contains(uid)).collect(Collectors.toSet());
     }
 
     /**
      * Whether the folder holds a message the user believes moved: the server
-     * refused that, and the user has not been told, or the message is not back in
-     * the list. A refused delete inside the folder does not count: the user wanted
-     * that message gone.
+     * refused that, and the record is not in {@code seen}. A refused delete inside
+     * the folder does not count: the user wanted that message gone.
      */
-    boolean hasUnseen(Long accountId, String folderName) {
-        Set<Long> back = pendingMoves.findRefusedWithRow(accountId, folderName).stream()
-                .map(PendingServerMoveEntity::getId).collect(Collectors.toSet());
-        return pendingMoves.findRefused(accountId, folderName).stream().anyMatch(move -> move.getTargetFolder() != null
-                && !(told.contains(move.getId()) && back.contains(move.getId())));
+    boolean hasUnseen(Long accountId, String folderName, Set<Long> seen) {
+        return pendingMoves.findRefused(accountId, folderName).stream()
+                .anyMatch(move -> move.getTargetFolder() != null && !seen.contains(move.getId()));
     }
 
     /**

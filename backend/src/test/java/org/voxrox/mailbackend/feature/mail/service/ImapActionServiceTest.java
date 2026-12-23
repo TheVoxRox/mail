@@ -1135,6 +1135,8 @@ class ImapActionServiceTest {
             service.emptyFolder(ACCOUNT_ID, TRASH, UID_VALIDITY, UID_NEXT);
 
             InOrder order = inOrder(pendingMoves, folderExecutor);
+            // Before anything that waits, during which a sync can bring a message back.
+            order.verify(pendingMoves).findRefusedWithRow(ACCOUNT_ID, TRASH);
             order.verify(pendingMoves).countWaiting(ACCOUNT_ID, TRASH);
             order.verify(folderExecutor).executeReadWrite(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(TRASH), any());
         }
