@@ -19,6 +19,14 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+### Frontend
+
+- The command palette keeps the selected command on screen when its list grows.
+  Opened right after the app started, it can be there before the accounts and
+  folders have loaded; their commands then came in above the one End or the
+  arrow keys had just selected and pushed it below the edge of the list, so the
+  command Enter would run was out of sight until the next key press.
+
 ### Repo
 
 - CI runs every Rust unit test of the shell that Linux can compile, where it ran

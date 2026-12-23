@@ -77,6 +77,30 @@ async function openPalette(page: Page): Promise<void> {
 	).toBeVisible();
 }
 
+const FOLDER_LISTS = /\/api\/v1\/accounts\/\d+\/folders$/;
+const ACCOUNTS_AND_FOLDER_LISTS = /\/api\/v1\/accounts(\/\d+\/folders)?$/;
+
+/** Keeps the responses to `urls` back until `releaseHeld`. Call before the app opens. */
+async function holdResponses(page: Page, urls: RegExp): Promise<void> {
+	await page.addInitScript((source) => {
+		const pattern = new RegExp(source);
+		let release: () => void = () => {};
+		const held = new Promise<void>((resolve) => (release = resolve));
+		(window as unknown as { __releaseHeld: () => void }).__releaseHeld = release;
+		const origFetch = window.fetch;
+		window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+			const url =
+				typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+			if (pattern.test(url)) await held;
+			return origFetch(input, init);
+		};
+	}, urls.source);
+}
+
+async function releaseHeld(page: Page): Promise<void> {
+	await page.evaluate(() => (window as unknown as { __releaseHeld: () => void }).__releaseHeld());
+}
+
 test.beforeEach(async ({ page }) => {
 	await setPrefs(page, { locale: 'cs', readingPane: 'right' });
 	await setMockFlags(page, { e2e: true });
@@ -176,18 +200,7 @@ test.describe('Command palette', () => {
 		 * it. bits-ui gets it there on its own too, selecting its first item again
 		 * as the new options register; this holds the palette's own rule to it.
 		 */
-		await page.addInitScript(() => {
-			let release: () => void = () => {};
-			const held = new Promise<void>((resolve) => (release = resolve));
-			(window as unknown as { __releaseFolders: () => void }).__releaseFolders = release;
-			const origFetch = window.fetch;
-			window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-				const url =
-					typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
-				if (/\/api\/v1\/accounts\/\d+\/folders$/.test(url)) await held;
-				return origFetch(input, init);
-			};
-		});
+		await holdResponses(page, FOLDER_LISTS);
 		await openApp(page, `/mail/${fixture.accountId}/${fixture.folderName}`);
 
 		await openPalette(page);
@@ -202,9 +215,7 @@ test.describe('Command palette', () => {
 		const countBefore = await liveCount(page).textContent();
 		await recordLiveCountChanges(page);
 
-		await page.evaluate(() =>
-			(window as unknown as { __releaseFolders: () => void }).__releaseFolders()
-		);
+		await releaseHeld(page);
 
 		await expect(options.first()).toHaveAccessibleName('Přejít do složky Odeslané');
 		await expect(input).toHaveAttribute('aria-activedescendant', 'palette-option-folder-SENT');
@@ -815,6 +826,34 @@ test.describe('Command palette – viditelnost výběru a přiblížení', () =>
 		await input.press('Home');
 		await expect.poll(() => activeOptionOnScreen(page)).toBe(true);
 		for (let step = 0; step < 10; step++) await input.press('ArrowDown');
+		await expect.poll(() => activeOptionOnScreen(page)).toBe(true);
+	});
+
+	/*
+	 * The test above failed once in fifty to a hundred runs on this: accounts and
+	 * folders arrived after End, their commands came in above the selected one,
+	 * and nothing scrolled the list after it. Both are held back, because with
+	 * the accounts already in, the browser's scroll anchoring hides the fault:
+	 * the first visible option is then below the place the folders come in at.
+	 */
+	test('vybraný příkaz zůstane vidět, i když nad ním přibudou příkazy účtů a složek', async ({
+		page
+	}) => {
+		await holdResponses(page, ACCOUNTS_AND_FOLDER_LISTS);
+		await openApp(page, mailbox);
+		await openPalette(page);
+		const input = page.locator('#command-palette-input');
+
+		await input.press('End');
+		await expect.poll(() => activeOptionOnScreen(page)).toBe(true);
+		const selected = await input.getAttribute('aria-activedescendant');
+		await expect(page.locator('#palette-option-account-switch-1')).toHaveCount(0);
+		await expect(page.locator('#palette-option-folder-SENT')).toHaveCount(0);
+
+		await releaseHeld(page);
+
+		await expect(page.locator('#palette-option-folder-SENT')).toHaveCount(1);
+		await expect(input).toHaveAttribute('aria-activedescendant', selected!);
 		await expect.poll(() => activeOptionOnScreen(page)).toBe(true);
 	});
 
