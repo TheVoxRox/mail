@@ -54,6 +54,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The pass over the second fix of B1-31 for the delete of a folder: IMAP/SMTP audit
+  2.23. Every way the pass before it found is closed. The finding stays open in a
+  narrower shape: a message whose move the server refused can come back to a page of the
+  list the user is not on, and then goes with the folder without a word (#1194).
 - The pass over the fixes to the folder changes (#973): IMAP/SMTP audit 2.21 and API
   surface audit 1.47. The rename beside a system folder (A11) is confirmed fixed. The loss
   of a message whose move the server refused (B1-31, Medium) was reopened: a sync between
