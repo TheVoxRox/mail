@@ -429,6 +429,56 @@ every section.
 The skeleton of a new sheet is in [RELEASE_PROCESS.md](../docs/RELEASE_PROCESS.md)
 "Templates", next to the commands that fill its object id table.
 
+### Candidate 2026-12-24 — tag `v0.2.3-beta.2` (see the object ids below)
+
+```text
+Platform:  Windows 11 Pro x64, the desktop (§0–§2)
+Tester:    machine half automated; §3–§9 are the maintainer's
+```
+
+| path                         | object id      |
+| ---------------------------- | -------------- |
+| `backend/src`                | `399ae6aa7e48` |
+| `backend/pom.xml`            | `51bac1285be6` |
+| `backend/scripts`            | `01e462f97b09` |
+| `frontend/src`               | `05bba6692d80` |
+| `frontend/src-tauri`         | `6d5ffc7c6ed1` |
+| `frontend/package.json`      | `efe6d13dd34a` |
+| `frontend/package-lock.json` | `8e2be999edd4` |
+
+- [x] **§0 Version** — `npm run bump:version 0.2.3-beta.2` and `npm run check:versions` OK on all seven files.
+- [x] **§1 Backend build** — `clean verify` on the tree this cut tags, the version already bumped: 0 failures and 0 errors on surefire and failsafe; the two skips are `MailSyncQresyncDovecotIT` and `FlagWriteOutageDovecotIT` without Docker, which CI runs. SpotBugs reports no bug instance. `mail-backend-0.2.3-beta.2.jar` produced. Sidecar packaged by `npm run sidecar:rebuild:windows` with `--allow-placeholder-oauth`, so this local image signs nobody in with Google or Microsoft; the signed build bakes the client values in from its own secrets and checks them. The packaged sidecar smoke passed. `regen:licenses:all` after `npm ci`, on the built jar, changed only the `Generated:` line of `NOTICE.txt`, which is not committed. The run without a system JDK is taken on the installed candidate.
+- [x] **§2 Frontend automation** — on the same tree, after `npm ci`: `generate:api` (no drift in `schema.d.ts`), `check:i18n`, `build`, `test:unit`, and `test:e2e`, the functional project and then the a11y suite, all passed with no flake and no re-run. Playwright 1.66.0 ran on Chromium revision 1259, the one CI installs.
+- [ ] **§3 Fresh install**
+- [ ] **§3a Installer behaviour**
+- [ ] **§3b Updater**
+- [ ] **§4 Account flows**
+- [ ] **§5 Mail workflows**
+- [ ] **§6 Sidecar lifecycle**
+- [ ] **§7 Diagnostics**
+- [ ] **§8 Long run**
+- [x] **§9** — Blockers: none open. Known issues, as in `CHANGELOG.md` and `docs/release-notes/v0.2.3-beta.2.md`: the six of 0.2.3-beta.1, none new. Three on printing (a print started with the window out of sight or longer than about twenty sheets; the last line of large text at a display scale of 125 to 175 percent; a table wider than the paper); Gmail only for accounts on the test list; the transient IMAP connection failure; and a hostile server that can still run the service out of memory when two such accounts sync at once, with the sync of an account paused after three restarts in a row. This beta takes no manual section: §3 to §8 stay unticked, and §3b is taken once it is published. Heard or accepted by the maintainer during development: what the 2026-12-23 sheet lists, nothing since. Not yet seen or heard, new here: the message about a refused move after the trash or the junk folder is emptied, which no real mail server, installed app or screen reader has shown (#1201), and the command palette opened right after the start, in an installed app and with a screen reader (#1202). Still open from the 2026-12-23 sheet: the message body in an installed build, that is its keys, links and **Načíst obrázky**, and a held Delete (#1184 to #1186); printing through the system dialog, on paper and from an installed build (#1188, #1190, #1196, #1198); a screen-reader pass of Ctrl+. and Ctrl+, (#1178); Ctrl+M in an installed build (#1147); the start-up with JAWS (#1166, #1168); Gmail's half minute in an installed build (#1135); the error screen after a start that stalls once the service is up, covered by unit tests only (#1171); and the masked logs of an installed app (#1181, #1182). Machine half: the signed build [51560186944](https://github.com/TheVoxRox/mail/actions/runs/51560186944) from the tag, and Release Candidate Smoke [51562586315](https://github.com/TheVoxRox/mail/actions/runs/51562586315), green on a fresh install and on the update from the published `v0.2.2` over its running installation, which reports "Backend 0.2.2 with schema 4 before, 0.2.3-beta.2 with schema 5 after". The draft is a prerelease carrying the installer, `.sig`, `.sha256` and `latest.json`; the installer is built from `56514c8` on `refs/tags/v0.2.3-beta.2` by its build provenance, and `npm run release:status` reads `latest.json` as consistent. The last scheduled vulnerability scan is the one of 2026-12-23, green ([51316413981](https://github.com/TheVoxRox/mail/actions/runs/51316413981)); no dependency changed since. §8a: `npm run check` green; `PRIVACY.md`, `PRIVACY.en.md`, `SECURITY.md` and `END_USER_README.md` did not change since `v0.2.3-beta.1`. §8b: no new temporary pin or exception since `v0.2.3-beta.1`. Approved: the maintainer, 2026-12-24, by merging #1204.
+
+Findings:
+
+- **This cut takes what merged since `v0.2.3-beta.1` (`4a39bf0`),** #1191 and #1200
+  to #1202. What ships: emptying the trash or the junk folder leaves a message whose
+  move out of it the server refused, and says so (#1201), and the command palette
+  keeps its selection in view when its list grows (#1202). The rest is a workflow
+  and release records.
+- **No migration.** `v0.2.3-beta.1` carries `V5__Idle_watch_crash_guard`, so it is
+  frozen; an installation from 0.2.2 or older runs it here.
+- **§3b does not carry**, for the reason on the 2026-12-23 sheet: `lib.rs` moved
+  since the last sheet that ticked it, and no installation is recorded as having
+  taken `v0.2.3-beta.1` through its updater. It is taken after publishing, from an
+  installation of that beta.
+- **Two audits stand on acknowledged drift**, both from #1201: the IMAP/SMTP audit
+  (2.23, four acknowledgements) and the API surface audit (one). An independent pass
+  confirmed the fix (IMAP/SMTP audit 2.22); the message was reworded after it, and
+  that rewording had no pass of its own.
+- **Not seen in an installed build**, still open from the 2026-12-23 sheet: the
+  message body's keys, links and images, and printing.
+
 ### Candidate 2026-12-23 — tag `v0.2.3-beta.1` (see the object ids below)
 
 ```text

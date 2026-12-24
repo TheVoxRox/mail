@@ -34,18 +34,6 @@ Entries before 2026-09-17 predate that split and are left as written.
   they are back in the list. The system folders cannot be renamed or deleted, nor can a
   folder that holds one be renamed (docs/DECISIONS.md, "The folders are changed from one menu in the
   mail pane"; IMAP/SMTP audit 2.34, API surface audit 1.52) (#973).
-- Emptying the trash or the junk folder no longer deletes a message the user had
-  moved out of it when the mail server refused the move, for example because
-  another program had deleted the target folder. Such a message is still in the
-  trash on the server and comes back to the list with a later sync, but nothing
-  says so, and emptying the trash deleted it for good without a word. The emptying now
-  leaves it in the folder once and says so beside the number of deleted messages, in a
-  message that names the folder and stays until you close it or empty the folder again. The next emptying removes it.
-  It has been so since the emptying came in, in 0.2.2 (IMAP/SMTP audit 2.23, finding B1-31) (#1201).
-- A message whose move the server refused comes back to the open list by itself
-  also when it is older than every other message downloaded from its folder. It was
-  downloaded before too, but the list did not show it until it was opened again
-  (#1201).
 
 ### Frontend
 
@@ -69,18 +57,102 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The pass over the second fix of B1-31 for the delete of a folder: IMAP/SMTP audit
   2.29. Every way the pass before it found is closed. The finding stays open in a
   narrower shape: a message whose move the server refused can come back to a page of the
-  list the user is not on, and then goes with the folder without a word. Fixed since
-  (IMAP/SMTP audit 2.30), and waiting for a pass over that fix (#1194).
+  list the user is not on, and then goes with the folder without a word. Fixed and
+  confirmed since (IMAP/SMTP audits 2.30 and 2.31) (#1194).
 - The pass over the fixes to the folder changes (#973): IMAP/SMTP audit 2.27 and API
   surface audit 1.49. The rename beside a system folder (A11) is confirmed fixed. The loss
   of a message whose move the server refused (B1-31, Medium) was reopened: a sync between
-  the refusal and the delete still let it go with the folder. Fixed since, and waiting for
-  a pass over that fix (#1194).
+  the refusal and the delete still let it go with the folder. Fixed since
+  (IMAP/SMTP audits 2.28 and 2.30) (#1194).
 - The independent pass over the folders the user creates, renames and deletes (#973):
   IMAP/SMTP audit 2.25 and API surface audit 1.47. It found that a message whose
   move the mail server refused is deleted for good with its folder (B1-31, Medium), and that a
   rename takes a system folder below the folder along (A11, Low). Both were fixed after it
   (#1194).
+- The release decision for `v0.2.3-beta.2`: §9 of the 2026-12-24 candidate sheet and
+  the release notes, with the signed build and its smoke linked and what nobody has
+  seen or heard yet named (#1204).
+
+## [0.2.3-beta.2] - 2026-12-24
+
+### Backend
+
+- Emptying the trash or the junk folder no longer deletes a message the user had
+  moved out of it when the mail server refused the move, for example because
+  another program had deleted the target folder. Such a message is still in the
+  trash on the server and comes back to the list with a later sync, but nothing
+  says so, and emptying the trash deleted it for good without a word. The
+  emptying now leaves it in the folder once and says so beside the number of
+  deleted messages, in a message that names the folder and stays until you close
+  it or empty the folder again. The next emptying removes it. It has been so
+  since the emptying came in, in 0.2.2 (IMAP/SMTP audit 2.23, finding B1-31)
+  (#1201).
+- A message whose move the server refused comes back to the open list by itself
+  also when it is older than every other message downloaded from its folder. It was
+  downloaded before too, but the list did not show it until it was opened again
+  (#1201).
+
+### Frontend
+
+- The command palette keeps the selected command on screen when its list grows.
+  Opened right after the app started, it can be there before the accounts and
+  folders have loaded; their commands then came in above the one End or the
+  arrow keys had just selected and pushed it below the edge of the list, so the
+  command Enter would run was out of sight until the next key press
+  (#1202).
+
+### Migrations
+
+- None since 0.2.3-beta.1. An installation that comes from 0.2.2 or older runs
+  `V5__Idle_watch_crash_guard` on the first start, and the older ones it has not
+  run yet before it, as the section of 0.2.3-beta.1 describes; the backup written
+  before that is `db/mail.db.backup-pre-v0.2.3-beta.2`.
+
+### Known issues
+
+Reconciled with §9 of the 2026-12-24 candidate sheet, per
+[RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. Nothing new is known since
+0.2.3-beta.1, and its six remain:
+
+- **A printed message can be cut when the window is out of sight** as the print
+  starts, minimized for one, and one longer than about twenty sheets is cut there.
+- **The last line of a printed message can lose the lower part of its letters**
+  with large text and Windows scaling of 125 to 175 percent: about one print in
+  eighty in tests, and rarely the whole line.
+- **A table wider than the paper prints without its columns on the right.** On
+  screen the message scrolls to them; paper turned on its side takes more of them.
+- **A transient IMAP hiccup, `failed to create new store connection`, appears
+  in the log a couple of times a day.** A bounded retry with backoff recovers it
+  on the next attempt.
+- **Google sign-in works only for accounts on the test list.** The OAuth
+  consent screen stays in `Testing`.
+- **A hostile mail server can still run the mail service out of memory when
+  two such accounts sync at once.** What one account keeps is bounded by an
+  account budget, so a single hostile server costs only its own account. Three
+  restarts in a row still pause that account's sync.
+
+### Manual steps
+
+- **For the user:** an installation switched to the beta channel, on any release
+  from 0.2.0-beta.2 to 0.2.3-beta.1, takes this release through the updater; the
+  stable channel stays on 0.2.2. An installation of 0.1.0 or 0.2.0-beta.1 trusts
+  only the retired signing key and installs this release by hand: run its
+  installer over the existing installation, which keeps mail, accounts and
+  settings.
+- **For the operator:** §3b, the updater, is open since 0.2.3-beta.1. An
+  installation of that beta that takes this one through its updater closes it.
+  What 0.2.3-beta.1 asked to try in an installed build is not answered yet and is
+  tried on this one: Delete and Escape, a link and **Načíst obrázky** with the
+  reading cursor in a message, a long message printed, and **Ctrl+.** and
+  **Ctrl+,** with a screen reader. New here, seen only in tests: the message about
+  a refused move after the trash is emptied (#1201), and the command palette
+  opened right after the start (#1202).
+
+### Repo
+
+- The cut of `v0.2.3-beta.2` on the 2026-12-24 candidate sheet. It brings the two
+  fixes merged since 0.2.3-beta.1, #1201 and #1202, to installations before
+  0.2.3 is promoted.
 - A fourth independent pass over the fix of B1-31 (IMAP/SMTP audit 2.22, API
   surface audit 1.45, #1201) confirms it: the answer to an emptying counts every message the server would not let go, and none was lost. Two side claims of the
   audit are corrected, and three remarks on the wording of the message recorded; the message
@@ -93,8 +165,7 @@ Entries before 2026-09-17 predate that split and are left as written.
 - A second independent pass over the fix of B1-31 (IMAP/SMTP audit 2.18, #1201)
   confirms it but for one narrow way, rated Low: in a trash mirrored to the
   local limit of 10,000 messages, one that a sync brings back and prunes in the
-  same run was still deleted with the trash. Fixed since, and waiting for a pass over
-  that fix.
+  same run was still deleted with the trash. Fixed since, and confirmed by the next pass.
 - An independent pass over the fix of B1-31 (IMAP/SMTP audit 2.16) reopened it:
   emptying the trash still deleted a message whose move out of it the server
   refused when a sync had just dropped the record of that move, for example one
