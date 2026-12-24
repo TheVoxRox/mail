@@ -29,6 +29,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The release decision for `v0.2.3-beta.2`: §9 of the 2026-12-24 candidate sheet and
   the release notes, with the signed build and its smoke linked and what nobody has
   seen or heard yet named (#1204).
+- The hands-on record of `v0.2.3-beta.2` on the 2026-12-24 sheet: the update through the
+  updater, what NVDA and JAWS read in the installed application, printing into PDF, what the
+  maintainer accepted without a pass, and four small findings (#1208).
 
 ## [0.2.3-beta.2] - 2026-12-24
 
