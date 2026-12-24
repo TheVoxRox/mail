@@ -19,6 +19,15 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+### Frontend
+
+- New mail in a folder that was just emptied no longer leaves a screen reader
+  nowhere. After the last message is deleted, focus is on the sentence that says
+  the folder is empty. A message that then arrived replaced the sentence with the
+  list, and focus was lost with it: the keys of the list did nothing until the
+  user found the way back. Focus now goes to the first message, in the message
+  list and in the conversation list (#1205).
+
 ### Repo
 
 - The release decision for `v0.2.3`: §3 to §8 of the 2026-12-25 candidate sheet carried
