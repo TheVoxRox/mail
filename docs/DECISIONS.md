@@ -598,8 +598,8 @@ name, and deletes it. Each item names its folder. The palette has the same four.
   them, so the user deletes them first.
 - **A refused move stops the delete once.** Nothing says so when the server refuses
   a move, so the answer to the delete does, with how many messages it is about, and
-  the next try goes through once they are back in the list. It stays on screen until
-  closed, since it is said once. Emptying a folder leaves such messages in it once
+  the next try goes through once they are back in the list. It names the folder and
+  stays on screen until closed or until the folder is deleted, since it is said once. Emptying a folder leaves such messages in it once
   instead. A notice at the refusal itself would replace both.
 - **A delete is for good**, and the confirmation says how many messages go.
   Moving the folder to the trash, as Outlook does, would leave a folder inside

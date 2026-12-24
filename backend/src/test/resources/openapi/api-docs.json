@@ -2423,7 +2423,7 @@
             "description" : "No such account, or the folder no longer exists on the server."
           },
           "409" : {
-            "description" : "The folder changed since the preview, is being synced, a move out of it or into it still waits for the server, or the mail server refused; nothing was deleted."
+            "description" : "The folder changed since the preview, is being synced, a move out of it or into it still waits for the server, or the mail server refused; nothing was deleted. With the code FOLDER_HOLDS_REFUSED_MOVES the folder still holds messages the server refused to move out of it, and the detail says how many."
           },
           "500" : {
             "content" : {

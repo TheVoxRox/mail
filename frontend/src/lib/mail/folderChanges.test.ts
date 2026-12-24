@@ -6,11 +6,14 @@ vi.mock('#lib/api/folders.js', () => ({
 	previewDeleteFolder: vi.fn(),
 	deleteFolder: vi.fn()
 }));
-vi.mock('#lib/api/errors.js', () => ({ pushErrorToast: vi.fn() }));
+vi.mock('#lib/api/errors.js', () => ({
+	pushErrorToast: vi.fn(),
+	toErrorMessage: (err: Error) => err.message
+}));
 vi.mock('#lib/mail/actions.js', () => ({ goToFolder: vi.fn(), goToInbox: vi.fn() }));
 vi.mock('#lib/stores/confirmDialog.js', () => ({ confirmAction: vi.fn() }));
 vi.mock('#lib/stores/folders.js', () => ({ refreshFolders: vi.fn() }));
-vi.mock('#lib/stores/toasts.js', () => ({ pushToast: vi.fn() }));
+vi.mock('#lib/stores/toasts.js', () => ({ pushToast: vi.fn(), dismissToast: vi.fn() }));
 vi.mock('#lib/i18n/index.js', async () => {
 	const { readable } = await import('svelte/store');
 	return {
@@ -21,6 +24,7 @@ vi.mock('#lib/i18n/index.js', async () => {
 });
 
 import { get } from 'svelte/store';
+import { ApiError } from '#lib/api/client.js';
 import * as api from '#lib/api/folders.js';
 import { pushErrorToast } from '#lib/api/errors.js';
 import { goToFolder, goToInbox } from '#lib/mail/actions.js';
@@ -35,7 +39,7 @@ import {
 import { confirmAction } from '#lib/stores/confirmDialog.js';
 import { folderNameDialog } from '#lib/stores/folderNameDialog.js';
 import { refreshFolders } from '#lib/stores/folders.js';
-import { pushToast } from '#lib/stores/toasts.js';
+import { dismissToast, pushToast } from '#lib/stores/toasts.js';
 import type { FolderResponse } from '#lib/types.js';
 
 const WORK: FolderResponse = {
@@ -167,6 +171,28 @@ describe('deleteFolder', () => {
 
 		expect(api.previewDeleteFolder).toHaveBeenCalledOnce();
 		expect(api.deleteFolder).not.toHaveBeenCalled();
+	});
+
+	it('names the folder that still holds messages the server refused to move, until it is deleted', async () => {
+		vi.mocked(pushToast).mockReturnValueOnce(71);
+		vi.mocked(api.deleteFolder).mockRejectedValueOnce(
+			new ApiError(409, 'Conflict', null, {
+				status: 409,
+				detail: 'Three are still in it.',
+				errorCode: 'FOLDER_HOLDS_REFUSED_MOVES'
+			})
+		);
+		await deleteFolder(1, WORK);
+
+		expect(vi.mocked(pushToast).mock.calls).toEqual([
+			['folders.notDeleted {"folder":"Work"} Three are still in it.', { tone: 'error', ttl: 0 }]
+		]);
+		expect(pushErrorToast).not.toHaveBeenCalled();
+
+		await deleteFolder(1, BELOW);
+		expect(dismissToast).not.toHaveBeenCalled();
+		await deleteFolder(1, WORK);
+		expect(dismissToast).toHaveBeenCalledExactlyOnceWith(71);
 	});
 
 	it('shows a refusal, stays where it is, and can be tried again', async () => {

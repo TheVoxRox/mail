@@ -91,7 +91,7 @@
   },
   "docs/API_SURFACE_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/controller": "9fa0a70f238c20c48ef4b9338866f76e3c791ac3",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/controller": "962855bd5041a81cbf6ad50a368964f83f82b2c2",
       "backend/src/main/java/org/voxrox/mailbackend/exception": "d365e865d0aba62eecceeed0b8fb19a06c2c6ae5",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "abd62d2ce1a840b713ef19ccd19178b9593edeae"
     },
@@ -107,6 +107,10 @@
       {
         "date": "2026-12-23",
         "note": "ErrorCode has one more value, FOLDER_HOLDS_REFUSED_MOVES, the 409 for a delete of a folder that still holds messages the server refused to move, whose text has their number as its argument. No endpoint, request or response body changes. Every changed line was read, by the session that wrote it. Verdict unchanged (1.50)."
+      },
+      {
+        "date": "2026-12-24",
+        "note": "The description of the 409 for a delete of a folder names the code FOLDER_HOLDS_REFUSED_MOVES and says that the detail has the number. An annotation alone, and the types generated from it. Read by the session that wrote it. Verdict unchanged (1.52)."
       }
     ]
   }

@@ -248,4 +248,39 @@ test.describe('Zakládání, přejmenování a mazání složek', () => {
 			page.getByRole('region', { name: 'Oznámení' }).getByText('Složka 2024 je smazaná.')
 		).toBeVisible();
 	});
+
+	test('odmítnutí kvůli zprávám, které server nepřesunul, jmenuje složku a zmizí až s ní', async ({
+		page
+	}) => {
+		await page.addInitScript(() => {
+			const original = window.fetch.bind(window);
+			let refused = false;
+			window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+				const url = input instanceof Request ? input.url : String(input);
+				if (refused || !url.endsWith('/folders/delete')) return original(input, init);
+				refused = true;
+				return Response.json(
+					{ status: 409, errorCode: 'FOLDER_HOLDS_REFUSED_MOVES', detail: 'Počet zpráv: 3.' },
+					{ status: 409, headers: { 'Content-Type': 'application/problem+json' } }
+				);
+			};
+		});
+		await openApp(page, `/mail/1/${SUBFOLDER}`);
+		const confirmDelete = async () => {
+			await choose(page, 'Smazat složku 2024…');
+			await page.getByRole('dialog').getByRole('button', { name: 'Smazat složku' }).click();
+		};
+		await confirmDelete();
+		const notice = page
+			.getByRole('region', { name: 'Oznámení' })
+			.getByText('Složka 2024 nebyla smazána. Počet zpráv: 3.');
+		await expect(notice).toBeVisible();
+		// Every other toast is gone after five seconds.
+		await page.waitForTimeout(5500);
+		await expect(notice).toBeVisible();
+
+		await confirmDelete();
+		await expect(folderLink(page, '2024')).toHaveCount(0);
+		await expect(notice).toHaveCount(0);
+	});
 });

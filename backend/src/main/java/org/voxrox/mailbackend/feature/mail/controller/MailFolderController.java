@@ -141,7 +141,7 @@ public class MailFolderController {
     @ApiResponse(responseCode = "204", description = "The folder was deleted.")
     @ApiResponse(responseCode = "400", description = "The body is invalid, or the folder has a role or subfolders.")
     @ApiResponse(responseCode = "404", description = "No such account, or the folder no longer exists on the server.")
-    @ApiResponse(responseCode = "409", description = "The folder changed since the preview, is being synced, a move out of it or into it still waits for the server, or the mail server refused; nothing was deleted.")
+    @ApiResponse(responseCode = "409", description = "The folder changed since the preview, is being synced, a move out of it or into it still waits for the server, or the mail server refused; nothing was deleted. With the code FOLDER_HOLDS_REFUSED_MOVES the folder still holds messages the server refused to move out of it, and the detail says how many.")
     @PostMapping("/delete")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteFolder(@PathVariable @Positive(message = "{validation.positive}") Long accountId,

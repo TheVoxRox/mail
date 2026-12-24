@@ -117,21 +117,8 @@ export function errorRemedy(err: unknown): ToastAction | null {
 	return typeof code === 'string' && REAUTH_ERROR_CODES.has(code) ? reauthRemedy() : null;
 }
 
-/**
- * The errors that say something the user is told once and has to act on: messages
- * they moved out of a folder are still in it, and the next delete of the folder
- * takes them along.
- */
-const STAYING_ERROR_CODES = new Set(['FOLDER_HOLDS_REFUSED_MOVES']);
-
-/**
- * An error as a toast, carrying the link {@link errorRemedy} finds for it. It
- * stays until it is closed when it has one, or when it will not be said again.
- */
+/** An error as a toast, carrying the link {@link errorRemedy} finds for it. */
 export function pushErrorToast(err: unknown): number {
 	const action = errorRemedy(err);
-	if (action) return pushToast(toErrorMessage(err), { tone: 'error', action });
-	const code = err instanceof ApiError ? err.problem?.errorCode : undefined;
-	const stays = typeof code === 'string' && STAYING_ERROR_CODES.has(code);
-	return pushToast(toErrorMessage(err), stays ? { tone: 'error', ttl: 0 } : { tone: 'error' });
+	return pushToast(toErrorMessage(err), action ? { tone: 'error', action } : { tone: 'error' });
 }

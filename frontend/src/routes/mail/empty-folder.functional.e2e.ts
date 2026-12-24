@@ -117,7 +117,7 @@ test.describe('Vyprázdnění koše a spamu', () => {
 		const notice = page
 			.getByRole('region', { name: 'Oznámení' })
 			.getByText(
-				'Trvale smazána 1 zpráva. 1 zpráva ve složce zůstala, protože ji server odmítl přesunout, když jste ji z ní přesouvali. Příští vyprázdnění ji smaže.'
+				'Trvale smazána 1 zpráva. 1 zpráva zůstala ve složce Koš, protože ji server odmítl přesunout nebo smazat. Až bude zpátky v seznamu, příští vyprázdnění ji smaže.'
 			);
 		await expect(notice).toBeVisible();
 		await expect(page.getByText('Tato složka je prázdná.')).toBeFocused();

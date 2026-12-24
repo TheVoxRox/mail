@@ -74,7 +74,8 @@ vi.mock('#lib/api/errors.js', () => ({
 }));
 
 vi.mock('#lib/stores/toasts.js', () => ({
-	pushToast: vi.fn()
+	pushToast: vi.fn(),
+	dismissToast: vi.fn()
 }));
 
 import { emptyFolder, emptyFolderAction } from './emptyFolder.js';
@@ -89,7 +90,7 @@ import {
 	requestListFocusRestore,
 	selectedMessage
 } from '#lib/stores/selectedMessage.js';
-import { pushToast } from '#lib/stores/toasts.js';
+import { dismissToast, pushToast } from '#lib/stores/toasts.js';
 import type { FolderResponse } from '#lib/types.js';
 import type { Writable } from 'svelte/store';
 
@@ -155,7 +156,8 @@ describe('emptyFolder', () => {
 		});
 	});
 
-	it('says how many messages the server would not let go, until the user closes it', async () => {
+	it('says how many messages the server would not let go and where, until the folder is emptied again', async () => {
+		vi.mocked(pushToast).mockReturnValueOnce(71).mockReturnValueOnce(72);
 		vi.mocked(emptyFolderOnServer).mockResolvedValue({
 			removed: 40,
 			unreadCount: 0,
@@ -164,7 +166,7 @@ describe('emptyFolder', () => {
 		await emptyFolder(1, TRASH);
 		expect(vi.mocked(pushToast).mock.calls).toEqual([
 			[
-				'messages.emptyFolderDone {"count":40} messages.emptyFolderRefusedLeft {"count":2}',
+				'messages.emptyFolderDone {"count":40} messages.emptyFolderRefusedLeft {"count":2,"folder":"folders.role.trash"}',
 				{ tone: 'error', ttl: 0 }
 			]
 		]);
@@ -176,10 +178,22 @@ describe('emptyFolder', () => {
 			refusedLeft: 2
 		});
 		await emptyFolder(1, TRASH);
-		expect(pushToast).toHaveBeenLastCalledWith('messages.emptyFolderRefusedLeft {"count":2}', {
-			tone: 'error',
-			ttl: 0
+		expect(dismissToast).toHaveBeenLastCalledWith(71);
+		expect(pushToast).toHaveBeenLastCalledWith(
+			'messages.emptyFolderRefusedLeft {"count":2,"folder":"folders.role.trash"}',
+			{ tone: 'error', ttl: 0 }
+		);
+
+		// The junk folder is another one: what was said of the trash stays.
+		vi.mocked(emptyFolderOnServer).mockResolvedValue({
+			removed: 2,
+			unreadCount: 0,
+			refusedLeft: 0
 		});
+		await emptyFolder(1, JUNK);
+		expect(dismissToast).toHaveBeenCalledTimes(1);
+		await emptyFolder(1, TRASH);
+		expect(dismissToast).toHaveBeenLastCalledWith(72);
 	});
 
 	it('sets the folder’s unread badge from the emptying’s own count, without asking the folder list again', async () => {

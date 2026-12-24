@@ -14,10 +14,12 @@ import {
 	previewDeleteFolder,
 	renameFolder as renameOnServer
 } from '#lib/api/folders.js';
-import { pushErrorToast } from '#lib/api/errors.js';
+import { ApiError } from '#lib/api/client.js';
+import { pushErrorToast, toErrorMessage } from '#lib/api/errors.js';
 import { _ } from '#lib/i18n/index.js';
 import { goToFolder, goToInbox } from '#lib/mail/actions.js';
 import { folderLabel } from '#lib/mail/folderLabel.js';
+import { closeRefusedMoveNotices, showRefusedMoveNotice } from '#lib/mail/refusedMoveNotice.js';
 import { confirmAction } from '#lib/stores/confirmDialog.js';
 import { folderNameDialog } from '#lib/stores/folderNameDialog.js';
 import { refreshFolders } from '#lib/stores/folders.js';
@@ -95,7 +97,13 @@ export async function deleteFolder(accountId: number, folder: FolderResponse): P
 	try {
 		await confirmAndDelete(accountId, folder);
 	} catch (err) {
-		pushErrorToast(err);
+		if (err instanceof ApiError && err.problem?.errorCode === 'FOLDER_HOLDS_REFUSED_MOVES') {
+			// Said once, before a delete that takes those messages along.
+			const kept = get(_)('folders.notDeleted', { values: { folder: folder.displayName } });
+			showRefusedMoveNotice(accountId, folder.folderRef, `${kept} ${toErrorMessage(err)}`);
+		} else {
+			pushErrorToast(err);
+		}
 	} finally {
 		deletingFolder.set(false);
 		running = false;
@@ -130,6 +138,7 @@ async function confirmAndDelete(accountId: number, folder: FolderResponse): Prom
 		uidValidity: preview.uidValidity,
 		uidNext: preview.uidNext
 	});
+	closeRefusedMoveNotices(accountId, folder.folderRef);
 	const wasShowing = isShowing(accountId, folder.folderRef);
 	await showFolders(accountId);
 	if (wasShowing) {

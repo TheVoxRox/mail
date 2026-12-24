@@ -502,7 +502,6 @@ class FolderManagementGreenMailIT {
                 .syncAndBackfill(accountRepository.findById(account.getId()).orElseThrow(), folderName, 0);
     }
 
-    /** Waits for the sync the refusal started; the assertions follow. */
     private MailOperationException assertRefusedFor(int messages, FolderDeletePreviewResponse preview) {
         MailOperationException refusal = catchThrowableOfType(MailOperationException.class,
                 () -> folderManagement.delete(account.getId(), confirmed("Work", preview)));
@@ -512,6 +511,7 @@ class FolderManagementGreenMailIT {
         return refusal;
     }
 
+    /** Waits for the sync the refusal started; the assertions follow. */
     private void awaitRows(String folderName, int count) throws InterruptedException {
         long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
         while (rows(folderName).size() < count && System.nanoTime() < deadline) {
