@@ -1458,7 +1458,11 @@
 	}
 </script>
 
-<MailListState state={$conversationsState} bind:emptyRef={emptyStateElement}>
+<MailListState
+	state={$conversationsState}
+	bind:emptyRef={emptyStateElement}
+	onFilled={() => grid.focusNow(0, readingAnchorCol('conversation'))}
+>
 	{#snippet ready(pageData)}
 		<div class="flex min-h-0 flex-1 flex-col bg-background">
 			<MailBulkToolbar
