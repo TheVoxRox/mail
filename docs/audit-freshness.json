@@ -50,24 +50,45 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "18c37034eb65c0730c6fe77ec5902db7d317f0ab",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "c84e40629055eff2edcd6a973e6bb0e7ee2be778",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "00cf50758bb369f5987658912a8b75f2f9a89df7"
     },
     "acknowledgements": [
       {
         "date": "2026-12-22",
-        "note": "The search reads attachment names (#1129). MessageRepository.fullTextSearchIds matches each word in message_search or in the new attachment_search and counts the words per message; the words are bound as one JSON parameter. MessageService.search builds them from letters and digits, in quotes. No other class of the package changed, and the sync, the parse, the fetch and the send path are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.15)."
+        "note": "The search reads attachment names (#1129). MessageRepository.fullTextSearchIds matches each word in message_search or in the new attachment_search and counts the words per message; the words are bound as one JSON parameter. MessageService.search builds them from letters and digits, in quotes. No other class of the package changed, and the sync, the parse, the fetch and the send path are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.24)."
+      },
+      {
+        "date": "2026-12-23",
+        "note": "Emptying the trash or the junk folder leaves alone a message whose move out of it the server refused (B1-31, section 4af). ImapActionService.emptyChunk spares every UID PendingServerMoveRepository.findUidsMovedOut names, waiting or refused, to the end of the emptying, and waitingMoveUids is gone. The role check, the bounds of the preview, the size of a share and the expunge are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.15)."
+      },
+      {
+        "date": "2026-12-23",
+        "note": "The fix of B1-31 after the pass of 2.16. MessageDownloader settles the record of a refused move only once its message has a row again or has left the server, and FolderEmptyingGuard keeps every record while the folder is being emptied. MailSyncService settles after a backfill, a fill and a page fetch, and announces what the first two brought back. ImapActionService changes in a comment alone. Every changed line was read, by the session that wrote it. Verdict unchanged (2.17)."
+      },
+      {
+        "date": "2026-12-23",
+        "note": "B1-31 closed in the way the pass of 2.18 left open. New: RefusedMoves, which keeps what the user has been told of. MessageDownloader no longer settles a refused move by its message's return, MailSyncService announces what a backfill brought back without settling it, ImapActionService asks RefusedMoves, before anything else, what an emptying may take and tells it afterwards, MailFacade starts the sync that shows what was left. Every changed line was read, by the session that wrote it. Verdict unchanged (2.19)."
+      },
+      {
+        "date": "2026-12-23",
+        "note": "B1-31 closed for the grouped list after the pass of 2.20. The answer to an emptying carries how many messages it left because the server had refused to move them. RefusedMoves.tellOfLeft counts and tells in one step, over the messages the emptying met in the folder; hasUnseen and tell are gone. MailFacade starts the sync when that number is not zero. The shares, the bounds and the expunge are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.21)."
       }
     ]
   },
   "docs/API_SURFACE_AUDIT.md": {
     "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "b6a380c6bc281c4e4d7d26e98bc356cb5f4f04d0",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/controller": "8b9391faa8e41e3d61282dbde6f51bf085cdcf7d"
     },
     "acknowledgements": [
       {
         "date": "2026-12-23",
-        "note": "The description of the search endpoint in MailReadController names the recipients and the attachments beside subject, sender and body (#1129). One string of an annotation: no path, parameter, validation or response changes. Read by the session that wrote it. Verdict unchanged (1.43)."
+        "note": "EmptyFolderResponse, the answer to emptying a folder, has a third number, the messages left because the server had refused to move them (#1201). No request type, bound, endpoint or error changes. Every changed line was read, by the session that wrote it. Verdict unchanged (1.44)."
+      },
+      {
+        "date": "2026-12-23",
+        "note": "The description of the search endpoint in MailReadController names the recipients and the attachments beside subject, sender and body (#1129). One string of an annotation: no path, parameter, validation or response changes. Read by the session that wrote it. Verdict unchanged (1.45)."
       }
     ]
   }

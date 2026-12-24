@@ -23,6 +23,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import jakarta.mail.Folder;
 import jakarta.mail.MessagingException;
@@ -928,6 +929,34 @@ class MailSyncServiceTest {
 
             // Local edge = 1790 - 100 = 1690; a batch of 30 below it = 1661..1690.
             verify(messageDownloader).downloadSequenceRange(any(), eq(1661), eq(1690));
+        }
+
+        @Test
+        @DisplayName("A backfill that brings back refused moves tells the client; one of older history alone does not")
+        void announcesRefusedMovesTheBackfillBroughtBack() throws Exception {
+            Folder folder = mock(Folder.class);
+            stubSyncProperties();
+            stubExecuteInFolderRunCallback(folder);
+            stubTransactionTemplateExecuteRunCallback();
+            when(messageRepository.countByAccountIdAndFolderName(ACCOUNT_ID, "INBOX")).thenReturn(40L);
+            when(folder.getMessageCount()).thenReturn(52);
+            when(syncStateService.getOrCreateState(eq(ACCOUNT_ID), eq("INBOX"), eq(FolderRole.USER)))
+                    .thenReturn(new FolderSyncStateEntity());
+            // Before and after each of the two backfills: UID 3 was back already.
+            when(messageDownloader.restoredMoves(any())).thenReturn(Set.of(3L), Set.of(3L), Set.of(3L),
+                    Set.of(1L, 2L, 3L));
+
+            service.syncAndBackfill(account, "INBOX", 0);
+            verify(eventPublisher, never()).publishEvent(argThat((Object event) -> changesTheList(event)));
+
+            service.syncAndBackfill(account, "INBOX", 0);
+            verify(eventPublisher).publishEvent(argThat(
+                    (Object event) -> changesTheList(event) && ((MailSyncCompletedEvent) event).newMessagesCount() == 2
+                            && ((MailSyncCompletedEvent) event).arrivedMessagesCount() == 0));
+        }
+
+        private static boolean changesTheList(Object event) {
+            return event instanceof MailSyncCompletedEvent completed && completed.changedLocalCopy();
         }
 
         @Test

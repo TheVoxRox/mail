@@ -1352,11 +1352,25 @@ public class MailSyncService {
                         FolderSyncContext ctx = new FolderSyncContext(account, folderName, folder, uidFolder,
                                 syncState);
 
+                        Set<Long> backBefore = messageDownloader.restoredMoves(ctx);
                         int window = mailProps.sync().windowSize();
                         int fetched = 0;
                         for (long high = endSeq; high >= startSeq; high -= window) {
                             long low = Math.max(startSeq, high - window + 1L);
                             fetched += messageDownloader.downloadSequenceRange(ctx, (int) low, (int) high);
+                        }
+                        /*
+                         * Older history is not announced: the client asks for it page by page. A
+                         * message whose move the server refused is, since the user saw it leave the
+                         * list (#1063).
+                         */
+                        int restored = (int) messageDownloader.restoredMoves(ctx).stream()
+                                .filter(uid -> !backBefore.contains(uid)).count();
+                        if (restored > 0) {
+                            log.info("{} {} message(s) whose move the server refused are back in {}.", LogCategory.SYNC,
+                                    restored, folderName);
+                            eventPublisher.publishEvent(new MailSyncCompletedEvent(account.getId(), folderName,
+                                    restored, 0, 0, Instant.now()));
                         }
                         log.info("{} {} of {}: sequence {}-{}, {} message(s) added.", LogCategory.SYNC, why.label,
                                 folderName, startSeq, endSeq, fetched);
