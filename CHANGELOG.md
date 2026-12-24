@@ -37,6 +37,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- A fourth independent pass over the fix of B1-31 (IMAP/SMTP audit 2.22, API
+  surface audit 1.45, #1201) confirms it: the answer to an emptying counts every message the server would not let go, and none was lost. Two side claims of the
+  audit are corrected, and three remarks on the wording of the message recorded.
 - A third independent pass over the fix of B1-31 (IMAP/SMTP audit 2.20, #1201)
   confirms it on the server side and leaves one thing open, rated Low: the list
   grouped by conversation says that the emptied folder is empty while a message
