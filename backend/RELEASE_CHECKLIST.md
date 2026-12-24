@@ -451,7 +451,7 @@ Tester:    machine half automated; §3–§9 are the maintainer's
 - [x] **§2 Frontend automation** — on the same tree, after `npm ci`: `generate:api` (no drift in `schema.d.ts`), `check:i18n`, `build`, `test:unit`, and `test:e2e`, the functional project and then the a11y suite, all passed with no flake and no re-run. Playwright 1.66.0 ran on Chromium revision 1259, the one CI installs.
 - [ ] **§3 Fresh install**
 - [ ] **§3a Installer behaviour**
-- [ ] **§3b Updater**
+- [x] **§3b Updater** — taken on 2026-12-24, after publishing, on the desktop: the installed application found this release on the beta channel, downloaded it, accepted its signature and handed over to the installer. The first finding of 2026-12-24 below holds the records and says which build it came from. The update code this release ships does its first update on the next one.
 - [ ] **§4 Account flows**
 - [ ] **§5 Mail workflows**
 - [ ] **§6 Sidecar lifecycle**
@@ -478,6 +478,61 @@ Findings:
   that rewording had no pass of its own.
 - **Not seen in an installed build**, still open from the 2026-12-23 sheet: the
   message body's keys, links and images, and printing.
+- **An installation on the desktop took this release through its updater on
+  2026-12-24**, after publishing, and it was not `v0.2.3-beta.1`, the previous beta
+  this item asked for. The installation called itself 0.2.2 and already had schema 5,
+  which the published 0.2.2 does not have: a build of `main` from 21 December, before
+  the version moved. No installation is recorded as having run beta.1.
+  `mail-frontend.log` records "Sidecar stopped as asked" at 11:00:13 UTC, the
+  hand-over to the installer, and the shell starting again at 11:00:21 UTC.
+  `audit.log` records, in local time, `app_started` for `0.2.2` at 11:58:53 and for
+  `0.2.3-beta.2` at 12:00:26, with `dbSchemaVersion=5` and the V1 to V5 checksums
+  unchanged: no migration ran. The update from the published 0.2.2, with the migration
+  to schema 5, is Release Candidate Smoke's (§9). The maintainer reports the update in
+  order.
+- **The installed beta was tried by hand on 2026-12-24**, on the desktop, with NVDA and
+  its speech viewer read along, on the real mailboxes, one Seznam and one Outlook.com.
+  What §9 named as not yet seen or heard:
+  - **The message body** (#1184 to #1186): a link opened in the browser, **Načíst
+    obrázky** loaded the images and said so, Escape went back to the message's row, and
+    a held Delete moved one message to the trash, one `mail_trash` in `audit.log`.
+  - **Ctrl+. and Ctrl+,** (#1178): each opened the neighbouring message and NVDA said
+    its subject, also when pressed with the reading cursor in the body. At the
+    first message Ctrl+, says there is no previous one. The end of the list was not
+    tried.
+  - **Printing** (#1188, #1190, #1196, #1198): through the application's print dialog
+    into PDF, read page by page: one open message on four pages and two ticked ones on
+    six, no text missing. Ctrl+P opens the dialog, and with nothing to print it says
+    so. Nothing was printed on paper.
+  - **Ctrl+M** (#1147): the start and the end of the sync are announced.
+  - **The palette right after the start** (#1202): End read the last of 23 commands, the
+    arrows went both ways, and Escape gave focus back. The accounts had loaded by then,
+    so the list growing under the selection was not met.
+  - **The start-up with JAWS** (#1166, #1168): the Inbox is announced once, with no
+    address.
+  - **The logs** (#1181, #1182): `npm run release:scan-logs` over everything since the
+    update reports no leak, no ERROR and no CRITICAL audit record. Of its 111 WARN
+    lines, 92 come from two dropped connections, at 13:00 and 16:20 local time, one line per
+    message of the folder being read; the next pass recovered from both. The rest are
+    connections the servers closed, the Outlook.com one with its token each hour, and
+    one sync asked for while another ran.
+- **Accepted by the maintainer without a pass**, 2026-12-24: the message about a refused
+  move after the trash or the junk folder is emptied (#1201), which no real server here
+  refuses, and the error screen after a start that stalls once the service is up
+  (#1171). Automated tests stand in for both.
+- **Gmail's half minute was not taken** (#1135): the installed application has no Gmail
+  account. It was measured on a development build on 2026-12-16, and the announcement
+  of new mail was heard on the installed application with Outlook.com on 2026-12-21.
+- **Found on the way, none a blocker:**
+  - With NVDA the start reads the page's address and announces the Inbox twice, on both
+    starts read that day, though the switch of #1168 is on in the running application.
+    So #1167 is not fixed for every start.
+  - With the reading cursor in the body, Ctrl+. and Ctrl+, make NVDA read the window's
+    title and the word for an unknown object after the subject.
+  - A long message leaves most of its first sheet empty, and a long ticked one a second
+    sheet too. The content rendering audit has it as Low, but no release has named it
+    as a known issue.
+  - The bar about blocked images prints with its two buttons.
 
 ### Candidate 2026-12-23 — tag `v0.2.3-beta.1` (see the object ids below)
 
