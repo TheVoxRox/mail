@@ -162,7 +162,11 @@ public class MailFacade {
                 "folder=" + folderRef + " removed=" + emptied.removed() + " expunge=" + emptied.expunge());
         log.info("{} Folder {} emptied: {} message(s) removed on the server and locally ({}).", LogCategory.IMAP,
                 folderRef, emptied.removed(), emptied.expunge());
-        return new EmptyFolderResponse(emptied.removed(), emptied.unreadLeft());
+        if (emptied.refusedLeft() > 0) {
+            // Brings the messages the answer tells of to the emptied list (RefusedMoves).
+            mailSyncService.syncAndBackfillAsync(account, folderRef, 0);
+        }
+        return new EmptyFolderResponse(emptied.removed(), emptied.unreadLeft(), emptied.refusedLeft());
     }
 
     /**

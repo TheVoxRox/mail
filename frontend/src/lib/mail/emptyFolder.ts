@@ -23,6 +23,8 @@ import { pushErrorToast } from '#lib/api/errors.js';
 import { _ } from '#lib/i18n/index.js';
 import { currentFolderHref, groupedListingIsShowing } from '#lib/mail/currentListing.js';
 import { closeOpenDetail } from '#lib/mail/detailHost.js';
+import { folderLabel } from '#lib/mail/folderLabel.js';
+import { closeRefusedMoveNotices, showRefusedMoveNotice } from '#lib/mail/refusedMoveNotice.js';
 import { confirmAction } from '#lib/stores/confirmDialog.js';
 import { conversationsState, reloadCurrentConversationsPage } from '#lib/stores/conversations.js';
 import { adjustFolderUnread, folders as folderList, refreshFolders } from '#lib/stores/folders.js';
@@ -165,14 +167,36 @@ async function confirmAndEmpty(
 			pushErrorToast(err);
 		}
 		await showWhatIsLeft(accountId, folder.folderRef, emptied?.unreadCount ?? null);
-		if (emptied) {
-			pushToast(t('messages.emptyFolderDone', { values: { count: emptied.removed } }), {
-				tone: 'success'
-			});
-		}
+		if (emptied) sayWhatHappened(accountId, folder, emptied);
 	} finally {
 		busy(false);
 	}
+}
+
+/**
+ * How many messages went and, when the server had refused to move some out of
+ * the folder, how many were left there for that. Nothing else tells the user of
+ * the refusal, and the next emptying deletes those messages, so this one is an
+ * error and stays on screen until it is closed, or the folder is emptied again:
+ * the new answer counts anew what is still there. One toast, not two: the
+ * second announcement would cut the first one off.
+ */
+function sayWhatHappened(
+	accountId: number,
+	folder: FolderResponse,
+	{ removed, refusedLeft }: EmptyFolderResponse
+): void {
+	const t = get(_);
+	closeRefusedMoveNotices(accountId, folder.folderRef);
+	const done = t('messages.emptyFolderDone', { values: { count: removed } });
+	if (refusedLeft === 0) {
+		pushToast(done, { tone: 'success' });
+		return;
+	}
+	const left = t('messages.emptyFolderRefusedLeft', {
+		values: { count: refusedLeft, folder: folderLabel(folder, t) }
+	});
+	showRefusedMoveNotice(accountId, folder.folderRef, removed === 0 ? left : `${done} ${left}`);
 }
 
 /**

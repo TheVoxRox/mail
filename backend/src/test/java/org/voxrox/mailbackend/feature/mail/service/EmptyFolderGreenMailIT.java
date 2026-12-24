@@ -9,6 +9,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import jakarta.mail.Flags;
 import jakarta.mail.Folder;
@@ -37,7 +41,10 @@ import org.voxrox.mailbackend.feature.account.service.AccountService;
 import org.voxrox.mailbackend.feature.mail.dto.EmptyFolderRequest;
 import org.voxrox.mailbackend.feature.mail.dto.EmptyFolderResponse;
 import org.voxrox.mailbackend.feature.mail.dto.FolderEmptyPreviewResponse;
+import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
+import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
 
 import com.icegreen.greenmail.junit5.GreenMailExtension;
 import com.icegreen.greenmail.util.ServerSetup;
@@ -74,6 +81,8 @@ class EmptyFolderGreenMailIT {
     private static final String INBOX = "INBOX";
     private static final String TRASH = "Trash";
     private static final String JUNK = "Junk";
+    /** Where a message is moved from the trash, until another client deletes it. */
+    private static final String TARGET = "Target";
 
     /** Arrives after the preview, so the emptying leaves it. */
     private static final String ARRIVED_SINCE = "Arrived after the preview";
@@ -118,7 +127,15 @@ class EmptyFolderGreenMailIT {
     @Autowired
     private MailSyncService mailSyncService;
     @Autowired
+    private ImapConnectionManager connectionManager;
+    @Autowired
     private MessageRepository messageRepository;
+    @Autowired
+    private MessageService messageService;
+    @Autowired
+    private ImapActionService imapActionService;
+    @Autowired
+    private PendingServerMoveRepository pendingMoves;
 
     private AccountEntity account;
 
@@ -133,7 +150,7 @@ class EmptyFolderGreenMailIT {
             return accountRepository.findByEmail(EMAIL).orElseThrow();
         });
         withStore(store -> {
-            for (String name : List.of(TRASH, JUNK)) {
+            for (String name : List.of(TRASH, JUNK, TARGET)) {
                 Folder folder = store.getFolder(name);
                 if (!folder.exists()) {
                     folder.create(Folder.HOLDS_MESSAGES);
@@ -188,7 +205,161 @@ class EmptyFolderGreenMailIT {
 
         assertThat(response.removed()).isEqualTo(2);
         assertThat(response.unreadCount()).isZero();
+        assertThat(response.refusedLeft()).isZero();
         assertThat(subjectsIn(TRASH)).isEmpty();
+    }
+
+    /*
+     * The user took the message out of the trash, and the server said no: it is
+     * still in the trash there, is not on screen, and is to come back. Emptying the
+     * trash before it does would destroy a message the user asked to keep.
+     */
+    @Test
+    @DisplayName("Emptying the trash keeps a message whose move out of it the server refused, and the next sync brings it back")
+    void keepsAMessageWhoseMoveOutWasRefused() throws Exception {
+        moveOutToAFolderThatIsGone("Taken out of the trash");
+        imapActionService.replayPendingMoves(account.getId(), TRASH);
+        assertThat(pendingMoves.countWaiting(account.getId(), TRASH)).as("the server has refused the move").isZero();
+
+        assertEmptyingKeeps("Taken out of the trash");
+    }
+
+    @Test
+    @DisplayName("Emptying the trash keeps a message whose move the server refuses as the emptying begins")
+    void keepsAMessageWhoseMoveIsRefusedByTheEmptyingsOwnReplay() throws Exception {
+        moveOutToAFolderThatIsGone("Taken out of the trash");
+        assertThat(pendingMoves.countWaiting(account.getId(), TRASH)).as("the move still waits").isOne();
+
+        assertEmptyingKeeps("Taken out of the trash");
+    }
+
+    /*
+     * The two ways the audit pass of 2026-12-23 lost the message after the fix of
+     * B1-31: a sync deleted the record of the refused move, which is all the
+     * emptying knows the message by.
+     */
+    @Test
+    @DisplayName("Emptying the trash keeps the message although a sync of the trash gets in ahead of its first share")
+    void keepsAMessageASyncBroughtBackAheadOfTheEmptying() throws Exception {
+        append(TRASH, "Older, so that the sync itself brings the other back");
+        moveOutToAFolderThatIsGone("Taken out of the trash");
+        imapActionService.replayPendingMoves(account.getId(), TRASH);
+        FolderEmptyPreviewResponse preview = mailFacade.previewEmptyFolder(account.getId(), TRASH);
+
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CompletableFuture<Void> lane = CompletableFuture
+                .runAsync(() -> connectionManager.executeWithLock(account.getId(), Lane.BACKGROUND, _ -> {
+                    held.countDown();
+                    await(release);
+                    return null;
+                }));
+        await(held);
+        Thread sync = queuedInTheLane(() -> syncTheTrash());
+        AtomicReference<EmptyFolderResponse> response = new AtomicReference<>();
+        Thread emptying = queuedInTheLane(() -> response.set(mailFacade.emptyFolder(account.getId(),
+                new EmptyFolderRequest(TRASH, preview.uidValidity(), preview.uidNext()))));
+        release.countDown();
+        lane.get(30, TimeUnit.SECONDS);
+        sync.join(30_000);
+        emptying.join(30_000);
+
+        assertThat(response.get().removed()).isEqualTo(2);
+        assertThat(response.get().refusedLeft()).as("told of").isOne();
+        assertThat(subjectsIn(TRASH)).as("left on the server").containsExactly("Taken out of the trash");
+        assertComesBack("Taken out of the trash");
+    }
+
+    @Test
+    @DisplayName("Emptying the trash keeps the message although a sync that did not bring it back has run")
+    void keepsAMessageOlderThanTheMirrorAfterASync() throws Exception {
+        moveOutToAFolderThatIsGone("Taken out of the trash");
+        imapActionService.replayPendingMoves(account.getId(), TRASH);
+        syncTheTrash();
+        assertThat(rowsIn(TRASH)).as("not back yet: older than every row").extracting(MessageEntity::getSubject)
+                .containsExactly("Thrown away");
+
+        assertThat(emptyTheTrash()).isEqualTo(new EmptyFolderResponse(1, 1, 1));
+
+        assertThat(subjectsIn(TRASH)).as("left on the server").containsExactly("Taken out of the trash");
+        assertComesBack("Taken out of the trash");
+    }
+
+    /*
+     * Back in the list, but nothing said so: it stands wherever its date puts it,
+     * and may have come while the question was open (found by the audit passes of
+     * 2026-12-23).
+     */
+    @Test
+    @DisplayName("A message that came back before the emptying, or while the user was asked, is left in the folder once")
+    void keepsAMessageThatIsBackInTheListOnce() throws Exception {
+        append(TRASH, "Older, so that the sync itself brings the other back");
+        moveOutToAFolderThatIsGone("Taken out of the trash");
+        imapActionService.replayPendingMoves(account.getId(), TRASH);
+        FolderEmptyPreviewResponse preview = mailFacade.previewEmptyFolder(account.getId(), TRASH);
+        syncTheTrash();
+        syncTheTrash();
+        assertThat(rowsIn(TRASH)).as("back in the list").hasSize(3);
+
+        EmptyFolderResponse response = mailFacade.emptyFolder(account.getId(),
+                new EmptyFolderRequest(TRASH, preview.uidValidity(), preview.uidNext()));
+
+        assertThat(response.removed()).isEqualTo(2);
+        assertThat(response.refusedLeft()).as("told of").isOne();
+        assertThat(subjectsIn(TRASH)).as("left on the server").containsExactly("Taken out of the trash");
+        assertComesBack("Taken out of the trash");
+    }
+
+    /*
+     * The emptying itself starts the sync that puts the message on screen. Its
+     * answer has told the user of the message, so the next emptying takes it.
+     */
+    private void assertComesBack(String... subjects) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (rowsIn(TRASH).size() < subjects.length && System.nanoTime() < deadline) {
+            Thread.sleep(50);
+        }
+        assertThat(rowsIn(TRASH)).as("on screen, with no sync asked for here").extracting(MessageEntity::getSubject)
+                .containsExactlyInAnyOrder(subjects);
+
+        assertThat(emptyTheTrash()).as("the next emptying").isEqualTo(new EmptyFolderResponse(subjects.length, 0, 0));
+        assertThat(subjectsIn(TRASH)).isEmpty();
+        syncTheTrash();
+        assertThat(pendingMoves.findAll()).as("the refused move is settled").isEmpty();
+    }
+
+    private EmptyFolderResponse emptyTheTrash() {
+        FolderEmptyPreviewResponse preview = mailFacade.previewEmptyFolder(account.getId(), TRASH);
+        return mailFacade.emptyFolder(account.getId(),
+                new EmptyFolderRequest(TRASH, preview.uidValidity(), preview.uidNext()));
+    }
+
+    /** One cycle of the trash, without the backfill that a listing adds. */
+    private void syncTheTrash() {
+        AopTestUtils.<MailSyncService>getUltimateTargetObject(mailSyncService)
+                .performFullSyncCycle(accountRepository.findById(account.getId()).orElseThrow(), TRASH);
+    }
+
+    /** Starts the work and returns once it waits for the account's lane. */
+    private static Thread queuedInTheLane(Runnable work) throws InterruptedException {
+        Thread thread = Thread.ofPlatform().start(work);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (thread.getState() != Thread.State.WAITING && thread.getState() != Thread.State.TIMED_WAITING) {
+            assertThat(System.nanoTime()).as("waits for the lane").isLessThan(deadline);
+            Thread.sleep(10);
+        }
+        // Past any shorter wait on the way there, such as for a database connection.
+        Thread.sleep(300);
+        return thread;
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(30, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        }
     }
 
     @Test
@@ -229,6 +400,35 @@ class EmptyFolderGreenMailIT {
         assertThat(subjectsIn(folderName)).as("left on the server").containsExactly(ARRIVED_SINCE);
         assertThat(messageRepository.countByAccountIdAndFolderName(account.getId(), folderName)).as("rows left here")
                 .isZero();
+    }
+
+    /**
+     * Mirrors a trash of the message and one more, then moves the message to a
+     * folder another client has deleted meanwhile. The move is only recorded here.
+     */
+    private void moveOutToAFolderThatIsGone(String subject) throws Exception {
+        append(TRASH, subject, "Thrown away");
+        mirrorTheAccount();
+        withStore(store -> store.getFolder(TARGET).delete(false));
+        messageService.deleteByUser(rowsIn(TRASH).stream().filter(row -> subject.equals(row.getSubject())).findFirst()
+                .orElseThrow().getStableId(), TARGET);
+    }
+
+    /** Empties the trash, which leaves the message alone, there and then here. */
+    private void assertEmptyingKeeps(String subject) throws Exception {
+        FolderEmptyPreviewResponse preview = mailFacade.previewEmptyFolder(account.getId(), TRASH);
+        append(TRASH, ARRIVED_SINCE);
+        EmptyFolderResponse response = mailFacade.emptyFolder(account.getId(),
+                new EmptyFolderRequest(TRASH, preview.uidValidity(), preview.uidNext()));
+
+        assertThat(subjectsIn(TRASH)).as("left on the server").containsExactly(subject, ARRIVED_SINCE);
+        assertThat(response.removed()).isEqualTo(1);
+        assertThat(response.refusedLeft()).as("told of").isOne();
+        assertComesBack(subject, ARRIVED_SINCE);
+    }
+
+    private List<MessageEntity> rowsIn(String folderName) {
+        return messageRepository.findAll().stream().filter(row -> folderName.equals(row.getFolderName())).toList();
     }
 
     /** The account's pass, which records the folders' roles and mirrors them. */
