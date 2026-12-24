@@ -19,6 +19,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+### Repo
+
+- The release decision for `v0.2.3-beta.2`: §9 of the 2026-12-24 candidate sheet and
+  the release notes, with the signed build and its smoke linked and what nobody has
+  seen or heard yet named (#1204).
+
 ## [0.2.3-beta.2] - 2026-12-24
 
 ### Backend
