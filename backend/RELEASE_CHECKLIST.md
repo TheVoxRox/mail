@@ -429,6 +429,56 @@ every section.
 The skeleton of a new sheet is in [RELEASE_PROCESS.md](../docs/RELEASE_PROCESS.md)
 "Templates", next to the commands that fill its object id table.
 
+### Candidate 2026-12-24 — tag `v0.2.3-beta.2` (see the object ids below)
+
+```text
+Platform:  Windows 11 Pro x64, the desktop (§0–§2)
+Tester:    machine half automated; §3–§9 are the maintainer's
+```
+
+| path                         | object id      |
+| ---------------------------- | -------------- |
+| `backend/src`                | `399ae6aa7e48` |
+| `backend/pom.xml`            | `51bac1285be6` |
+| `backend/scripts`            | `01e462f97b09` |
+| `frontend/src`               | `05bba6692d80` |
+| `frontend/src-tauri`         | `6d5ffc7c6ed1` |
+| `frontend/package.json`      | `efe6d13dd34a` |
+| `frontend/package-lock.json` | `8e2be999edd4` |
+
+- [x] **§0 Version** — `npm run bump:version 0.2.3-beta.2` and `npm run check:versions` OK on all seven files.
+- [x] **§1 Backend build** — `clean verify` on the tree this cut tags, the version already bumped: 0 failures and 0 errors on surefire and failsafe; the two skips are `MailSyncQresyncDovecotIT` and `FlagWriteOutageDovecotIT` without Docker, which CI runs. SpotBugs reports no bug instance. `mail-backend-0.2.3-beta.2.jar` produced. Sidecar packaged by `npm run sidecar:rebuild:windows` with `--allow-placeholder-oauth`, so this local image signs nobody in with Google or Microsoft; the signed build bakes the client values in from its own secrets and checks them. The packaged sidecar smoke passed. `regen:licenses:all` after `npm ci`, on the built jar, changed only the `Generated:` line of `NOTICE.txt`, which is not committed. The run without a system JDK is taken on the installed candidate.
+- [x] **§2 Frontend automation** — on the same tree, after `npm ci`: `generate:api` (no drift in `schema.d.ts`), `check:i18n`, `build`, `test:unit`, and `test:e2e`, the functional project and then the a11y suite, all passed with no flake and no re-run. Playwright 1.66.0 ran on Chromium revision 1259, the one CI installs.
+- [ ] **§3 Fresh install**
+- [ ] **§3a Installer behaviour**
+- [ ] **§3b Updater**
+- [ ] **§4 Account flows**
+- [ ] **§5 Mail workflows**
+- [ ] **§6 Sidecar lifecycle**
+- [ ] **§7 Diagnostics**
+- [ ] **§8 Long run**
+- [ ] **§9**
+
+Findings:
+
+- **This cut takes what merged since `v0.2.3-beta.1` (`4a39bf0`),** #1191 and #1200
+  to #1202. What ships: emptying the trash or the junk folder leaves a message whose
+  move out of it the server refused, and says so (#1201), and the command palette
+  keeps its selection in view when its list grows (#1202). The rest is a workflow
+  and release records.
+- **No migration.** `v0.2.3-beta.1` carries `V5__Idle_watch_crash_guard`, so it is
+  frozen; an installation from 0.2.2 or older runs it here.
+- **§3b does not carry**, for the reason on the 2026-12-23 sheet: `lib.rs` moved
+  since the last sheet that ticked it, and no installation is recorded as having
+  taken `v0.2.3-beta.1` through its updater. It is taken after publishing, from an
+  installation of that beta.
+- **Two audits stand on acknowledged drift**, both from #1201: the IMAP/SMTP audit
+  (2.23, four acknowledgements) and the API surface audit (one). An independent pass
+  confirmed the fix (IMAP/SMTP audit 2.22); the message was reworded after it, and
+  that rewording had no pass of its own.
+- **Not seen in an installed build**, still open from the 2026-12-23 sheet: the
+  message body's keys, links and images, and printing.
+
 ### Candidate 2026-12-23 — tag `v0.2.3-beta.1` (see the object ids below)
 
 ```text
