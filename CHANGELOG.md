@@ -19,11 +19,20 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+### Backend
+
+- A move or a delete that the app could not record is no longer reported as done. While a
+  move is being accepted, the message can disappear from the local copy: the trash or the
+  spam folder is emptied at that moment, or a folder at the local limit drops its oldest
+  messages. Nothing was then sent to the server, and the message could be deleted for good
+  although the app said it had moved. The app now says that the message was not found
+  (B1-32, #1207).
+
 ### Repo
 
 - An independent pass over the fix of B1-31 on `main` (IMAP/SMTP audit 2.24, API surface
   audit 1.46, #1201) confirms it and clears the audit ledger. It also finds B1-32 (Low), in
-  older code and still open: a move accepted just as the trash is emptied, or as the local
+  older code, fixed in #1207: a move accepted just as the trash is emptied, or as the local
   copy drops its oldest messages, can be reported as done without being made, and the
   message goes with the trash (#1206).
 - The release decision for `v0.2.3-beta.2`: §9 of the 2026-12-24 candidate sheet and

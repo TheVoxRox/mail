@@ -47,5 +47,16 @@
     "",
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
-  ]
+  ],
+  "docs/IMAP_SMTP_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "fea6f0ad89cc7bc5a3907d797c52d856cf995243"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-24",
+        "note": "B1-32 fixed (section 4ag, #1207). MessageService.deleteByUser asks how many rows recordMove or recordPurge recorded, and answers none with ResourceNotFoundException before it deletes the row, so MailFacade dispatches nothing and logs no success. No statement sent to the server, bound, lock or query changes. Every changed line was read, by the session that wrote it. Verdict: PASS, two findings accepted (2.25)."
+      }
+    ]
+  }
 }

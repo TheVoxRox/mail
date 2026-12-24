@@ -481,6 +481,20 @@ class MailFacadeTest {
         }
 
         @Test
+        @DisplayName("A message gone while its move was being accepted is a failure, and nothing is sent to the server")
+        void shouldFailWhenTheRowWentMeanwhile() {
+            when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
+            when(imapFolderService.findFolderNameByRoleOrThrow(ACCOUNT_ID, FolderRole.TRASH)).thenReturn(FOLDER_TRASH);
+            doThrow(new ResourceNotFoundException("gone", "error.message.notFound")).when(messageService)
+                    .deleteByUser(STABLE_ID, FOLDER_TRASH);
+
+            assertThatThrownBy(() -> mailFacade.moveToTrash(STABLE_ID)).isInstanceOf(ResourceNotFoundException.class);
+
+            verify(messageService, times(1)).deleteByUser(STABLE_ID, FOLDER_TRASH);
+            verify(imapActionService, never()).moveOnServerAsync(anyLong(), anyString(), anyLong());
+        }
+
+        @Test
         @DisplayName("Purge dispatches the server expunge only after the local delete succeeds")
         void shouldNotDispatchPurgeWhenLocalDeleteFails() {
             entity.setFolderName(FOLDER_TRASH);
