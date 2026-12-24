@@ -443,7 +443,11 @@
 	}
 </script>
 
-<MailListState state={$messagesState} bind:emptyRef={emptyStateElement}>
+<MailListState
+	state={$messagesState}
+	bind:emptyRef={emptyStateElement}
+	onFilled={() => grid.focusNow(0, COL_SUBJECT)}
+>
 	{#snippet ready(pageData)}
 		<div class="flex min-h-0 flex-1 flex-col bg-background">
 			<MailBulkToolbar

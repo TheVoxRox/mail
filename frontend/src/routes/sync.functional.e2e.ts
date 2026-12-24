@@ -33,7 +33,14 @@ async function newMailOnTopOfNextListing(page: Page, pathPart: string): Promise<
 			if (!url.includes(part)) return response;
 			window.fetch = original;
 			const body = await response.json();
-			const first = body.content[0];
+			let first = body.content[0];
+			if (!first) {
+				// An empty folder has no row to copy; the inbox lends one.
+				const inbox = new URL(url, location.href);
+				inbox.searchParams.set('folderRef', 'INBOX');
+				const init = args[0] instanceof Request ? { headers: args[0].headers } : args[1];
+				first = (await (await original(inbox, init)).json()).content[0];
+			}
 			const arrived = (n: number) =>
 				first.latest
 					? {
@@ -207,6 +214,57 @@ test.describe('Sync notifications', () => {
 			await expect(cell).toBeFocused();
 			await expect(cell).toHaveAttribute('tabindex', '0');
 			await expect(grid.locator('[data-cell-target][tabindex="0"]')).toHaveCount(1);
+		});
+	}
+
+	for (const view of [
+		{ name: 'seznamu zpráv', grouping: 'flat', subjectCol: 2, listing: '/folder?' },
+		{
+			name: 'seznamu konverzací',
+			grouping: 'grouped',
+			subjectCol: 3,
+			listing: '/folder/conversations?'
+		}
+	] as const) {
+		test(`nová pošta v prázdném ${view.name} převezme fokus z hlášky, že je složka prázdná`, async ({
+			page
+		}) => {
+			// Deleting the last message puts focus on the sentence that says the
+			// folder is empty. New mail replaces that sentence with the list, and
+			// focus went with it to <body>, where the list's keys do nothing.
+			await setPrefs(page, { locale: 'cs', readingPane: 'right', messageGrouping: view.grouping });
+			await sampleFocusEveryFrame(page);
+			await openApp(page, '/mail/1/SENT');
+
+			const grid = view.grouping === 'flat' ? messageGrid(page) : conversationGrid(page);
+			const rows = rowsOf(grid);
+			await expect(rows.first()).toBeVisible();
+			for (let left = await rows.count(); left > 0; left--) {
+				await expect(rows).toHaveCount(left);
+				const cell = rows.first().locator(`[data-cell-target][data-col="${view.subjectCol}"]`);
+				await cell.press('Delete');
+			}
+			const empty = page.getByRole('status').filter({ hasText: 'Tato složka je prázdná' });
+			await waitForFocus(empty);
+			await watchFocusWithin(page, 'main');
+			await newMailOnTopOfNextListing(page, view.listing);
+
+			await page.waitForFunction(
+				() => typeof window.__MAIL_MSW__?.pushSyncCompleted === 'function'
+			);
+			await page.evaluate(() => {
+				window.__MAIL_MSW__?.pushSyncCompleted({
+					accountId: 1,
+					folderName: 'SENT',
+					newMessagesCount: 2
+				});
+			});
+
+			await expect(rows).toHaveCount(2);
+			const cell = rows.first().locator(`[data-cell-target][data-col="${view.subjectCol}"]`);
+			await waitForFocus(cell);
+			await expect(cell).toHaveAttribute('tabindex', '0');
+			expect(await framesFocusWasOutside(page)).toEqual([]);
 		});
 	}
 

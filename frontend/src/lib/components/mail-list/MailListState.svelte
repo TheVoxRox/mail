@@ -11,7 +11,7 @@
 	 * rather than falling to `<body>`. That is what the callers' focus-restore
 	 * effects aim `emptyRef` at.
 	 */
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { toErrorMessage } from '#lib/api/errors.js';
 	import ErrorRemedyLink from '#lib/components/ErrorRemedyLink.svelte';
 	import { StateMessage } from '#lib/components/ui/state-message/index.js';
@@ -26,9 +26,39 @@
 		/** The empty-state message element — see the note above. */
 		emptyRef?: HTMLParagraphElement | null;
 		ready: Snippet<[PagedResponse<TItem>]>;
+		/**
+		 * Rows have replaced the empty-state message while it had focus, and the
+		 * caller takes focus to the first of them. See the note at the effects.
+		 */
+		onFilled?: () => void;
 	}
 
-	let { state, emptyRef = $bindable(null), ready }: Props = $props();
+	let { state, emptyRef = $bindable(null), ready, onFilled }: Props = $props();
+
+	/*
+	 * The way back from the empty state. After the last row is deleted focus is
+	 * on the message that says the folder is empty, and new mail replaces it with
+	 * the list, which left focus on <body>: a screen reader hears nothing of the
+	 * row, and the list's keys do nothing. Asked for in the same flush, before a
+	 * frame is drawn, as the grouped list does for its rows (#1104).
+	 *
+	 * Only a reload goes from empty to rows directly. Another folder passes
+	 * through `loading`, where focus is the navigation's to place.
+	 */
+	let emptyHeldFocus = false;
+
+	$effect.pre(() => {
+		void state;
+		const element = untrack(() => emptyRef);
+		emptyHeldFocus = element !== null && document.activeElement === element;
+	});
+
+	$effect(() => {
+		const filled = state.status === 'ready' && state.page.content.length > 0;
+		if (!emptyHeldFocus || !filled) return;
+		emptyHeldFocus = false;
+		onFilled?.();
+	});
 </script>
 
 {#if state.status === 'idle' || state.status === 'loading'}
