@@ -458,7 +458,8 @@ A record ends in four ways only:
 - **Refused**: the server answers a NO or BAD it will give again, the target
   does not exist, or the folder opens read-only. The record is then kept as
   refused, and the folder's next sync downloads the message back where it
-  actually is and deletes the record. A NO with one of the codes that say the
+  actually is. The record goes once the message is back, or no longer on the
+  server. A NO with one of the codes that say the
   refusal passes (`UNAVAILABLE`, `SERVERBUG`, `INUSE`) keeps the record, as it
   keeps a flag's mark.
 - Every other failure **keeps** the record, however often it repeats.
@@ -470,7 +471,9 @@ Three choices the maintainer made on 2026-12-01:
   here for good, because the hole scan reaches only the inside of the window. A
   refused message below the oldest row is not downloaded, because a row below a
   gap would make the next hole scan download the whole gap. It is the older tail,
-  which the lazy page fetch reaches.
+  which the backfill and the lazy page fetch reach. The record stays even past the
+  return: without it, emptying the folder deleted a message the user believed moved
+  (2026-12-23, IMAP/SMTP audit B1-31; see the emptying below).
 - **The account's pass carries out the records of every folder, the user's own
   included.** The pass syncs only the folders with a role, so a move out of any
   other folder would wait until the user opened it again.
@@ -531,7 +534,13 @@ be emptied as one action on the whole folder. Three choices:
   messages before the request answers, and the folder's local rows go only once
   it has. A failure therefore reaches the user at once and loses nothing, and
   the moves waiting to leave the folder are carried out first, so emptying
-  never destroys a message the user moved out of it before it began. A move
+  never destroys a message the user moved out of it before it began. Neither does
+  it when the server refused that move. The app showed the move as done and says
+  nothing of the refusal, so the emptying leaves that message in the folder
+  once, also when it is back in the list already, and says so with its result, in
+  a message that stays until it is closed; the next emptying takes it (since 2026-12-23; until then the
+  emptying deleted it, IMAP/SMTP audit B1-31). A notice at the refusal itself
+  would replace this. A move
   out of the folder while it is being emptied is refused, and the user makes
   it once the emptying ends: the audit pass of 2026-12-07 found that a move
   made while a share ran was expunged with the folder, and since

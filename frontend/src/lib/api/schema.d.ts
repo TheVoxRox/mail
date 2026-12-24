@@ -1261,6 +1261,12 @@ export interface components {
 		EmptyFolderResponse: {
 			/**
 			 * Format: int32
+			 * @description Messages left in the folder because the server refused to move them out of it. The user believes them moved, and the next emptying removes them, so a client has to say so.
+			 * @example 0
+			 */
+			refusedLeft: number;
+			/**
+			 * Format: int32
 			 * @description Messages removed from the folder for good. Fewer than the preview counted when a move out of the folder was still waiting for the server, or another client removed some first.
 			 * @example 42
 			 */

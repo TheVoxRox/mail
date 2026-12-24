@@ -150,6 +150,7 @@
 		"emptyingFolder": "Emptying…",
 		"emptyJunkConfirm": "{count, plural, one {Permanently delete {count} message from Spam?} other {Permanently delete {count} messages from Spam?}} Nothing is moved to the Trash. This action cannot be undone.",
 		"emptyFolderDone": "{count, plural, one {{count} message permanently deleted.} other {{count} messages permanently deleted.}}",
+		"emptyFolderRefusedLeft": "{count, plural, one {{count} message stayed in the folder {folder}, because the server refused to move or delete it. Once it is back in the list, the next emptying deletes it.} other {{count} messages stayed in the folder {folder}, because the server refused to move or delete them. Once they are back in the list, the next emptying deletes them.}}",
 		"markedReadAnnounce": "Marked as read.",
 		"markedUnreadAnnounce": "Marked as unread.",
 		"noArchiveFolder": "This account has no Archive folder, so the message stayed where it is.",

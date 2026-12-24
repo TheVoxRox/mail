@@ -87,11 +87,12 @@ public class ImapActionService {
     private final MessageService messageService;
     private final MailClientProperties mailProps;
     private final FolderEmptyingGuard emptyingGuard;
+    private final RefusedMoves refusedMoves;
 
     public ImapActionService(ImapFolderExecutor folderExecutor, ImapConnectionManager connectionManager,
             MailMetrics metrics, FolderListCache folderListCache, PendingFlagWriteRepository pendingFlagWrites,
             PendingServerMoveRepository pendingMoves, SyncStateService syncStateService, MessageService messageService,
-            MailClientProperties mailProps, FolderEmptyingGuard emptyingGuard) {
+            MailClientProperties mailProps, FolderEmptyingGuard emptyingGuard, RefusedMoves refusedMoves) {
         this.folderExecutor = folderExecutor;
         this.connectionManager = connectionManager;
         this.metrics = metrics;
@@ -102,6 +103,7 @@ public class ImapActionService {
         this.messageService = messageService;
         this.mailProps = mailProps;
         this.emptyingGuard = emptyingGuard;
+        this.refusedMoves = refusedMoves;
     }
 
     /**
@@ -333,15 +335,16 @@ public class ImapActionService {
 
     /**
      * The server said no: kept as refused, so the folder's next sync downloads the
-     * message back and deletes the record (decided 2026-12-01). Deleting the record
-     * here would leave a message the server still has missing here for good when it
-     * was the newest of the folder, which the hole scan never reaches.
+     * message back (decided 2026-12-01) and an emptying leaves the message alone
+     * once ({@link RefusedMoves}). Deleting the record here would leave a message
+     * the server still has missing here for good when it was the newest of the
+     * folder, which the hole scan never reaches.
      */
     private void refuse(Long accountId, PendingServerMoveEntity move, String reason) {
         AuditLog.failure(auditAction(move), "account=" + accountId,
                 "folder=" + move.getFolderName() + " uid=" + move.getUid() + " refused " + reason);
         recordOutcome(move, MailMetrics.OUTCOME_FAILURE);
-        pendingMoves.markRefused(move.getId());
+        refusedMoves.refuse(move.getId());
     }
 
     /**
@@ -717,10 +720,13 @@ public class ImapActionService {
      * First the moves and deletes out of the folder that still wait for the server
      * are carried out ({@link #replayPendingMoves}), so that emptying does not
      * destroy a message the user moved out of it. A move that still waits after
-     * that keeps its message, which is left out of the emptying. A move out of the
-     * folder that the user makes while it is being emptied is refused
-     * ({@link FolderEmptyingGuard}), so no move appears that a share has not seen,
-     * and so is a second emptying of the same folder.
+     * that keeps its message, which is left out of the emptying, and so does one
+     * the server refused, whether or not a sync has brought its message back: the
+     * user saw the message go, and nothing has said that it is still here. Left in
+     * the emptied folder it does, and the next emptying takes it
+     * ({@link RefusedMoves}). A move out of the folder that the user makes while it
+     * is being emptied is refused ({@link FolderEmptyingGuard}), so no move appears
+     * that a share has not seen, and so is a second emptying of the same folder.
      * <p>
      * Then, one selection of the folder at a time, as many messages as one
      * selection can expunge ({@link #emptyChunkSize}): {@code \Deleted} on them,
@@ -743,22 +749,25 @@ public class ImapActionService {
      * count from before the emptying, seven unread in a Spam folder just emptied
      * (seen 2026-12-07).
      *
-     * @return how many messages were removed, how, and how many unread are left
+     * @return how many messages were removed, how, how many unread are left, and
+     *         how many messages stayed because the server had refused to move them
      */
     public EmptiedFolder emptyFolder(Long accountId, String folderName, long uidValidity, long uidNext) {
         // Before the replay, so that every move out of the folder the user made is
         // either among the waiting ones the shares read, or refused.
         emptyingGuard.begin(accountId, folderName);
         try {
+            Set<Long> seen = refusedMoves.seen(accountId, folderName);
             replayPendingMoves(accountId, folderName);
-            return emptyShares(accountId, folderName, uidValidity, uidNext);
+            return emptyShares(accountId, folderName, uidValidity, uidNext, seen);
         } finally {
             emptyingGuard.end(accountId, folderName);
         }
     }
 
-    private EmptiedFolder emptyShares(Long accountId, String folderName, long uidValidity, long uidNext) {
-        EmptyingProgress progress = new EmptyingProgress();
+    private EmptiedFolder emptyShares(Long accountId, String folderName, long uidValidity, long uidNext,
+            Set<Long> seen) {
+        EmptyingProgress progress = new EmptyingProgress(seen);
         Set<Expunge> how = EnumSet.noneOf(Expunge.class);
         int unreadLeft = 0;
         try {
@@ -780,9 +789,10 @@ public class ImapActionService {
                 folderListCache.invalidate(accountId);
             }
         }
+        int refusedLeft = refusedMoves.tellOfLeft(accountId, folderName, uidValidity, progress.met);
         return new EmptiedFolder(progress.removed,
                 how.isEmpty() ? "nothing sent" : how.stream().map(Expunge::toString).collect(Collectors.joining(", ")),
-                unreadLeft);
+                unreadLeft, refusedLeft);
     }
 
     /**
@@ -792,9 +802,9 @@ public class ImapActionService {
      * emptying going without end.
      * <ul>
      * <li>The UIDs a share removes are each above every UID removed before, since
-     * every message below those is gone. The one exception is a message an earlier
-     * share spared for a waiting move, whose move the server then refused: it stays
-     * in the folder, at the front, and a later share removes it.</li>
+     * every message below those is gone, but for the ones spared for a move out of
+     * the folder. Those stay at the front of it, and no later share removes them,
+     * whatever becomes of the move meanwhile.</li>
      * <li>No more messages are removed in all than the folder held at the first
      * selection. A message with a UID below the bound was in the folder then, as
      * every message that arrives or is moved in later takes a UID at or above
@@ -809,14 +819,24 @@ public class ImapActionService {
         private int ceiling = -1;
         private int removed;
         private long highestRemoved;
-        /** UIDs a share left for a waiting move. */
+        /** UIDs left for a move out of the folder. It only grows. */
         private final Set<Long> spared = new HashSet<>();
+        /** The spared UIDs that are in the folder. */
+        private final Set<Long> met = new HashSet<>();
+        /**
+         * Records of refused moves whose messages go too ({@link RefusedMoves#seen}).
+         */
+        private final Set<Long> seen;
+
+        private EmptyingProgress(Set<Long> seen) {
+            this.seen = seen;
+        }
     }
 
     /**
      * One selection's share of {@link #emptyFolder}, inside the lane: the oldest
      * messages of the folder, as many as {@link #emptyChunkSize} allows plus the
-     * ones a waiting move keeps, which stay at the front of the folder from one
+     * ones a move out of it keeps, which stay at the front of the folder from one
      * selection to the next. UIDs ascend with sequence numbers (RFC 3501 §2.3.1.1),
      * so the first message at or above {@code uidNext} ends the emptying:
      * everything after it arrived after the preview too.
@@ -839,8 +859,8 @@ public class ImapActionService {
         if (count <= 0) {
             return nothingLeft(accountId, folder, folderName, uidValidity, uidNext);
         }
-        Set<Long> moving = waitingMoveUids(accountId, folderName, uidValidity);
-        int end = (int) Math.min(count, (long) emptyChunkSize(count) + moving.size());
+        progress.spared.addAll(refusedMoves.uidsToSpare(accountId, folderName, uidValidity, progress.seen));
+        int end = (int) Math.min(count, (long) emptyChunkSize(count) + progress.spared.size());
         Message[] candidates = folder.getMessages(1, end);
         FetchProfile uids = new FetchProfile();
         uids.add(UIDFolder.FetchProfileItem.UID);
@@ -855,11 +875,11 @@ public class ImapActionService {
                 last = true;
                 break;
             }
-            if (moving.contains(uid)) {
-                progress.spared.add(uid);
+            if (progress.spared.contains(uid)) {
+                progress.met.add(uid);
                 continue;
             }
-            if (uid <= progress.highestRemoved && !progress.spared.contains(uid)) {
+            if (uid <= progress.highestRemoved) {
                 throw new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR,
                         "The server lists UID " + uid + " of folder " + folderName + ", at or below UID "
                                 + progress.highestRemoved
@@ -887,8 +907,11 @@ public class ImapActionService {
         /*
          * Every message of the server below this bound was a candidate, and has gone or
          * is kept for a move whose record already deleted its row, so every row below
-         * it is of a message the server no longer has. The last selection takes the
-         * preview's bound, which also covers rows of messages another client removed.
+         * it is of a message the server no longer has. But for the row of a kept one a
+         * sync had just brought back: it goes too, and since its record outlives the
+         * emptying (FolderEmptyingGuard), a later sync brings it back again. The last
+         * selection takes the preview's bound, which also covers rows of messages
+         * another client removed.
          */
         messageService.deleteEmptied(accountId, folderName, uidValidity, last ? uidNext : highest + 1);
         progress.removed += doomed.size();
@@ -909,17 +932,6 @@ public class ImapActionService {
             throws MessagingException {
         messageService.deleteEmptied(accountId, folderName, uidValidity, uidNext);
         return new EmptyChunk(null, true, folder.getMessageCount() > 0 ? folder.getUnreadMessageCount() : 0);
-    }
-
-    /**
-     * The UIDs of the moves out of the folder that wait for the server, under its
-     * current UIDVALIDITY: their messages are the move's, not the emptying's. A
-     * waiting delete is not among them, since emptying carries it out.
-     */
-    private Set<Long> waitingMoveUids(Long accountId, String folderName, long uidValidity) {
-        return pendingMoves.findWaiting(accountId, folderName).stream()
-                .filter(move -> move.getTargetFolder() != null && move.getUidValidity() == uidValidity)
-                .map(PendingServerMoveEntity::getUid).collect(Collectors.toSet());
     }
 
     /**
@@ -949,9 +961,11 @@ public class ImapActionService {
     /**
      * What {@link #emptyFolder} removed, how the server expunged it, and how many
      * unread messages the folder holds after it, as the connection that emptied it
-     * counts them.
+     * counts them. {@code refusedLeft} counts the messages left in it because the
+     * server refused a move out of the folder; a sync has to bring them to the
+     * list.
      */
-    public record EmptiedFolder(int removed, String expunge, int unreadLeft) {
+    public record EmptiedFolder(int removed, String expunge, int unreadLeft, int refusedLeft) {
     }
 
     /**
