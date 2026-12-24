@@ -25,7 +25,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   audit 1.46, #1201) confirms it and clears the audit ledger. It also finds B1-32 (Low), in
   older code and still open: a move accepted just as the trash is emptied, or as the local
   copy drops its oldest messages, can be reported as done without being made, and the
-  message goes with the trash.
+  message goes with the trash (#1206).
 - The release decision for `v0.2.3-beta.2`: §9 of the 2026-12-24 candidate sheet and
   the release notes, with the signed build and its smoke linked and what nobody has
   seen or heard yet named (#1204).
