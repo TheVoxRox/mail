@@ -534,7 +534,9 @@ be emptied as one action on the whole folder. Three choices:
   messages before the request answers, and the folder's local rows go only once
   it has. A failure therefore reaches the user at once and loses nothing, and
   the moves waiting to leave the folder are carried out first, so emptying
-  never destroys a message the user moved out of it before it began. Neither does
+  never destroys a message the user moved out of it before it began, but for a move
+  still being accepted while the message's row goes (open, Low, IMAP/SMTP audit B1-32).
+  Neither does
   it when the server refused that move. The app showed the move as done and says
   nothing of the refusal, so the emptying leaves that message in the folder
   once, also when it is back in the list already, and says so with its result, in
