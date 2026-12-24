@@ -19,8 +19,78 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ## Unreleased
 
+## [0.2.3] - 2026-12-25
+
+### Tauri / Release
+
+- 0.2.3 is the stable release of 0.2.3-beta.2, promoted with no change to what
+  the installer carries: since that beta only audits and release documentation
+  moved, none of it bundled. What 0.2.3 brings over 0.2.2 is recorded in the two
+  beta sections below, 0.2.3-beta.1 and 0.2.3-beta.2. The stable channel, every
+  installation's default, serves it, and the beta channel moves onto it too,
+  since 0.2.3 is newer than every 0.2.3 beta.
+
+### Known issues
+
+Reconciled with §9 of the 2026-12-25 candidate sheet, per
+[RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. Four are named here for the
+first time, all older than 0.2.3, and the six of 0.2.3-beta.2 remain:
+
+- **A move or a delete can be reported as done without being made** when the
+  message leaves the local copy while the app accepts the move: the trash or the
+  spam folder is being emptied at that moment, or the message is among the oldest of
+  a folder at the local limit of 10,000 messages. Emptying the folder then deletes
+  the message for good. Moving a message out of the trash or the spam folder first,
+  and emptying the folder once the move is done, avoids it (IMAP/SMTP audit 2.24,
+  finding B1-32).
+- **Keyboard focus is lost when new mail arrives in a folder that was just
+  emptied.** After the last message of a folder is deleted, the keys of the list do
+  nothing once a message comes, until focus is brought back to the list with Tab.
+- **NVDA can announce the start twice.** It reads the address of the application's
+  page, and the Inbox twice, before it is quiet. JAWS does not. The change of 0.2.3-beta.1
+  meant to end it is in the application and does not do so on every start (#1167).
+- **A long message leaves most of its first printed sheet empty,** and one ticked in
+  the list can leave a second sheet empty too. No text is missing.
+- **A printed message can be cut when the window is out of sight** as the print
+  starts, minimized for one, and one longer than about twenty sheets is cut there.
+- **The last line of a printed message can lose the lower part of its letters**
+  with large text and Windows scaling of 125 to 175 percent: about one print in
+  eighty in tests, and rarely the whole line.
+- **A table wider than the paper prints without its columns on the right.** On
+  screen the message scrolls to them; paper turned on its side takes more of them.
+- **A transient IMAP hiccup, `failed to create new store connection`, appears
+  in the log a couple of times a day.** A bounded retry with backoff recovers it
+  on the next attempt.
+- **Google sign-in works only for accounts on the test list.** The OAuth
+  consent screen stays in `Testing`.
+- **A hostile mail server can still run the mail service out of memory when
+  two such accounts sync at once.** What one account keeps is bounded by an
+  account budget, so a single hostile server costs only its own account. Three
+  restarts in a row still pause that account's sync.
+
+### Manual steps
+
+- **For the user:** an installation of any release from 0.2.0-beta.2 to
+  0.2.3-beta.2, 0.2.0, 0.2.1 and 0.2.2 among them, takes this release through the
+  updater, on either channel. An installation of 0.1.0 or 0.2.0-beta.1 trusts
+  only the retired signing key and installs this release by hand: run its
+  installer over the existing installation, which keeps mail, accounts and
+  settings. An installation older than 0.2.3-beta.1, 0.2.2 among them, backs the
+  database up on the first start after the update and runs
+  `V5__Idle_watch_crash_guard`, as described under 0.2.3-beta.1; one older than
+  0.2.2-beta.3 runs `V4__Message_protection` first, one older than 0.2.2-beta.2
+  `V3__Pending_server_writes` before that, and one older than 0.2.1-beta.2
+  `V2__Fold_keys_and_strip_text` before both.
+- **For the operator:** §3 to §8 carry from the 2026-12-24 sheet of 0.2.3-beta.2,
+  whose code this installer is (#892, revised by #899), and §3b from the same sheet,
+  which records the update to 0.2.3-beta.2 through the updater. What that sheet's §9
+  names as not yet seen or heard is answered in its findings of the same day, and on
+  each pull request before this release is published.
+
 ### Repo
 
+- The `0.2.3` cut: the version in the seven files `bump:version` writes, and the
+  2026-12-25 candidate sheet with §0 to §2 ticked (#1209).
 - An independent pass over the fix of B1-31 on `main` (IMAP/SMTP audit 2.24, API surface
   audit 1.46, #1201) confirms it and clears the audit ledger. It also finds B1-32 (Low), in
   older code and still open: a move accepted just as the trash is emptied, or as the local

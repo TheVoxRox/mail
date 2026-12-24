@@ -429,6 +429,54 @@ every section.
 The skeleton of a new sheet is in [RELEASE_PROCESS.md](../docs/RELEASE_PROCESS.md)
 "Templates", next to the commands that fill its object id table.
 
+### Candidate 2026-12-25 — tag `v0.2.3` (see the object ids below)
+
+```text
+Platform:  Windows 11 Pro x64, the desktop (§0–§2)
+Tester:    machine half automated; §3–§9 are the maintainer's
+```
+
+| path                         | object id      |
+| ---------------------------- | -------------- |
+| `backend/src`                | `399ae6aa7e48` |
+| `backend/pom.xml`            | `b1cff9d8f5a0` |
+| `backend/scripts`            | `01e462f97b09` |
+| `frontend/src`               | `47512a3f42d2` |
+| `frontend/src-tauri`         | `7431eeaebec0` |
+| `frontend/package.json`      | `e58e957c10f6` |
+| `frontend/package-lock.json` | `55314885ab89` |
+
+- [x] **§0 Version** — `npm run bump:version 0.2.3` and `npm run check:versions` OK on all seven files.
+- [x] **§1 Backend build** — `clean verify` on the tree this cut tags, the version already bumped: 0 failures and 0 errors on surefire and failsafe; the two skips are `MailSyncQresyncDovecotIT` and `FlagWriteOutageDovecotIT` without Docker, which CI runs. SpotBugs reports no bug instance. `mail-backend-0.2.3.jar` produced. Sidecar packaged by `npm run sidecar:rebuild:windows` with `--allow-placeholder-oauth`, so this local image signs nobody in with Google or Microsoft; the signed build bakes the client values in from its own secrets and checks them. The image holds the application jar and 106 libraries in `lib\`, started to ready from a copy outside `target\`, and the packaged sidecar smoke passed, the delete inside the trash included. `regen:licenses:all` after `npm ci`, on the built jar, changed only the `Generated:` line of `NOTICE.txt`, which is not committed. The run without a system JDK is taken on the installed candidate.
+- [x] **§2 Frontend automation** — on the same tree, after `npm ci`: `generate:api` (no drift in `schema.d.ts`), `check:i18n`, `build`, `test:unit`, and `test:e2e`, the functional project and then the a11y suite, all passed with no flake and no re-run. Playwright 1.66.0 ran on Chromium revision 1259, the one CI installs.
+- [ ] **§3 Fresh install**
+- [ ] **§3a Installer behaviour**
+- [ ] **§3b Updater**
+- [ ] **§4 Account flows**
+- [ ] **§5 Mail workflows**
+- [ ] **§6 Sidecar lifecycle**
+- [ ] **§7 Diagnostics**
+- [ ] **§8 Long run**
+- [ ] **§9** — Blockers: … Known issues: … Approved: …
+
+Findings:
+
+- **This cut takes what merged since `v0.2.3-beta.2` (`56514c8`): release records and
+  audits only,** #1204, #1206 and #1208. None of it ships.
+  `git diff --stat v0.2.3-beta.2 origin/main -- . ':(exclude)*.md' ':(exclude)frontend/scripts'`
+  lists `docs/audit-freshness.json` alone. Against the beta tag the shipped paths
+  moved only in the version, with `backend/src` and `backend/scripts` keeping their
+  object ids: the installer this tag builds is the beta's code under a new version.
+- **Four known issues are named for the first time,** all older than the last beta:
+  a move or a delete reported as done without being made (B1-32,
+  Low, IMAP/SMTP audit 2.24, in every release since `v0.2.2-beta.2`), and keyboard
+  focus lost when mail arrives in a folder that was just emptied, whose fixes, #1207
+  and #1205, wait for the next version, so that this installer stays the beta's code;
+  and two from the hands-on test of the beta, NVDA announcing the start twice (#1167)
+  and the sheets a long message leaves empty in print. Neither has a fix yet.
+- **No audit stands on acknowledged drift.** The independent pass on `main` (#1206)
+  cleared the ledger.
+
 ### Candidate 2026-12-24 — tag `v0.2.3-beta.2` (see the object ids below)
 
 ```text
