@@ -57,11 +57,15 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The pass over the number in the refused delete of a folder: IMAP/SMTP audit 2.31 and
+  API surface audit 1.50. B1-31 is closed there. Two Low items recorded: the message
+  outlives the folder it speaks of, and it says that the next delete takes the messages
+  also while they are not back yet (#1194).
 - The pass over the third fix of B1-31 for the delete of a folder: IMAP/SMTP audit
   2.29. No order of syncs, moves and restarts tried takes a folder before the app has
   refused once. What is left is the text of that refusal, which speaks of one message
-  also when the server refused to move several. Fixed since (IMAP/SMTP audit 2.30), and
-  waiting for a pass over that fix (#1194).
+  also when the server refused to move several. Fixed and confirmed since (IMAP/SMTP
+  audits 2.30 and 2.31) (#1194).
 - The pass over the second fix of B1-31 for the delete of a folder: IMAP/SMTP audit
   2.27. Every way the pass before it found is closed. The finding stays open in a
   narrower shape: a message whose move the server refused can come back to a page of the
