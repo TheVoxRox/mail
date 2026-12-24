@@ -242,10 +242,11 @@
 	 * The option Enter runs has to be on screen. bits-ui scrolls to the options
 	 * it selects itself, but here this component moves the selection, so nothing
 	 * scrolled: End, or the eighth ArrowDown, left it below the list's edge
-	 * (WCAG 2.4.11). Only the keyboard and a new query move it out of sight; the
-	 * pointer chooses what it is over. The first result brings its group's
-	 * heading back into view with it, and scrolling into view also scrolls the
-	 * dialog, which has its own scrollbar when the window is short.
+	 * (WCAG 2.4.11). The keyboard, a new query and a list that changes around it
+	 * move it out of sight; the pointer chooses what it is over. The first result
+	 * brings its group's heading back into view with it, and scrolling into view
+	 * also scrolls the dialog, which has its own scrollbar when the window is
+	 * short.
 	 */
 	function revealSelection(): void {
 		void tick().then(() => {
@@ -257,6 +258,22 @@
 			option.scrollIntoView({ block: 'nearest' });
 		});
 	}
+
+	const resultIds = $derived(filteredCommands.map((entry) => entry.command.id).join('\n'));
+
+	/*
+	 * The app loads its accounts and folders on its own schedule, so the list can
+	 * grow under a palette opened early. Their commands came in above the option
+	 * End had just selected and pushed it below the list's edge, where it stayed.
+	 * The browser's scroll anchoring makes up for that only while the first
+	 * visible option is below the place they come in at.
+	 * Compared by id, because a sync refreshes the list without changing it, and
+	 * that must not scroll back a list the user has scrolled with the wheel.
+	 */
+	$effect(() => {
+		void resultIds;
+		if ($paletteOpen) revealSelection();
+	});
 
 	/*
 	 * Home and End too, which bits-ui would otherwise handle on the root without

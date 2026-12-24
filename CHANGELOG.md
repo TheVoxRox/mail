@@ -34,6 +34,15 @@ Entries before 2026-09-17 predate that split and are left as written.
   downloaded before too, but the list did not show it until it was opened again
   (#1201).
 
+### Frontend
+
+- The command palette keeps the selected command on screen when its list grows.
+  Opened right after the app started, it can be there before the accounts and
+  folders have loaded; their commands then came in above the one End or the
+  arrow keys had just selected and pushed it below the edge of the list, so the
+  command Enter would run was out of sight until the next key press
+  (#1202).
+
 ### Repo
 
 - A fourth independent pass over the fix of B1-31 (IMAP/SMTP audit 2.22, API
