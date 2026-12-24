@@ -27,9 +27,8 @@ Entries before 2026-09-17 predate that split and are left as written.
   trash on the server and comes back to the list with a later sync, but nothing
   says so, and emptying the trash deleted it for good without a word. The emptying now
   leaves it in the folder once and says so beside the number of deleted messages, in a
-  message that stays until you close it. The next emptying removes it.
-  It has been so since the emptying came in, in 0.2.2 (IMAP/SMTP audit 2.21,
-  finding B1-31) (#1201).
+  message that names the folder and stays until you close it or empty the folder again. The next emptying removes it.
+  It has been so since the emptying came in, in 0.2.2 (IMAP/SMTP audit 2.23, finding B1-31) (#1201).
 - A message whose move the server refused comes back to the open list by itself
   also when it is older than every other message downloaded from its folder. It was
   downloaded before too, but the list did not show it until it was opened again
@@ -39,13 +38,13 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 - A fourth independent pass over the fix of B1-31 (IMAP/SMTP audit 2.22, API
   surface audit 1.45, #1201) confirms it: the answer to an emptying counts every message the server would not let go, and none was lost. Two side claims of the
-  audit are corrected, and three remarks on the wording of the message recorded.
+  audit are corrected, and three remarks on the wording of the message recorded; the message
+  is reworded since (IMAP/SMTP audit 2.23).
 - A third independent pass over the fix of B1-31 (IMAP/SMTP audit 2.20, #1201)
   confirms it on the server side and leaves one thing open, rated Low: the list
   grouped by conversation says that the emptied folder is empty while a message
   the server would not move is still in it, so the user may not learn of it
-  before the next emptying removes it. Fixed since (IMAP/SMTP audit 2.21), and waiting for a pass over
-  that fix.
+  before the next emptying removes it. Fixed since (IMAP/SMTP audit 2.21).
 - A second independent pass over the fix of B1-31 (IMAP/SMTP audit 2.18, #1201)
   confirms it but for one narrow way, rated Low: in a trash mirrored to the
   local limit of 10,000 messages, one that a sync brings back and prunes in the
