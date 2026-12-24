@@ -25,7 +25,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   from the beta it promotes, §9 with the signed build and its smoke linked, and the
   release notes (#1210).
 
-## [0.2.3] - 2026-12-25
+## [0.2.3] - 2026-12-24
 
 ### Tauri / Release
 
