@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 
 import java.io.InputStream;
@@ -146,6 +147,8 @@ class FolderManagementGreenMailIT {
     private FolderListCache folderListCache;
     @MockitoSpyBean
     private FolderMirrorService folderMirrorService;
+    @MockitoSpyBean
+    private ImapFolderExecutor folderExecutor;
     @Autowired
     private ImapConnectionManager connectionManager;
     @Autowired
@@ -305,6 +308,71 @@ class FolderManagementGreenMailIT {
 
         assertThat(readOvertakenBy(() -> file(second), new RenameFolderRequest("Job", "Third"),
                 new RenameFolderRequest("Work", "Job"))).contains("Body of Second");
+    }
+
+    /*
+     * Audit B1-33. The row names the same folder before and after, and the folder
+     * the read has open was another one in between.
+     */
+    @Test
+    @DisplayName("A message whose folder lends its name to another while it waits, and gets it back, keeps its own text and file")
+    void readsItsOwnMessageAfterTheNameCameBack() throws Exception {
+        folderManagement.create(account.getId(), new CreateFolderRequest("Work", null));
+        folderManagement.create(account.getId(), new CreateFolderRequest("Other", null));
+        append("Work", "First", "Second");
+        append("Other", "Foreign", "Foreign too");
+        mirror("Work");
+        mirror("Other");
+        MessageEntity first = row("Work", "First");
+        MessageEntity second = row("Work", "Second");
+        assertThat(row("Other", "Foreign").getUid()).isEqualTo(first.getUid());
+        assertThat(row("Other", "Foreign too").getUid()).isEqualTo(second.getUid());
+
+        handTheNameBackOnceTheFolderIsOpen();
+        assertThat(readOvertakenBy(() -> mailContentService.getOrFetchMessageContent(first.getId()).html(),
+                new RenameFolderRequest("Work", "Job"), new RenameFolderRequest("Other", "Work")))
+                .contains("Body of First");
+        assertThat(messageRepository.findById(first.getId()).orElseThrow().getContent()).as("what is stored")
+                .contains("Body of First");
+
+        handTheNameBackOnceTheFolderIsOpen();
+        assertThat(readOvertakenBy(() -> file(second), new RenameFolderRequest("Work", "Job"),
+                new RenameFolderRequest("Other", "Work"))).contains("Body of Second");
+        assertThat(rowIds("Work")).as("the names are as they were").hasSize(2);
+    }
+
+    /*
+     * As on Gmail, which shows a change at once only to the connection that made it
+     * (audit B1-33): the renames are over when the read gets its turn, and its
+     * connection still shows the folders as they were after the second.
+     */
+    @Test
+    @DisplayName("A message keeps its own text and file when its folder's name came back and the connection of the read is behind")
+    void readsItsOwnMessageOverAConnectionThatIsBehind() throws Exception {
+        folderManagement.create(account.getId(), new CreateFolderRequest("Work", null));
+        folderManagement.create(account.getId(), new CreateFolderRequest("Other", null));
+        append("Work", "First", "Second");
+        append("Other", "Foreign", "Foreign too");
+        mirror("Work");
+        mirror("Other");
+        MessageEntity first = row("Work", "First");
+        MessageEntity second = row("Work", "Second");
+        assertThat(row("Other", "Foreign").getUid()).isEqualTo(first.getUid());
+        assertThat(row("Other", "Foreign too").getUid()).isEqualTo(second.getUid());
+        RenameFolderRequest[] thereAndBack = {new RenameFolderRequest("Work", "Job"),
+                new RenameFolderRequest("Other", "Work"), new RenameFolderRequest("Work", "Other"),
+                new RenameFolderRequest("Job", "Work")};
+        doAnswer(call -> {
+            call.getArguments()[2] = "Other";
+            return call.callRealMethod();
+        }).when(folderExecutor).executeReadOnly(eq(account.getId()), eq(Lane.INTERACTIVE), eq("Work"), any());
+
+        assertThat(
+                readOvertakenBy(() -> mailContentService.getOrFetchMessageContent(first.getId()).html(), thereAndBack))
+                .contains("Body of First");
+        assertThat(messageRepository.findById(first.getId()).orElseThrow().getContent()).as("what is stored")
+                .contains("Body of First");
+        assertThat(readOvertakenBy(() -> file(second), thereAndBack)).contains("Body of Second");
     }
 
     @Test
@@ -619,6 +687,24 @@ class FolderManagementGreenMailIT {
             return null;
         });
         return answer.get(30, TimeUnit.SECONDS);
+    }
+
+    /**
+     * The next read on the interactive lane has its folder open when the two
+     * folders get their names back, and only then goes on.
+     */
+    private void handTheNameBackOnceTheFolderIsOpen() {
+        doAnswer(call -> {
+            ImapFolderAction<?> action = call.getArgument(3);
+            ImapFolderAction<?> later = (folder, uidFolder) -> {
+                folderManagement.rename(account.getId(), new RenameFolderRequest("Work", "Other"));
+                folderManagement.rename(account.getId(), new RenameFolderRequest("Job", "Work"));
+                return action.apply(folder, uidFolder);
+            };
+            call.getArguments()[3] = later;
+            return call.callRealMethod();
+        }).doCallRealMethod().when(folderExecutor).executeReadOnly(eq(account.getId()), eq(Lane.INTERACTIVE),
+                eq("Work"), any());
     }
 
     private static void awaitWaitingForALane(Thread thread) {

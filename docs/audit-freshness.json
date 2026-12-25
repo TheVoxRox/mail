@@ -50,13 +50,17 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "77ccdf96209e5d416711ba44d5f26e0719d35939",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "54f0178446b3db98c289a759b78c019cad4530eb",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "6642efcfcbbc071f7985e24a9135e9d249745004"
     },
     "acknowledgements": [
       {
         "date": "2026-12-25",
         "note": "The fix of B1-33. A new class, MessageFolderReader, opens the folder of a stored message for MailContentService and AttachmentService: it takes the lane from FolderListCache.laneToRead as they did, asks the row for its folder again once the folder is open and before anything is read, and starts over in the folder the row names by then, three attempts at most. The commands sent to the server are the same, and no other class of the service changes. MessageRepository gains one query, findFolderNameById, which reads the folder of one row by its id. Every changed line was read, by the session that wrote it. Verdict PASS, two findings accepted (2.46)."
+      },
+      {
+        "date": "2026-12-25",
+        "note": "The rest of B1-33, as the pass of 2.47 proposed. MessageFolderReader asks FolderListCache.laneToRead again once the folder is open and before anything is read, and a read that began on the interactive lane starts over on the background one when its folder was made or renamed here since, also when the row names the same folder. The commands sent to the server are the same, and no other class under the path changes. Every changed line was read, by the session that wrote it. Verdict PASS, two findings accepted (2.48)."
       }
     ]
   },

@@ -74,9 +74,16 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The rest of B1-33 (Low) is fixed: a message opened, or an attachment saved, while its folder
+  gives its name to another one and gets it back is read from its own folder (IMAP/SMTP audit
+  2.48) (#1217).
+- The independent pass over the fix of B1-33 (#1216): IMAP/SMTP audit 2.47. The fix holds when
+  a folder's name is passed on to another folder while a message is read, and B1-33 (Low) stays
+  open for a name that is passed on and handed back during one read; a fix is proposed there. No
+  published version could rename folders (#1217).
 - B1-33 (Low) is fixed: a message opened, or an attachment saved, while the user renames its
   folder and gives the old name to another one is read from its own folder, and a folder
-  renamed once meanwhile no longer answers that it does not exist. No published version could
+  renamed once meanwhile seldom answers any more that it does not exist. No published version could
   rename folders (IMAP/SMTP audit 2.46, API surface audit 1.57, content rendering audit 2.26)
   (#1216).
 - The independent pass over #1212 on `main`: IMAP/SMTP audit 2.45, API surface audit 1.56 and
