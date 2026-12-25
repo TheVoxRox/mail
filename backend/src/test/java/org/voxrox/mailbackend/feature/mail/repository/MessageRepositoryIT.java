@@ -788,6 +788,21 @@ class MessageRepositoryIT {
     }
 
     @Test
+    @DisplayName("A move or a delete says whether it was recorded, which it is not once the message's row has gone")
+    void aMoveSaysWhetherItWasRecorded() {
+        AccountEntity account = newAccount("move-count@example.com");
+        MessageEntity message = newMessage(account, 7L, "<mc1@example.com>", null, "T-mc1", "<mc1@example.com>");
+
+        assertThat(pendingMoves.recordMove(message.getStableId(), "Archive")).isOne();
+        assertThat(pendingMoves.recordMove(message.getStableId(), "Trash")).as("in place of the older one").isOne();
+        assertThat(pendingMoves.recordPurge(message.getStableId())).isOne();
+
+        messageRepository.deleteByStableId(message.getStableId());
+        assertThat(pendingMoves.recordMove(message.getStableId(), "Archive")).isZero();
+        assertThat(pendingMoves.recordPurge(message.getStableId())).isZero();
+    }
+
+    @Test
     @DisplayName("A recorded move names the message as the server does, and outlives the row it was taken from")
     void aRecordedMoveOutlivesItsRow() {
         AccountEntity account = newAccount("move-record@example.com");

@@ -1,6 +1,7 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -25,8 +26,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.feature.mail.dto.MailSummaryResponse;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 
 /**
  * Unit tests for {@link MessageService}.
@@ -46,6 +49,9 @@ class MessageServiceTest {
     @Mock
     private MessageRepository messageRepository;
 
+    @Mock
+    private PendingServerMoveRepository pendingServerMoveRepository;
+
     @InjectMocks
     private MessageService service;
 
@@ -57,6 +63,34 @@ class MessageServiceTest {
     /** The terms argument of {@code fullTextSearchIds} for these words. */
     private static String terms(String... words) {
         return Arrays.stream(words).map(word -> "\"\\\"" + word + "\\\"*\"").collect(Collectors.joining(",", "[", "]"));
+    }
+
+    @Nested
+    @DisplayName("deleteByUser — the record of a move and the row it is taken from")
+    class DeleteByUser {
+
+        @Test
+        @DisplayName("A recorded move or delete takes the row with it")
+        void deletesTheRowOnceRecorded() {
+            when(pendingServerMoveRepository.recordMove("moved", "Archive")).thenReturn(1);
+            when(pendingServerMoveRepository.recordPurge("purged")).thenReturn(1);
+
+            service.deleteByUser("moved", "Archive");
+            service.deleteByUser("purged", null);
+
+            verify(messageRepository).deleteByStableId("moved");
+            verify(messageRepository).deleteByStableId("purged");
+        }
+
+        @Test
+        @DisplayName("Nothing recorded, because the row has gone, is a message not found, for a move and for a delete")
+        void failsWhenNothingWasRecorded() {
+            assertThatThrownBy(() -> service.deleteByUser("gone", "Archive"))
+                    .isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> service.deleteByUser("gone", null)).isInstanceOf(ResourceNotFoundException.class);
+
+            verifyNoInteractions(messageRepository);
+        }
     }
 
     @Nested

@@ -6,6 +6,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.feature.mail.dto.MailSummaryResponse;
 import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
@@ -122,18 +123,28 @@ public class MessageService {
      * move has to wait for the server. A short transaction with no IMAP inside it;
      * the server write is dispatched after it commits.
      *
+     * <p>
+     * The row can have gone since the caller read it: an emptying of the folder or
+     * the local window took it while the caller asked the server for its folders.
+     * There is then nothing to record the action from, so the server would never be
+     * told of it, and the action has failed (audit B1-32).
+     *
      * @param targetFolder
      *            where the message goes, or {@code null} for a delete inside the
      *            trash, which expunges it
+     * @throws ResourceNotFoundException
+     *             when the row has gone, so nothing was recorded
      */
     @Transactional
     public void deleteByUser(String stableId, @Nullable String targetFolder) {
         // Two statements rather than one binding a null: see
         // PendingServerMoveRepository.
-        if (targetFolder == null) {
-            pendingServerMoveRepository.recordPurge(stableId);
-        } else {
-            pendingServerMoveRepository.recordMove(stableId, targetFolder);
+        int recorded = targetFolder == null
+                ? pendingServerMoveRepository.recordPurge(stableId)
+                : pendingServerMoveRepository.recordMove(stableId, targetFolder);
+        if (recorded == 0) {
+            throw new ResourceNotFoundException("Message gone before its move was recorded: " + stableId,
+                    "error.message.notFound");
         }
         messageRepository.deleteByStableId(stableId);
     }

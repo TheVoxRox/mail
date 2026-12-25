@@ -429,6 +429,54 @@ every section.
 The skeleton of a new sheet is in [RELEASE_PROCESS.md](../docs/RELEASE_PROCESS.md)
 "Templates", next to the commands that fill its object id table.
 
+### Candidate 2026-12-25 — tag `v0.2.3` (see the object ids below)
+
+```text
+Platform:  Windows 11 Pro x64, the desktop (§0–§2)
+Tester:    machine half automated; §3–§9 are the maintainer's
+```
+
+| path                         | object id      |
+| ---------------------------- | -------------- |
+| `backend/src`                | `399ae6aa7e48` |
+| `backend/pom.xml`            | `b1cff9d8f5a0` |
+| `backend/scripts`            | `01e462f97b09` |
+| `frontend/src`               | `47512a3f42d2` |
+| `frontend/src-tauri`         | `7431eeaebec0` |
+| `frontend/package.json`      | `e58e957c10f6` |
+| `frontend/package-lock.json` | `55314885ab89` |
+
+- [x] **§0 Version** — `npm run bump:version 0.2.3` and `npm run check:versions` OK on all seven files.
+- [x] **§1 Backend build** — `clean verify` on the tree this cut tags, the version already bumped: 0 failures and 0 errors on surefire and failsafe; the two skips are `MailSyncQresyncDovecotIT` and `FlagWriteOutageDovecotIT` without Docker, which CI runs. SpotBugs reports no bug instance. `mail-backend-0.2.3.jar` produced. Sidecar packaged by `npm run sidecar:rebuild:windows` with `--allow-placeholder-oauth`, so this local image signs nobody in with Google or Microsoft; the signed build bakes the client values in from its own secrets and checks them. The image holds the application jar and 106 libraries in `lib\`, started to ready from a copy outside `target\`, and the packaged sidecar smoke passed, the delete inside the trash included. `regen:licenses:all` after `npm ci`, on the built jar, changed only the `Generated:` line of `NOTICE.txt`, which is not committed. The run without a system JDK is taken on the installed candidate.
+- [x] **§2 Frontend automation** — on the same tree, after `npm ci`: `generate:api` (no drift in `schema.d.ts`), `check:i18n`, `build`, `test:unit`, and `test:e2e`, the functional project and then the a11y suite, all passed with no flake and no re-run. Playwright 1.66.0 ran on Chromium revision 1259, the one CI installs.
+- [x] **§3 Fresh install** — carried from the `v0.2.3-beta.2` sheet of 2026-12-24: `release:status` reports it carrying, as nothing it rests on moved since that sheet, and this installer is that beta's code under a new version. The record of the passes is that sheet and the `Heard by the maintainer: …` and `Accepted by the maintainer: …` notes of the pull requests it shipped. Machine half on this build: Release Candidate Smoke [51667061582](https://github.com/TheVoxRox/mail/actions/runs/51667061582), a fresh install on a clean runner.
+- [x] **§3a Installer behaviour** — carried from the `v0.2.3-beta.2` sheet of 2026-12-24: nothing it rests on moved since that sheet. The update smoke vN-1 → vN is green in [51667061582](https://github.com/TheVoxRox/mail/actions/runs/51667061582): the published `v0.2.2` over its running installation, schema 4 before and 5 after.
+- [x] **§3b Updater** — carried from the 2026-12-24 sheet, which records the update of the desktop's installation to 0.2.3-beta.2 through the updater and the build it came from: `release:status` reports it carrying. The update code of 0.2.3-beta.2 does its first update when an installation of it on the beta channel takes this release, once it is published.
+- [x] **§4 Account flows** — carried from the `v0.2.3-beta.2` sheet of 2026-12-24: nothing it rests on moved since that sheet. The OAuth clients and the Azure registration are those the beta used: the Outlook.com account's access token refreshed on it through 2026-12-24.
+- [x] **§5 Mail workflows** — carried from the `v0.2.3-beta.2` sheet of 2026-12-24: `release:status` names `frontend/src-tauri/tauri.conf.json` as moved, and its only change since that sheet is the top-level `version` that `bump:version` writes (`git diff v0.2.3-beta.2 v0.2.3 -- frontend/src-tauri/tauri.conf.json`), so nothing is re-taken. The file became an input when the content rendering audit took it into its `Code paths`. What that sheet's §9 named as not yet seen or heard is answered in its findings.
+- [x] **§6 Sidecar lifecycle** — carried from the `v0.2.3-beta.2` sheet of 2026-12-24: nothing it rests on moved since that sheet. Machine half on this build: Release Candidate Smoke [51667061582](https://github.com/TheVoxRox/mail/actions/runs/51667061582).
+- [x] **§7 Diagnostics** — carried from the `v0.2.3-beta.2` sheet of 2026-12-24: nothing it rests on moved since that sheet. The logs of the installed beta were scanned on 2026-12-24 with no leak.
+- [x] **§8 Long run** — carried from the `v0.2.3-beta.2` sheet of 2026-12-24: nothing it rests on moved since that sheet. §8.2 is the weekly soak, last green on 2026-12-19: [50471014234](https://github.com/TheVoxRox/mail/actions/runs/50471014234).
+- [x] **§9** — Blockers: none open. Known issues, as in `CHANGELOG.md` and `docs/release-notes/v0.2.3.md`: four named for the first time, a move or a delete reported as done without being made (B1-32, Low), keyboard focus lost when mail arrives in a folder that was just emptied, NVDA announcing the start twice (#1167), and the sheets a long message leaves empty in print; and the six of 0.2.3-beta.2: three on printing (a print started with the window out of sight or longer than about twenty sheets; the last line of large text at a display scale of 125 to 175 percent; a table wider than the paper); Gmail only for accounts on the test list; the transient IMAP connection failure; and a hostile server that can still run the service out of memory when two such accounts sync at once, with the sync of an account paused after three restarts in a row. §3 to §8 carry from the `v0.2.3-beta.2` sheet of 2026-12-24, §3b with them, which that sheet records as taken. What that sheet's §9 named as not yet seen or heard is answered in its findings of 2026-12-24: heard on the installed beta, the message body and a held Delete (#1184 to #1186), Ctrl+. and Ctrl+, (#1178), Ctrl+M (#1147), the palette right after the start (#1202) and the start-up with JAWS (#1166, #1168); printing through the application's dialog, into PDF and not on paper (#1188, #1190, #1196, #1198); the logs scanned with no leak (#1181, #1182); and accepted without a pass, the message about a refused move (#1201) and the error screen after a stalled start (#1171). Gmail's half minute was not taken on an installed build, which has no Gmail account; it rests on the development build of 2026-12-16 (#1135). Machine half: the signed build [51665685621](https://github.com/TheVoxRox/mail/actions/runs/51665685621) and Release Candidate Smoke [51667061582](https://github.com/TheVoxRox/mail/actions/runs/51667061582) on it, both green on 2026-12-24. The scheduled vulnerability scan of 2026-12-24 is green ([51571745881](https://github.com/TheVoxRox/mail/actions/runs/51571745881)). §8a: `npm run check` green; `PRIVACY.md`, `PRIVACY.en.md`, `SECURITY.md` and `END_USER_README.md` did not change since `v0.2.3-beta.2`, and voxrox.org carries both halves of the policy in the version of 2026-12-19, as here. §8b: no new temporary pin or exception since `v0.2.3-beta.2`. Approved: the maintainer, 2026-12-24, by merging #1210, a day before the date this sheet was named after at the cut.
+
+Findings:
+
+- **This cut takes what merged since `v0.2.3-beta.2` (`56514c8`): release records and
+  audits only,** #1204, #1206 and #1208. None of it ships.
+  `git diff --stat v0.2.3-beta.2 origin/main -- . ':(exclude)*.md' ':(exclude)frontend/scripts'`
+  lists `docs/audit-freshness.json` alone. Against the beta tag the shipped paths
+  moved only in the version, with `backend/src` and `backend/scripts` keeping their
+  object ids: the installer this tag builds is the beta's code under a new version.
+- **Four known issues are named for the first time,** all older than the last beta:
+  a move or a delete reported as done without being made (B1-32,
+  Low, IMAP/SMTP audit 2.24, in every release since `v0.2.2-beta.2`), and keyboard
+  focus lost when mail arrives in a folder that was just emptied, whose fixes, #1207
+  and #1205, wait for the next version, so that this installer stays the beta's code;
+  and two from the hands-on test of the beta, NVDA announcing the start twice (#1167)
+  and the sheets a long message leaves empty in print. Neither has a fix yet.
+- **No audit stands on acknowledged drift.** The independent pass on `main` (#1206)
+  cleared the ledger.
+
 ### Candidate 2026-12-24 — tag `v0.2.3-beta.2` (see the object ids below)
 
 ```text
@@ -451,7 +499,7 @@ Tester:    machine half automated; §3–§9 are the maintainer's
 - [x] **§2 Frontend automation** — on the same tree, after `npm ci`: `generate:api` (no drift in `schema.d.ts`), `check:i18n`, `build`, `test:unit`, and `test:e2e`, the functional project and then the a11y suite, all passed with no flake and no re-run. Playwright 1.66.0 ran on Chromium revision 1259, the one CI installs.
 - [ ] **§3 Fresh install**
 - [ ] **§3a Installer behaviour**
-- [ ] **§3b Updater**
+- [x] **§3b Updater** — taken on 2026-12-24, after publishing, on the desktop: the installed application found this release on the beta channel, downloaded it, accepted its signature and handed over to the installer. The first finding of 2026-12-24 below holds the records and says which build it came from. The update code this release ships does its first update on the next one.
 - [ ] **§4 Account flows**
 - [ ] **§5 Mail workflows**
 - [ ] **§6 Sidecar lifecycle**
@@ -478,6 +526,61 @@ Findings:
   that rewording had no pass of its own.
 - **Not seen in an installed build**, still open from the 2026-12-23 sheet: the
   message body's keys, links and images, and printing.
+- **An installation on the desktop took this release through its updater on
+  2026-12-24**, after publishing, and it was not `v0.2.3-beta.1`, the previous beta
+  this item asked for. The installation called itself 0.2.2 and already had schema 5,
+  which the published 0.2.2 does not have: a build of `main` from 21 December, before
+  the version moved. No installation is recorded as having run beta.1.
+  `mail-frontend.log` records "Sidecar stopped as asked" at 11:00:13 UTC, the
+  hand-over to the installer, and the shell starting again at 11:00:21 UTC.
+  `audit.log` records, in local time, `app_started` for `0.2.2` at 11:58:53 and for
+  `0.2.3-beta.2` at 12:00:26, with `dbSchemaVersion=5` and the V1 to V5 checksums
+  unchanged: no migration ran. The update from the published 0.2.2, with the migration
+  to schema 5, is Release Candidate Smoke's (§9). The maintainer reports the update in
+  order.
+- **The installed beta was tried by hand on 2026-12-24**, on the desktop, with NVDA and
+  its speech viewer read along, on the real mailboxes, one Seznam and one Outlook.com.
+  What §9 named as not yet seen or heard:
+  - **The message body** (#1184 to #1186): a link opened in the browser, **Načíst
+    obrázky** loaded the images and said so, Escape went back to the message's row, and
+    a held Delete moved one message to the trash, one `mail_trash` in `audit.log`.
+  - **Ctrl+. and Ctrl+,** (#1178): each opened the neighbouring message and NVDA said
+    its subject, also when pressed with the reading cursor in the body. At the
+    first message Ctrl+, says there is no previous one. The end of the list was not
+    tried.
+  - **Printing** (#1188, #1190, #1196, #1198): through the application's print dialog
+    into PDF, read page by page: one open message on four pages and two ticked ones on
+    six, no text missing. Ctrl+P opens the dialog, and with nothing to print it says
+    so. Nothing was printed on paper.
+  - **Ctrl+M** (#1147): the start and the end of the sync are announced.
+  - **The palette right after the start** (#1202): End read the last of 23 commands, the
+    arrows went both ways, and Escape gave focus back. The accounts had loaded by then,
+    so the list growing under the selection was not met.
+  - **The start-up with JAWS** (#1166, #1168): the Inbox is announced once, with no
+    address.
+  - **The logs** (#1181, #1182): `npm run release:scan-logs` over everything since the
+    update reports no leak, no ERROR and no CRITICAL audit record. Of its 111 WARN
+    lines, 92 come from two dropped connections, at 13:00 and 16:20 local time, one line per
+    message of the folder being read; the next pass recovered from both. The rest are
+    connections the servers closed, the Outlook.com one with its token each hour, and
+    one sync asked for while another ran.
+- **Accepted by the maintainer without a pass**, 2026-12-24: the message about a refused
+  move after the trash or the junk folder is emptied (#1201), which no real server here
+  refuses, and the error screen after a start that stalls once the service is up
+  (#1171). Automated tests stand in for both.
+- **Gmail's half minute was not taken** (#1135): the installed application has no Gmail
+  account. It was measured on a development build on 2026-12-16, and the announcement
+  of new mail was heard on the installed application with Outlook.com on 2026-12-21.
+- **Found on the way, none a blocker:**
+  - With NVDA the start reads the page's address and announces the Inbox twice, on both
+    starts read that day, though the switch of #1168 is on in the running application.
+    So #1167 is not fixed for every start.
+  - With the reading cursor in the body, Ctrl+. and Ctrl+, make NVDA read the window's
+    title and the word for an unknown object after the subject.
+  - A long message leaves most of its first sheet empty, and a long ticked one a second
+    sheet too. The content rendering audit has it as Low, but no release has named it
+    as a known issue.
+  - The bar about blocked images prints with its two buttons.
 
 ### Candidate 2026-12-23 — tag `v0.2.3-beta.1` (see the object ids below)
 

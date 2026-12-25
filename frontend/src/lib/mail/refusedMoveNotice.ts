@@ -2,7 +2,8 @@
  * What the app says of messages the server refused to move out of a folder
  * (audit B1-31). It is said once and the user has to act on it, so it stays on
  * screen until closed, wherever the user goes meanwhile. It therefore names its
- * folder, and goes when the folder no longer holds what it says.
+ * folder, and goes once the folder has been emptied again. Nothing else closes
+ * it: it stays when the user deletes the message by hand.
  */
 import { dismissToast, pushToast } from '#lib/stores/toasts.js';
 
@@ -22,7 +23,7 @@ export function showRefusedMoveNotice(accountId: number, folderRef: string, mess
 	shown.set(key, [...older.filter((notice) => notice.message !== message), { id, message }]);
 }
 
-/** Closes what was said of the folder: it was emptied again, or deleted. */
+/** Closes what was said of the folder: it has been emptied again. */
 export function closeRefusedMoveNotices(accountId: number, folderRef: string): void {
 	const key = keyOf(accountId, folderRef);
 	for (const { id } of shown.get(key) ?? []) dismissToast(id);

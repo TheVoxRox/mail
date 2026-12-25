@@ -2,6 +2,7 @@ package org.voxrox.mailbackend.feature.mail.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,6 +23,7 @@ import jakarta.mail.Store;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +34,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.util.AopTestUtils;
 import org.voxrox.mailbackend.core.init.StorageContextInitializer;
+import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.exception.ValidationException;
 import org.voxrox.mailbackend.feature.account.dto.AccountCreateRequest;
 import org.voxrox.mailbackend.feature.account.dto.MailServerSettings;
@@ -136,6 +139,8 @@ class EmptyFolderGreenMailIT {
     private ImapActionService imapActionService;
     @Autowired
     private PendingServerMoveRepository pendingMoves;
+    @Autowired
+    private FolderListCache folderListCache;
 
     private AccountEntity account;
 
@@ -246,21 +251,12 @@ class EmptyFolderGreenMailIT {
         imapActionService.replayPendingMoves(account.getId(), TRASH);
         FolderEmptyPreviewResponse preview = mailFacade.previewEmptyFolder(account.getId(), TRASH);
 
-        CountDownLatch held = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        CompletableFuture<Void> lane = CompletableFuture
-                .runAsync(() -> connectionManager.executeWithLock(account.getId(), Lane.BACKGROUND, _ -> {
-                    held.countDown();
-                    await(release);
-                    return null;
-                }));
-        await(held);
+        Runnable release = holdTheLane(Lane.BACKGROUND);
         Thread sync = queuedInTheLane(() -> syncTheTrash());
         AtomicReference<EmptyFolderResponse> response = new AtomicReference<>();
         Thread emptying = queuedInTheLane(() -> response.set(mailFacade.emptyFolder(account.getId(),
                 new EmptyFolderRequest(TRASH, preview.uidValidity(), preview.uidNext()))));
-        release.countDown();
-        lane.get(30, TimeUnit.SECONDS);
+        release.run();
         sync.join(30_000);
         emptying.join(30_000);
 
@@ -308,6 +304,80 @@ class EmptyFolderGreenMailIT {
         assertThat(response.refusedLeft()).as("told of").isOne();
         assertThat(subjectsIn(TRASH)).as("left on the server").containsExactly("Taken out of the trash");
         assertComesBack("Taken out of the trash");
+    }
+
+    /*
+     * A move reads the message's row and then lists the folders to check its
+     * target. The two ways the row went in between (audit B1-32), with the lane
+     * held in place of a slow listing. Nothing was recorded then, and the move was
+     * answered as done.
+     */
+    @Test
+    @DisplayName("A move that an emptying of the folder overtakes is answered as failed, not as done")
+    void aMoveAnEmptyingOvertakesFails() throws Exception {
+        append(TRASH, "Taken out of the trash", "Thrown away");
+        mirrorTheAccount();
+        FolderEmptyPreviewResponse preview = mailFacade.previewEmptyFolder(account.getId(), TRASH);
+
+        Throwable failure = failureOfAMoveWhile("Taken out of the trash", () -> assertThat(mailFacade
+                .emptyFolder(account.getId(), new EmptyFolderRequest(TRASH, preview.uidValidity(), preview.uidNext()))
+                .removed()).isEqualTo(2));
+
+        assertThat(failure).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(pendingMoves.findAll()).as("recorded moves").isEmpty();
+    }
+
+    @Test
+    @DisplayName("A move of a message the local window drops meanwhile is answered as failed, and leaves it on the server")
+    void aMoveOfAMessageTheWindowDropsFails() throws Exception {
+        append(TRASH, "Taken out of the trash", "Thrown away");
+        mirrorTheAccount();
+
+        Throwable failure = failureOfAMoveWhile("Taken out of the trash",
+                () -> messageService.deleteByStableId(stableIdInTrash("Taken out of the trash")));
+
+        assertThat(failure).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(pendingMoves.findAll()).as("recorded moves").isEmpty();
+        assertThat(subjectsIn(TRASH)).as("left on the server").containsExactly("Taken out of the trash", "Thrown away");
+    }
+
+    /**
+     * Moves the message out of the trash and runs `meanwhile` between the read of
+     * its row and the check of the target; answers what the move failed with, or
+     * null.
+     */
+    private @Nullable Throwable failureOfAMoveWhile(String subject, Runnable meanwhile) throws Exception {
+        String stableId = stableIdInTrash(subject);
+        folderListCache.invalidate(account.getId());
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Runnable release = holdTheLane(Lane.INTERACTIVE);
+        Thread move;
+        try {
+            move = queuedInTheLane(() -> failure.set(catchThrowable(() -> mailFacade.moveToFolder(stableId, TARGET))));
+            meanwhile.run();
+        } finally {
+            release.run();
+        }
+        move.join(30_000);
+        assertThat(move.isAlive()).as("the move has been answered").isFalse();
+        return failure.get();
+    }
+
+    /** Holds the account's lane until what it returns is run. */
+    private Runnable holdTheLane(Lane lane) {
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CompletableFuture<Void> holder = CompletableFuture
+                .runAsync(() -> connectionManager.executeWithLock(account.getId(), lane, _ -> {
+                    held.countDown();
+                    await(release);
+                    return null;
+                }));
+        await(held);
+        return () -> {
+            release.countDown();
+            holder.orTimeout(30, TimeUnit.SECONDS).join();
+        };
     }
 
     /*
@@ -410,8 +480,12 @@ class EmptyFolderGreenMailIT {
         append(TRASH, subject, "Thrown away");
         mirrorTheAccount();
         withStore(store -> store.getFolder(TARGET).delete(false));
-        messageService.deleteByUser(rowsIn(TRASH).stream().filter(row -> subject.equals(row.getSubject())).findFirst()
-                .orElseThrow().getStableId(), TARGET);
+        messageService.deleteByUser(stableIdInTrash(subject), TARGET);
+    }
+
+    private String stableIdInTrash(String subject) {
+        return rowsIn(TRASH).stream().filter(row -> subject.equals(row.getSubject())).findFirst().orElseThrow()
+                .getStableId();
     }
 
     /** Empties the trash, which leaves the message alone, there and then here. */
