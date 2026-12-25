@@ -91,8 +91,9 @@ class MailContentServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new MailContentService(folderExecutor, messageRepository, contentPersister, messageSource,
-                new SyncCrashGuard(accountRepository, new MockEnvironment()), protectionRepository, folderListCache);
+        service = new MailContentService(new MessageFolderReader(folderExecutor, messageRepository, folderListCache),
+                messageRepository, contentPersister, messageSource,
+                new SyncCrashGuard(accountRepository, new MockEnvironment()), protectionRepository);
         // Most messages are neither signed nor encrypted: no row, so NONE.
         lenient().when(protectionRepository.kindOf(anyLong())).thenReturn(MessageProtection.NONE);
     }

@@ -74,6 +74,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- B1-33 (Low) is fixed: a message opened, or an attachment saved, while the user renames its
+  folder and gives the old name to another one is read from its own folder, and a folder
+  renamed once meanwhile no longer answers that it does not exist. No published version could
+  rename folders (IMAP/SMTP audit 2.46, API surface audit 1.57, content rendering audit 2.26)
+  (#1216).
 - The independent pass over #1212 on `main`: IMAP/SMTP audit 2.45, API surface audit 1.56 and
   content rendering audit 2.25. Both fixes hold, and the three audits hold for `main` with no
   acknowledged drift. One finding on older code, B1-33 (Low, open): a message opened while

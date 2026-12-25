@@ -22,7 +22,6 @@ import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.exception.ValidationException;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
-import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
 import org.voxrox.mailbackend.util.LogCategory;
 
 import module java.base;
@@ -40,16 +39,14 @@ public class AttachmentService {
     public static final String PART_PATH_PATTERN = "[1-9][0-9]*(\\.[1-9][0-9]*)*";
     private static final Pattern PART_PATH = Pattern.compile(PART_PATH_PATTERN);
 
-    private final ImapFolderExecutor folderExecutor;
+    private final MessageFolderReader folderReader;
     private final MessageRepository messageRepository;
-    private final FolderListCache folderListCache;
     private final Path privateTempDir;
 
-    public AttachmentService(ImapFolderExecutor folderExecutor, MessageRepository messageRepository,
-            FolderListCache folderListCache, StorageProperties storageProperties) {
-        this.folderExecutor = folderExecutor;
+    public AttachmentService(MessageFolderReader folderReader, MessageRepository messageRepository,
+            StorageProperties storageProperties) {
+        this.folderReader = folderReader;
         this.messageRepository = messageRepository;
-        this.folderListCache = folderListCache;
         // Directory is guaranteed to exist — created by StorageContextInitializer at
         // startup
         this.privateTempDir = storageProperties.getTmpPath();
@@ -104,65 +101,61 @@ public class AttachmentService {
     }
 
     private Path downloadToTempFile(MessageEntity entity, String partPath, String stableId) {
-        Lane lane = folderListCache.laneToRead(entity.getAccount().getId(), entity.getFolderName());
         // The action either returns a written temp file or throws — it never
         // yields null, so the nullable executor result can be required here.
-        return java.util.Objects.requireNonNull(folderExecutor.executeReadOnly(entity.getAccount().getId(), lane,
-                entity.getFolderName(), (_, uidFolder) -> {
-                    Path tempFile = null;
-                    try {
-                        jakarta.mail.Message msg = uidFolder.getMessageByUID(entity.getUid());
+        return java.util.Objects.requireNonNull(folderReader.read(entity, (_, uidFolder) -> {
+            Path tempFile = null;
+            try {
+                jakarta.mail.Message msg = uidFolder.getMessageByUID(entity.getUid());
 
-                        if (msg == null) {
-                            throw new ResourceNotFoundException(
-                                    "Message uid=" + entity.getUid() + " does not exist on the server.",
-                                    "error.message.goneFromServer");
-                        }
+                if (msg == null) {
+                    throw new ResourceNotFoundException(
+                            "Message uid=" + entity.getUid() + " does not exist on the server.",
+                            "error.message.goneFromServer");
+                }
 
-                        Part part = findPartByPath(msg, partPath, partPath);
+                Part part = findPartByPath(msg, partPath, partPath);
 
-                        tempFile = Files.createTempFile(privateTempDir, "attach_" + stableId + "_", ".tmp");
+                tempFile = Files.createTempFile(privateTempDir, "attach_" + stableId + "_", ".tmp");
 
-                        try (InputStream imapIs = part.getInputStream()) {
-                            long bytesCopied = Files.copy(imapIs, tempFile, StandardCopyOption.REPLACE_EXISTING);
+                try (InputStream imapIs = part.getInputStream()) {
+                    long bytesCopied = Files.copy(imapIs, tempFile, StandardCopyOption.REPLACE_EXISTING);
 
-                            /*
-                             * Integrity check: detect empty download even though the server reports
-                             * non-zero data.
-                             */
-                            if (bytesCopied == 0 && part.getSize() > 0) {
-                                throw new IOException(
-                                        "Downloaded file is empty although the server reports size " + part.getSize());
-                            }
-                        }
-
-                        log.debug("{} Attachment downloaded: {} ({} bytes)", LogCategory.ATTACHMENT,
-                                tempFile.getFileName(), Files.size(tempFile));
-                        return tempFile;
-
-                    } catch (MessagingException | IOException e) {
-                        if (tempFile != null) {
-                            try {
-                                Files.deleteIfExists(tempFile);
-                            } catch (IOException cleanupEx) {
-                                log.debug("{} Deleting a partial temp file failed: {}", LogCategory.ATTACHMENT,
-                                        cleanupEx.getMessage());
-                            }
-                        }
-                        log.error("{} Failed to download attachment {}: {}", LogCategory.ATTACHMENT, stableId,
-                                e.getMessage());
-                        /*
-                         * MessagingException propagates to ImapFolderExecutor which translates it into
-                         * MailOperationException(MAIL_CONNECTION_ERROR). A ResourceNotFoundException
-                         * (RuntimeException) bubbles up without being caught.
-                         */
-                        if (e instanceof MessagingException me) {
-                            throw me;
-                        }
-                        throw new MailOperationException(ErrorCode.INTERNAL_ERROR,
-                                "Error while downloading the attachment", e);
+                    /*
+                     * Integrity check: detect empty download even though the server reports
+                     * non-zero data.
+                     */
+                    if (bytesCopied == 0 && part.getSize() > 0) {
+                        throw new IOException(
+                                "Downloaded file is empty although the server reports size " + part.getSize());
                     }
-                }));
+                }
+
+                log.debug("{} Attachment downloaded: {} ({} bytes)", LogCategory.ATTACHMENT, tempFile.getFileName(),
+                        Files.size(tempFile));
+                return tempFile;
+
+            } catch (MessagingException | IOException e) {
+                if (tempFile != null) {
+                    try {
+                        Files.deleteIfExists(tempFile);
+                    } catch (IOException cleanupEx) {
+                        log.debug("{} Deleting a partial temp file failed: {}", LogCategory.ATTACHMENT,
+                                cleanupEx.getMessage());
+                    }
+                }
+                log.error("{} Failed to download attachment {}: {}", LogCategory.ATTACHMENT, stableId, e.getMessage());
+                /*
+                 * MessagingException propagates to ImapFolderExecutor which translates it into
+                 * MailOperationException(MAIL_CONNECTION_ERROR). A ResourceNotFoundException
+                 * (RuntimeException) bubbles up without being caught.
+                 */
+                if (e instanceof MessagingException me) {
+                    throw me;
+                }
+                throw new MailOperationException(ErrorCode.INTERNAL_ERROR, "Error while downloading the attachment", e);
+            }
+        }));
     }
 
     /**

@@ -49,6 +49,10 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
 
     Optional<MessageEntity> findByStableId(String stableId);
 
+    /** The folder the row is in now, which a rename may have changed. */
+    @Query("SELECT m.folderName FROM MessageEntity m WHERE m.id = :id")
+    Optional<String> findFolderNameById(@Param("id") Long id);
+
     /**
      * Loads a message with its owning account in a single SQL query (JOIN FETCH).
      * MailFacade hands the entity out of the loading transaction (IMAP round-trips
