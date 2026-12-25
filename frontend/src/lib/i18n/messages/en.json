@@ -69,6 +69,7 @@
 		"compose": "New message",
 		"foldersSection": "Folders",
 		"foldersLoading": "Loading folders…",
+		"actionsSection": "Actions",
 		"unreadBadge": "{count, plural, one {{count} unread} other {{count} unread}}",
 		"sync": "Synchronise",
 		"syncing": "Synchronising…",

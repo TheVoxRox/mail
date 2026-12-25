@@ -125,6 +125,19 @@ test.describe('Podokno v úzkém okně', () => {
 		await expect(selectAll).toBeFocused();
 	});
 
+	test('nadpis akcí v nízkém okně nebere místo složkám, pro odečítač zůstane', async ({ page }) => {
+		const heading = pane(page).getByRole('heading', { level: 3, name: 'Akce' });
+		const height = async () => (await heading.boundingBox())?.height;
+		await openAt(page, '/mail/1/INBOX', 1280, 720);
+		expect(await height()).toBeGreaterThan(20);
+
+		// 200% zoom of the same window. toHaveCount reads the accessibility tree.
+		await page.setViewportSize({ width: 640, height: 360 });
+		await toggle(page).click();
+		await expect(heading).toHaveCount(1);
+		await expect.poll(height).toBe(1);
+	});
+
 	test('dialog otevřený z podokna ho nechá vysunuté a fokus se do něj vrátí', async ({ page }) => {
 		await openNarrow(page, '/contacts');
 		await toggle(page, 'Podokno kontaktů').click();

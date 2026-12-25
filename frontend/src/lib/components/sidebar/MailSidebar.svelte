@@ -139,67 +139,92 @@
 
 {#snippet footer()}
 	<!--
-		After the folders, and outside their <nav>, which holds links only: the
-		maintainer's choice, so that Tab goes from the search straight to them.
-	-->
-	{#if $activeAccount}
-		<FolderActionsMenu accountId={$activeAccount.id} current={$folders.find(isActive)} />
-	{/if}
+		After the folders, and outside their <nav>, which holds links to folders
+		only: the maintainer's choice, so that Tab goes from the search straight
+		to them. A heading and a list as in the contacts pane: H jumps to the
+		group, and a screen reader in browse mode reads each control on a line of
+		its own, where it used to run them together. Unlike there, the group stays
+		in the footer, so a long folder list does not scroll Sync out of sight.
 
-	<!--
-		A standing sync failure has to be visible where the user notices the
-		symptom — mail not arriving — not only in Settings → Accounts. It sits next
-		to the Sync button because that is the control it is about. A real button,
-		never a decorative icon: the same mouse-only trap the expand toggle fell
-		into (#221).
-
-		Amber, not red: a sync that stopped working is a degraded state the user
-		can act on, not a destructive one. (The red text token exists too —
-		--destructive-foreground — this is a semantic choice, not a contrast
-		workaround.)
+		In a low window, which is also what zooming in makes of a tall one, the
+		heading is hidden from the eye alone: at 640 × 400 it took one of the
+		three folders the list had room for.
 	-->
-	{#if $failingSyncAccounts.length > 0}
-		<!--
-			A link: it takes the user to the accounts page, which exists whether or
-			not a sync is failing. That it also reports a state does not make it an
-			action — nothing happens here but the navigation.
-		-->
-		<Button
-			variant="ghost"
-			size="lg"
-			href={accountSettingsHref}
-			class="mb-1 w-full justify-start text-warning-foreground hover:text-warning-foreground"
-		>
-			<Icon name="exclamation-triangle" />
-			<span class="flex-1 truncate text-left">
-				{$failingSyncAccounts.length === 1
-					? $_('nav.syncProblem', { values: { account: $failingSyncAccounts[0].email } })
-					: $_('nav.syncProblemMultiple', { values: { count: $failingSyncAccounts.length } })}
-			</span>
-		</Button>
-	{/if}
-
-	<!--
-		aria-disabled, never disabled: this button disables *itself* on activation,
-		and disabling the focused element drops focus to <body> without firing a
-		focus event — the user presses Sync and is nowhere, with the button gone
-		from the tab order for the whole pass (up to the three-minute cap). Staying
-		focusable is also what makes aria-busy worth setting. `handleSync` already
-		refuses a press while syncing, so the attribute is the only guard needed;
-		`buttonVariants` styles aria-disabled like disabled, same as the contact
-		list's Compose button.
-	-->
-	<Button
-		variant="ghost"
-		size="lg"
-		onclick={handleSync}
-		aria-disabled={syncing || !$activeAccount ? 'true' : undefined}
-		aria-busy={syncing ? 'true' : 'false'}
-		class="w-full justify-start"
+	<SidebarSection
+		id="mail-sidebar-actions"
+		label={$_('nav.actionsSection')}
+		class="relative"
+		labelClass="[@media(max-height:32rem)]:sr-only"
 	>
-		<Icon name="arrow-path" />
-		<span>{syncing ? $_('nav.syncing') : $_('nav.sync')}</span>
-	</Button>
+		<ul role="list" class="space-y-1">
+			{#if $activeAccount}
+				<li>
+					<FolderActionsMenu accountId={$activeAccount.id} current={$folders.find(isActive)} />
+				</li>
+			{/if}
+
+			<!--
+				A standing sync failure has to be visible where the user notices the
+				symptom — mail not arriving — not only in Settings → Accounts. It sits
+				next to the Sync button because that is the control it is about. A real
+				control, never a decorative icon: the same mouse-only trap the expand
+				toggle fell into (#221).
+
+				Amber, not red: a sync that stopped working is a degraded state the user
+				can act on, not a destructive one. (The red text token exists too —
+				--destructive-foreground — this is a semantic choice, not a contrast
+				workaround.)
+			-->
+			{#if $failingSyncAccounts.length > 0}
+				<li>
+					<!--
+						A link: it takes the user to the accounts page, which exists whether or
+						not a sync is failing. That it also reports a state does not make it an
+						action — nothing happens here but the navigation.
+					-->
+					<Button
+						variant="ghost"
+						size="lg"
+						href={accountSettingsHref}
+						class="w-full justify-start text-warning-foreground hover:text-warning-foreground"
+					>
+						<Icon name="exclamation-triangle" />
+						<span class="flex-1 truncate text-left">
+							{$failingSyncAccounts.length === 1
+								? $_('nav.syncProblem', { values: { account: $failingSyncAccounts[0].email } })
+								: $_('nav.syncProblemMultiple', {
+										values: { count: $failingSyncAccounts.length }
+									})}
+						</span>
+					</Button>
+				</li>
+			{/if}
+
+			<li>
+				<!--
+					aria-disabled, never disabled: this button disables *itself* on activation,
+					and disabling the focused element drops focus to <body> without firing a
+					focus event — the user presses Sync and is nowhere, with the button gone
+					from the tab order for the whole pass (up to the three-minute cap). Staying
+					focusable is also what makes aria-busy worth setting. `handleSync` already
+					refuses a press while syncing, so the attribute is the only guard needed;
+					`buttonVariants` styles aria-disabled like disabled, same as the contact
+					list's Compose button.
+				-->
+				<Button
+					variant="ghost"
+					size="lg"
+					onclick={handleSync}
+					aria-disabled={syncing || !$activeAccount ? 'true' : undefined}
+					aria-busy={syncing ? 'true' : 'false'}
+					class="w-full justify-start"
+				>
+					<Icon name="arrow-path" />
+					<span>{syncing ? $_('nav.syncing') : $_('nav.sync')}</span>
+				</Button>
+			</li>
+		</ul>
+	</SidebarSection>
 {/snippet}
 
 <!--
