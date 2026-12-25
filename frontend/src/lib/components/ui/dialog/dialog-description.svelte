@@ -18,6 +18,6 @@
 	let { id, class: className, children }: Props = $props();
 </script>
 
-<Dialog.Description {id} class={cn('mt-2 text-sm text-muted-foreground', className)}>
+<Dialog.Description {id} class={cn('mt-2 text-sm wrap-anywhere text-muted-foreground', className)}>
 	{@render children()}
 </Dialog.Description>

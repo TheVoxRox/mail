@@ -575,8 +575,48 @@ the sidebar, which would add a Tab stop or a menu per folder for two folders'
 sake. The button is a `Toolbar.Button` like the rest of the bar, so the
 toolbar stays one Tab stop (see "A toolbar is one Tab stop" below).
 
-**Revisit when:** #973, which creates, renames and deletes folders, introduces
-a menu for the open folder; emptying then moves there or is offered in both.
+#973 brought a menu for the open folder ("The folders are changed from one menu
+in the mail pane" below). Emptying stayed here: it is one press in the two
+folders it is for.
+
+**Revisit when:** emptying is asked for from the menu too.
+
+### The folders are changed from one menu in the mail pane
+
+**Proposed 2026-12-23, decided 2026-12-25** (#973) by the maintainer, after hearing it
+with NVDA on Gmail, Seznam and Outlook.com. "Akce se složkou" stands in the mail pane
+after the folders, ahead of the Sync button
+([FolderActionsMenu.svelte](../frontend/src/lib/components/sidebar/FolderActionsMenu.svelte)).
+It makes a new folder, and for the folder on screen a new one inside it, another
+name, and deletes it. Each item names its folder. The palette has the same four.
+
+- **After the folders**, not between them and the search, where it was proposed: Tab goes
+  from the search straight to the folders, which are used far more often.
+- **Not in the list's toolbar.** An empty folder shows no list and so no
+  toolbar, and a new folder is empty.
+- **Not a menu on each folder**, which would double the pane's Tab stops. A
+  context menu on the folder's link is left for later.
+- **Only the user's own folders** are renamed and deleted. A folder with a role,
+  and Gmail's All Mail, Starred and Important, are refused. The menu offers it for those
+  three all the same, since they look like the user's own there; the refusal is enough.
+- **A folder with subfolders is not deleted.** Servers differ on what happens to
+  them, so the user deletes them first.
+- **A refused move stops the delete once.** Nothing says so when the server refuses
+  a move, so the answer to the delete does, with how many messages it is about, and
+  the next try goes through once they are back in the list. It names the folder and
+  stays on screen until closed or until the folder is deleted, since it is said once. Emptying a folder leaves such messages in it once
+  instead. A notice at the refusal itself would replace both.
+- **A delete is for good**, and the confirmation says how many messages go.
+  Moving the folder to the trash, as Outlook does, would leave a folder inside
+  the trash, which emptying the trash does not remove. On Gmail the messages stay
+  in All Mail and the confirmation says that instead.
+- **A new folder is not opened**: focus goes back to the menu, for another one.
+- **No Ctrl+Shift+E**, Outlook's shortcut for a new folder. A folder is made rarely and the
+  palette has it. Over a message body the shortcut would have to be stopped in the body's
+  own script too, which the content rendering audit covers.
+
+**Revisit when:** folders are to be moved, or a deleted folder should be
+recoverable.
 
 ### An incomplete Let's Encrypt chain is completed from bundled intermediates, not fetched
 

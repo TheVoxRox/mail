@@ -18,7 +18,9 @@ import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepositor
  * good, together with what the user did throw away (audit B1-31). So the record
  * of a refused move is kept past the message's return, and an emptying of the
  * folder leaves the message where it is, once, and its answer says how many it
- * left and why, which is what tells the user. The next emptying takes it.
+ * left and why, which is what tells the user. The next emptying takes it. A
+ * delete of the folder is refused with an answer that says the same, and goes
+ * through once the message is back.
  * <p>
  * What has been told lives in memory. After a restart a message is left behind
  * once more, which errs on the side of keeping it.
@@ -28,7 +30,10 @@ public class RefusedMoves {
 
     private final PendingServerMoveRepository pendingMoves;
 
-    /** Ids of the records the user has been told of, by an emptying's answer. */
+    /**
+     * Ids of the records the user has been told of, by an emptying's answer or by
+     * the answer to a delete of the folder.
+     */
     private final Set<Long> told = ConcurrentHashMap.newKeySet();
 
     public RefusedMoves(PendingServerMoveRepository pendingMoves) {
@@ -47,9 +52,9 @@ public class RefusedMoves {
 
     /**
      * The records of the refused moves the user has been told of and whose message
-     * is back in the list. Asked before the folder's emptying does anything else: a
-     * sync still running can bring a message back meanwhile, and nobody has seen
-     * that one.
+     * is back in the list. Asked before the folder's emptying or its delete does
+     * anything else: a sync still running can bring a message back meanwhile, and
+     * nobody has seen that one.
      */
     Set<Long> seen(Long accountId, String folderName) {
         return pendingMoves.findRefusedWithRow(accountId, folderName).stream().map(PendingServerMoveEntity::getId)
@@ -83,12 +88,44 @@ public class RefusedMoves {
      *            the messages the emptying met in the folder and left alone
      */
     int tellOfLeft(Long accountId, String folderName, long uidValidity, Set<Long> uids) {
-        List<PendingServerMoveEntity> left = pendingMoves.findRefused(accountId, folderName).stream()
-                .filter(move -> move.getTargetFolder() != null && move.getUidValidity() == uidValidity
-                        && uids.contains(move.getUid()))
-                .toList();
+        List<PendingServerMoveEntity> left = movesOut(accountId, folderName).stream()
+                .filter(move -> move.getUidValidity() == uidValidity && uids.contains(move.getUid())).toList();
         left.forEach(move -> told.add(move.getId()));
         return left.size();
+    }
+
+    /**
+     * Whether the folder holds a message the user believes moved: the server
+     * refused that, and the record is not in {@code seen}. A refused delete inside
+     * the folder does not count: the user wanted that message gone.
+     */
+    boolean hasUnseen(Long accountId, String folderName, Set<Long> seen) {
+        return !allSeen(movesOut(accountId, folderName), seen);
+    }
+
+    /**
+     * The delete of the folder is being refused while {@link #hasUnseen}: tells the
+     * user of every refused move out of it. All of them count, also those told of
+     * before, since the delete takes them all.
+     *
+     * @return how many there are, zero when the user has seen every one
+     */
+    int tellUnlessSeen(Long accountId, String folderName, Set<Long> seen) {
+        List<PendingServerMoveEntity> refused = movesOut(accountId, folderName);
+        if (allSeen(refused, seen)) {
+            return 0;
+        }
+        refused.forEach(move -> told.add(move.getId()));
+        return refused.size();
+    }
+
+    private List<PendingServerMoveEntity> movesOut(Long accountId, String folderName) {
+        return pendingMoves.findRefused(accountId, folderName).stream().filter(move -> move.getTargetFolder() != null)
+                .toList();
+    }
+
+    private boolean allSeen(List<PendingServerMoveEntity> refused, Set<Long> seen) {
+        return refused.stream().allMatch(move -> isStillSeen(move, seen));
     }
 
     /**

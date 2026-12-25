@@ -91,7 +91,30 @@
 			"archive": "Archiv",
 			"junk": "Spam",
 			"trash": "Koš"
-		}
+		},
+		"menu": "Akce se složkou",
+		"menuCreate": "Nová složka…",
+		"menuCreateInside": "Nová složka uvnitř složky {folder}…",
+		"menuRename": "Přejmenovat složku {folder}…",
+		"menuDelete": "Smazat složku {folder}…",
+		"nameField": "Název složky",
+		"nameRequired": "Napište název složky.",
+		"saving": "Ukládám…",
+		"createTitle": "Nová složka",
+		"createInside": "Vznikne uvnitř složky {folder}.",
+		"createAction": "Vytvořit",
+		"created": "Složka {folder} je vytvořená.",
+		"renameTitle": "Přejmenovat složku {folder}",
+		"renameAction": "Přejmenovat",
+		"renamed": "Složka se teď jmenuje {folder}.",
+		"deleteTitle": "Smazat složku {folder}",
+		"notDeleted": "Složka {folder} nebyla smazána.",
+		"deleteConfirm": "{count, plural, one {Se složkou se trvale smaže i {count} zpráva v ní.} few {Se složkou se trvale smažou i {count} zprávy v ní.} other {Se složkou se trvale smaže i {count} zpráv v ní.}} Do koše se nic nepřesune. Tuto akci nelze vzít zpět.",
+		"deleteLabelConfirm": "{count, plural, one {{count} zpráva v ní zůstane} few {{count} zprávy v ní zůstanou} other {{count} zpráv v ní zůstane}} na Gmailu ve složce Všechny zprávy, zmizí jen složka. Tuto akci nelze vzít zpět.",
+		"deleteEmptyConfirm": "Složka je prázdná. Tuto akci nelze vzít zpět.",
+		"deleteAction": "Smazat složku",
+		"deleting": "Mažu složku…",
+		"deleted": "Složka {folder} je smazaná."
 	},
 	"search": {
 		"landmark": "Hledání v poště",
@@ -1053,7 +1076,11 @@
 		"loadRemoteImages": "Načíst obrázky z internetu v této zprávě",
 		"printSelection": "Vytisknout výběr: {summary}",
 		"emptyTrash": "Vyprázdnit koš",
-		"emptyJunk": "Vyprázdnit spam"
+		"emptyJunk": "Vyprázdnit spam",
+		"createFolder": "Nová složka",
+		"createFolderInside": "Nová složka uvnitř složky {folder}",
+		"renameFolder": "Přejmenovat složku {folder}",
+		"deleteFolder": "Smazat složku {folder}"
 	},
 	"commandKeywords": {
 		"openAccounts": "účty",
@@ -1083,7 +1110,11 @@
 		"workspaceMail": "pošta, přepnout na poštu",
 		"workspaceContacts": "kontakty, přepnout na kontakty",
 		"workspaceSettings": "nastavení, přepnout do nastavení",
-		"openFeedback": "napište nám, nahlásit chybu, nahlásit problém, návrh funkce, podpora, zpětná vazba"
+		"openFeedback": "napište nám, nahlásit chybu, nahlásit problém, návrh funkce, podpora, zpětná vazba",
+		"createFolder": "vytvořit složku, založit složku, přidat složku",
+		"createFolderInside": "podsložka, vytvořit složku, založit složku",
+		"renameFolder": "přejmenovat, změnit název složky",
+		"deleteFolder": "smazat složku, odstranit složku, zrušit složku"
 	},
 	"workspace": {
 		"mail": "Pošta",

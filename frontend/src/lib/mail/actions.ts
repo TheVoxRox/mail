@@ -80,20 +80,20 @@ export async function goToFolder(
  * account, or no folder list to pick from, `/` shows the state that explains
  * why.
  */
-export async function goToInbox(): Promise<void> {
+export async function goToInbox(options?: NavigationOptions): Promise<void> {
 	const accountId = get(resolvedActiveAccountId);
 	if (accountId == null) {
-		await goto(resolve('/'));
+		await goto(resolve('/'), options);
 		return;
 	}
 	const cached = get(folders);
 	const list = cached.length > 0 ? cached : await loadFolders(accountId).catch(() => []);
 	const inbox = pickEntryFolder(list);
 	if (!inbox) {
-		await goto(resolve('/'));
+		await goto(resolve('/'), options);
 		return;
 	}
-	await goToFolder(accountId, inbox.folderRef);
+	await goToFolder(accountId, inbox.folderRef, options);
 }
 
 export async function switchToAccount(

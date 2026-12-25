@@ -748,8 +748,9 @@ test.describe('Command palette', () => {
 
 		await input.press('r');
 		await expect(input).toHaveAttribute('aria-activedescendant', 'palette-option-folder-INBOX');
-		await expect(liveCount(page)).toHaveText('1 nalezený příkaz');
-		expect(await liveCountChanges(page)).toEqual(['1 nalezený příkaz']);
+		// The Inbox itself, and the command for a new folder inside it.
+		await expect(liveCount(page)).toHaveText('2 nalezené příkazy');
+		expect(await liveCountChanges(page)).toEqual(['2 nalezené příkazy']);
 	});
 
 	test('dvojité Ctrl+K nerozbije obnovu fokusu po Escape', async ({ page }) => {

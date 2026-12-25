@@ -354,7 +354,7 @@ public class AccountService {
         // Cached folder list of an account that was just deleted or switched
         // inactive is dead weight — drop it first, it cannot fail and must not
         // depend on the connection purge succeeding.
-        folderListCache.invalidate(accountId);
+        folderListCache.forget(accountId);
         try {
             imapConnectionManager.purgeAccount(accountId);
         } catch (RuntimeException e) {

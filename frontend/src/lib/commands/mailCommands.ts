@@ -1,3 +1,5 @@
+import { get } from 'svelte/store';
+import { _ } from '#lib/i18n/index.js';
 import {
 	forwardMessage,
 	goToCompose,
@@ -13,6 +15,14 @@ import {
 } from '#lib/mail/mailbox.js';
 import type { Command } from '#lib/commands/shared.js';
 import { emptiableRole, emptyFolder } from '#lib/mail/emptyFolder.js';
+import {
+	canChangeFolder,
+	canHoldNewFolder,
+	createFolder,
+	deleteFolder,
+	renameFolder
+} from '#lib/mail/folderChanges.js';
+import { folderLabel } from '#lib/mail/folderLabel.js';
 import { printOpenMessage, type PrintableSelection } from '#lib/mail/printMessages.js';
 import type { RemoteImageOffer } from '#lib/mail/remoteImageOffer.js';
 import { SHORTCUT_LABELS } from '#lib/shortcuts/shortcutLabels.js';
@@ -137,6 +147,54 @@ export function createMailCommands(options: MailCommandOptions): Command[] {
 			available: () => true,
 			run: () => emptyFolder(activeAccountId, currentFolder)
 		});
+	}
+
+	/*
+	 * The items of the mail pane's folder menu (#973), by the same names. After
+	 * the palette has closed, since each opens a dialog of its own. Low in the
+	 * ranking: with nothing typed the palette starts on a new message.
+	 */
+	if (activeAccountId != null && mailRouteAvailable(pathname)) {
+		const folderCommand = (
+			id: string,
+			titleKey: string,
+			priority: number,
+			run: () => void | Promise<unknown>
+		): Command => ({
+			id,
+			titleKey,
+			titleValues: currentFolder ? { folder: folderLabel(currentFolder, get(_)) } : undefined,
+			groupKey: 'mail',
+			icon: 'folder',
+			contexts: ['mail'],
+			routePrefixes: ['/mail/'],
+			priority,
+			focusAfter: 'command',
+			available: () => true,
+			run
+		});
+		commands.push(
+			folderCommand('mail.createFolder', 'command.createFolder', 10, () =>
+				createFolder(activeAccountId, null)
+			)
+		);
+		if (canHoldNewFolder(currentFolder)) {
+			commands.push(
+				folderCommand('mail.createFolderInside', 'command.createFolderInside', 9, () =>
+					createFolder(activeAccountId, currentFolder)
+				)
+			);
+		}
+		if (canChangeFolder(currentFolder)) {
+			commands.push(
+				folderCommand('mail.renameFolder', 'command.renameFolder', 8, () =>
+					renameFolder(activeAccountId, currentFolder)
+				),
+				folderCommand('mail.deleteFolder', 'command.deleteFolder', 7, () =>
+					deleteFolder(activeAccountId, currentFolder)
+				)
+			);
+		}
 	}
 
 	if (!stableId || !messageRouteAvailable(pathname)) return commands;

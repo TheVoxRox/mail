@@ -43,6 +43,10 @@ IMAP/SMTP servery a poskytuje API pro uživatelské rozhraní.
 - Vyprázdnění koše a spamu jedním tlačítkem v liště nad seznamem
   zpráv (nebo z palety příkazů). Zprávy se smažou trvale, i ty, které seznam
   ještě nenačetl; pošta, která mezitím dorazí, zůstane.
+- Zakládání, přejmenování a mazání vlastních složek v nabídce „Akce se složkou"
+  v podokně pošty (nebo z palety příkazů). Přejmenovat a smazat jde složka,
+  kterou máte otevřenou. Smazaná složka vezme zprávy v ní trvale s sebou, jen na
+  Gmailu zůstanou ve složce Všechny zprávy; před smazáním se aplikace zeptá.
 - Správa kontaktů, vlastní štítky kontaktů (Rodina, Klienti, …) a export
   kontaktů do vCard.
 - Blokování vzdálených obrázků ve zprávách s možností je povolit jednorázově

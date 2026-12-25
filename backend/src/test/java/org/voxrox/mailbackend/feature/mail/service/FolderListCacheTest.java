@@ -119,6 +119,48 @@ class FolderListCacheTest {
                 .isInstanceOf(UnsupportedOperationException.class);
     }
 
+    @Test
+    @DisplayName("A listing that does not show a change made here yet is corrected, for a while and for its account alone")
+    void correctsAListingThatIsBehind() {
+        AtomicReference<Instant> now = new AtomicReference<>(T0);
+        FolderListCache cache = new FolderListCache(movingClock(now), TTL);
+        FolderResponse old = new FolderResponse("Work", "Work", 0, FolderRole.USER);
+        FolderResponse renamed = new FolderResponse("Job", "Job", 0, FolderRole.USER);
+
+        cache.changed(7L, List.of("Work"), List.of(renamed));
+
+        assertThat(cache.isChangedLately(7L)).isTrue();
+        assertThat(cache.isChangedLately(8L)).isFalse();
+        assertThat(cache.put(7L, List.of(old))).containsExactly(renamed);
+        assertThat(cache.get(7L)).contains(List.of(renamed));
+        assertThat(cache.put(8L, List.of(old))).containsExactly(old);
+        // The server's own answer wins once it has the folder: its count is newer.
+        FolderResponse listed = new FolderResponse("Job", "Job", 3, FolderRole.USER);
+        assertThat(cache.put(7L, List.of(listed))).containsExactly(listed);
+
+        now.set(T0.plus(FolderListCache.CHANGE_KNOWN_FOR).plusSeconds(1));
+        assertThat(cache.isChangedLately(7L)).isFalse();
+        assertThat(cache.put(7L, List.of(old))).containsExactly(old);
+    }
+
+    @Test
+    @DisplayName("The later change of a name holds: a name given back is there, a renamed folder deleted since is not")
+    void theLaterChangeHolds() {
+        FolderListCache cache = new FolderListCache(Clock.fixed(T0, ZoneOffset.UTC), TTL);
+        FolderResponse work = new FolderResponse("Work", "Work", 0, FolderRole.USER);
+        FolderResponse job = new FolderResponse("Job", "Job", 0, FolderRole.USER);
+
+        cache.changed(7L, List.of("Work"), List.of(job));
+        cache.changed(7L, List.of("Job"), List.of(work));
+        assertThat(cache.put(7L, List.of(job))).containsExactly(work);
+
+        cache.changed(7L, List.of("Work"), List.of());
+        assertThat(cache.put(7L, List.of(job, work))).isEmpty();
+
+        cache.forget(7L);
+        assertThat(cache.put(7L, List.of(job, work))).containsExactly(job, work);
+    }
+
     private static Clock movingClock(AtomicReference<Instant> now) {
         return new Clock() {
             @Override

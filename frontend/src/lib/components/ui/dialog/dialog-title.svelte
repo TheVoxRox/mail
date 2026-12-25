@@ -17,6 +17,6 @@
 	let { id, class: className, children }: Props = $props();
 </script>
 
-<Dialog.Title {id} class={cn('text-base font-semibold', className)}>
+<Dialog.Title {id} class={cn('text-base font-semibold wrap-anywhere', className)}>
 	{@render children()}
 </Dialog.Title>

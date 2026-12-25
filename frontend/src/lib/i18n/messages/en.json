@@ -91,7 +91,30 @@
 			"archive": "Archive",
 			"junk": "Spam",
 			"trash": "Trash"
-		}
+		},
+		"menu": "Folder actions",
+		"menuCreate": "New folder…",
+		"menuCreateInside": "New folder inside {folder}…",
+		"menuRename": "Rename folder {folder}…",
+		"menuDelete": "Delete folder {folder}…",
+		"nameField": "Folder name",
+		"nameRequired": "Type a name for the folder.",
+		"saving": "Saving…",
+		"createTitle": "New folder",
+		"createInside": "It will be inside the folder {folder}.",
+		"createAction": "Create",
+		"created": "Folder {folder} was created.",
+		"renameTitle": "Rename folder {folder}",
+		"renameAction": "Rename",
+		"renamed": "The folder is now called {folder}.",
+		"deleteTitle": "Delete folder {folder}",
+		"notDeleted": "Folder {folder} was not deleted.",
+		"deleteConfirm": "{count, plural, one {The {count} message in the folder will be permanently deleted with it.} other {The {count} messages in the folder will be permanently deleted with it.}} Nothing goes to the trash. This cannot be undone.",
+		"deleteLabelConfirm": "{count, plural, one {The {count} message in it stays} other {The {count} messages in it stay}} in All Mail on Gmail; only the folder goes. This cannot be undone.",
+		"deleteEmptyConfirm": "The folder is empty. This cannot be undone.",
+		"deleteAction": "Delete folder",
+		"deleting": "Deleting the folder…",
+		"deleted": "Folder {folder} was deleted."
 	},
 	"search": {
 		"landmark": "Mail search",
@@ -1053,7 +1076,11 @@
 		"loadRemoteImages": "Load this message's images from the internet",
 		"printSelection": "Print selection: {summary}",
 		"emptyTrash": "Empty Trash",
-		"emptyJunk": "Empty Spam"
+		"emptyJunk": "Empty Spam",
+		"createFolder": "New folder",
+		"createFolderInside": "New folder inside {folder}",
+		"renameFolder": "Rename folder {folder}",
+		"deleteFolder": "Delete folder {folder}"
 	},
 	"commandKeywords": {
 		"openAccounts": "accounts",
@@ -1083,7 +1110,11 @@
 		"workspaceMail": "mail, switch to mail",
 		"workspaceContacts": "contacts, switch to contacts",
 		"workspaceSettings": "settings, switch to settings",
-		"openFeedback": "contact us, report a bug, report a problem, feature request, support, feedback"
+		"openFeedback": "contact us, report a bug, report a problem, feature request, support, feedback",
+		"createFolder": "create folder, add folder, make folder",
+		"createFolderInside": "subfolder, create folder, add folder",
+		"renameFolder": "rename, change folder name",
+		"deleteFolder": "delete folder, remove folder"
 	},
 	"workspace": {
 		"mail": "Mail",

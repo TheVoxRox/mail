@@ -12,6 +12,7 @@
 	import ErrorRemedyLink from '#lib/components/ErrorRemedyLink.svelte';
 	import SearchBar from '#lib/components/SearchBar.svelte';
 	import AccountSwitcher from '#lib/components/AccountSwitcher.svelte';
+	import FolderActionsMenu from '#lib/components/sidebar/FolderActionsMenu.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { SidebarNavItem, sidebarNavBadge } from '#lib/components/ui/sidebar-nav-item/index.js';
@@ -137,6 +138,14 @@
 {/snippet}
 
 {#snippet footer()}
+	<!--
+		After the folders, and outside their <nav>, which holds links only: the
+		maintainer's choice, so that Tab goes from the search straight to them.
+	-->
+	{#if $activeAccount}
+		<FolderActionsMenu accountId={$activeAccount.id} current={$folders.find(isActive)} />
+	{/if}
+
 	<!--
 		A standing sync failure has to be visible where the user notices the
 		symptom — mail not arriving — not only in Settings → Accounts. It sits next

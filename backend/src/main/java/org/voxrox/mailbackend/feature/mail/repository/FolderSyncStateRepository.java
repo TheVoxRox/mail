@@ -31,6 +31,14 @@ public interface FolderSyncStateRepository extends JpaRepository<FolderSyncState
     @Transactional
     void deleteByAccountIdAndFolderName(Long accountId, String folderName);
 
+    /** The state of a folder the user renamed takes its new name (#973). */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Transactional
+    @Query("UPDATE FolderSyncStateEntity s SET s.folderName = :newName "
+            + "WHERE s.account.id = :accId AND s.folderName = :oldName")
+    int renameFolder(@Param("accId") Long accountId, @Param("oldName") String oldName,
+            @Param("newName") String newName);
+
     /**
      * Technical folder names carrying {@code role} for the given account. Used
      * instead of hard-coded names when dealing with trash, sent, etc.

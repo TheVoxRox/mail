@@ -75,6 +75,12 @@
 	import { Dialog } from 'bits-ui';
 
 	interface Props {
+		/**
+		 * Whether the dialog is open. The caller's word alone: Escape and a click
+		 * outside only ask through `onOpenChange`, so a caller that ignores the
+		 * request while it saves keeps its dialog, and the server's answer has
+		 * somewhere to appear.
+		 */
 		open: boolean;
 		onOpenChange: (open: boolean) => void;
 		/** Called once the dialog has finished opening or closing, content included. */
@@ -107,7 +113,13 @@
 	}: Props = $props();
 </script>
 
-<Dialog.Root {open} {onOpenChange} {onOpenChangeComplete}>
+<!--
+	A function binding, not `{open} {onOpenChange}`: a plain prop is where bits-ui
+	starts from, and Escape closed the dialog whatever the caller did with the
+	request. The caller's state still said open, so the same dialog could not be
+	opened again until the page was reloaded.
+-->
+<Dialog.Root bind:open={() => open, onOpenChange} {onOpenChangeComplete}>
 	<Dialog.Portal>
 		<!--
 			data-print="chrome" on both: a dialog is application, never mail. The

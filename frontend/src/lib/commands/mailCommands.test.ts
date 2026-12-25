@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('#lib/mail/actions.js', () => ({
 	forwardMessage: vi.fn(),
 	goToCompose: vi.fn(),
+	goToFolder: vi.fn(),
+	goToInbox: vi.fn(),
 	goToSearch: vi.fn(),
 	replyToMessage: vi.fn(),
 	syncCurrentAccount: vi.fn()
@@ -11,6 +13,12 @@ vi.mock('#lib/mail/printMessages.js', () => ({ printOpenMessage: vi.fn() }));
 vi.mock('#lib/mail/emptyFolder.js', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/mail/emptyFolder.js')>()),
 	emptyFolder: vi.fn()
+}));
+vi.mock('#lib/mail/folderChanges.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/mail/folderChanges.js')>()),
+	createFolder: vi.fn(),
+	renameFolder: vi.fn(),
+	deleteFolder: vi.fn()
 }));
 vi.mock('#lib/mail/mailbox.js', () => ({
 	deleteMessages: vi.fn(),
@@ -21,6 +29,7 @@ vi.mock('#lib/mail/mailbox.js', () => ({
 
 import { createMailCommands } from './mailCommands.js';
 import { emptyFolder } from '#lib/mail/emptyFolder.js';
+import { createFolder, deleteFolder, renameFolder } from '#lib/mail/folderChanges.js';
 import type { PrintableSelection } from '#lib/mail/printMessages.js';
 import type { FolderResponse } from '#lib/types.js';
 
@@ -181,5 +190,45 @@ describe('createMailCommands — emptying a folder', () => {
 	it('does not offer it in any other folder, the newsletters folder included', () => {
 		expect(emptyEntry('/mail/1/INBOX')).toBeUndefined();
 		expect(emptyEntry('/mail/1/newsletters')).toBeUndefined();
+	});
+});
+
+describe('createMailCommands — the account’s folders', () => {
+	const own: FolderResponse = {
+		displayName: 'Work',
+		folderRef: 'Work',
+		unreadCount: 0,
+		role: 'USER',
+		parentRef: null
+	};
+	const inbox: FolderResponse = { ...own, displayName: 'INBOX', folderRef: 'INBOX', role: 'INBOX' };
+	const folderEntries = (pathname: string) =>
+		commands({ folders: [inbox, own], pathname }).filter((command) =>
+			/Folder(Inside)?$/.test(command.id)
+		);
+
+	it('offers what the folder menu offers: a system folder can only get a new one', () => {
+		expect(folderEntries('/mail/1/INBOX').map((command) => command.id)).toEqual([
+			'mail.createFolder',
+			'mail.createFolderInside'
+		]);
+		expect(folderEntries('/mail/1/Work').map((command) => command.id)).toEqual([
+			'mail.createFolder',
+			'mail.createFolderInside',
+			'mail.renameFolder',
+			'mail.deleteFolder'
+		]);
+	});
+
+	it('runs on the open folder, and once the palette has closed, since each opens a dialog', () => {
+		const entries = folderEntries('/mail/1/Work');
+		for (const entry of entries) void entry.run();
+
+		expect(createFolder).toHaveBeenNthCalledWith(1, 1, null);
+		expect(createFolder).toHaveBeenNthCalledWith(2, 1, own);
+		expect(renameFolder).toHaveBeenCalledWith(1, own);
+		expect(deleteFolder).toHaveBeenCalledWith(1, own);
+		expect(entries.every((entry) => entry.focusAfter === 'command')).toBe(true);
+		expect(entries[2].titleValues).toEqual({ folder: 'Work' });
 	});
 });

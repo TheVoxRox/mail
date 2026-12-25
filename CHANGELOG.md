@@ -21,6 +21,19 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Backend
 
+- Your own folders can be created, renamed and deleted in the app. It used to
+  send you to the provider's webmail for that. The menu "Akce se složkou" in the
+  mail pane, after the folders, makes a new folder and, for the folder you
+  have open, a new one inside it, another name, or deletes it; the command
+  palette offers the same. A renamed folder keeps its downloaded mail. Before
+  deleting, the app says how many messages go with the folder, and it deletes
+  nothing when the folder changed in the meantime, has folders inside it, or a
+  message is still being moved out of it. When the server had refused such moves, the
+  first delete is refused and says how many messages are still in the folder, in a
+  message that stays until you close it or delete the folder; the next one goes through once
+  they are back in the list. The system folders cannot be renamed or deleted, nor can a
+  folder that holds one be renamed (docs/DECISIONS.md, "The folders are changed from one menu in the
+  mail pane"; IMAP/SMTP audit 2.41, API surface audit 1.53) (#973).
 - Search finds a message by the name of its attachment, whether or not the
   message was ever opened. A search for `faktura.pdf` used to answer that no
   message matches while the message was there with the file listed. The words of
@@ -40,6 +53,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Frontend
 
+- A dialog that is saving stays open when Escape is pressed or the mouse is
+  clicked beside it. It used to close; when the server then refused, nothing said
+  so, and the same dialog did not open again until the page was reloaded. The
+  folder name dialog, the three contact label and merge dialogs and the update
+  prompt share the fix (#973).
 - New mail in a folder that was just emptied no longer leaves a screen reader
   nowhere. After the last message is deleted, focus is on the sentence that says
   the folder is empty. A message that then arrived replaced the sentence with the
@@ -49,6 +67,33 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The first folder renamed on a live Gmail account was reported as missing although Gmail
+  had renamed it: the account's other connection still listed the old name. The list of
+  folders now follows what the app itself has changed (IMAP/SMTP audit 2.42) (#1194).
+- The pass over the number in the refused delete of a folder: IMAP/SMTP audit 2.40 and
+  API surface audit 1.52. B1-31 is closed there. Two Low items recorded: the message
+  outlives the folder it speaks of, and it says that the next delete takes the messages
+  also while they are not back yet. Both reworded since (IMAP/SMTP audit 2.41) (#1194).
+- The pass over the third fix of B1-31 for the delete of a folder: IMAP/SMTP audit
+  2.38. No order of syncs, moves and restarts tried takes a folder before the app has
+  refused once. What is left is the text of that refusal, which speaks of one message
+  also when the server refused to move several. Fixed and confirmed since (IMAP/SMTP
+  audits 2.39 and 2.40) (#1194).
+- The pass over the second fix of B1-31 for the delete of a folder: IMAP/SMTP audit
+  2.36. Every way the pass before it found is closed. The finding stays open in a
+  narrower shape: a message whose move the server refused can come back to a page of the
+  list the user is not on, and then goes with the folder without a word. Fixed and
+  confirmed since (IMAP/SMTP audits 2.37 and 2.38) (#1194).
+- The pass over the fixes to the folder changes (#973): IMAP/SMTP audit 2.34 and API
+  surface audit 1.50. The rename beside a system folder (A11) is confirmed fixed. The loss
+  of a message whose move the server refused (B1-31, Medium) was reopened: a sync between
+  the refusal and the delete still let it go with the folder. Fixed since
+  (IMAP/SMTP audits 2.35 and 2.37) (#1194).
+- The independent pass over the folders the user creates, renames and deletes (#973):
+  IMAP/SMTP audit 2.32 and API surface audit 1.48. It found that a message whose
+  move the mail server refused is deleted for good with its folder (B1-31, Medium), and that a
+  rename takes a system folder below the folder along (A11, Low). Both were fixed after it
+  (#1194).
 - The independent pass over the search in attachment names, before its merge:
   IMAP/SMTP audit 2.27. Nothing blocks; two claims narrowed. Recorded as Low: a
   picture a user named `outlook-….png` was left out too, since narrowed to names
