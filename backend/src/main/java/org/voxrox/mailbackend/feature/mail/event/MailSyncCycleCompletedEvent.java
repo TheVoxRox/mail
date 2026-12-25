@@ -11,7 +11,8 @@ import java.time.Instant;
  * @param newMessagesCount
  *            messages that arrived for the user across the pass, zero included.
  *            Counts only folders that deliver new mail — a mirrored SENT or
- *            TRASH download is not new mail.
+ *            TRASH download is not new mail, nor is a message the user moved
+ *            into the folder.
  * @param allFoldersSynced
  *            whether every role-matched folder actually ran. When false the
  *            count is a floor, not a total: a folder skipped because its own

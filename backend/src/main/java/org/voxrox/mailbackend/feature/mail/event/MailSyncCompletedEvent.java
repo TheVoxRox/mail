@@ -14,8 +14,9 @@ import java.time.Instant;
  *            the part of {@code newMessagesCount} that is mail which has just
  *            arrived for the user: downloaded above the folder's existing
  *            mirror, into a folder whose role delivers new mail
- *            ({@code FolderRole.deliversNewMail}). Zero for a first sync, and
- *            what the client may announce outside the app.
+ *            ({@code FolderRole.deliversNewMail}), and not moved there by the
+ *            user in this app ({@code ExpectedArrivals}). Zero for a first
+ *            sync, and what the client may announce outside the app.
  * @param changedMessagesCount
  *            local rows the cycle changed without downloading them: flags set
  *            or cleared by another client, messages removed because the server

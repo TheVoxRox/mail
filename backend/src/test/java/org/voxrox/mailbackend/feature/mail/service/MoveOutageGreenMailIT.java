@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import jakarta.mail.Flags;
 import jakarta.mail.Folder;
@@ -25,6 +26,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.event.EventListener;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.data.domain.PageRequest;
@@ -40,6 +44,8 @@ import org.voxrox.mailbackend.feature.account.service.AccountService;
 import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
+import org.voxrox.mailbackend.feature.mail.event.MailSyncCompletedEvent;
+import org.voxrox.mailbackend.feature.mail.repository.ExpectedArrivalRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 
@@ -150,6 +156,33 @@ class MoveOutageGreenMailIT {
     private MessageService messageService;
     @Autowired
     private PendingServerMoveRepository pendingMoves;
+    @Autowired
+    private ExpectedArrivalRepository expectedArrivals;
+    @Autowired
+    private CompletedCycles completedCycles;
+
+    /** The completion events, recorded on the publishing thread. */
+    static final class CompletedCycles {
+        private final List<MailSyncCompletedEvent> events = new CopyOnWriteArrayList<>();
+
+        @EventListener
+        void record(MailSyncCompletedEvent event) {
+            events.add(event);
+        }
+
+        MailSyncCompletedEvent lastOfInbox(AccountEntity account) {
+            return events.stream().filter(e -> e.accountId().equals(account.getId()) && e.folderName().equals(INBOX))
+                    .reduce((_, later) -> later).orElseThrow();
+        }
+    }
+
+    @TestConfiguration
+    static class RecordCompletedCycles {
+        @Bean
+        CompletedCycles completedCycles() {
+            return new CompletedCycles();
+        }
+    }
 
     @BeforeEach
     void setUp() throws Exception {
@@ -324,7 +357,7 @@ class MoveOutageGreenMailIT {
         // The record of the move, then the move itself on the server, with nothing
         // here learning of it: the shape a MOVE whose answer was lost leaves.
         messageService.deleteByUser(row(account, INBOX, "moved").getStableId(), TRASH);
-        moveOnServer("lost", "moved", TRASH);
+        moveOnServer("lost", INBOX, "moved", TRASH);
 
         assertThat(pass(account)).as("error after the next pass").isNull();
 
@@ -352,6 +385,102 @@ class MoveOutageGreenMailIT {
         assertThat(waitingMoves(account)).as("moves waiting after the write").isEmpty();
         assertThat(pass(account)).as("error after the next pass").isNull();
         assertThat(subjectsHere(account, INBOX)).as("local inbox after the next pass").containsExactly("older");
+    }
+
+    /*
+     * A message moved into the inbox gets a new UID there and is downloaded like
+     * any new one, and the app announced it to the user who had just put it back
+     * (heard with NVDA on 2026-12-25). The mail that comes at the same moment is
+     * what shows that only the moved messages are left out.
+     */
+    @Test
+    @DisplayName("Messages the user moves back to the inbox have not arrived; one that came meanwhile has")
+    void messagesMovedBackHaveNotArrived() throws Exception {
+        AccountEntity account = accountWithMessages("back", "older", "first", "second");
+        moveToTrashAndMirror(account, "first", "second");
+
+        mailFacade.moveToFolder(row(account, TRASH, "first").getStableId(), INBOX);
+        mailFacade.moveToFolder(row(account, TRASH, "second").getStableId(), INBOX);
+        deliver("back", "from someone else");
+        assertThat(pass(account)).as("error after the next pass").isNull();
+
+        assertThat(subjectsHere(account, INBOX)).containsExactlyInAnyOrder("older", "first", "second",
+                "from someone else");
+        assertInboxCycle(account, 3, 1);
+        assertThat(expectedArrivals.findOfFolder(account.getId(), INBOX)).as("notes left").isEmpty();
+    }
+
+    @Test
+    @DisplayName("A message another client moves to the inbox has arrived, read or not")
+    void aMessageMovedByAnotherClientHasArrived() throws Exception {
+        AccountEntity account = accountWithMessages("elsewhere", "older", "moved");
+        mailFacade.updateMessageFlag(row(account, INBOX, "moved").getStableId(), MessageFlag.SEEN, true);
+        moveToTrashAndMirror(account, "moved");
+
+        moveOnServer("elsewhere", TRASH, "moved", INBOX);
+        assertThat(pass(account)).as("error after the next pass").isNull();
+
+        assertThat(row(account, INBOX, "moved").isSeen()).as("read").isTrue();
+        assertInboxCycle(account, 1, 1);
+    }
+
+    @Test
+    @DisplayName("A message moved back during an outage has not arrived once the next pass carries the move out")
+    void aMessageMovedBackDuringOutageHasNotArrived() throws Exception {
+        AccountEntity account = accountWithMessages("backoutage", "older", "moved");
+        moveToTrashAndMirror(account, "moved");
+        String stableId = row(account, TRASH, "moved").getStableId();
+        // The folder list is cached now, so the move below needs no server.
+        mailFacade.getFolders(account.getId());
+
+        proxy.dropConnections();
+        proxy.refuse();
+        mailFacade.moveToFolder(stableId, INBOX);
+        assertThat(waitingMoves(account)).as("moves waiting after the failed write").hasSize(1);
+        proxy.restore();
+        assertThat(pass(account)).as("error after the pass that followed the outage").isNull();
+
+        assertInboxCycle(account, 1, 0);
+        assertThat(expectedArrivals.findOfFolder(account.getId(), INBOX)).as("notes left").isEmpty();
+    }
+
+    /*
+     * The inbox alone is synced, as when the IDLE watch asks for it, so nothing has
+     * yet found out that the move whose answer was lost was made.
+     */
+    @Test
+    @DisplayName("A message moved back has not arrived although the answer to its move was lost")
+    void aMessageMovedBackWhoseAnswerWasLostHasNotArrived() throws Exception {
+        AccountEntity account = accountWithMessages("backlost", "older", "moved");
+        moveToTrashAndMirror(account, "moved");
+
+        messageService.deleteByUser(row(account, TRASH, "moved").getStableId(), INBOX);
+        moveOnServer("backlost", TRASH, "moved", INBOX);
+        assertThat(mailSyncService.performFullSyncCycle(account, INBOX)).isTrue();
+
+        assertThat(waitingMoves(account)).as("the move still waits").hasSize(1);
+        assertInboxCycle(account, 1, 0);
+        assertThat(expectedArrivals.findOfFolder(account.getId(), INBOX)).as("notes left").isEmpty();
+    }
+
+    private void moveToTrashAndMirror(AccountEntity account, String... subjects) {
+        for (String subject : subjects) {
+            mailFacade.moveToTrash(row(account, INBOX, subject).getStableId());
+        }
+        assertThat(pass(account)).as("error after the pass that mirrors the trash").isNull();
+        assertThat(subjectsHere(account, TRASH)).as("local trash").containsExactlyInAnyOrder(subjects);
+    }
+
+    private void assertInboxCycle(AccountEntity account, int downloaded, int arrived) {
+        MailSyncCompletedEvent cycle = completedCycles.lastOfInbox(account);
+        assertThat(cycle.newMessagesCount()).as("downloaded").isEqualTo(downloaded);
+        assertThat(cycle.arrivedMessagesCount()).as("arrived").isEqualTo(arrived);
+    }
+
+    private static void deliver(String login, String subject) {
+        String email = login + "@greenmail.local";
+        greenMail.getUserManager().getUserByEmail(email).deliver(GreenMailUtil.createTextEmail(email,
+                "sender@example.com", subject, "body of " + subject, greenMail.getImaps().getServerSetup()));
     }
 
     /**
@@ -471,19 +600,20 @@ class MoveOutageGreenMailIT {
     }
 
     /** Another client moves the message, by IMAP MOVE, as this one would have. */
-    private static void moveOnServer(String login, String subject, String targetFolder) throws Exception {
+    private static void moveOnServer(String login, String sourceFolder, String subject, String targetFolder)
+            throws Exception {
         Store store = secondClient(login);
         try {
-            IMAPFolder inbox = (IMAPFolder) store.getFolder(INBOX);
-            inbox.open(Folder.READ_WRITE);
+            IMAPFolder source = (IMAPFolder) store.getFolder(sourceFolder);
+            source.open(Folder.READ_WRITE);
             try {
-                for (Message message : inbox.getMessages()) {
+                for (Message message : source.getMessages()) {
                     if (subject.equals(message.getSubject())) {
-                        inbox.moveMessages(new Message[]{message}, store.getFolder(targetFolder));
+                        source.moveMessages(new Message[]{message}, store.getFolder(targetFolder));
                     }
                 }
             } finally {
-                inbox.close(false);
+                source.close(false);
             }
         } finally {
             store.close();

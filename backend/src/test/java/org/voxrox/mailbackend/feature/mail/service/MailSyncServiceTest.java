@@ -113,6 +113,8 @@ class MailSyncServiceTest {
     private SyncCrashGuard crashGuard;
     @Mock
     private ImapActionService imapActionService;
+    @Mock
+    private ExpectedArrivals expectedArrivals;
 
     private MailSyncService service;
 
@@ -125,7 +127,7 @@ class MailSyncServiceTest {
     void setUp() {
         service = new MailSyncService(imapFolderService, messageRepository, syncStateService, lockManager,
                 maintenanceService, transactionTemplate, mailProps, eventPublisher, messageDownloader, flagSyncService,
-                mailMetrics, accountRepository, folderCountCache, crashGuard, imapActionService);
+                mailMetrics, accountRepository, folderCountCache, crashGuard, imapActionService, expectedArrivals);
 
         account = new AccountEntity();
         account.setId(ACCOUNT_ID);
@@ -2075,6 +2077,41 @@ class MailSyncServiceTest {
 
             assertThat(event.newMessagesCount()).isEqualTo(3);
             assertThat(event.arrivedMessagesCount()).isEqualTo(3);
+        }
+
+        @Test
+        @DisplayName("What the user moved into the inbox reloads the list but has not arrived")
+        void mailTheUserMovedHereHasNotArrived() throws Exception {
+            when(expectedArrivals.countDownloaded(ACCOUNT_ID, "INBOX", MIRRORED_UP_TO)).thenReturn(2);
+
+            MailSyncCompletedEvent event = runCycle(state("INBOX", FolderRole.INBOX, MIRRORED_UP_TO), FolderRole.INBOX,
+                    3, 0);
+
+            assertThat(event.newMessagesCount()).isEqualTo(3);
+            assertThat(event.arrivedMessagesCount()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("Nor does the pass a user waits for count it as new")
+        void thePassDoesNotCountWhatTheUserMovedHere() throws Exception {
+            FolderSyncStateEntity inbox = state("INBOX", FolderRole.INBOX, MIRRORED_UP_TO);
+            when(lockManager.tryLock(ACCOUNT_ID, true)).thenReturn(true);
+            when(lockManager.unlock(ACCOUNT_ID)).thenReturn(true);
+            when(imapFolderService.getFolders(ACCOUNT_ID))
+                    .thenReturn(List.of(new FolderResponse("INBOX", "INBOX", 0, FolderRole.INBOX, null)));
+            stubExecuteInFolderRunCallback(mock(Folder.class));
+            stubTransactionTemplateExecuteRunCallback();
+            when(syncStateService.getOrCreateState(ACCOUNT_ID, "INBOX", FolderRole.INBOX)).thenReturn(inbox);
+            when(flagSyncService.handleUidValidity(any())).thenReturn(true);
+            when(messageDownloader.syncNewMessages(any())).thenReturn(1);
+            when(expectedArrivals.countDownloaded(ACCOUNT_ID, "INBOX", MIRRORED_UP_TO)).thenReturn(1);
+
+            service.syncAllFolders(account, SyncTrigger.MANUAL);
+
+            ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+            verify(eventPublisher, org.mockito.Mockito.atLeastOnce()).publishEvent(events.capture());
+            assertThat(events.getAllValues()).filteredOn(MailSyncCycleCompletedEvent.class::isInstance).singleElement()
+                    .extracting(event -> ((MailSyncCycleCompletedEvent) event).newMessagesCount()).isEqualTo(0);
         }
 
         @Test

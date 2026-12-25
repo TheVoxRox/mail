@@ -1663,7 +1663,7 @@ export interface components {
 			allFoldersSynced?: boolean;
 			/**
 			 * Format: int32
-			 * @description Messages that arrived for the user across the pass, zero included. Mirrored downloads into Sent, Drafts, Junk and Trash are not counted — they are not new mail.
+			 * @description Messages that arrived for the user across the pass, zero included. Mirrored downloads into Sent, Drafts, Junk and Trash are not counted, nor are messages the user moved into the folder in this app — they are not new mail.
 			 */
 			newMessagesCount?: number;
 			/** Format: date-time */
@@ -1675,7 +1675,7 @@ export interface components {
 			accountId?: number;
 			/**
 			 * Format: int32
-			 * @description The part of newMessagesCount that has just arrived for the user: downloaded above the folder's existing mirror into Inbox or Newsletters. Zero for a first sync; what may be announced outside the app.
+			 * @description The part of newMessagesCount that has just arrived for the user: downloaded above the folder's existing mirror into Inbox or Newsletters, and not moved there by the user in this app. Zero for a first sync; what may be announced outside the app.
 			 */
 			arrivedMessagesCount?: number;
 			folderName?: string;

@@ -20,7 +20,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * pass runs every five minutes and would otherwise announce itself that often.
  */
 public record SyncCycleNotification(String type, Long accountId,
-        @Schema(description = "Messages that arrived for the user across the pass, zero included. Mirrored downloads into Sent, Drafts, Junk and Trash are not counted — they are not new mail.") int newMessagesCount,
+        @Schema(description = "Messages that arrived for the user across the pass, zero included. Mirrored downloads into Sent, Drafts, Junk and Trash are not counted, nor are messages the user moved into the folder in this app — they are not new mail.") int newMessagesCount,
         @Schema(description = "Whether every role-matched folder actually ran. When false the count is a floor, not a total, and a zero must not be reported to the user as \"nothing arrived\".") boolean allFoldersSynced,
         Instant timestamp) implements SseEvent {
 

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -28,12 +29,15 @@ import org.springframework.test.context.jdbc.Sql.ExecutionPhase;
 import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.account.entity.MailServerConfig;
 import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
+import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
 import org.voxrox.mailbackend.feature.mail.dto.MailSummaryResponse;
 import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
 import org.voxrox.mailbackend.feature.mail.entity.AttachmentEntity;
+import org.voxrox.mailbackend.feature.mail.entity.FolderSyncStateEntity;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.entity.PendingFlagWriteEntity;
 import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
+import org.voxrox.mailbackend.feature.mail.service.ExpectedArrivals;
 import org.voxrox.mailbackend.feature.mail.service.MessageService;
 
 /**
@@ -80,6 +84,10 @@ class MessageRepositoryIT {
     private PendingFlagWriteRepository pendingFlagWrites;
     @Autowired
     private PendingServerMoveRepository pendingMoves;
+    @Autowired
+    private ExpectedArrivalRepository expectedArrivals;
+    @Autowired
+    private FolderSyncStateRepository syncStates;
 
     @Test
     @DisplayName("In-Reply-To match finds a genuine late-arriving-parent orphan (the root-only query missed it)")
@@ -307,8 +315,9 @@ class MessageRepositoryIT {
     }
 
     private List<Long> searchIds(AccountEntity account, String query) {
-        return new MessageService(messageRepository, pendingFlagWrites, pendingMoves)
-                .search(account.getId(), query, 0, 10).map(MailSummaryResponse::id).getContent();
+        return new MessageService(messageRepository, pendingFlagWrites, pendingMoves,
+                new ExpectedArrivals(expectedArrivals, messageRepository)).search(account.getId(), query, 0, 10)
+                .map(MailSummaryResponse::id).getContent();
     }
 
     private MessageEntity withAttachment(AccountEntity account, long uid, String fileName, String contentType) {
@@ -869,6 +878,58 @@ class MessageRepositoryIT {
             assertThat(move.waitingFlag(MessageFlag.SEEN)).isTrue();
             assertThat(move.waitingFlag(MessageFlag.FLAGGED)).isNull();
         });
+    }
+
+    @Test
+    @DisplayName("A move into the inbox is noted by its Message-ID, a move into a folder that announces nothing is not")
+    void aMoveIntoAnAnnouncedFolderIsNoted() {
+        AccountEntity account = newAccount("expected@example.com");
+        syncStates.saveAndFlush(new FolderSyncStateEntity(account, "Inbox", FolderRole.INBOX));
+        syncStates.saveAndFlush(new FolderSyncStateEntity(account, "Archive", FolderRole.USER));
+        MessageEntity back = newMessage(account, 7L, "<ex1@example.com>", null, "T-ex1", "<ex1@example.com>");
+        MessageEntity archived = newMessage(account, 8L, "<ex2@example.com>", null, "T-ex2", "<ex2@example.com>");
+        MessageEntity nameless = newMessage(account, 9L, null, null, "T-ex3", null);
+        Set<String> roles = Set.of("INBOX", "NEWSLETTERS");
+
+        pendingMoves.recordMove(back.getStableId(), "Inbox");
+        pendingMoves.recordMove(archived.getStableId(), "Archive");
+        pendingMoves.recordMove(nameless.getStableId(), "Inbox");
+        assertThat(expectedArrivals.recordMovedIn(back.getStableId(), roles)).isOne();
+        assertThat(expectedArrivals.recordMovedIn(archived.getStableId(), roles)).as("no new mail there").isZero();
+        assertThat(expectedArrivals.recordMovedIn(nameless.getStableId(), roles)).as("no Message-ID").isZero();
+        // Recorded again, as after a refused move that brought the message back.
+        assertThat(expectedArrivals.recordMovedIn(back.getStableId(), roles)).isOne();
+        entityManager.clear();
+
+        Long moveId = pendingMoves.findWaitingOfUid(account.getId(), "INBOX", 7L).getFirst().getId();
+        assertThat(expectedArrivals.findOfFolder(account.getId(), "Inbox")).singleElement().satisfies(arrival -> {
+            assertThat(arrival.getMoveId()).isEqualTo(moveId);
+            assertThat(arrival.getMessageId()).isEqualTo("<ex1@example.com>");
+        });
+        assertThat(expectedArrivals.findStillWaiting(account.getId(), "Inbox")).containsExactly(moveId);
+
+        pendingMoves.markRefused(moveId);
+        assertThat(expectedArrivals.findStillWaiting(account.getId(), "Inbox")).as("refused").isEmpty();
+        pendingMoves.settle(moveId);
+        assertThat(expectedArrivals.findStillWaiting(account.getId(), "Inbox")).as("carried out").isEmpty();
+        assertThat(expectedArrivals.findOfFolder(account.getId(), "Inbox")).as("outlives the move").hasSize(1);
+
+        assertThat(expectedArrivals.deleteMoves(List.of(moveId))).isOne();
+        assertThat(expectedArrivals.findOfFolder(account.getId(), "Inbox")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Message-IDs are looked for above the UID only, one entry per message")
+    void messageIdsAboveAUid() {
+        AccountEntity account = newAccount("ids-above@example.com");
+        newMessage(account, 7L, "<ab1@example.com>", null, "T-ab1", "<ab1@example.com>");
+        newMessage(account, 8L, "<ab1@example.com>", null, "T-ab1", "<ab1@example.com>");
+        newMessage(account, 9L, "<ab1@example.com>", null, "T-ab1", "<ab1@example.com>");
+        newMessage(account, 10L, "<ab2@example.com>", null, "T-ab2", "<ab2@example.com>");
+
+        assertThat(messageRepository.findMessageIdsAbove(account.getId(), "INBOX", 7L,
+                List.of("<ab1@example.com>", "<ab3@example.com>")))
+                .containsExactly("<ab1@example.com>", "<ab1@example.com>");
     }
 
     @Test
