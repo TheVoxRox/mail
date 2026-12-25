@@ -47,38 +47,5 @@
     "",
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
-  ],
-  "docs/IMAP_SMTP_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "77bda1a40df5c3518c62cc40bc0b813f5f8bf788"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-25",
-        "note": "Two Low items of 2.43 on what follows a folder change (#973). MailContentService and AttachmentService take their lane from FolderListCache.laneToRead: the background one for a folder made or renamed here within two minutes, the interactive one for every other. FolderManagementService tells the cache of a create and a rename before the listing after it, and ImapFolderService.listChanged answers with the folder as it is known when that listing fails or lacks it. The commands sent to the server are the same. No other class under the path changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.44)."
-      }
-    ]
-  },
-  "docs/API_SURFACE_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/AttachmentService.java": "7137b7ed9de049499fdef0563a03bc29fa8050fd"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-25",
-        "note": "AttachmentService asks FolderListCache.laneToRead which of the account's two connections downloads the attachment (#973). The lookup of the message, the part path, the temp file and its cleanup are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (1.55)."
-      }
-    ]
-  },
-  "docs/CONTENT_RENDERING_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "09265ee55f4cbb949252ce2136de3fa05bc229bb"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-25",
-        "note": "MailContentService asks FolderListCache.laneToRead which of the account's two connections fetches the body (#973). The extraction, the sanitizing, the placeholders and the stored copy are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.24)."
-      }
-    ]
-  }
+  ]
 }

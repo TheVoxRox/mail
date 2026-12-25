@@ -37,8 +37,11 @@ one of these, re-read its row first.
      (`FolderListCache.laneToRead`). Gmail shows a change at once only to the
      connection that made it, so INTERACTIVE would not find the folder, or
      would find another one that had the name before. They wait behind a
-     running cycle. The count behind "page X of Y" stays on INTERACTIVE: when
-     it fails, the local count stands in.
+     running cycle. The lane is that connection only until it is replaced
+     (`removeConnection`, a connection the server closed): a new one may be
+     behind too. The count behind "page X of Y" stays on INTERACTIVE: when
+     it fails, the local count stands in, and when that connection still knows
+     another folder by the name, it counts that one.
    - **A second connection can be refused** (providers cap simultaneous
      sessions). `ImapConnectionManager` then re-runs the action on BACKGROUND —
      after releasing the interactive lock, never while holding it — and skips

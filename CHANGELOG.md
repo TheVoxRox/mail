@@ -74,6 +74,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over #1212 on `main`: IMAP/SMTP audit 2.45, API surface audit 1.56 and
+  content rendering audit 2.25. Both fixes hold, and the three audits hold for `main` with no
+  acknowledged drift. One finding on older code, B1-33 (Low, open): a message opened while
+  the user renames its folder and gives the old name to another one can keep the text of a
+  message from that other folder. Smaller items, none of which loses mail, are recorded with
+  it (#1215).
 - The 2026-12-25 release sheet records the update of the desktop's installation from
   0.2.3-beta.2 to 0.2.3 through the updater (#1214).
 - Two gaps after a folder change are closed (#973): on Gmail a message that was not
