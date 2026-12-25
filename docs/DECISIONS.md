@@ -583,23 +583,22 @@ folders it is for.
 
 ### The folders are changed from one menu in the mail pane
 
-**Proposed 2026-12-23** (#973). The maintainer decided on 2026-12-25 that a delete is for
-good, that a folder with subfolders is refused, that a new folder has no shortcut yet, and, after
-hearing it with NVDA, that focus goes back to the menu after a new folder. Where the menu
-stands waits for the end of the listen.
-
-"Akce se složkou"
-stands in the mail pane between the search and the folders
+**Proposed 2026-12-23, decided 2026-12-25** (#973) by the maintainer, after hearing it
+with NVDA on Gmail, Seznam and Outlook.com. "Akce se složkou" stands in the mail pane
+after the folders, ahead of the Sync button
 ([FolderActionsMenu.svelte](../frontend/src/lib/components/sidebar/FolderActionsMenu.svelte)).
 It makes a new folder, and for the folder on screen a new one inside it, another
 name, and deletes it. Each item names its folder. The palette has the same four.
 
+- **After the folders**, not between them and the search, where it was proposed: Tab goes
+  from the search straight to the folders, which are used far more often.
 - **Not in the list's toolbar.** An empty folder shows no list and so no
   toolbar, and a new folder is empty.
 - **Not a menu on each folder**, which would double the pane's Tab stops. A
   context menu on the folder's link is left for later.
 - **Only the user's own folders** are renamed and deleted. A folder with a role,
-  and Gmail's All Mail, Starred and Important, are refused.
+  and Gmail's All Mail, Starred and Important, are refused. The menu offers it for those
+  three all the same, since they look like the user's own there; the refusal is enough.
 - **A folder with subfolders is not deleted.** Servers differ on what happens to
   them, so the user deletes them first.
 - **A refused move stops the delete once.** Nothing says so when the server refuses

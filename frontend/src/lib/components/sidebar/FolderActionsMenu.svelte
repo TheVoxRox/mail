@@ -2,7 +2,7 @@
 	/**
 	 * What can be done with the folders of the account (#973): a new one, and
 	 * for the folder on screen a new one inside it, another name, and deleting
-	 * it. One menu for the whole pane, ahead of the folders, rather than one per
+	 * it. One menu for the whole pane, after the folders, rather than one per
 	 * folder, which would double the pane's Tab stops. It is here and not in the
 	 * list's toolbar because an empty folder has no list, and a new folder is
 	 * empty.
@@ -48,7 +48,7 @@
 			<Button
 				{...props}
 				variant="ghost"
-				size="sm"
+				size="lg"
 				class="w-full justify-start data-[state=open]:bg-muted"
 				aria-disabled={$deletingFolder ? 'true' : undefined}
 				aria-busy={$deletingFolder ? 'true' : undefined}

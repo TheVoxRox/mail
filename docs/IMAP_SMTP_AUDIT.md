@@ -7881,8 +7881,11 @@ is counted and what counts as told are unchanged.
   `ImapFolderServiceTest.followsARenameTheOtherConnectionIsBehind`,
   `FolderListCacheTest` and `FolderManagementServiceTest.asksTheConnectionThatMadeTheChange`;
   the first two fail without the correction, the last with a create on the other
-  connection (run). No STRIDE row moves, anchor unchanged, the drift acknowledged. Waits
-  for its pass. Verdict: **PASS, two findings accepted**.
+  connection (run). **Seen on live accounts** the same day, by the maintainer: a rename on
+  Gmail with this fix, and create, rename and delete on Gmail, Seznam and Outlook.com. A
+  message outlived its folder on Gmail; on Outlook.com neither the folder nor the message
+  was in the trash afterwards. No STRIDE row moves, anchor unchanged, the drift
+  acknowledged. Waits for its pass. Verdict: **PASS, two findings accepted**.
 
 - **2.41** (2026-12-24) — **the refused delete of a folder reworded** (§4ah), by the author
   of the change, for the two items of 2.40: it names the folder, goes with it, and promises

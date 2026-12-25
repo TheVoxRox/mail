@@ -134,14 +134,18 @@
 		<div class="mt-3">
 			<SearchBar />
 		</div>
-		<!-- Ahead of the folders and outside their <nav>, which holds links only. -->
-		<div class="mt-2">
-			<FolderActionsMenu accountId={$activeAccount.id} current={$folders.find(isActive)} />
-		</div>
 	{/if}
 {/snippet}
 
 {#snippet footer()}
+	<!--
+		After the folders, and outside their <nav>, which holds links only: the
+		maintainer's choice, so that Tab goes from the search straight to them.
+	-->
+	{#if $activeAccount}
+		<FolderActionsMenu accountId={$activeAccount.id} current={$folders.find(isActive)} />
+	{/if}
+
 	<!--
 		A standing sync failure has to be visible where the user notices the
 		symptom — mail not arriving — not only in Settings → Accounts. It sits next

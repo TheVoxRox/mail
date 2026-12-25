@@ -44,6 +44,20 @@ async function holdRename(page: Page): Promise<() => Promise<void>> {
 }
 
 test.describe('Zakládání, přejmenování a mazání složek', () => {
+	test('nabídka stojí za složkami, před synchronizací, a otevře se celá v okně', async ({
+		page
+	}) => {
+		await openApp(page, '/mail/1/INBOX');
+		await folders(page).getByRole('link').last().press('Tab');
+		await expect(menuButton(page)).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(pane(page).getByRole('button', { name: 'Synchronizovat' })).toBeFocused();
+
+		await menuButton(page).press('Enter');
+		await expect(page.getByRole('menuitem').first()).toBeFocused();
+		await expect(page.getByRole('menu', { name: 'Akce se složkou' })).toBeInViewport({ ratio: 1 });
+	});
+
 	test('nabídka v systémové složce jen zakládá, ve vlastní i přejmenuje a smaže', async ({
 		page
 	}) => {
