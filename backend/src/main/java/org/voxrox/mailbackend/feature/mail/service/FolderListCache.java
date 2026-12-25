@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.voxrox.mailbackend.feature.mail.dto.FolderResponse;
+import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
 
 /**
  * In-memory TTL cache of the folder list (structure + unread counts) per
@@ -124,6 +125,18 @@ public class FolderListCache {
     public boolean isChangedLately(long accountId) {
         Instant now = clock.instant();
         return changes.getOrDefault(accountId, Map.of()).values().stream().anyMatch(change -> !isOver(change, now));
+    }
+
+    /**
+     * The lane to read a message of the folder on while the user waits. A folder
+     * made or renamed here lately is read over the connection that changed it: the
+     * other one may not know the name yet, or still know another folder by it,
+     * whose message with the same UID would then be shown and stored as this one's.
+     * So it is not tried first. The price is a wait behind a running sync.
+     */
+    Lane laneToRead(long accountId, String folderRef) {
+        Change change = changes.getOrDefault(accountId, Map.of()).get(folderRef);
+        return change == null || isOver(change, clock.instant()) ? Lane.INTERACTIVE : Lane.BACKGROUND;
     }
 
     private List<FolderResponse> corrected(long accountId, List<FolderResponse> listed) {

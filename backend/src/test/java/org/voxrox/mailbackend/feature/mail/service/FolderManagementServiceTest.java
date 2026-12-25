@@ -160,17 +160,68 @@ class FolderManagementServiceTest {
                 .thenReturn(List.of(new FolderResponse(WORK, WORK, 0, FolderRole.USER),
                         new FolderResponse("2026", "Work/2026", 0, FolderRole.USER, WORK),
                         new FolderResponse("Workshop", "Workshop", 0, FolderRole.USER)));
-        when(imapFolderService.listChanged(eq(ACCOUNT), eq(store), eq("Job"), any(), any()))
-                .thenReturn(new FolderResponse("Job", "Job", 0, FolderRole.USER));
+        when(imapFolderService.listChanged(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(2));
 
         assertThat(service.rename(ACCOUNT, new RenameFolderRequest(WORK, "Job")).folderRef()).isEqualTo("Job");
 
         InOrder order = inOrder(protocol, mirror);
         order.verify(protocol).rename(WORK, "Job");
         order.verify(mirror).rename(ACCOUNT, Map.of(WORK, "Job", "Work/2026", "Job/2026"));
-        verify(imapFolderService).listChanged(eq(ACCOUNT), eq(store), eq("Job"),
-                argThat(gone -> Set.copyOf(gone).equals(Set.of(WORK, "Work/2026"))),
+        verify(imapFolderService).listChanged(eq(ACCOUNT), eq(store), any(),
                 argThat(present -> Set.copyOf(present).equals(Set.of("Job", "Job/2026"))));
+    }
+
+    /*
+     * The listing after the change is another request to the server and can fail
+     * alone; ImapFolderService.listChanged then answers with what it was given.
+     */
+    @Test
+    @DisplayName("The folder list follows a change the server carried out before anything after it can fail")
+    void theListFollowsAChangeAtOnce() throws Exception {
+        List<FolderResponse> behind = List.of(new FolderResponse(WORK, WORK, 2, FolderRole.USER),
+                new FolderResponse("2026", "Work/2026", 1, FolderRole.USER, WORK));
+        when(imapFolderService.getFolders(ACCOUNT)).thenReturn(behind);
+        when(imapFolderService.listChanged(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(2));
+        when(store.getPersonalNamespaces()).thenReturn(new Folder[]{folder});
+        when(folder.getFullName()).thenReturn("");
+        when(folder.getType()).thenReturn(Folder.HOLDS_FOLDERS);
+
+        assertThat(service.create(ACCOUNT, new CreateFolderRequest("New", null)))
+                .isEqualTo(new FolderResponse("New", "New", 0, FolderRole.USER));
+        assertThat(service.create(ACCOUNT, new CreateFolderRequest("Below", WORK)))
+                .isEqualTo(new FolderResponse("Below", "Work/Below", 0, FolderRole.USER, WORK));
+        assertThat(service.rename(ACCOUNT, new RenameFolderRequest(WORK, "Job")))
+                .isEqualTo(new FolderResponse("Job", "Job", 2, FolderRole.USER));
+
+        assertThat(folderListCache.put(ACCOUNT, behind)).containsExactlyInAnyOrder(
+                new FolderResponse("New", "New", 0, FolderRole.USER),
+                new FolderResponse("Below", "Work/Below", 0, FolderRole.USER, WORK),
+                new FolderResponse("Job", "Job", 2, FolderRole.USER),
+                new FolderResponse("2026", "Job/2026", 1, FolderRole.USER, "Job"));
+    }
+
+    @Test
+    @DisplayName("A rename the server carried out is known also when the local copy could not follow")
+    void theListFollowsARenameTheCopyDidNot() throws Exception {
+        doThrow(new IllegalStateException("database")).when(mirror).rename(any(), any());
+
+        assertThatThrownBy(() -> service.rename(ACCOUNT, new RenameFolderRequest(WORK, "Job")))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(folderListCache.put(ACCOUNT, List.of(new FolderResponse(WORK, WORK, 0, FolderRole.USER))))
+                .extracting(FolderResponse::folderRef).containsExactlyInAnyOrder("Job", "Job/2026");
+    }
+
+    @Test
+    @DisplayName("A connection lost under the subscribing does not fail a folder that was made")
+    void subscribingCannotFailAChange() throws Exception {
+        when(store.getPersonalNamespaces()).thenReturn(new Folder[]{folder});
+        when(folder.getFullName()).thenReturn("");
+        when(store.getFolder("New")).thenReturn(folder).thenThrow(new IllegalStateException("Not connected"));
+        when(imapFolderService.listChanged(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(2));
+
+        assertThat(service.create(ACCOUNT, new CreateFolderRequest("New", null)).folderRef()).isEqualTo("New");
+        verify(protocol).create("New");
     }
 
     @Test
@@ -180,8 +231,7 @@ class FolderManagementServiceTest {
         verify(connectionManager).executeWithLock(eq(ACCOUNT), eq(Lane.INTERACTIVE), any());
 
         when(folder.exists()).thenReturn(false);
-        when(imapFolderService.listChanged(eq(ACCOUNT), any(), any(), any(), any()))
-                .thenReturn(new FolderResponse("Job", "Job", 0, FolderRole.USER));
+        when(imapFolderService.listChanged(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(2));
         when(store.getPersonalNamespaces()).thenReturn(new Folder[]{folder});
         service.create(ACCOUNT, new CreateFolderRequest("Job", null));
         when(folder.exists()).thenReturn(true);
@@ -191,7 +241,8 @@ class FolderManagementServiceTest {
 
         verify(connectionManager).executeWithLock(eq(ACCOUNT), eq(Lane.INTERACTIVE), any());
         assertThat(folderListCache.put(ACCOUNT, List.of(new FolderResponse(WORK, WORK, 0, FolderRole.USER))))
-                .as("a listing that still has the deleted folder").isEmpty();
+                .as("a listing that still has the deleted folder").extracting(FolderResponse::folderRef)
+                .doesNotContain(WORK);
     }
 
     @Test

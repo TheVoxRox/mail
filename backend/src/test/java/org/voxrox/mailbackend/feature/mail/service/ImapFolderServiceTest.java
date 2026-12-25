@@ -127,11 +127,28 @@ class ImapFolderServiceTest {
             // As Gmail did on 2026-12-25: a LIST over the other connection, a moment later.
             mockFolderListing(folder("Work", "Work", 0));
 
-            assertThat(service.listChanged(ACCOUNT_ID, changed, "Job", List.of("Work"), List.of("Job")).folderRef())
-                    .isEqualTo("Job");
+            FolderResponse known = new FolderResponse("Job", "Job", 0, FolderRole.USER);
+            folderListCache.changed(ACCOUNT_ID, List.of("Work"), List.of(known));
+            assertThat(service.listChanged(ACCOUNT_ID, changed, known, List.of("Job")).folderRef()).isEqualTo("Job");
             folderListCache.invalidate(ACCOUNT_ID);
 
             assertThat(service.getFolders(ACCOUNT_ID)).extracting(FolderResponse::folderRef).containsExactly("Job");
+        }
+
+        @Test
+        @DisplayName("A changed folder is answered as it is known when the listing after the change fails or lacks it")
+        void answersAChangeWhoseListingFails() throws Exception {
+            FolderResponse known = new FolderResponse("Job", "Job", 4, FolderRole.USER);
+            Folder root = mock(Folder.class);
+            when(root.list("*")).thenThrow(new MessagingException("connection gone")).thenReturn(new Folder[0]);
+            Store store = mock(Store.class);
+            // The second is what IMAPStore answers once it knows the connection is gone.
+            when(store.getDefaultFolder()).thenReturn(root).thenThrow(new IllegalStateException("Not connected"))
+                    .thenReturn(root);
+
+            for (String listing : List.of("fails", "not connected", "lacks it")) {
+                assertThat(service.listChanged(ACCOUNT_ID, store, known, List.of("Job"))).as(listing).isEqualTo(known);
+            }
         }
 
         @Test

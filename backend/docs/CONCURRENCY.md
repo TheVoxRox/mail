@@ -30,6 +30,15 @@ one of these, re-read its row first.
      `(account, folder, uid)` insert from the v0.1.0 smoke (bug F). That is why
      `MailSyncService.fetchServerCountAndEnsurePageLocally` is split — count
      interactive, download background.
+   - **A folder change is the exception a user waits for on BACKGROUND**
+     (#973): making, renaming and deleting a folder, the listing after it, and
+     for two minutes the question before a delete and the messages and
+     attachments of a folder just made or renamed
+     (`FolderListCache.laneToRead`). Gmail shows a change at once only to the
+     connection that made it, so INTERACTIVE would not find the folder, or
+     would find another one that had the name before. They wait behind a
+     running cycle. The count behind "page X of Y" stays on INTERACTIVE: when
+     it fails, the local count stands in.
    - **A second connection can be refused** (providers cap simultaneous
      sessions). `ImapConnectionManager` then re-runs the action on BACKGROUND —
      after releasing the interactive lock, never while holding it — and skips

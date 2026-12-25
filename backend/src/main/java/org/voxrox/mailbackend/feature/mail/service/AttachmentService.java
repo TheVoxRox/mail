@@ -42,12 +42,14 @@ public class AttachmentService {
 
     private final ImapFolderExecutor folderExecutor;
     private final MessageRepository messageRepository;
+    private final FolderListCache folderListCache;
     private final Path privateTempDir;
 
     public AttachmentService(ImapFolderExecutor folderExecutor, MessageRepository messageRepository,
-            StorageProperties storageProperties) {
+            FolderListCache folderListCache, StorageProperties storageProperties) {
         this.folderExecutor = folderExecutor;
         this.messageRepository = messageRepository;
+        this.folderListCache = folderListCache;
         // Directory is guaranteed to exist — created by StorageContextInitializer at
         // startup
         this.privateTempDir = storageProperties.getTmpPath();
@@ -102,10 +104,11 @@ public class AttachmentService {
     }
 
     private Path downloadToTempFile(MessageEntity entity, String partPath, String stableId) {
+        Lane lane = folderListCache.laneToRead(entity.getAccount().getId(), entity.getFolderName());
         // The action either returns a written temp file or throws — it never
         // yields null, so the nullable executor result can be required here.
-        return java.util.Objects.requireNonNull(folderExecutor.executeReadOnly(entity.getAccount().getId(),
-                Lane.INTERACTIVE, entity.getFolderName(), (_, uidFolder) -> {
+        return java.util.Objects.requireNonNull(folderExecutor.executeReadOnly(entity.getAccount().getId(), lane,
+                entity.getFolderName(), (_, uidFolder) -> {
                     Path tempFile = null;
                     try {
                         jakarta.mail.Message msg = uidFolder.getMessageByUID(entity.getUid());

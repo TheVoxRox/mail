@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 import org.voxrox.mailbackend.core.config.MailClientProperties;
 import org.voxrox.mailbackend.exception.ErrorCode;
 import org.voxrox.mailbackend.exception.MailOperationException;
-import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.feature.mail.dto.FolderConstants;
 import org.voxrox.mailbackend.feature.mail.dto.FolderResponse;
 import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
@@ -117,23 +116,29 @@ public class ImapFolderService {
     /**
      * The folder the server has just made or renamed, listed over the connection
      * that made the change: another one may not show it yet, see
-     * {@link FolderListCache}. The listings that follow are told of the change.
+     * {@link FolderListCache}, which has been told of the change. The change stands
+     * whatever becomes of this listing, so when it fails the folder is answered as
+     * it is known.
      *
-     * @param gone
-     *            the names the change took away
+     * @param known
+     *            the folder, as far as it is known without asking
      * @param present
-     *            the names it brought, {@code folderRef} among them
+     *            the names the change brought, the folder's among them
      */
-    FolderResponse listChanged(Long accountId, Store store, String folderRef, Collection<String> gone,
-            Collection<String> present) throws MessagingException {
-        List<FolderResponse> listed = listFolders(accountId, store);
-        folderListCache.changed(accountId, gone,
+    FolderResponse listChanged(Long accountId, Store store, FolderResponse known, Collection<String> present) {
+        List<FolderResponse> listed;
+        try {
+            listed = listFolders(accountId, store);
+        } catch (MessagingException | IllegalStateException e) {
+            // The second is what a store that lost its connection answers with.
+            log.warn("{} Folder {} was changed on the server, but the listing after it failed: {}", LogCategory.IMAP,
+                    known.folderRef(), e.getMessage());
+            return known;
+        }
+        folderListCache.changed(accountId, List.of(),
                 listed.stream().filter(folder -> present.contains(folder.folderRef())).toList());
         folderListCache.put(accountId, listed);
-        return listed.stream().filter(folder -> folder.folderRef().equals(folderRef)).findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Folder '" + folderRef + "' is not in the listing after its change.",
-                        "error.folder.notFoundOnServer"));
+        return listed.stream().filter(folder -> folder.folderRef().equals(known.folderRef())).findFirst().orElse(known);
     }
 
     /**
