@@ -15,7 +15,6 @@ import org.voxrox.mailbackend.feature.mail.dto.MessageProtection;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
-import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
 import org.voxrox.mailbackend.util.HtmlSanitizer;
 import org.voxrox.mailbackend.util.LogCategory;
 import org.voxrox.mailbackend.util.MimePartExtractor;
@@ -26,24 +25,22 @@ import module java.base;
 public class MailContentService {
     private static final Logger log = LoggerFactory.getLogger(MailContentService.class);
 
-    private final ImapFolderExecutor folderExecutor;
+    private final MessageFolderReader folderReader;
     private final MessageRepository messageRepository;
     private final MessageContentPersister contentPersister;
     private final MessageSource messageSource;
     private final SyncCrashGuard crashGuard;
     private final MessageProtectionRepository protectionRepository;
-    private final FolderListCache folderListCache;
 
-    public MailContentService(ImapFolderExecutor folderExecutor, MessageRepository messageRepository,
+    public MailContentService(MessageFolderReader folderReader, MessageRepository messageRepository,
             MessageContentPersister contentPersister, MessageSource messageSource, SyncCrashGuard crashGuard,
-            MessageProtectionRepository protectionRepository, FolderListCache folderListCache) {
-        this.folderExecutor = folderExecutor;
+            MessageProtectionRepository protectionRepository) {
+        this.folderReader = folderReader;
         this.messageRepository = messageRepository;
         this.contentPersister = contentPersister;
         this.messageSource = messageSource;
         this.crashGuard = crashGuard;
         this.protectionRepository = protectionRepository;
-        this.folderListCache = folderListCache;
     }
 
     /**
@@ -163,9 +160,8 @@ public class MailContentService {
          * ImapFolderAction does not declare it. The crash guard counts a process that
          * ends in it as one that ended during the account's sync.
          */
-        Lane lane = folderListCache.laneToRead(accountId, messageEntity.getFolderName());
         FetchedBody fetched = crashGuard.whileFetching(accountId,
-                () -> folderExecutor.executeReadOnly(accountId, lane, messageEntity.getFolderName(), (_, uidFolder) -> {
+                () -> folderReader.read(messageEntity, (_, uidFolder) -> {
                     Message message = uidFolder.getMessageByUID(messageEntity.getUid());
                     if (message == null) {
                         return null; // signal to outer code: the message is no longer on the server

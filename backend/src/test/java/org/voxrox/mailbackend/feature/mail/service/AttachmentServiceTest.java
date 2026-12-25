@@ -74,6 +74,7 @@ class AttachmentServiceTest {
 
     private static final String STABLE_ID = "abc123";
     private static final String PART_PATH = "1.2";
+    private static final Long MESSAGE_ID = 1L;
     private static final Long ACCOUNT_ID = 7L;
     private static final String FOLDER_NAME = "INBOX";
     private static final long UID = 999L;
@@ -115,7 +116,8 @@ class AttachmentServiceTest {
 
     private AttachmentService createService() {
         StorageProperties props = new StorageProperties(dataDir.toString());
-        AttachmentService service = new AttachmentService(folderExecutor, messageRepository, folderListCache, props);
+        AttachmentService service = new AttachmentService(
+                new MessageFolderReader(folderExecutor, messageRepository, folderListCache), messageRepository, props);
         // Simulate Spring's @PostConstruct call — production code runs this once
         // after the bean is fully constructed (see
         // AttachmentService.initStaleTempCleanup).
@@ -128,6 +130,7 @@ class AttachmentServiceTest {
         account.setId(ACCOUNT_ID);
 
         MessageEntity entity = new MessageEntity();
+        entity.setId(MESSAGE_ID);
         entity.setStableId(STABLE_ID);
         entity.setAccount(account);
         entity.setFolderName(FOLDER_NAME);
@@ -226,6 +229,7 @@ class AttachmentServiceTest {
 
         private void serverHas(MimeMessage message) throws Exception {
             when(messageRepository.findByStableId(STABLE_ID)).thenReturn(Optional.of(createEntity()));
+            when(messageRepository.findFolderNameById(MESSAGE_ID)).thenReturn(Optional.of(FOLDER_NAME));
             UIDFolder uidFolder = mock(UIDFolder.class);
             when(uidFolder.getMessageByUID(UID)).thenReturn(message);
             when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), any(), eq(FOLDER_NAME), any()))

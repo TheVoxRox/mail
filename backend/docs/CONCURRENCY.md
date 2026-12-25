@@ -42,6 +42,12 @@ one of these, re-read its row first.
      behind too. The count behind "page X of Y" stays on INTERACTIVE: when
      it fails, the local count stands in, and when that connection still knows
      another folder by the name, it counts that one.
+   - **A folder's name taken from a row before a wait can be another folder's
+     after it** (audit B1-33). A body and an attachment therefore open their
+     folder through `MessageFolderReader`, which asks the row again once the
+     folder is open and starts over when it names another one. A rename moves
+     the rows before it gives up BACKGROUND, which every rename needs, so the
+     row is right by the time another folder can have the name.
    - **A second connection can be refused** (providers cap simultaneous
      sessions). `ImapConnectionManager` then re-runs the action on BACKGROUND —
      after releasing the interactive lock, never while holding it — and skips

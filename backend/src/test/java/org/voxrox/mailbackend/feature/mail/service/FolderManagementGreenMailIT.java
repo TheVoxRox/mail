@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -17,6 +19,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -145,6 +151,8 @@ class FolderManagementGreenMailIT {
     @Autowired
     private MailContentService mailContentService;
     @Autowired
+    private AttachmentService attachmentService;
+    @Autowired
     private MessageService messageService;
     @Autowired
     private ImapActionService imapActionService;
@@ -269,6 +277,46 @@ class FolderManagementGreenMailIT {
                 .contains("Job", "Job.2026").doesNotContain("Work");
         assertThat(mailContentService.getOrFetchMessageContent(rowIds("Job").getFirst()).html())
                 .contains("Body of First");
+    }
+
+    /*
+     * Audit B1-33. The other folder's message has the same UID, so nothing but the
+     * row tells that the folder of the name is not the message's any more.
+     */
+    @Test
+    @DisplayName("A message whose folder is renamed while it waits to be read, and its name given to another, keeps its own text and file")
+    void readsItsOwnMessageAfterTheNameWentToAnotherFolder() throws Exception {
+        folderManagement.create(account.getId(), new CreateFolderRequest("Work", null));
+        folderManagement.create(account.getId(), new CreateFolderRequest("Other", null));
+        append("Work", "First", "Second");
+        append("Other", "Foreign", "Foreign too");
+        mirror("Work");
+        mirror("Other");
+        MessageEntity first = row("Work", "First");
+        MessageEntity second = row("Work", "Second");
+        assertThat(row("Other", "Foreign").getUid()).isEqualTo(first.getUid());
+        assertThat(row("Other", "Foreign too").getUid()).isEqualTo(second.getUid());
+
+        assertThat(readOvertakenBy(() -> mailContentService.getOrFetchMessageContent(first.getId()).html(),
+                new RenameFolderRequest("Work", "Job"), new RenameFolderRequest("Other", "Work")))
+                .contains("Body of First");
+        assertThat(messageRepository.findById(first.getId()).orElseThrow().getContent()).as("what is stored")
+                .contains("Body of First");
+
+        assertThat(readOvertakenBy(() -> file(second), new RenameFolderRequest("Job", "Third"),
+                new RenameFolderRequest("Work", "Job"))).contains("Body of Second");
+    }
+
+    @Test
+    @DisplayName("A message whose folder is renamed while it waits to be read is read under the new name")
+    void readsAMessageWhoseFolderWasRenamedWhileItWaited() throws Exception {
+        folderManagement.create(account.getId(), new CreateFolderRequest("Work", null));
+        append("Work", "First");
+        mirror("Work");
+        MessageEntity first = row("Work", "First");
+
+        assertThat(readOvertakenBy(() -> mailContentService.getOrFetchMessageContent(first.getId()).html(),
+                new RenameFolderRequest("Work", "Job"))).contains("Body of First");
     }
 
     /*
@@ -541,6 +589,50 @@ class FolderManagementGreenMailIT {
     private void mirror(String folderName) {
         AopTestUtils.<MailSyncService>getUltimateTargetObject(mailSyncService)
                 .syncAndBackfill(accountRepository.findById(account.getId()).orElseThrow(), folderName, 0);
+    }
+
+    /** The whole of a message without parts, by the way an attachment is read. */
+    private String file(MessageEntity message) throws Exception {
+        try (InputStream in = attachmentService.getAttachmentStreamByStableId(message.getStableId(), "1")) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    /**
+     * What the read answers when the folders are renamed while it waits for the
+     * lane it reads on. The lane is held by the test, as a download would hold it.
+     */
+    private String readOvertakenBy(Callable<String> read, RenameFolderRequest... renames) throws Exception {
+        // As when the folders were not changed for a while: the read takes the
+        // interactive lane, and the renames, which take the other, find the list
+        // cached.
+        folderListCache.forget(account.getId());
+        imapFolderService.getFolders(account.getId());
+        FutureTask<String> answer = new FutureTask<>(read);
+        Thread reading = Thread.ofPlatform().daemon().unstarted(answer);
+        connectionManager.executeWithLock(account.getId(), Lane.INTERACTIVE, _ -> {
+            reading.start();
+            awaitWaitingForALane(reading);
+            for (RenameFolderRequest rename : renames) {
+                folderManagement.rename(account.getId(), rename);
+            }
+            return null;
+        });
+        return answer.get(30, TimeUnit.SECONDS);
+    }
+
+    private static void awaitWaitingForALane(Thread thread) {
+        long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        while (!isWaitingForALane(thread)) {
+            assertThat(System.nanoTime()).as("the read never came to wait for its lane").isLessThan(deadline);
+            Thread.onSpinWait();
+        }
+    }
+
+    private static boolean isWaitingForALane(Thread thread) {
+        List<String> frames = Arrays.stream(thread.getStackTrace()).map(StackTraceElement::getClassName).toList();
+        return frames.contains(ImapConnectionManager.class.getName())
+                && frames.stream().anyMatch(name -> name.startsWith(ReentrantLock.class.getName()));
     }
 
     private MailOperationException assertRefusedFor(int messages, FolderDeletePreviewResponse preview) {
