@@ -63,8 +63,12 @@ import org.voxrox.mailbackend.util.LogMasker;
  * <p>
  * One lane also because Gmail shows a change at once only to the connection
  * that made it: the other one did not find a folder renamed a moment earlier.
- * So what follows a change asks the same connection, and
- * {@link FolderListCache} corrects the listings of the other.
+ * So the listing after a change, the question before a delete and the messages
+ * of a folder just changed ({@link FolderListCache#laneToRead}) ask the same
+ * connection, and {@link FolderListCache} corrects the listings of the other.
+ * <p>
+ * What the server has carried out is answered as done, also when the listing
+ * after it fails.
  */
 @Service
 public class FolderManagementService {
@@ -162,8 +166,10 @@ public class FolderManagementService {
                         String fullName = fullNameUnder(store, parentRef, name);
                         requireFree(listed, fullName, null);
                         command(folder(store, fullName), fullName, protocol -> protocol.create(fullName));
+                        FolderResponse known = new FolderResponse(name, fullName, 0, FolderRole.USER, parentRef);
+                        folderListCache.changed(accountId, List.of(), List.of(known));
                         subscribe(store, fullName);
-                        return imapFolderService.listChanged(accountId, store, fullName, List.of(), List.of(fullName));
+                        return imapFolderService.listChanged(accountId, store, known, List.of(fullName));
                     }));
             return created;
         });
@@ -201,14 +207,19 @@ public class FolderManagementService {
                         command(folder, oldName, protocol -> protocol.rename(oldName, newName));
                         Map<String, String> newNames = new LinkedHashMap<>();
                         affected.forEach(old -> newNames.put(old, newName + old.substring(oldName.length())));
+                        List<FolderResponse> known = renamed(listed, newNames, name);
                         // Still on the lane: nothing opens either name before the copy has moved.
-                        updateMirror(() -> folderMirrorService.rename(accountId, newNames));
+                        try {
+                            updateMirror(() -> folderMirrorService.rename(accountId, newNames));
+                        } finally {
+                            folderListCache.changed(accountId, newNames.keySet(), known);
+                        }
                         newNames.forEach((old, current) -> {
                             folderCountCache.invalidate(accountId, old);
                             folderCountCache.invalidate(accountId, current);
                             subscribe(store, current);
                         });
-                        return imapFolderService.listChanged(accountId, store, newName, newNames.keySet(),
+                        return imapFolderService.listChanged(accountId, store, requireListed(known, newName),
                                 newNames.values());
                     })));
         });
@@ -342,6 +353,20 @@ public class FolderManagementService {
     private char separatorOf(Long accountId, String folderRef) {
         return Objects.requireNonNull(connectionManager.executeWithLock(accountId, Lane.BACKGROUND,
                 store -> ImapFolderStatus.requireFolder(store, folderRef).getSeparator()));
+    }
+
+    /**
+     * The folders of a rename as they were listed, under their new names.
+     */
+    private static List<FolderResponse> renamed(List<FolderResponse> listed, Map<String, String> newNames,
+            String name) {
+        String renamed = newNames.keySet().iterator().next();
+        return listed.stream().filter(folder -> newNames.containsKey(folder.folderRef())).map(folder -> {
+            String parentRef = folder.parentRef();
+            return new FolderResponse(folder.folderRef().equals(renamed) ? name : folder.displayName(),
+                    newNames.getOrDefault(folder.folderRef(), folder.folderRef()), folder.unreadCount(), folder.role(),
+                    parentRef == null ? null : newNames.getOrDefault(parentRef, parentRef));
+        }).toList();
     }
 
     private static List<String> withDescendants(List<FolderResponse> listed, String folderRef, char separator) {
@@ -543,7 +568,8 @@ public class FolderManagementService {
     private static void subscribe(Store store, String folderRef) {
         try {
             folder(store, folderRef).setSubscribed(true);
-        } catch (MessagingException e) {
+        } catch (MessagingException | IllegalStateException e) {
+            // The second is what a store that lost its connection answers with.
             log.debug("{} Folder {} could not be subscribed to: {}", LogCategory.IMAP, folderRef, e.getMessage());
         }
     }

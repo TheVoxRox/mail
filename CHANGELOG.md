@@ -67,6 +67,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- Two gaps after a folder change are closed (#973): on Gmail a message that was not
+  downloaded opens right after its folder is renamed, and a folder that the server made or
+  renamed is no longer reported as failed when only the listing after it fails (IMAP/SMTP
+  audit 2.44, API surface audit 1.55, content rendering audit 2.24) (#1212).
 - The independent pass over #1207, #1192 and #1194 on `main`: IMAP/SMTP audit 2.43 and API
   surface audit 1.54. Nothing blocks, and both audits hold for `main` again with no
   acknowledged drift. Recorded as Low: a message that was not downloaded may not open right

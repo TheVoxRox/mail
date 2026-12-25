@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
 
@@ -48,6 +49,8 @@ import org.voxrox.mailbackend.core.config.StorageProperties;
 import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.exception.ValidationException;
 import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
+import org.voxrox.mailbackend.feature.mail.dto.FolderResponse;
+import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
@@ -81,6 +84,7 @@ class AttachmentServiceTest {
 
     private ImapFolderExecutor folderExecutor;
     private MessageRepository messageRepository;
+    private final FolderListCache folderListCache = new FolderListCache();
 
     @BeforeEach
     void setUp() throws IOException {
@@ -111,7 +115,7 @@ class AttachmentServiceTest {
 
     private AttachmentService createService() {
         StorageProperties props = new StorageProperties(dataDir.toString());
-        AttachmentService service = new AttachmentService(folderExecutor, messageRepository, props);
+        AttachmentService service = new AttachmentService(folderExecutor, messageRepository, folderListCache, props);
         // Simulate Spring's @PostConstruct call — production code runs this once
         // after the bean is fully constructed (see
         // AttachmentService.initStaleTempCleanup).
@@ -224,11 +228,23 @@ class AttachmentServiceTest {
             when(messageRepository.findByStableId(STABLE_ID)).thenReturn(Optional.of(createEntity()));
             UIDFolder uidFolder = mock(UIDFolder.class);
             when(uidFolder.getMessageByUID(UID)).thenReturn(message);
-            when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq(FOLDER_NAME), any()))
+            when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), any(), eq(FOLDER_NAME), any()))
                     .thenAnswer(invocation -> {
                         ImapFolderAction<?> action = invocation.getArgument(3);
                         return action.apply(mock(Folder.class), uidFolder);
                     });
+        }
+
+        @Test
+        @DisplayName("Right after its folder was renamed, the part is read over the connection that renamed it")
+        void readsARenamedFolderOverTheLaneThatRenamedIt() throws Exception {
+            serverHas(multipart("%PDF-1.7".getBytes(StandardCharsets.US_ASCII)));
+            folderListCache.changed(ACCOUNT_ID, List.of("Old"),
+                    List.of(new FolderResponse(FOLDER_NAME, FOLDER_NAME, 0, FolderRole.USER)));
+
+            createService().getAttachmentStreamByStableId(STABLE_ID, "2").close();
+
+            verify(folderExecutor).executeReadOnly(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(FOLDER_NAME), any());
         }
 
         private byte[] download(String partPath) throws Exception {

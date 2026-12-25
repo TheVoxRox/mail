@@ -13,6 +13,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -32,6 +33,8 @@ import org.voxrox.mailbackend.exception.MailOperationException;
 import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
+import org.voxrox.mailbackend.feature.mail.dto.FolderResponse;
+import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
 import org.voxrox.mailbackend.feature.mail.dto.MessageProtection;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
@@ -83,12 +86,13 @@ class MailContentServiceTest {
     @Mock
     private AccountRepository accountRepository;
 
+    private final FolderListCache folderListCache = new FolderListCache();
     private MailContentService service;
 
     @BeforeEach
     void setUp() {
         service = new MailContentService(folderExecutor, messageRepository, contentPersister, messageSource,
-                new SyncCrashGuard(accountRepository, new MockEnvironment()), protectionRepository);
+                new SyncCrashGuard(accountRepository, new MockEnvironment()), protectionRepository, folderListCache);
         // Most messages are neither signed nor encrypted: no row, so NONE.
         lenient().when(protectionRepository.kindOf(anyLong())).thenReturn(MessageProtection.NONE);
     }
@@ -210,6 +214,21 @@ class MailContentServiceTest {
                 assertThat(result).isEqualTo(new ShownContent(FETCHED_CONTENT, false));
                 verify(folderExecutor).executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq(FOLDER_NAME), any());
                 verify(contentPersister).updateLocalCache(MESSAGE_ID, FETCHED_CONTENT);
+            }
+
+            @Test
+            @DisplayName("Right after its folder was renamed, the body is read over the connection that renamed it")
+            void readsARenamedFolderOverTheLaneThatRenamedIt() {
+                when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(createMessageEntity(null)));
+                when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), any(), eq(FOLDER_NAME), any()))
+                        .thenReturn(new MailContentService.FetchedBody(FETCHED_CONTENT, false, MessageProtection.NONE));
+                when(contentPersister.updateLocalCache(MESSAGE_ID, FETCHED_CONTENT)).thenReturn(FETCHED_CONTENT);
+                folderListCache.changed(ACCOUNT_ID, List.of("Old"),
+                        List.of(new FolderResponse(FOLDER_NAME, FOLDER_NAME, 0, FolderRole.USER)));
+
+                service.getOrFetchMessageContent(MESSAGE_ID);
+
+                verify(folderExecutor).executeReadOnly(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq(FOLDER_NAME), any());
             }
 
             @Test

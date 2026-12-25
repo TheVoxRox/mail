@@ -15,6 +15,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.voxrox.mailbackend.feature.mail.dto.FolderResponse;
 import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
+import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
 
 class FolderListCacheTest {
 
@@ -159,6 +160,22 @@ class FolderListCacheTest {
 
         cache.forget(7L);
         assertThat(cache.put(7L, List.of(job, work))).containsExactly(job, work);
+    }
+
+    @Test
+    @DisplayName("Only the messages of a folder just changed are read over the connection that changed it")
+    void readsAChangedFolderOverTheLaneThatChangedIt() {
+        AtomicReference<Instant> now = new AtomicReference<>(T0);
+        FolderListCache cache = new FolderListCache(movingClock(now), TTL);
+
+        cache.changed(7L, List.of("Work"), List.of(new FolderResponse("Job", "Job", 0, FolderRole.USER)));
+
+        assertThat(cache.laneToRead(7L, "Job")).isEqualTo(Lane.BACKGROUND);
+        assertThat(cache.laneToRead(7L, "INBOX")).as("behind a sync for nothing").isEqualTo(Lane.INTERACTIVE);
+        assertThat(cache.laneToRead(8L, "Job")).isEqualTo(Lane.INTERACTIVE);
+
+        now.set(T0.plus(FolderListCache.CHANGE_KNOWN_FOR).plusSeconds(1));
+        assertThat(cache.laneToRead(7L, "Job")).isEqualTo(Lane.INTERACTIVE);
     }
 
     private static Clock movingClock(AtomicReference<Instant> now) {

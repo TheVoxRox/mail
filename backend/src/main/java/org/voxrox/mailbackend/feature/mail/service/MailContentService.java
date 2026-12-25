@@ -32,16 +32,18 @@ public class MailContentService {
     private final MessageSource messageSource;
     private final SyncCrashGuard crashGuard;
     private final MessageProtectionRepository protectionRepository;
+    private final FolderListCache folderListCache;
 
     public MailContentService(ImapFolderExecutor folderExecutor, MessageRepository messageRepository,
             MessageContentPersister contentPersister, MessageSource messageSource, SyncCrashGuard crashGuard,
-            MessageProtectionRepository protectionRepository) {
+            MessageProtectionRepository protectionRepository, FolderListCache folderListCache) {
         this.folderExecutor = folderExecutor;
         this.messageRepository = messageRepository;
         this.contentPersister = contentPersister;
         this.messageSource = messageSource;
         this.crashGuard = crashGuard;
         this.protectionRepository = protectionRepository;
+        this.folderListCache = folderListCache;
     }
 
     /**
@@ -161,8 +163,9 @@ public class MailContentService {
          * ImapFolderAction does not declare it. The crash guard counts a process that
          * ends in it as one that ended during the account's sync.
          */
-        FetchedBody fetched = crashGuard.whileFetching(accountId, () -> folderExecutor.executeReadOnly(accountId,
-                Lane.INTERACTIVE, messageEntity.getFolderName(), (_, uidFolder) -> {
+        Lane lane = folderListCache.laneToRead(accountId, messageEntity.getFolderName());
+        FetchedBody fetched = crashGuard.whileFetching(accountId,
+                () -> folderExecutor.executeReadOnly(accountId, lane, messageEntity.getFolderName(), (_, uidFolder) -> {
                     Message message = uidFolder.getMessageByUID(messageEntity.getUid());
                     if (message == null) {
                         return null; // signal to outer code: the message is no longer on the server

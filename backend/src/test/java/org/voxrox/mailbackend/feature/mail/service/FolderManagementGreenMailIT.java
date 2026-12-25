@@ -3,6 +3,9 @@ package org.voxrox.mailbackend.feature.mail.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.MessageSource;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import org.voxrox.mailbackend.core.init.StorageContextInitializer;
 import org.voxrox.mailbackend.exception.ErrorCode;
@@ -53,6 +57,7 @@ import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.repository.FolderSyncStateRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
+import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
 
 import com.icegreen.greenmail.junit5.GreenMailExtension;
 import com.icegreen.greenmail.util.ServerSetup;
@@ -133,8 +138,12 @@ class FolderManagementGreenMailIT {
     private FolderSyncStateRepository syncStateRepository;
     @Autowired
     private FolderListCache folderListCache;
-    @Autowired
+    @MockitoSpyBean
     private FolderMirrorService folderMirrorService;
+    @Autowired
+    private ImapConnectionManager connectionManager;
+    @Autowired
+    private MailContentService mailContentService;
     @Autowired
     private MessageService messageService;
     @Autowired
@@ -230,6 +239,36 @@ class FolderManagementGreenMailIT {
         mirror("Job");
         assertThat(stableIds("Job")).as("later mail comes beside the rows that moved").hasSize(3)
                 .containsAll(stableIds);
+    }
+
+    /*
+     * The connection is lost between the RENAME and the listing after it, here as
+     * the local copy follows, which is between the two.
+     */
+    @Test
+    @DisplayName("A rename the server carried out is answered as done when the connection is lost right after it")
+    void answersARenameWhoseListingFails() throws Exception {
+        folderManagement.create(account.getId(), new CreateFolderRequest("Work", null));
+        folderManagement.create(account.getId(), new CreateFolderRequest("2026", "Work"));
+        append("Work", "First");
+        mirror("Work");
+        doAnswer(call -> {
+            Object done = call.callRealMethod();
+            connectionManager.executeWithLock(account.getId(), Lane.BACKGROUND, store -> {
+                store.close();
+                return null;
+            });
+            return done;
+        }).when(folderMirrorService).rename(anyLong(), any());
+
+        FolderResponse renamed = folderManagement.rename(account.getId(), new RenameFolderRequest("Work", "Job"));
+
+        assertThat(renamed.folderRef()).isEqualTo("Job");
+        assertThat(serverFolders()).contains("Job", "Job.2026").doesNotContain("Work");
+        assertThat(imapFolderService.getFolders(account.getId())).extracting(FolderResponse::folderRef)
+                .contains("Job", "Job.2026").doesNotContain("Work");
+        assertThat(mailContentService.getOrFetchMessageContent(rowIds("Job").getFirst()).html())
+                .contains("Body of First");
     }
 
     /*
