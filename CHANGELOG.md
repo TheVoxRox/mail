@@ -67,6 +67,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over #1207, #1192 and #1194 on `main`: IMAP/SMTP audit 2.43 and API
+  surface audit 1.54. Nothing blocks, and both audits hold for `main` again with no
+  acknowledged drift. Recorded as Low: a message that was not downloaded may not open right
+  after its folder is renamed on Gmail, and a create or a rename is reported as failed when
+  only the listing after it fails.
 - The first folder renamed on a live Gmail account was reported as missing although Gmail
   had renamed it: the account's other connection still listed the old name. The list of
   folders now follows what the app itself has changed (IMAP/SMTP audit 2.42) (#1194).
