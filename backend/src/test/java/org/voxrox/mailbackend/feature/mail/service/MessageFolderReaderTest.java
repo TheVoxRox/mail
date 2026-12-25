@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.Mock;
+import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
@@ -58,12 +59,8 @@ class MessageFolderReaderTest {
     @BeforeEach
     void setUp() {
         reader = new MessageFolderReader(folderExecutor, messageRepository, folderListCache);
-        lenient().when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), any(), anyString(), any())).thenAnswer(call -> {
-            Folder folder = mock(Folder.class);
-            lenient().when(folder.getFullName()).thenReturn(call.getArgument(2));
-            ImapFolderAction<?> action = call.getArgument(3);
-            return action.apply(folder, mock(UIDFolder.class));
-        });
+        lenient().when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), any(), anyString(), any()))
+                .thenAnswer(MessageFolderReaderTest::open);
     }
 
     @Test
@@ -79,6 +76,47 @@ class MessageFolderReaderTest {
         assertThat(readFrom).containsExactly("Job");
         verify(folderExecutor).executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq("Work"), any());
         verify(folderExecutor).executeReadOnly(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq("Job"), any());
+    }
+
+    @Test
+    @DisplayName("When the name was passed on and handed back during the wait, nothing is read on the connection the read waited for")
+    void startsOverWhenTheNameWentAndCameBack() {
+        rowIsIn("Work");
+        whenOpenedOnTheInteractiveLane(() -> folderListCache.changed(ACCOUNT_ID, List.of("Job"),
+                List.of(new FolderResponse("Work", "Work", 0, FolderRole.USER))));
+
+        assertThat(read()).isEqualTo("read from Work");
+
+        assertThat(readFrom).containsExactly("Work");
+        InOrder opened = inOrder(folderExecutor);
+        opened.verify(folderExecutor).executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq("Work"), any());
+        opened.verify(folderExecutor).executeReadOnly(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), eq("Work"), any());
+        opened.verifyNoMoreInteractions();
+    }
+
+    @Test
+    @DisplayName("A change of another folder during the wait does not start the read over")
+    void isNotStartedOverByAChangeOfAnotherFolder() {
+        rowIsIn("Work");
+        whenOpenedOnTheInteractiveLane(() -> folderListCache.changed(ACCOUNT_ID, List.of("Old"),
+                List.of(new FolderResponse("New", "New", 0, FolderRole.USER))));
+
+        assertThat(read()).isEqualTo("read from Work");
+
+        verify(folderExecutor, times(1)).executeReadOnly(anyLong(), any(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("A connection that shows the folder as gone is not believed when its name came back during the wait")
+    void startsOverWhenAConnectionThatIsBehindLacksTheFolder() {
+        rowIsIn("Work");
+        when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq("Work"), any())).thenAnswer(_ -> {
+            folderListCache.changed(ACCOUNT_ID, List.of("Job"),
+                    List.of(new FolderResponse("Work", "Work", 0, FolderRole.USER)));
+            throw goneFromServer();
+        });
+
+        assertThat(read()).isEqualTo("read from Work");
     }
 
     @Test
@@ -144,6 +182,22 @@ class MessageFolderReaderTest {
             readFrom.add(folder.getFullName());
             return "read from " + folder.getFullName();
         });
+    }
+
+    /** Runs the change once the folder is open, before the action of the read. */
+    private void whenOpenedOnTheInteractiveLane(Runnable change) {
+        when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), anyString(), any()))
+                .thenAnswer(call -> {
+                    change.run();
+                    return open(call);
+                });
+    }
+
+    private static Object open(InvocationOnMock call) throws Exception {
+        Folder folder = mock(Folder.class);
+        lenient().when(folder.getFullName()).thenReturn(call.getArgument(2));
+        ImapFolderAction<?> action = call.getArgument(3);
+        return action.apply(folder, mock(UIDFolder.class));
     }
 
     private void rowIsIn(String folderName) {

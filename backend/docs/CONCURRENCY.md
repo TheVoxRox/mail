@@ -47,7 +47,10 @@ one of these, re-read its row first.
      folder through `MessageFolderReader`, which asks the row again once the
      folder is open and starts over when it names another one. A rename moves
      the rows before it gives up BACKGROUND, which every rename needs, so the
-     row is right by the time another folder can have the name.
+     row is right by the time another folder can have the name. The name can also
+     come back during the wait, and the row then says the same as before: so the
+     reader asks `laneToRead` again too, and a read that began on INTERACTIVE
+     starts over on BACKGROUND when its folder was changed here since.
    - **A second connection can be refused** (providers cap simultaneous
      sessions). `ImapConnectionManager` then re-runs the action on BACKGROUND —
      after releasing the interactive lock, never while holding it — and skips
