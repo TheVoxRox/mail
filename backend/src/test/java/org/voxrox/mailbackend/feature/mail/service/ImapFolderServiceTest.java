@@ -117,6 +117,24 @@ class ImapFolderServiceTest {
         }
 
         @Test
+        @DisplayName("A renamed folder keeps its new name while the account's other connection still lists the old one")
+        void followsARenameTheOtherConnectionIsBehind() throws Exception {
+            Store changed = mock(Store.class);
+            Folder root = mock(Folder.class);
+            when(changed.getDefaultFolder()).thenReturn(root);
+            Folder renamed = folder("Job", "Job", 0);
+            when(root.list("*")).thenReturn(new Folder[]{renamed});
+            // As Gmail did on 2026-12-25: a LIST over the other connection, a moment later.
+            mockFolderListing(folder("Work", "Work", 0));
+
+            assertThat(service.listChanged(ACCOUNT_ID, changed, "Job", List.of("Work"), List.of("Job")).folderRef())
+                    .isEqualTo("Job");
+            folderListCache.invalidate(ACCOUNT_ID);
+
+            assertThat(service.getFolders(ACCOUNT_ID)).extracting(FolderResponse::folderRef).containsExactly("Job");
+        }
+
+        @Test
         @DisplayName("When IMAP unread count is not available, fall back to local DB")
         void fallsBackToLocalUnreadCount() throws Exception {
             Folder folder = folder("Projects", "Projects", -1);

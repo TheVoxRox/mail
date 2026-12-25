@@ -166,7 +166,7 @@ class FolderManagementGreenMailIT {
             store.getFolder(TRASH).create(Folder.HOLDS_MESSAGES);
             return null;
         });
-        folderListCache.invalidate(account.getId());
+        folderListCache.forget(account.getId());
         // The local copy goes too: GreenMail numbers a folder made again under the same
         // name from one, in the same second under the same UIDVALIDITY.
         syncStateRepository.findAll()
@@ -329,6 +329,8 @@ class FolderManagementGreenMailIT {
             append("Work", "Moved out", "Stays");
             mirror("Work");
             withStore(store -> store.getFolder("Target").delete(false));
+            // Deleted by another program, which a listing here may miss for two minutes.
+            folderListCache.forget(account.getId());
             messageService.deleteByUser(row("Work", "Moved out").getStableId(), "Target");
             if (refusedBeforeThePreview) {
                 imapActionService.replayPendingMoves(account.getId(), "Work");

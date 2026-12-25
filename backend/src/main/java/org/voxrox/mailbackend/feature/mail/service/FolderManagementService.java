@@ -56,10 +56,15 @@ import org.voxrox.mailbackend.util.LogMasker;
  * what the server refuses is said at once. The local copy follows only once the
  * server has done it.
  * <p>
- * A rename and a delete run on the account's background lane, where the sync
- * cycles and the waiting moves run too, and hold the folder's own lock beside
- * it, so no cycle works under a name that is being taken away. Lock order as in
- * a cycle: the folder first, then the lane.
+ * All three run on the account's background lane, where the sync cycles and the
+ * waiting moves run too. A rename and a delete hold the folder's own lock
+ * beside it, so no cycle works under a name that is being taken away. Lock
+ * order as in a cycle: the folder first, then the lane.
+ * <p>
+ * One lane also because Gmail shows a change at once only to the connection
+ * that made it: the other one did not find a folder renamed a moment earlier.
+ * So what follows a change asks the same connection, and
+ * {@link FolderListCache} corrects the listings of the other.
  */
 @Service
 public class FolderManagementService {
@@ -152,16 +157,15 @@ public class FolderManagementService {
             requireListed(listed, parentRef);
         }
         return audited("mail_folder_create", account, name, () -> {
-            String created = Objects
-                    .requireNonNull(connectionManager.executeWithLock(accountId, Lane.INTERACTIVE, store -> {
+            FolderResponse created = Objects
+                    .requireNonNull(connectionManager.executeWithLock(accountId, Lane.BACKGROUND, store -> {
                         String fullName = fullNameUnder(store, parentRef, name);
                         requireFree(listed, fullName, null);
                         command(folder(store, fullName), fullName, protocol -> protocol.create(fullName));
                         subscribe(store, fullName);
-                        return fullName;
+                        return imapFolderService.listChanged(accountId, store, fullName, List.of(), List.of(fullName));
                     }));
-            folderListCache.invalidate(accountId);
-            return describe(accountId, created);
+            return created;
         });
     }
 
@@ -182,7 +186,7 @@ public class FolderManagementService {
             char separator = separatorOf(accountId, oldName);
             List<String> affected = withDescendants(listed, oldName, separator);
             requireNoSystemFolderAmong(listed, affected);
-            String renamed = holding(accountId, affected, () -> Objects
+            return holding(accountId, affected, () -> Objects
                     .requireNonNull(connectionManager.executeWithLock(accountId, Lane.BACKGROUND, store -> {
                         IMAPFolder folder = ImapFolderStatus.requireFolder(store, oldName);
                         requireNoSpecialUse(folder);
@@ -191,7 +195,7 @@ public class FolderManagementService {
                         int cut = separator == '\0' ? -1 : oldName.lastIndexOf(separator);
                         String newName = requireFits(oldName.substring(0, cut + 1) + name);
                         if (newName.equals(oldName)) {
-                            return oldName;
+                            return requireListed(listed, oldName);
                         }
                         requireFree(listed, newName, oldName);
                         command(folder, oldName, protocol -> protocol.rename(oldName, newName));
@@ -204,10 +208,9 @@ public class FolderManagementService {
                             folderCountCache.invalidate(accountId, current);
                             subscribe(store, current);
                         });
-                        return newName;
+                        return imapFolderService.listChanged(accountId, store, newName, newNames.keySet(),
+                                newNames.values());
                     })));
-            folderListCache.invalidate(accountId);
-            return describe(accountId, renamed);
         });
     }
 
@@ -215,7 +218,9 @@ public class FolderManagementService {
     public FolderDeletePreviewResponse previewDelete(Long accountId, String folderRef) {
         accountService.getAccountOrThrow(accountId);
         requireOwnFolder(imapFolderService.getFolders(accountId), folderRef);
-        return Objects.requireNonNull(connectionManager.executeWithLock(accountId, Lane.INTERACTIVE, store -> {
+        // The connection of the changes when there was one lately: see the class.
+        Lane lane = folderListCache.isChangedLately(accountId) ? Lane.BACKGROUND : Lane.INTERACTIVE;
+        return Objects.requireNonNull(connectionManager.executeWithLock(accountId, lane, store -> {
             IMAPFolder folder = ImapFolderStatus.requireFolder(store, folderRef);
             requireNoSpecialUse(folder);
             requireNoSubfolders(folder);
@@ -261,7 +266,7 @@ public class FolderManagementService {
                     mailSyncService.syncAndBackfillAsync(account, folderRef, 0);
                 }
             }
-            folderListCache.invalidate(accountId);
+            folderListCache.changed(accountId, List.of(folderRef), List.of());
             folderCountCache.invalidate(accountId, folderRef);
             return folderRef;
         });
@@ -335,7 +340,7 @@ public class FolderManagementService {
     }
 
     private char separatorOf(Long accountId, String folderRef) {
-        return Objects.requireNonNull(connectionManager.executeWithLock(accountId, Lane.INTERACTIVE,
+        return Objects.requireNonNull(connectionManager.executeWithLock(accountId, Lane.BACKGROUND,
                 store -> ImapFolderStatus.requireFolder(store, folderRef).getSeparator()));
     }
 
@@ -495,10 +500,6 @@ public class FolderManagementService {
     /**
      * The folder's new listing entry; the listing is what the client reads next.
      */
-    private FolderResponse describe(Long accountId, String folderRef) {
-        return requireListed(imapFolderService.getFolders(accountId), folderRef);
-    }
-
     private static IMAPFolder folder(Store store, String fullName) throws MessagingException {
         if (store.getFolder(fullName) instanceof IMAPFolder folder) {
             return folder;

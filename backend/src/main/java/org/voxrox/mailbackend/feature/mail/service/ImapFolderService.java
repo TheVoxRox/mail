@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.voxrox.mailbackend.core.config.MailClientProperties;
 import org.voxrox.mailbackend.exception.ErrorCode;
 import org.voxrox.mailbackend.exception.MailOperationException;
+import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.feature.mail.dto.FolderConstants;
 import org.voxrox.mailbackend.feature.mail.dto.FolderResponse;
 import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
@@ -110,8 +111,29 @@ public class ImapFolderService {
         // yields null, so the nullable executor result can be required here.
         List<FolderResponse> fresh = java.util.Objects.requireNonNull(imapConnectionManager.executeWithLock(accountId,
                 Lane.INTERACTIVE, store -> listFolders(accountId, store)));
-        folderListCache.put(accountId, fresh);
-        return fresh;
+        return folderListCache.put(accountId, fresh);
+    }
+
+    /**
+     * The folder the server has just made or renamed, listed over the connection
+     * that made the change: another one may not show it yet, see
+     * {@link FolderListCache}. The listings that follow are told of the change.
+     *
+     * @param gone
+     *            the names the change took away
+     * @param present
+     *            the names it brought, {@code folderRef} among them
+     */
+    FolderResponse listChanged(Long accountId, Store store, String folderRef, Collection<String> gone,
+            Collection<String> present) throws MessagingException {
+        List<FolderResponse> listed = listFolders(accountId, store);
+        folderListCache.changed(accountId, gone,
+                listed.stream().filter(folder -> present.contains(folder.folderRef())).toList());
+        folderListCache.put(accountId, listed);
+        return listed.stream().filter(folder -> folder.folderRef().equals(folderRef)).findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Folder '" + folderRef + "' is not in the listing after its change.",
+                        "error.folder.notFoundOnServer"));
     }
 
     /**
@@ -132,8 +154,7 @@ public class ImapFolderService {
 
         Optional<List<FolderResponse>> fresh = imapConnectionManager.executeWithLockOrSkip(accountId, Lane.INTERACTIVE,
                 timeout, store -> listFolders(accountId, store));
-        fresh.ifPresent(folders -> folderListCache.put(accountId, folders));
-        return fresh;
+        return fresh.map(folders -> folderListCache.put(accountId, folders));
     }
 
     private List<FolderResponse> listFolders(Long accountId, Store store) throws MessagingException {

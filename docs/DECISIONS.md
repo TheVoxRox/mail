@@ -584,8 +584,9 @@ folders it is for.
 ### The folders are changed from one menu in the mail pane
 
 **Proposed 2026-12-23** (#973). The maintainer decided on 2026-12-25 that a delete is for
-good, that a folder with subfolders is refused, and that a new folder has no shortcut yet.
-Where the menu stands and where focus goes after a new folder wait for a listen.
+good, that a folder with subfolders is refused, that a new folder has no shortcut yet, and, after
+hearing it with NVDA, that focus goes back to the menu after a new folder. Where the menu
+stands waits for the end of the listen.
 
 "Akce se složkou"
 stands in the mail pane between the search and the folders

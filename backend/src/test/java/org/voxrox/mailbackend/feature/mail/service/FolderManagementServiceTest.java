@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -18,6 +20,7 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.mail.Folder;
 import jakarta.mail.MessagingException;
@@ -41,12 +44,14 @@ import org.voxrox.mailbackend.exception.MailOperationException;
 import org.voxrox.mailbackend.exception.ValidationException;
 import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.account.service.AccountService;
+import org.voxrox.mailbackend.feature.mail.dto.CreateFolderRequest;
 import org.voxrox.mailbackend.feature.mail.dto.DeleteFolderRequest;
 import org.voxrox.mailbackend.feature.mail.dto.FolderResponse;
 import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
 import org.voxrox.mailbackend.feature.mail.dto.RenameFolderRequest;
 import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
 import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
+import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
 
 /**
  * The refusals {@code FolderManagementGreenMailIT} cannot bring about:
@@ -71,12 +76,13 @@ class FolderManagementServiceTest {
     private final IMAPFolder folder = mock(IMAPFolder.class);
     private final IMAPProtocol protocol = mock(IMAPProtocol.class);
 
+    private final FolderListCache folderListCache = new FolderListCache();
     private FolderManagementService service;
 
     @BeforeEach
     void setUp() throws Exception {
         service = new FolderManagementService(accountService, connectionManager, imapFolderService, imapActionService,
-                mirror, pendingMoves, locks, guard, new RefusedMoves(pendingMoves), new FolderListCache(),
+                mirror, pendingMoves, locks, guard, new RefusedMoves(pendingMoves), folderListCache,
                 mock(FolderCountCache.class), new RetryTemplate(), sync, Duration.ZERO);
         when(account.getEmail()).thenReturn("jan.novak@example.com");
         when(accountService.getAccountOrThrow(ACCOUNT)).thenReturn(account);
@@ -150,17 +156,42 @@ class FolderManagementServiceTest {
     @Test
     @DisplayName("A rename moves the local copy of the folder and of its subfolder once the server has renamed it")
     void renamesTheSubfolderToo() throws Exception {
-        when(imapFolderService.getFolders(ACCOUNT)).thenReturn(
-                List.of(new FolderResponse(WORK, WORK, 0, FolderRole.USER),
+        when(imapFolderService.getFolders(ACCOUNT))
+                .thenReturn(List.of(new FolderResponse(WORK, WORK, 0, FolderRole.USER),
                         new FolderResponse("2026", "Work/2026", 0, FolderRole.USER, WORK),
-                        new FolderResponse("Workshop", "Workshop", 0, FolderRole.USER)),
-                List.of(new FolderResponse("Job", "Job", 0, FolderRole.USER)));
+                        new FolderResponse("Workshop", "Workshop", 0, FolderRole.USER)));
+        when(imapFolderService.listChanged(eq(ACCOUNT), eq(store), eq("Job"), any(), any()))
+                .thenReturn(new FolderResponse("Job", "Job", 0, FolderRole.USER));
 
         assertThat(service.rename(ACCOUNT, new RenameFolderRequest(WORK, "Job")).folderRef()).isEqualTo("Job");
 
         InOrder order = inOrder(protocol, mirror);
         order.verify(protocol).rename(WORK, "Job");
         order.verify(mirror).rename(ACCOUNT, Map.of(WORK, "Job", "Work/2026", "Job/2026"));
+        verify(imapFolderService).listChanged(eq(ACCOUNT), eq(store), eq("Job"),
+                argThat(gone -> Set.copyOf(gone).equals(Set.of(WORK, "Work/2026"))),
+                argThat(present -> Set.copyOf(present).equals(Set.of("Job", "Job/2026"))));
+    }
+
+    @Test
+    @DisplayName("Every change goes over one connection, and so does the question before a delete that follows one")
+    void asksTheConnectionThatMadeTheChange() throws Exception {
+        service.previewDelete(ACCOUNT, WORK);
+        verify(connectionManager).executeWithLock(eq(ACCOUNT), eq(Lane.INTERACTIVE), any());
+
+        when(folder.exists()).thenReturn(false);
+        when(imapFolderService.listChanged(eq(ACCOUNT), any(), any(), any(), any()))
+                .thenReturn(new FolderResponse("Job", "Job", 0, FolderRole.USER));
+        when(store.getPersonalNamespaces()).thenReturn(new Folder[]{folder});
+        service.create(ACCOUNT, new CreateFolderRequest("Job", null));
+        when(folder.exists()).thenReturn(true);
+        service.rename(ACCOUNT, new RenameFolderRequest(WORK, "Job"));
+        service.delete(ACCOUNT, confirmed());
+        service.previewDelete(ACCOUNT, WORK);
+
+        verify(connectionManager).executeWithLock(eq(ACCOUNT), eq(Lane.INTERACTIVE), any());
+        assertThat(folderListCache.put(ACCOUNT, List.of(new FolderResponse(WORK, WORK, 0, FolderRole.USER))))
+                .as("a listing that still has the deleted folder").isEmpty();
     }
 
     @Test

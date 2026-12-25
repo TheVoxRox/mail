@@ -50,7 +50,7 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "7ae57a747cc9e61128587afc03fdb1a04a60d8aa",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "b132244ff5a2e13ac2dbb7286c72cc6b0a28bac2",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "f28f9e34e3d2b90ee240dab9b8c24eb5cd97a72a",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/FolderSyncStateRepository.java": "c72095fd00503266677658947b5e014ba4b3161e"
     },
@@ -78,6 +78,10 @@
       {
         "date": "2026-12-24",
         "note": "B1-32 fixed (section 4ag, #1207). MessageService.deleteByUser asks how many rows recordMove or recordPurge recorded, and answers none with ResourceNotFoundException before it deletes the row, so MailFacade dispatches nothing and logs no success. No statement sent to the server, bound, lock or query changes. Every changed line was read, by the session that wrote it. Verdict: PASS, two findings accepted (2.25)."
+      },
+      {
+        "date": "2026-12-25",
+        "note": "A renamed folder is found on Gmail (#973). FolderManagementService creates on the background lane too and takes the new or renamed folder from ImapFolderService.listChanged, which lists over the same connection; the preview of a delete uses that lane for two minutes after a change. FolderListCache keeps the changes made here for that time and corrects every listing by them. No other class under the path changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.42)."
       }
     ]
   },

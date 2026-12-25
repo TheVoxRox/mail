@@ -67,6 +67,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The first folder renamed on a live Gmail account was reported as missing although Gmail
+  had renamed it: the account's other connection still listed the old name. The list of
+  folders now follows what the app itself has changed (IMAP/SMTP audit 2.42) (#1194).
 - The pass over the number in the refused delete of a folder: IMAP/SMTP audit 2.40 and
   API surface audit 1.52. B1-31 is closed there. Two Low items recorded: the message
   outlives the folder it speaks of, and it says that the next delete takes the messages
