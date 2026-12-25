@@ -872,6 +872,28 @@ is measured slow enough to notice, in which case the older part of the
 mirror has its flags compared on a slower cadence, as the UID enumeration
 already is on a QRESYNC server.
 
+### Search words may match in the message or in an attachment's name
+
+**2026-12-23** (#1129). Every word of a search has to match, and each may match
+in the message or in the name of any of its attachments. So `faktura novak`
+finds the message whose attachment is `faktura.pdf` and whose sender is Novák.
+Requiring all words in one place would answer "nothing" there, and a wrong
+"nothing" is what the search must avoid.
+
+A picture whose name the sender's mail program made up is left out:
+`image001.png` from Outlook, `Outlook-x1y2z3w4.png` from Outlook on the web. Nobody
+searches for such a name, and it would answer "image" with every signature.
+Whether the part was sent as inline does not decide, since Apple Mail sends an
+attached photo that way too. The rule stands in the view `attachment_names`
+(`V6__Attachment_name_search.sql`). A logo under another name is found; that is
+the smaller fault. After `outlook-` only eight letters and digits, both
+among them, count as made up, so `outlook-chyba.png` and `outlook-verze2.png` are
+found; the prefix alone hid them. Eight is what Outlook on the web wrote in most
+of the names the audit pass of 2026-12-23 found in public mail.
+
+**Revisit when:** names of another mail program get in the way, or the search
+reads the text inside attachments.
+
 ### Remote images: trust is per sender, revocable, and not applied in junk
 
 **Decided 2026-11-10**, after comparing the blocked-images banner with Gmail,

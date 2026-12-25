@@ -21,6 +21,16 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Backend
 
+- Search finds a message by the name of its attachment, whether or not the
+  message was ever opened. A search for `faktura.pdf` used to answer that no
+  message matches while the message was there with the file listed. The words of
+  a search may be spread between the message and its attachments, so
+  `faktura novak` finds the invoice from Novák. A picture a mail program named by
+  itself, such as `image001.png` in a signature, is left out. The search page
+  and the user guide say so (docs/DECISIONS.md, "Search words may match in the
+  message or in an attachment's name"; IMAP/SMTP audit 2.30) (#1129, #1192).
+- A search with the word AND, OR or NOT in capitals no longer fails: it is
+  searched for as any other word (#1192).
 - A move or a delete that the app could not record is no longer reported as done. While a
   move is being accepted, the message can disappear from the local copy: the trash or the
   spam folder is emptied at that moment, or a folder at the local limit drops its oldest
@@ -39,6 +49,16 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over the search in attachment names, before its merge:
+  IMAP/SMTP audit 2.27. Nothing blocks; two claims narrowed. Recorded as Low: a
+  picture a user named `outlook-….png` was left out too, since narrowed to names
+  that look made up, such as `Outlook-x1y2z3w4.png`; a search of very many
+  words is slower than before; and a pasted file name that holds its accents as
+  separate characters, as macOS can write it, is not found (#1192).
+- The independent pass over that narrowed rule: IMAP/SMTP audit 2.29. Nothing
+  blocks. Measured on names in public mail, Outlook on the web writes eight
+  random letters and digits, and about one such name in five holds no digit and
+  is searched (Low). The rule asks for exactly eight since (#1192).
 - The release decision for `v0.2.3`: §3 to §8 of the 2026-12-25 candidate sheet carried
   from the beta it promotes, §9 with the signed build and its smoke linked, and the
   release notes (#1210).

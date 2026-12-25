@@ -10,7 +10,8 @@ IMAP/SMTP servery a poskytuje API pro uživatelské rozhraní.
 - Čtení složek a práce s detailem zprávy.
 - Vyhledávání zpráv. Hledá se v poště stažené do počítače, kde nemusí být
   starší zprávy ani složky, které jste ještě neotevřeli; u neotevřených zpráv
-  jen v předmětu, odesílateli a příjemcích. Výsledek hledání to vždy uvádí.
+  jen v předmětu, odesílateli, příjemcích a názvech příloh. Výsledek hledání to
+  vždy uvádí.
 - Zobrazení pošty po jednotlivých zprávách, nebo seskupené do konverzací
   (vlákno drží zprávy pohromadě i napříč složkami; Odeslané, Koš, Spam a
   Rozepsané zůstávají stranou a seskupují se samy pro sebe).
