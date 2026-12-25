@@ -74,6 +74,8 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The 2026-12-25 release sheet records the update of the desktop's installation from
+  0.2.3-beta.2 to 0.2.3 through the updater (#1214).
 - Two gaps after a folder change are closed (#973): on Gmail a message that was not
   downloaded opens right after its folder is renamed, and a folder that the server made or
   renamed is no longer reported as failed when only the listing after it fails (IMAP/SMTP
