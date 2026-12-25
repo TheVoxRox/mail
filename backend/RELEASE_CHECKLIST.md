@@ -476,6 +476,18 @@ Findings:
   and the sheets a long message leaves empty in print. Neither has a fix yet.
 - **No audit stands on acknowledged drift.** The independent pass on `main` (#1206)
   cleared the ledger.
+- **The installation of `v0.2.3-beta.2` on the desktop took this release through its
+  updater on 2026-12-25**, after publishing: the first update that beta's own update code
+  carried out, which the §3b line names. `mail-frontend.log` records "Sidecar stopped as
+  asked" at 17:55:35 UTC, the hand-over to the installer, and the shell starting again at
+  17:55:43 UTC. `audit.log` records, in local time, `app_started` for `0.2.3-beta.2` at
+  18:54:35 and for `0.2.3` at 18:55:48, with `dbSchemaVersion=5` and the V1 to V5
+  checksums unchanged: no migration ran and no backup was due. Windows lists the
+  application as 0.2.3. The first sync after the start completed in every folder it covers
+  of both accounts, one Seznam and one Outlook.com, with no message downloaded again, and
+  neither account asked for a new sign-in. `npm run release:scan-logs` reports no leak,
+  and the log since the update holds no WARN and no ERROR; it covers twelve minutes, after
+  which the application was closed. The maintainer reports the update in order.
 
 ### Candidate 2026-12-24 — tag `v0.2.3-beta.2` (see the object ids below)
 
