@@ -606,6 +606,17 @@ test.describe('Sync notifications', () => {
 			name: 'Synchronizace selhává: tester@example.com'
 		});
 		await expect(indicator).toBeVisible();
+		// An item of its own in the pane's actions, ahead of the button it is about.
+		await expect(page.getByRole('region', { name: 'Podokno pošty' })).toMatchAriaSnapshot(`
+			- heading "Akce" [level=3]
+			- list:
+			  - listitem:
+			    - button "Akce se složkou"
+			  - listitem:
+			    - link /Synchronizace selhává/
+			  - listitem:
+			    - button "Synchronizovat"
+		`);
 		await indicator.focus();
 		await expect(indicator).toBeFocused();
 

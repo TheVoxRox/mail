@@ -592,6 +592,11 @@ name, and deletes it. Each item names its folder. The palette has the same four.
 
 - **After the folders**, not between them and the search, where it was proposed: Tab goes
   from the search straight to the folders, which are used far more often.
+- **Under a heading "Akce", in a list** with the Sync button, since 2026-12-25, as the
+  contacts pane has its actions: a screen reader jumps to them by heading, and reads each on
+  its own. Unlike there the group stays in the pane's footer, so a long folder list does not
+  scroll Sync out of sight. In a low window the heading is hidden from the eye alone, to
+  leave the folders their room.
 - **Not in the list's toolbar.** An empty folder shows no list and so no
   toolbar, and a new folder is empty.
 - **Not a menu on each folder**, which would double the pane's Tab stops. A

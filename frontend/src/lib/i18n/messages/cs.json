@@ -69,6 +69,7 @@
 		"compose": "Nová zpráva",
 		"foldersSection": "Složky",
 		"foldersLoading": "Načítám složky…",
+		"actionsSection": "Akce",
 		"unreadBadge": "{count, plural, one {{count} nepřečtená} few {{count} nepřečtené} other {{count} nepřečtených}}",
 		"sync": "Synchronizovat",
 		"syncing": "Synchronizuji…",

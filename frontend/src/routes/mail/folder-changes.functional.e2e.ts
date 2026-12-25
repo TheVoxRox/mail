@@ -58,6 +58,21 @@ test.describe('Zakládání, přejmenování a mazání složek', () => {
 		await expect(page.getByRole('menu', { name: 'Akce se složkou' })).toBeInViewport({ ratio: 1 });
 	});
 
+	test('akce podokna stojí pod vlastním nadpisem v seznamu, mimo navigaci složek', async ({
+		page
+	}) => {
+		await openApp(page, '/mail/1/INBOX');
+		await expect(folders(page).getByRole('heading', { name: 'Akce' })).toHaveCount(0);
+		await expect(pane(page)).toMatchAriaSnapshot(`
+			- heading "Akce" [level=3]
+			- list:
+			  - listitem:
+			    - button "Akce se složkou"
+			  - listitem:
+			    - button "Synchronizovat"
+		`);
+	});
+
 	test('nabídka v systémové složce jen zakládá, ve vlastní i přejmenuje a smaže', async ({
 		page
 	}) => {

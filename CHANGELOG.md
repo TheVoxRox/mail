@@ -64,6 +64,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   list, and focus was lost with it: the keys of the list did nothing until the
   user found the way back. Focus now goes to the first message, in the message
   list and in the conversation list (#1205).
+- The mail pane has its actions under a heading "Akce" and in a list, as the
+  contacts pane does: "Akce se složkou" and "Synchronizovat", with the notice of a
+  failing sync between them. A screen reader could reach them only past every
+  folder, and in browse mode read both buttons as one line. Now they can be
+  jumped to by heading and are read one by one. In a low window or at a high
+  zoom the heading does not show, so it takes no room from the folders, but a
+  screen reader still finds it (#1213).
 
 ### Repo
 
