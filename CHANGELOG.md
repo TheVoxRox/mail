@@ -50,6 +50,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   messages. Nothing was then sent to the server, and the message could be deleted for good
   although the app said it had moved. The app now says that the message was not found
   (B1-32, #1207).
+- A message you move back to the Inbox is no longer announced as new mail. The mail
+  server gives a moved message a new number, so the next sync took it for mail that had
+  just come: a few seconds after the move, the app and the Windows notification said
+  "1 nová zpráva", even for a message already read. Mail that another program or a rule
+  on the server puts in the Inbox is still announced (docs/DECISIONS.md, "Mail the user
+  moved is not announced as new").
 
 ### Frontend
 

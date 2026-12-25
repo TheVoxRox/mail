@@ -22,12 +22,14 @@ public class MessageService {
     private final MessageRepository messageRepository;
     private final PendingFlagWriteRepository pendingFlagWriteRepository;
     private final PendingServerMoveRepository pendingServerMoveRepository;
+    private final ExpectedArrivals expectedArrivals;
 
     public MessageService(MessageRepository messageRepository, PendingFlagWriteRepository pendingFlagWriteRepository,
-            PendingServerMoveRepository pendingServerMoveRepository) {
+            PendingServerMoveRepository pendingServerMoveRepository, ExpectedArrivals expectedArrivals) {
         this.messageRepository = messageRepository;
         this.pendingFlagWriteRepository = pendingFlagWriteRepository;
         this.pendingServerMoveRepository = pendingServerMoveRepository;
+        this.expectedArrivals = expectedArrivals;
     }
 
     /**
@@ -124,6 +126,11 @@ public class MessageService {
      * the server write is dispatched after it commits.
      *
      * <p>
+     * A move into a folder whose new mail is announced is also noted, so the sync
+     * that downloads the message there does not announce it as new
+     * ({@link ExpectedArrivals}).
+     *
+     * <p>
      * The row can have gone since the caller read it: an emptying of the folder or
      * the local window took it while the caller asked the server for its folders.
      * There is then nothing to record the action from, so the server would never be
@@ -145,6 +152,9 @@ public class MessageService {
         if (recorded == 0) {
             throw new ResourceNotFoundException("Message gone before its move was recorded: " + stableId,
                     "error.message.notFound");
+        }
+        if (targetFolder != null) {
+            expectedArrivals.expect(stableId);
         }
         messageRepository.deleteByStableId(stableId);
     }

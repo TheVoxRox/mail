@@ -217,6 +217,15 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
             @Param("uids") List<Long> uids);
 
     /**
+     * The given Message-IDs among the folder's messages above {@code uid}, one
+     * entry per message, so two messages sharing one are two entries.
+     */
+    @Query("SELECT m.messageId FROM MessageEntity m WHERE m.account.id = :accId AND m.folderName = :folder "
+            + "AND m.uid > :uid AND m.messageId IN :messageIds")
+    List<String> findMessageIdsAbove(@Param("accId") Long accId, @Param("folder") String folderName,
+            @Param("uid") long uid, @Param("messageIds") List<String> messageIds);
+
+    /**
      * Of the given candidate stableIds, the subset already present. The sibling of
      * {@link #findExistingUids} for the other unique constraint on the table:
      * {@code stable_id} is derived from the Message-ID, which — unlike a uid — is

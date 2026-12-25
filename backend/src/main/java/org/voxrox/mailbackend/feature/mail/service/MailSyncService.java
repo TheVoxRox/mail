@@ -64,6 +64,7 @@ public class MailSyncService {
     private final FolderCountCache folderCountCache;
     private final SyncCrashGuard crashGuard;
     private final ImapActionService imapActionService;
+    private final ExpectedArrivals expectedArrivals;
 
     public MailSyncService(ImapFolderService imapFolderService, MessageRepository messageRepository,
             SyncStateService syncStateService, SyncLockManager lockManager,
@@ -71,7 +72,7 @@ public class MailSyncService {
             MailClientProperties mailProps, ApplicationEventPublisher eventPublisher,
             MessageDownloader messageDownloader, FlagSyncService flagSyncService, MailMetrics metrics,
             AccountRepository accountRepository, FolderCountCache folderCountCache, SyncCrashGuard crashGuard,
-            ImapActionService imapActionService) {
+            ImapActionService imapActionService, ExpectedArrivals expectedArrivals) {
         this.imapFolderService = imapFolderService;
         this.messageRepository = messageRepository;
         this.syncStateService = syncStateService;
@@ -87,6 +88,7 @@ public class MailSyncService {
         this.folderCountCache = folderCountCache;
         this.crashGuard = crashGuard;
         this.imapActionService = imapActionService;
+        this.expectedArrivals = expectedArrivals;
     }
 
     private static final int LAST_ERROR_MAX_LENGTH = 950;
@@ -217,7 +219,8 @@ public class MailSyncService {
                         cycled.put(f.folderRef(), outcome.serverCount());
                     }
                     /*
-                     * Only mail that arrived for the user counts. SENT, DRAFTS, JUNK and TRASH are
+                     * Only mail that arrived for the user counts, so not what the user moved into
+                     * the folder, which the outcome leaves out. SENT, DRAFTS, JUNK and TRASH are
                      * synced by the same loop, and a first pass mirrors all of them — reporting
                      * that total as "new messages" would announce hundreds of old sent items as new
                      * mail.
@@ -530,6 +533,9 @@ public class MailSyncService {
      * pass needs the count as well, because the completion it reports to a waiting
      * user is about the pass, not about a single folder.
      *
+     * @param newMessagesCount
+     *            the messages the cycle downloaded, without those the user moved
+     *            into the folder ({@link ExpectedArrivals})
      * @param serverCount
      *            the folder's message count as the cycle left it, or
      *            {@link #COUNT_UNKNOWN}; the header fill reads it to leave a folder
@@ -652,6 +658,7 @@ public class MailSyncService {
         var sample = metrics.startSync();
         int totalDownloaded = 0;
         int arrived = 0;
+        int movedHere = 0;
         String outcome = MailMetrics.OUTCOME_SUCCESS;
         try {
             boolean uidValidityOk = flagSyncService.handleUidValidity(ctx);
@@ -661,7 +668,8 @@ public class MailSyncService {
                  * download into a folder that delivers new mail counts as mail that arrived:
                  * the initial window is old mail the app is seeing for the first time, a mirror
                  * of Sent or Trash is the user's own, and the holes re-downloaded below sit
-                 * inside the window already mirrored.
+                 * inside the window already mirrored. Nor does a message the user moved here,
+                 * which comes down as a new one because the move gave it a new UID.
                  *
                  * The role is the stored one, not the one this cycle was called with. Opening a
                  * folder syncs it as USER (performFullSyncCycle), and getOrCreateState keeps a
@@ -671,9 +679,11 @@ public class MailSyncService {
                  */
                 boolean continuesMirror = !MessageDownloader.takesInitialWindow(ctx.syncState());
                 FolderRole storedRole = ctx.syncState().getRole();
+                long mirroredUpTo = continuesMirror ? ctx.syncState().getLastKnownUid() : 0L;
                 totalDownloaded = messageDownloader.syncNewMessages(ctx);
                 if (continuesMirror && storedRole != null && storedRole.deliversNewMail()) {
-                    arrived = totalDownloaded;
+                    movedHere = expectedArrivals.countDownloaded(account.getId(), folderName, mirroredUpTo);
+                    arrived = totalDownloaded - movedHere;
                 }
                 List<Long> serverOnlyHoles = syncFlagsAndDeletions(ctx, folder, resyncEvents);
                 /*
@@ -732,7 +742,7 @@ public class MailSyncService {
                         LogCategory.SYNC, folderName, e.getMessage());
             }
 
-            return new FolderSyncOutcome(true, totalDownloaded, serverCount);
+            return new FolderSyncOutcome(true, totalDownloaded - movedHere, serverCount);
         } catch (Exception e) {
             outcome = MailMetrics.OUTCOME_FAILURE;
             if (TransientMailErrors.isTransient(e)) {
@@ -743,7 +753,7 @@ public class MailSyncService {
                  * connection, backs off and retries. Only an exhausted retry becomes a hard,
                  * user-visible failure.
                  */
-                throw new TransientImapException(folderName, e, totalDownloaded);
+                throw new TransientImapException(folderName, e, totalDownloaded - movedHere);
             }
             /*
              * Log with the full stack trace — this catch is the last place the exception is
@@ -752,7 +762,7 @@ public class MailSyncService {
              */
             log.error("{} Critical error during folder sync {}: {}", LogCategory.SYNC, folderName, e.getMessage(), e);
             recordFolderSyncFailure(account, folderName, e);
-            return FolderSyncOutcome.failed(totalDownloaded);
+            return FolderSyncOutcome.failed(totalDownloaded - movedHere);
         } finally {
             metrics.recordSync(sample, outcome, totalDownloaded);
         }

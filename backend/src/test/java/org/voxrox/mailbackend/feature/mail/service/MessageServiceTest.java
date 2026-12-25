@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -52,6 +54,9 @@ class MessageServiceTest {
     @Mock
     private PendingServerMoveRepository pendingServerMoveRepository;
 
+    @Mock
+    private ExpectedArrivals expectedArrivals;
+
     @InjectMocks
     private MessageService service;
 
@@ -80,6 +85,22 @@ class MessageServiceTest {
 
             verify(messageRepository).deleteByStableId("moved");
             verify(messageRepository).deleteByStableId("purged");
+        }
+
+        @Test
+        @DisplayName("A move is noted for the sync of its target, after its record and while the row is there")
+        void notesTheMoveForTheSyncOfItsTarget() {
+            when(pendingServerMoveRepository.recordMove("moved", "INBOX")).thenReturn(1);
+            when(pendingServerMoveRepository.recordPurge("purged")).thenReturn(1);
+
+            service.deleteByUser("moved", "INBOX");
+            service.deleteByUser("purged", null);
+
+            InOrder order = inOrder(pendingServerMoveRepository, expectedArrivals, messageRepository);
+            order.verify(pendingServerMoveRepository).recordMove("moved", "INBOX");
+            order.verify(expectedArrivals).expect("moved");
+            order.verify(messageRepository).deleteByStableId("moved");
+            verify(expectedArrivals, never()).expect("purged");
         }
 
         @Test

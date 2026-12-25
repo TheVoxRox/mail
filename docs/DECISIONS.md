@@ -724,7 +724,8 @@ tray kept announcing new messages.
   Newsletters). An empty mirror is a mirror too: the first message into a
   folder that had never held one when it was first synced has arrived. Never a
   first sync's window or the rebuild after a UIDVALIDITY change, a mirror of
-  Sent, Drafts, Junk or Trash, or holes refilled inside the mirror. The in-app
+  Sent, Drafts, Junk or Trash, or holes refilled inside the mirror, and since
+  2026-12-25 never a message the user moved there (next decision). The in-app
   toast counted every download until the follow-up the same day, and now
   counts the same: inside the window it said "1 nová zpráva" in Sent for the
   message the user had just sent, and read a first sync out folder by folder.
@@ -753,6 +754,48 @@ the notification centre would need a COM activator the installer registers.
 opt-in of its own, given the lock screen), the click from the notification
 centre turns out to be needed, or notifications for Newsletters prove
 unwanted.
+
+### Mail the user moved is not announced as new
+
+**Decided 2026-12-25.** A message moved into the Inbox gets a new UID there, so
+the next sync downloads it above the mirror like any new one, and
+`arrivedMessagesCount` counted it. Heard with NVDA on an Outlook.com account: a
+message the user had read and then put back into the Inbox was announced as one
+new message three seconds later. For a screen-reader user that interrupts the
+work for something they did themselves.
+
+- **What is left out:** a message this app moved into a folder whose new mail is
+  announced, and nothing else. It still reloads the list. Putting back a deleted
+  message, and several messages at once, go the same way, since each is a move of
+  one message. The count a manual sync reports leaves it out too.
+- **What still counts:** mail another client or a rule on the server put there,
+  read or not. `\Seen` was weighed as the rule and turned down in both
+  directions: a message read on the phone while the computer slept has still
+  arrived here, and one moved back unread has not.
+- **How it is known:** the move is noted in `expected_arrivals` (migration V7),
+  in the transaction that records it in `pending_server_moves`, with the target
+  folder and the Message-ID. The target's sync matches the notes against what it
+  has just downloaded, one message per move, and deletes the note it met. The
+  note of a move that has ended goes with the first sync after it, met or not: a
+  move and a sync hold the same lane, so a sync that starts later has seen the
+  message if there was one. A note therefore cannot silence later mail. It is
+  kept in the database because the sync can come after a restart of the app.
+- **Why not the UID from `COPYUID`,** which would be exact. A server does not
+  have to send it, and the answer is lost with the connection, while the message
+  may be downloaded before the move is known to have happened. Angus 2.0.5 also
+  cannot be asked for it safely: `moveUIDMessages` ends in a
+  `NullPointerException` when a server with UIDPLUS leaves `COPYUID` out, after
+  the move was made, and it expands the UID sets the server names without a bound
+  (both read from its bytecode).
+- **What it costs:** a message without a Message-ID is announced as before. A
+  different message with the same Message-ID that arrives before the moved one is
+  met would take its place, so one announcement is missing; the message is in the
+  list all the same.
+
+**Revisit when:** a provider is found to change the Message-ID of a message it
+moves, or to show a moved message in the target only some time after it has
+answered the move; or Angus returns `COPYUID` safely, for the messages without a
+Message-ID.
 
 ### New Inbox mail is watched over IDLE, beside the scheduled pass
 
