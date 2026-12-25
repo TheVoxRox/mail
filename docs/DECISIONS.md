@@ -534,8 +534,9 @@ be emptied as one action on the whole folder. Three choices:
   messages before the request answers, and the folder's local rows go only once
   it has. A failure therefore reaches the user at once and loses nothing, and
   the moves waiting to leave the folder are carried out first, so emptying
-  never destroys a message the user moved out of it before it began. Neither does
-  it when the server refused that move. The app showed the move as done and says
+  never destroys a message the user moved out of it before it began. A move still
+  being accepted when the emptying takes its message is answered as failed (IMAP/SMTP
+  audit B1-32). Neither does it when the server refused that move. The app showed the move as done and says
   nothing of the refusal, so the emptying leaves that message in the folder
   once, also when it is back in the list already, and says so with its result, in
   a message that stays until it is closed; the next emptying takes it (since 2026-12-23; until then the
@@ -582,7 +583,11 @@ folders it is for.
 
 ### The folders are changed from one menu in the mail pane
 
-**Proposed 2026-12-23** (#973, waits for the maintainer). "Akce se složkou"
+**Proposed 2026-12-23** (#973). The maintainer decided on 2026-12-25 that a delete is for
+good, that a folder with subfolders is refused, and that a new folder has no shortcut yet.
+Where the menu stands and where focus goes after a new folder wait for a listen.
+
+"Akce se složkou"
 stands in the mail pane between the search and the folders
 ([FolderActionsMenu.svelte](../frontend/src/lib/components/sidebar/FolderActionsMenu.svelte)).
 It makes a new folder, and for the folder on screen a new one inside it, another
@@ -606,6 +611,9 @@ name, and deletes it. Each item names its folder. The palette has the same four.
   the trash, which emptying the trash does not remove. On Gmail the messages stay
   in All Mail and the confirmation says that instead.
 - **A new folder is not opened**: focus goes back to the menu, for another one.
+- **No Ctrl+Shift+E**, Outlook's shortcut for a new folder. A folder is made rarely and the
+  palette has it. Over a message body the shortcut would have to be stopped in the body's
+  own script too, which the content rendering audit covers.
 
 **Revisit when:** folders are to be moved, or a deleted folder should be
 recoverable.
@@ -903,6 +911,28 @@ server without CONDSTORE
 is measured slow enough to notice, in which case the older part of the
 mirror has its flags compared on a slower cadence, as the UID enumeration
 already is on a QRESYNC server.
+
+### Search words may match in the message or in an attachment's name
+
+**2026-12-23** (#1129). Every word of a search has to match, and each may match
+in the message or in the name of any of its attachments. So `faktura novak`
+finds the message whose attachment is `faktura.pdf` and whose sender is Novák.
+Requiring all words in one place would answer "nothing" there, and a wrong
+"nothing" is what the search must avoid.
+
+A picture whose name the sender's mail program made up is left out:
+`image001.png` from Outlook, `Outlook-x1y2z3w4.png` from Outlook on the web. Nobody
+searches for such a name, and it would answer "image" with every signature.
+Whether the part was sent as inline does not decide, since Apple Mail sends an
+attached photo that way too. The rule stands in the view `attachment_names`
+(`V6__Attachment_name_search.sql`). A logo under another name is found; that is
+the smaller fault. After `outlook-` only eight letters and digits, both
+among them, count as made up, so `outlook-chyba.png` and `outlook-verze2.png` are
+found; the prefix alone hid them. Eight is what Outlook on the web wrote in most
+of the names the audit pass of 2026-12-23 found in public mail.
+
+**Revisit when:** names of another mail program get in the way, or the search
+reads the text inside attachments.
 
 ### Remote images: trust is per sender, revocable, and not applied in junk
 

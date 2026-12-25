@@ -1,6 +1,7 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -9,7 +10,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -23,8 +26,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.feature.mail.dto.MailSummaryResponse;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 
 /**
  * Unit tests for {@link MessageService}.
@@ -44,12 +49,48 @@ class MessageServiceTest {
     @Mock
     private MessageRepository messageRepository;
 
+    @Mock
+    private PendingServerMoveRepository pendingServerMoveRepository;
+
     @InjectMocks
     private MessageService service;
 
     private static MailSummaryResponse summary(long id) {
         return new MailSummaryResponse(id, "stable-" + id, "INBOX", "subject-" + id, "sender-" + id, null,
                 LocalDateTime.now(), false, false, false, false, null, null, id);
+    }
+
+    /** The terms argument of {@code fullTextSearchIds} for these words. */
+    private static String terms(String... words) {
+        return Arrays.stream(words).map(word -> "\"\\\"" + word + "\\\"*\"").collect(Collectors.joining(",", "[", "]"));
+    }
+
+    @Nested
+    @DisplayName("deleteByUser — the record of a move and the row it is taken from")
+    class DeleteByUser {
+
+        @Test
+        @DisplayName("A recorded move or delete takes the row with it")
+        void deletesTheRowOnceRecorded() {
+            when(pendingServerMoveRepository.recordMove("moved", "Archive")).thenReturn(1);
+            when(pendingServerMoveRepository.recordPurge("purged")).thenReturn(1);
+
+            service.deleteByUser("moved", "Archive");
+            service.deleteByUser("purged", null);
+
+            verify(messageRepository).deleteByStableId("moved");
+            verify(messageRepository).deleteByStableId("purged");
+        }
+
+        @Test
+        @DisplayName("Nothing recorded, because the row has gone, is a message not found, for a move and for a delete")
+        void failsWhenNothingWasRecorded() {
+            assertThatThrownBy(() -> service.deleteByUser("gone", "Archive"))
+                    .isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> service.deleteByUser("gone", null)).isInstanceOf(ResourceNotFoundException.class);
+
+            verifyNoInteractions(messageRepository);
+        }
     }
 
     @Nested
@@ -88,20 +129,21 @@ class MessageServiceTest {
         }
 
         @Test
-        @DisplayName("Single-word query -> prefix match: 'faktura' -> 'faktura*'")
+        @DisplayName("Single-word query -> one prefix term")
         void shouldBuildPrefixQueryForSingleWord() {
-            when(messageRepository.fullTextSearchIds(eq("faktura*"), eq(ACCOUNT_ID), any(Pageable.class)))
+            when(messageRepository.fullTextSearchIds(eq(terms("faktura")), eq(ACCOUNT_ID), any(Pageable.class)))
                     .thenReturn(new PageImpl<Number>(List.of(11L)));
             when(messageRepository.findSummariesByIds(List.of(11L))).thenReturn(List.of(summary(11L)));
 
             Page<MailSummaryResponse> result = service.search(ACCOUNT_ID, "faktura", 0, 20);
 
             assertThat(result.getContent()).hasSize(1);
-            verify(messageRepository).fullTextSearchIds(eq("faktura*"), eq(ACCOUNT_ID), eq(PageRequest.of(0, 20)));
+            verify(messageRepository).fullTextSearchIds(eq(terms("faktura")), eq(ACCOUNT_ID),
+                    eq(PageRequest.of(0, 20)));
         }
 
         @Test
-        @DisplayName("Multi-word query -> each token gets a prefix star: 'novak faktura' -> 'novak* faktura*'")
+        @DisplayName("Multi-word query -> one prefix term per word")
         void shouldBuildPrefixQueryForMultipleWords() {
             when(messageRepository.fullTextSearchIds(any(String.class), eq(ACCOUNT_ID), any(Pageable.class)))
                     .thenReturn(Page.empty());
@@ -110,18 +152,12 @@ class MessageServiceTest {
 
             ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
             verify(messageRepository).fullTextSearchIds(captor.capture(), eq(ACCOUNT_ID), any(Pageable.class));
-            assertThat(captor.getValue()).isEqualTo("novak* faktura*");
+            assertThat(captor.getValue()).isEqualTo(terms("novak", "faktura"));
         }
 
         @Test
-        @DisplayName("Special characters (FTS5 operators) are stripped: 'foo AND \"bar\"*' -> 'foo* AND* bar*'")
+        @DisplayName("Special characters are stripped, and an FTS5 operator stays a quoted word")
         void shouldStripSpecialCharactersBeforeBuildingQuery() {
-            // Sanitization replaces [^\p{L}\p{N}\s] with a space -> 'foo AND bar '.
-            // After trim and whitespace split -> tokens 'foo', 'AND', 'bar' -> each
-            // prefixed.
-            // AND stays as a token (it is alphanumeric), but it goes in without quotes,
-            // so FTS5 interprets it as an operator — for this test we verify only the
-            // sanitization output format.
             when(messageRepository.fullTextSearchIds(any(String.class), eq(ACCOUNT_ID), any(Pageable.class)))
                     .thenReturn(Page.empty());
 
@@ -129,11 +165,11 @@ class MessageServiceTest {
 
             ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
             verify(messageRepository).fullTextSearchIds(captor.capture(), eq(ACCOUNT_ID), any(Pageable.class));
-            assertThat(captor.getValue()).isEqualTo("foo* AND* bar*");
+            assertThat(captor.getValue()).isEqualTo(terms("foo", "AND", "bar"));
         }
 
         @Test
-        @DisplayName("Diacritics (Czech glyphs) are preserved: 'Novák' -> 'Novák*'")
+        @DisplayName("Diacritics (Czech glyphs) are preserved")
         void shouldPreserveUnicodeLetters() {
             when(messageRepository.fullTextSearchIds(any(String.class), eq(ACCOUNT_ID), any(Pageable.class)))
                     .thenReturn(Page.empty());
@@ -143,7 +179,7 @@ class MessageServiceTest {
             ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
             verify(messageRepository).fullTextSearchIds(captor.capture(), eq(ACCOUNT_ID), any(Pageable.class));
             // \p{L} in sanitization preserves all Unicode letters including diacritics.
-            assertThat(captor.getValue()).isEqualTo("Novák* žluťoučký*");
+            assertThat(captor.getValue()).isEqualTo(terms("Novák", "žluťoučký"));
         }
 
         @Test
@@ -154,7 +190,7 @@ class MessageServiceTest {
 
             service.search(ACCOUNT_ID, "test", 2, 50);
 
-            verify(messageRepository).fullTextSearchIds(eq("test*"), eq(ACCOUNT_ID), eq(PageRequest.of(2, 50)));
+            verify(messageRepository).fullTextSearchIds(eq(terms("test")), eq(ACCOUNT_ID), eq(PageRequest.of(2, 50)));
         }
 
         @Test
@@ -164,7 +200,7 @@ class MessageServiceTest {
             // SQLite driver boxes small ids. The IN load returns them in an
             // arbitrary (here ascending) order — the service must normalize the
             // boxes to Long and re-sort.
-            when(messageRepository.fullTextSearchIds(eq("test*"), eq(ACCOUNT_ID), any(Pageable.class)))
+            when(messageRepository.fullTextSearchIds(eq(terms("test")), eq(ACCOUNT_ID), any(Pageable.class)))
                     .thenReturn(new PageImpl<Number>(List.of(30, 10, 20), PageRequest.of(0, 20), 3));
             when(messageRepository.findSummariesByIds(List.of(30L, 10L, 20L)))
                     .thenReturn(List.of(summary(10L), summary(20L), summary(30L)));

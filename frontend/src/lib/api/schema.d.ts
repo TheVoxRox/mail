@@ -637,7 +637,7 @@ export interface paths {
 		};
 		/**
 		 * Fulltext message search
-		 * @description Searches messages of an account across folders by the given query (subject/from/body). The query must not be empty and is capped at searchQueryMaxLength characters.
+		 * @description Searches messages of an account across folders by the given query. Every word has to match, each in the message (subject, sender, recipients, body) or in the name of one of its attachments. The query must not be empty and is capped at searchQueryMaxLength characters.
 		 */
 		get: operations['searchMessages'];
 		put?: never;

@@ -125,7 +125,7 @@
 		"searchingStatus": "Searching…",
 		"resultsAnnounce": "Found {totalCount} in the mail downloaded to this computer.",
 		"noResults": "No messages match the query.",
-		"scope": "Only the mail downloaded to this computer is searched, and it may not include older messages or folders you have not opened yet. Messages you have not opened are searched by subject, sender and recipients only.",
+		"scope": "Only the mail downloaded to this computer is searched, and it may not include older messages or folders you have not opened yet. Messages you have not opened are searched by subject, sender, recipients and attachment names only.",
 		"promptEnterQuery": "Enter a search query in the sidebar.",
 		"resultsLandmark": "Results",
 		"columnHeaderFolder": "Folder",

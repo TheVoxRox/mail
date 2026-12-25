@@ -53,20 +53,26 @@ public interface PendingServerMoveRepository extends JpaRepository<PendingServer
             + "copy_uid_next = NULL, waiting_seen = excluded.waiting_seen, "
             + "waiting_flagged = excluded.waiting_flagged, waiting_answered = excluded.waiting_answered";
 
-    /** The user's move of one message to {@code targetFolder}; see above. */
+    /**
+     * The user's move of one message to {@code targetFolder}; see above.
+     *
+     * @return 1, or 0 when the row has gone and nothing was recorded
+     */
     @Modifying
     @Transactional
     @Query(value = RECORD_BEFORE_TARGET + ":target" + RECORD_AFTER_TARGET, nativeQuery = true)
-    void recordMove(@Param("stableId") String stableId, @Param("target") String targetFolder);
+    int recordMove(@Param("stableId") String stableId, @Param("target") String targetFolder);
 
     /**
      * The user's delete of one message inside the trash, which expunges it: the
      * target is NULL. See above for why it is not {@link #recordMove} with a null.
+     *
+     * @return 1, or 0 when the row has gone and nothing was recorded
      */
     @Modifying
     @Transactional
     @Query(value = RECORD_BEFORE_TARGET + "NULL" + RECORD_AFTER_TARGET, nativeQuery = true)
-    void recordPurge(@Param("stableId") String stableId);
+    int recordPurge(@Param("stableId") String stableId);
 
     /** Every waiting move out of the folder, oldest first. */
     @Query("SELECT p FROM PendingServerMoveEntity p WHERE p.accountId = :accId AND p.folderName = :folder "

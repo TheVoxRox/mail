@@ -33,7 +33,23 @@ Entries before 2026-09-17 predate that split and are left as written.
   message that stays until you close it or delete the folder; the next one goes through once
   they are back in the list. The system folders cannot be renamed or deleted, nor can a
   folder that holds one be renamed (docs/DECISIONS.md, "The folders are changed from one menu in the
-  mail pane"; IMAP/SMTP audit 2.34, API surface audit 1.52) (#973).
+  mail pane"; IMAP/SMTP audit 2.41, API surface audit 1.53) (#973).
+- Search finds a message by the name of its attachment, whether or not the
+  message was ever opened. A search for `faktura.pdf` used to answer that no
+  message matches while the message was there with the file listed. The words of
+  a search may be spread between the message and its attachments, so
+  `faktura novak` finds the invoice from Novák. A picture a mail program named by
+  itself, such as `image001.png` in a signature, is left out. The search page
+  and the user guide say so (docs/DECISIONS.md, "Search words may match in the
+  message or in an attachment's name"; IMAP/SMTP audit 2.30) (#1129, #1192).
+- A search with the word AND, OR or NOT in capitals no longer fails: it is
+  searched for as any other word (#1192).
+- A move or a delete that the app could not record is no longer reported as done. While a
+  move is being accepted, the message can disappear from the local copy: the trash or the
+  spam folder is emptied at that moment, or a folder at the local limit drops its oldest
+  messages. Nothing was then sent to the server, and the message could be deleted for good
+  although the app said it had moved. The app now says that the message was not found
+  (B1-32, #1207).
 
 ### Frontend
 
@@ -42,36 +58,136 @@ Entries before 2026-09-17 predate that split and are left as written.
   so, and the same dialog did not open again until the page was reloaded. The
   folder name dialog, the three contact label and merge dialogs and the update
   prompt share the fix (#973).
+- New mail in a folder that was just emptied no longer leaves a screen reader
+  nowhere. After the last message is deleted, focus is on the sentence that says
+  the folder is empty. A message that then arrived replaced the sentence with the
+  list, and focus was lost with it: the keys of the list did nothing until the
+  user found the way back. Focus now goes to the first message, in the message
+  list and in the conversation list (#1205).
 
 ### Repo
 
-- The pass over the number in the refused delete of a folder: IMAP/SMTP audit 2.33 and
-  API surface audit 1.51. B1-31 is closed there. Two Low items recorded: the message
+- The pass over the number in the refused delete of a folder: IMAP/SMTP audit 2.40 and
+  API surface audit 1.52. B1-31 is closed there. Two Low items recorded: the message
   outlives the folder it speaks of, and it says that the next delete takes the messages
-  also while they are not back yet. Both reworded since (IMAP/SMTP audit 2.34) (#1194).
+  also while they are not back yet. Both reworded since (IMAP/SMTP audit 2.41) (#1194).
 - The pass over the third fix of B1-31 for the delete of a folder: IMAP/SMTP audit
-  2.31. No order of syncs, moves and restarts tried takes a folder before the app has
+  2.38. No order of syncs, moves and restarts tried takes a folder before the app has
   refused once. What is left is the text of that refusal, which speaks of one message
   also when the server refused to move several. Fixed and confirmed since (IMAP/SMTP
-  audits 2.32 and 2.33) (#1194).
+  audits 2.39 and 2.40) (#1194).
 - The pass over the second fix of B1-31 for the delete of a folder: IMAP/SMTP audit
-  2.29. Every way the pass before it found is closed. The finding stays open in a
+  2.36. Every way the pass before it found is closed. The finding stays open in a
   narrower shape: a message whose move the server refused can come back to a page of the
   list the user is not on, and then goes with the folder without a word. Fixed and
-  confirmed since (IMAP/SMTP audits 2.30 and 2.31) (#1194).
-- The pass over the fixes to the folder changes (#973): IMAP/SMTP audit 2.27 and API
-  surface audit 1.49. The rename beside a system folder (A11) is confirmed fixed. The loss
+  confirmed since (IMAP/SMTP audits 2.37 and 2.38) (#1194).
+- The pass over the fixes to the folder changes (#973): IMAP/SMTP audit 2.34 and API
+  surface audit 1.50. The rename beside a system folder (A11) is confirmed fixed. The loss
   of a message whose move the server refused (B1-31, Medium) was reopened: a sync between
   the refusal and the delete still let it go with the folder. Fixed since
-  (IMAP/SMTP audits 2.28 and 2.30) (#1194).
+  (IMAP/SMTP audits 2.35 and 2.37) (#1194).
 - The independent pass over the folders the user creates, renames and deletes (#973):
-  IMAP/SMTP audit 2.25 and API surface audit 1.47. It found that a message whose
+  IMAP/SMTP audit 2.32 and API surface audit 1.48. It found that a message whose
   move the mail server refused is deleted for good with its folder (B1-31, Medium), and that a
   rename takes a system folder below the folder along (A11, Low). Both were fixed after it
   (#1194).
+- The independent pass over the search in attachment names, before its merge:
+  IMAP/SMTP audit 2.27. Nothing blocks; two claims narrowed. Recorded as Low: a
+  picture a user named `outlook-….png` was left out too, since narrowed to names
+  that look made up, such as `Outlook-x1y2z3w4.png`; a search of very many
+  words is slower than before; and a pasted file name that holds its accents as
+  separate characters, as macOS can write it, is not found (#1192).
+- The independent pass over that narrowed rule: IMAP/SMTP audit 2.29. Nothing
+  blocks. Measured on names in public mail, Outlook on the web writes eight
+  random letters and digits, and about one such name in five holds no digit and
+  is searched (Low). The rule asks for exactly eight since (#1192).
+- The release decision for `v0.2.3`: §3 to §8 of the 2026-12-25 candidate sheet carried
+  from the beta it promotes, §9 with the signed build and its smoke linked, and the
+  release notes (#1210).
+
+## [0.2.3] - 2026-12-24
+
+### Tauri / Release
+
+- 0.2.3 is the stable release of 0.2.3-beta.2, promoted with no change to what
+  the installer carries: since that beta only audits and release documentation
+  moved, none of it bundled. What 0.2.3 brings over 0.2.2 is recorded in the two
+  beta sections below, 0.2.3-beta.1 and 0.2.3-beta.2. The stable channel, every
+  installation's default, serves it, and the beta channel moves onto it too,
+  since 0.2.3 is newer than every 0.2.3 beta.
+
+### Known issues
+
+Reconciled with §9 of the 2026-12-25 candidate sheet, per
+[RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) step 4. Four are named here for the
+first time, all older than 0.2.3, and the six of 0.2.3-beta.2 remain:
+
+- **A move or a delete can be reported as done without being made** when the
+  message leaves the local copy while the app accepts the move: the trash or the
+  spam folder is being emptied at that moment, or the message is among the oldest of
+  a folder at the local limit of 10,000 messages. Emptying the folder then deletes
+  the message for good. Moving a message out of the trash or the spam folder first,
+  and emptying the folder once the move is done, avoids it (IMAP/SMTP audit 2.24,
+  finding B1-32).
+- **Keyboard focus is lost when new mail arrives in a folder that was just
+  emptied.** After the last message of a folder is deleted, the keys of the list do
+  nothing once a message comes, until focus is brought back to the list with Tab.
+- **NVDA can announce the start twice.** It reads the address of the application's
+  page, and the Inbox twice, before it is quiet. JAWS does not. The change of 0.2.3-beta.1
+  meant to end it is in the application and does not do so on every start (#1167).
+- **A long message leaves most of its first printed sheet empty,** and one ticked in
+  the list can leave a second sheet empty too. No text is missing.
+- **A printed message can be cut when the window is out of sight** as the print
+  starts, minimized for one, and one longer than about twenty sheets is cut there.
+- **The last line of a printed message can lose the lower part of its letters**
+  with large text and Windows scaling of 125 to 175 percent: about one print in
+  eighty in tests, and rarely the whole line.
+- **A table wider than the paper prints without its columns on the right.** On
+  screen the message scrolls to them; paper turned on its side takes more of them.
+- **A transient IMAP hiccup, `failed to create new store connection`, appears
+  in the log a couple of times a day.** A bounded retry with backoff recovers it
+  on the next attempt.
+- **Google sign-in works only for accounts on the test list.** The OAuth
+  consent screen stays in `Testing`.
+- **A hostile mail server can still run the mail service out of memory when
+  two such accounts sync at once.** What one account keeps is bounded by an
+  account budget, so a single hostile server costs only its own account. Three
+  restarts in a row still pause that account's sync.
+
+### Manual steps
+
+- **For the user:** an installation of any release from 0.2.0-beta.2 to
+  0.2.3-beta.2, 0.2.0, 0.2.1 and 0.2.2 among them, takes this release through the
+  updater, on either channel. An installation of 0.1.0 or 0.2.0-beta.1 trusts
+  only the retired signing key and installs this release by hand: run its
+  installer over the existing installation, which keeps mail, accounts and
+  settings. An installation older than 0.2.3-beta.1, 0.2.2 among them, backs the
+  database up on the first start after the update and runs
+  `V5__Idle_watch_crash_guard`, as described under 0.2.3-beta.1; one older than
+  0.2.2-beta.3 runs `V4__Message_protection` first, one older than 0.2.2-beta.2
+  `V3__Pending_server_writes` before that, and one older than 0.2.1-beta.2
+  `V2__Fold_keys_and_strip_text` before both.
+- **For the operator:** §3 to §8 carry from the 2026-12-24 sheet of 0.2.3-beta.2,
+  whose code this installer is (#892, revised by #899), and §3b from the same sheet,
+  which records the update to 0.2.3-beta.2 through the updater. What that sheet's §9
+  names as not yet seen or heard is answered in its findings of the same day, and on
+  each pull request before this release is published.
+
+### Repo
+
+- The `0.2.3` cut: the version in the seven files `bump:version` writes, and the
+  2026-12-25 candidate sheet with §0 to §2 ticked (#1209).
+- An independent pass over the fix of B1-31 on `main` (IMAP/SMTP audit 2.24, API surface
+  audit 1.46, #1201) confirms it and clears the audit ledger. It also finds B1-32 (Low), in
+  older code, fixed in #1207: a move accepted just as the trash is emptied, or as the local
+  copy drops its oldest messages, can be reported as done without being made, and the
+  message goes with the trash (#1206).
 - The release decision for `v0.2.3-beta.2`: §9 of the 2026-12-24 candidate sheet and
   the release notes, with the signed build and its smoke linked and what nobody has
   seen or heard yet named (#1204).
+- The hands-on record of `v0.2.3-beta.2` on the 2026-12-24 sheet: the update through the
+  updater, what NVDA and JAWS read in the installed application, printing into PDF, what the
+  maintainer accepted without a pass, and four small findings (#1208).
 
 ## [0.2.3-beta.2] - 2026-12-24
 

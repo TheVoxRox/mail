@@ -50,67 +50,59 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "a4b51817df9ea2045918f1c792021d72fe9c2b00",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "7ded0737f626e468eb72c943890f96591127eefb",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "7ae57a747cc9e61128587afc03fdb1a04a60d8aa",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "f28f9e34e3d2b90ee240dab9b8c24eb5cd97a72a",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/FolderSyncStateRepository.java": "c72095fd00503266677658947b5e014ba4b3161e"
     },
     "acknowledgements": [
       {
         "date": "2026-12-22",
-        "note": "The user's folders are created, renamed and deleted on the server (#973). FolderManagementService sends CREATE, RENAME and DELETE under the folder's lock and moves or drops the local copy after the server's OK (FolderMirrorService); the two repositories gain the update that renames a folder's rows. ImapFolderStatus is the STATUS of emptying a folder, moved out of ImapActionService unchanged. The sync, the parse, the fetch and the send path are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.24)."
+        "note": "The search reads attachment names (#1129). MessageRepository.fullTextSearchIds matches each word in message_search or in the new attachment_search and counts the words per message; the words are bound as one JSON parameter. MessageService.search builds them from letters and digits, in quotes. No other class of the package changed, and the sync, the parse, the fetch and the send path are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.26)."
+      },
+      {
+        "date": "2026-12-22",
+        "note": "The user's folders are created, renamed and deleted on the server (#973). FolderManagementService sends CREATE, RENAME and DELETE under the folder's lock and moves or drops the local copy after the server's OK (FolderMirrorService); the two repositories gain the update that renames a folder's rows. ImapFolderStatus is the STATUS of emptying a folder, moved out of ImapActionService unchanged. The sync, the parse, the fetch and the send path are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.31)."
       },
       {
         "date": "2026-12-23",
-        "note": "Emptying the trash or the junk folder leaves alone a message whose move out of it the server refused (B1-31, section 4af). ImapActionService.emptyChunk spares every UID PendingServerMoveRepository.findUidsMovedOut names, waiting or refused, to the end of the emptying, and waitingMoveUids is gone. The role check, the bounds of the preview, the size of a share and the expunge are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.15)."
+        "note": "The fixes after the pass of 2.32. FolderManagementService refuses a delete while a message whose move out of the folder the server refused is still in it (B1-31) and starts the folder's sync, and refuses a rename that would take a system folder along (A11). No other class under the path changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.33)."
       },
       {
         "date": "2026-12-23",
-        "note": "The fix of B1-31 after the pass of 2.16. MessageDownloader settles the record of a refused move only once its message has a row again or has left the server, and FolderEmptyingGuard keeps every record while the folder is being emptied. MailSyncService settles after a backfill, a fill and a page fetch, and announces what the first two brought back. ImapActionService changes in a comment alone. Every changed line was read, by the session that wrote it. Verdict unchanged (2.17)."
+        "note": "B1-31 fixed for the delete of a folder on top of the fix of 2.17, which this branch takes in. FolderManagementService counts the waiting moves before the refused ones; its javadoc says when the record of a refused move goes. MessageDownloader, MailSyncService, FolderEmptyingGuard and ImapActionService are as acknowledged for 2.17. Every changed line was read, by the session that wrote it. Verdict unchanged (2.35)."
       },
       {
         "date": "2026-12-23",
-        "note": "The fixes after the pass of 2.25. FolderManagementService refuses a delete while a message whose move out of the folder the server refused is still in it (B1-31) and starts the folder's sync, and refuses a rename that would take a system folder along (A11). No other class under the path changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.26)."
+        "note": "B1-31 closed for the delete of a folder in the shape the pass of 2.36 left open. FolderManagementService asks RefusedMoves, before anything else, which refused moves the user has been told of, refuses the delete for every other and tells them by that answer, which since 2.39 carries how many there are, under the code FOLDER_HOLDS_REFUSED_MOVES. RefusedMoves is that of 2.21 with tellUnlessSeen; PendingServerMoveRepository loses countRefusedMovesOut. The sync, the emptying and the rename are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.37, 2.39)."
       },
       {
-        "date": "2026-12-23",
-        "note": "B1-31 fixed for the delete of a folder on top of the fix of 2.17, which this branch takes in. FolderManagementService counts the waiting moves before the refused ones; its javadoc says when the record of a refused move goes. MessageDownloader, MailSyncService, FolderEmptyingGuard and ImapActionService are as acknowledged for 2.17. Every changed line was read, by the session that wrote it. Verdict unchanged (2.28)."
-      },
-      {
-        "date": "2026-12-23",
-        "note": "B1-31 closed in the way the pass of 2.18 left open. New: RefusedMoves, which keeps what the user has been told of. MessageDownloader no longer settles a refused move by its message's return, MailSyncService announces what a backfill brought back without settling it, ImapActionService asks RefusedMoves, before anything else, what an emptying may take and tells it afterwards, MailFacade starts the sync that shows what was left. Every changed line was read, by the session that wrote it. Verdict unchanged (2.19)."
-      },
-      {
-        "date": "2026-12-23",
-        "note": "B1-31 closed for the grouped list after the pass of 2.20. The answer to an emptying carries how many messages it left because the server had refused to move them. RefusedMoves.tellOfLeft counts and tells in one step, over the messages the emptying met in the folder; hasUnseen and tell are gone. MailFacade starts the sync when that number is not zero. The shares, the bounds and the expunge are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.21)."
-      },
-      {
-        "date": "2026-12-23",
-        "note": "B1-31 closed for the delete of a folder in the shape the pass of 2.29 left open. FolderManagementService asks RefusedMoves, before anything else, which refused moves the user has been told of, refuses the delete for every other and tells them by that answer, which since 2.32 carries how many there are, under the code FOLDER_HOLDS_REFUSED_MOVES. RefusedMoves is that of 2.21 with tellUnlessSeen; PendingServerMoveRepository loses countRefusedMovesOut. The sync, the emptying and the rename are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.30, 2.32)."
+        "date": "2026-12-24",
+        "note": "B1-32 fixed (section 4ag, #1207). MessageService.deleteByUser asks how many rows recordMove or recordPurge recorded, and answers none with ResourceNotFoundException before it deletes the row, so MailFacade dispatches nothing and logs no success. No statement sent to the server, bound, lock or query changes. Every changed line was read, by the session that wrote it. Verdict: PASS, two findings accepted (2.25)."
       }
     ]
   },
   "docs/API_SURFACE_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/controller": "962855bd5041a81cbf6ad50a368964f83f82b2c2",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/controller": "2f5d707f37a759abadf4e18bcc6950d3777aebaf",
       "backend/src/main/java/org/voxrox/mailbackend/exception": "d365e865d0aba62eecceeed0b8fb19a06c2c6ae5",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "abd62d2ce1a840b713ef19ccd19178b9593edeae"
     },
     "acknowledgements": [
       {
         "date": "2026-12-22",
-        "note": "Four endpoints of MailFolderController create, rename and delete a folder of the user's own (#973), with four request and response types and two error codes, FOLDER_BUSY and FOLDER_REFUSED_BY_SERVER. Every field is bounded, and what a bean constraint cannot say is refused with a fixed key before the server is sent a command. The other endpoints, the authentication and the error handler are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (1.46)."
+        "note": "Four endpoints of MailFolderController create, rename and delete a folder of the user's own (#973), with four request and response types and two error codes, FOLDER_BUSY and FOLDER_REFUSED_BY_SERVER. Every field is bounded, and what a bean constraint cannot say is refused with a fixed key before the server is sent a command. The other endpoints, the authentication and the error handler are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (1.47)."
       },
       {
         "date": "2026-12-23",
-        "note": "EmptyFolderResponse, the answer to emptying a folder, has a third number, the messages left because the server had refused to move them (#1201). No request type, bound, endpoint or error changes. Every changed line was read, by the session that wrote it. Verdict unchanged (1.44)."
+        "note": "The description of the search endpoint in MailReadController names the recipients and the attachments beside subject, sender and body (#1129). One string of an annotation: no path, parameter, validation or response changes. Read by the session that wrote it. Verdict unchanged (1.46)."
       },
       {
         "date": "2026-12-23",
-        "note": "ErrorCode has one more value, FOLDER_HOLDS_REFUSED_MOVES, the 409 for a delete of a folder that still holds messages the server refused to move, whose text has their number as its argument. No endpoint, request or response body changes. Every changed line was read, by the session that wrote it. Verdict unchanged (1.50)."
+        "note": "ErrorCode has one more value, FOLDER_HOLDS_REFUSED_MOVES, the 409 for a delete of a folder that still holds messages the server refused to move, whose text has their number as its argument. No endpoint, request or response body changes. Every changed line was read, by the session that wrote it. Verdict unchanged (1.51)."
       },
       {
         "date": "2026-12-24",
-        "note": "The description of the 409 for a delete of a folder names the code FOLDER_HOLDS_REFUSED_MOVES and says that the detail has the number. An annotation alone, and the types generated from it. Read by the session that wrote it. Verdict unchanged (1.52)."
+        "note": "The description of the 409 for a delete of a folder names the code FOLDER_HOLDS_REFUSED_MOVES and says that the detail has the number. An annotation alone, and the types generated from it. Read by the session that wrote it. Verdict unchanged (1.53)."
       }
     ]
   }

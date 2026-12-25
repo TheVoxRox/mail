@@ -6,6 +6,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.feature.mail.dto.MailSummaryResponse;
 import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
@@ -56,12 +57,13 @@ public class MessageService {
     }
 
     /**
-     * FTS5 full-text search returning summary DTOs. Two-step on purpose: the FTS
-     * MATCH is native SQL and returns just the page of matching ids; the display
-     * columns are then loaded via a JPQL constructor projection. Loading entities
-     * directly would hydrate every {@code @Lob} body of the page — with
-     * {@code api-max-page-size=200} and large HTML bodies that does not fit the
-     * production 384m heap.
+     * FTS5 full-text search returning summary DTOs. Every word has to match, as the
+     * start of a word in the message or in the name of one of its attachments.
+     * Two-step on purpose: the FTS MATCH is native SQL and returns just the page of
+     * matching ids; the display columns are then loaded via a JPQL constructor
+     * projection. Loading entities directly would hydrate every {@code @Lob} body
+     * of the page — with {@code api-max-page-size=200} and large HTML bodies that
+     * does not fit the production 384m heap.
      */
     @Transactional(readOnly = true)
     public Page<MailSummaryResponse> search(Long accountId, String query, int page, int size) {
@@ -72,9 +74,13 @@ public class MessageService {
         if (sanitized.isEmpty())
             return Page.empty();
 
-        String ftsQuery = sanitized.replaceAll("\\s+", "* ") + "*";
+        // One FTS5 prefix term per word, as the JSON array fullTextSearchIds takes.
+        // The quotes keep a word FTS5 reserves (AND, OR, NOT, NEAR) a word. A word
+        // is letters and digits only by now, so nothing in it needs escaping.
+        String terms = Arrays.stream(sanitized.split("\\s+")).map(word -> "\"\\\"" + word + "\\\"*\"")
+                .collect(Collectors.joining(",", "[", "]"));
         PageRequest pageable = PageRequest.of(page, size);
-        Page<Number> ids = messageRepository.fullTextSearchIds(ftsQuery, accountId, pageable);
+        Page<Number> ids = messageRepository.fullTextSearchIds(terms, accountId, pageable);
         if (ids.isEmpty()) {
             return new PageImpl<>(List.of(), pageable, ids.getTotalElements());
         }
@@ -117,18 +123,28 @@ public class MessageService {
      * move has to wait for the server. A short transaction with no IMAP inside it;
      * the server write is dispatched after it commits.
      *
+     * <p>
+     * The row can have gone since the caller read it: an emptying of the folder or
+     * the local window took it while the caller asked the server for its folders.
+     * There is then nothing to record the action from, so the server would never be
+     * told of it, and the action has failed (audit B1-32).
+     *
      * @param targetFolder
      *            where the message goes, or {@code null} for a delete inside the
      *            trash, which expunges it
+     * @throws ResourceNotFoundException
+     *             when the row has gone, so nothing was recorded
      */
     @Transactional
     public void deleteByUser(String stableId, @Nullable String targetFolder) {
         // Two statements rather than one binding a null: see
         // PendingServerMoveRepository.
-        if (targetFolder == null) {
-            pendingServerMoveRepository.recordPurge(stableId);
-        } else {
-            pendingServerMoveRepository.recordMove(stableId, targetFolder);
+        int recorded = targetFolder == null
+                ? pendingServerMoveRepository.recordPurge(stableId)
+                : pendingServerMoveRepository.recordMove(stableId, targetFolder);
+        if (recorded == 0) {
+            throw new ResourceNotFoundException("Message gone before its move was recorded: " + stableId,
+                    "error.message.notFound");
         }
         messageRepository.deleteByStableId(stableId);
     }

@@ -125,7 +125,7 @@
 		"searchingStatus": "Hledám…",
 		"resultsAnnounce": "Nalezeno {totalCount} v poště stažené do tohoto počítače.",
 		"noResults": "Žádné zprávy neodpovídají dotazu.",
-		"scope": "Hledá se jen v poště stažené do tohoto počítače, kde nemusí být starší zprávy ani složky, které jste ještě neotevřeli. U neotevřených zpráv se prohledává jen předmět, odesílatel a příjemci.",
+		"scope": "Hledá se jen v poště stažené do tohoto počítače, kde nemusí být starší zprávy ani složky, které jste ještě neotevřeli. U neotevřených zpráv se prohledává jen předmět, odesílatel, příjemci a názvy příloh.",
 		"promptEnterQuery": "Zadejte vyhledávací dotaz nahoře v postranním panelu.",
 		"resultsLandmark": "Výsledky",
 		"columnHeaderFolder": "Složka",

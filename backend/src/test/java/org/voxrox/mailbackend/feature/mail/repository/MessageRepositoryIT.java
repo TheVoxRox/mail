@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,11 +28,13 @@ import org.springframework.test.context.jdbc.Sql.ExecutionPhase;
 import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.account.entity.MailServerConfig;
 import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
+import org.voxrox.mailbackend.feature.mail.dto.MailSummaryResponse;
 import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
 import org.voxrox.mailbackend.feature.mail.entity.AttachmentEntity;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.entity.PendingFlagWriteEntity;
 import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
+import org.voxrox.mailbackend.feature.mail.service.MessageService;
 
 /**
  * Integration tests for {@link MessageRepository} against a real SQLite +
@@ -142,7 +145,7 @@ class MessageRepositoryIT {
 
         messageRepository.updateSeenStatus(message.getStableId(), true);
 
-        List<Number> hits = messageRepository.fullTextSearchIds("unikatnislovo*", account.getId(),
+        List<Number> hits = messageRepository.fullTextSearchIds("[\"unikatnislovo*\"]", account.getId(),
                 org.springframework.data.domain.PageRequest.of(0, 10)).getContent();
         assertThat(hits).extracting(Number::longValue).containsExactly(message.getId());
     }
@@ -159,9 +162,9 @@ class MessageRepositoryIT {
         messageRepository.saveAndFlush(message);
 
         var pageable = org.springframework.data.domain.PageRequest.of(0, 10);
-        assertThat(messageRepository.fullTextSearchIds("staryobsah*", account.getId(), pageable).getContent())
+        assertThat(messageRepository.fullTextSearchIds("[\"staryobsah*\"]", account.getId(), pageable).getContent())
                 .isEmpty();
-        assertThat(messageRepository.fullTextSearchIds("novyobsah*", account.getId(), pageable).getContent())
+        assertThat(messageRepository.fullTextSearchIds("[\"novyobsah*\"]", account.getId(), pageable).getContent())
                 .extracting(Number::longValue).containsExactly(message.getId());
     }
 
@@ -183,16 +186,144 @@ class MessageRepositoryIT {
         // The visible words are found, including the second of two adjacent cells,
         // which only works if the cells' text did not run together into one token.
         for (String visible : List.of("prvnibunka*", "druhabunka*", "textodkazu*")) {
-            assertThat(messageRepository.fullTextSearchIds(visible, account.getId(), pageable).getContent()).as(visible)
-                    .extracting(Number::longValue).containsExactly(message.getId());
+            assertThat(messageRepository.fullTextSearchIds("[\"" + visible + "\"]", account.getId(), pageable)
+                    .getContent()).as(visible).extracting(Number::longValue).containsExactly(message.getId());
         }
         // Element and attribute names, a link's address and an inline image's
         // base64 are not the message's words.
         for (String markup : List.of("tbody*", "cellpadding*", "width*", "odkazdomena*", "QmFzZTY0b2JyYXplaw*")) {
-            assertThat(messageRepository.fullTextSearchIds(markup, account.getId(), pageable).getContent()).as(markup)
-                    .isEmpty();
+            assertThat(
+                    messageRepository.fullTextSearchIds("[\"" + markup + "\"]", account.getId(), pageable).getContent())
+                    .as(markup).isEmpty();
         }
         assertThat(message.getBodyText()).isEqualTo("prvnibunka druhabunka textodkazu");
+    }
+
+    /*
+     * Attachment names in the search (#1129), through MessageService so that the
+     * words go the whole way: its splitting, FTS5's own tokenizer and the count of
+     * matched terms are what decide a hit, and a mocked repository has none of
+     * them.
+     */
+
+    @Test
+    @DisplayName("A message nobody opened is found by its attachment's name, by any part of it")
+    void attachmentNameFindsItsMessage() {
+        AccountEntity account = newAccount("fts-att@example.com");
+        MessageEntity message = withAttachment(account, 1L, "Faktura_2025-001.pdf", "application/pdf");
+        withAttachment(account, 2L, "smlouva.docx", "application/octet-stream");
+
+        for (String query : List.of("faktura", "Faktura_2025-001.pdf", "2025", "001", "faktura.pdf", "FAKT")) {
+            assertThat(searchIds(account, query)).as(query).containsExactly(message.getId());
+        }
+        assertThat(searchIds(account, "faktura docx")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A word in an attachment's name and a word in the sender find the message together")
+    void wordsMatchAcrossTheMessageAndItsAttachments() {
+        AccountEntity account = newAccount("fts-across@example.com");
+        MessageEntity message = withAttachment(account, 1L, "faktura.pdf", "application/pdf");
+        message.setSender("Jan Novak <jan.novak@example.com>");
+        attach(message, "priloha.pdf", "application/pdf");
+        messageRepository.saveAndFlush(message);
+        MessageEntity other = withAttachment(account, 2L, "faktura.pdf", "application/pdf");
+
+        assertThat(searchIds(account, "faktura novak")).containsExactly(message.getId());
+        // One word in one attachment, the other in another; "pdf" is in both and
+        // still counts once.
+        assertThat(searchIds(account, "priloha faktura pdf")).containsExactly(message.getId());
+        assertThat(searchIds(account, "faktura")).containsExactlyInAnyOrder(message.getId(), other.getId());
+        assertThat(searchIds(account, "faktura faktura")).containsExactlyInAnyOrder(message.getId(), other.getId());
+        assertThat(searchIds(account, "novak nikdo")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A picture named by the mail program is not searched; a photo the sender named is")
+    void generatedPictureNamesAreNotSearched() {
+        AccountEntity account = newAccount("fts-inline@example.com");
+        withAttachment(account, 1L, "image001.png", "image/png");
+        withAttachment(account, 2L, "Outlook-x1y2z3w4.png", "image/png");
+        MessageEntity photo = withAttachment(account, 3L, "dovolena.png", "image/png");
+        MessageEntity document = withAttachment(account, 4L, "image001.pdf", "application/pdf");
+
+        assertThat(searchIds(account, "png")).containsExactly(photo.getId());
+        assertThat(searchIds(account, "image001")).containsExactly(document.getId());
+        assertThat(searchIds(account, "outlook")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A picture a person named after Outlook is searched")
+    void picturesNamedAfterOutlookAreSearched() {
+        AccountEntity account = newAccount("fts-outlook@example.com");
+        withAttachment(account, 1L, "Outlook-ab12cd34.PNG", "image/png");
+        List<Long> named = new ArrayList<>();
+        long uid = 2L;
+        for (String name : List.of("outlook-chyba.png", "Outlook-2026.png", "outlook-chyba 2.png", "outlook-krok-1.png",
+                "outlook-p\u0159ehled.png", "outlook-verze2.png", "outlook-screenshot2.png", "outlook-kalendar.png",
+                "outlook-20261223.png", "outlook-verze2ab.v2.png")) {
+            named.add(withAttachment(account, uid++, name, "image/png").getId());
+        }
+
+        assertThat(searchIds(account, "outlook")).containsExactlyInAnyOrderElementsOf(named);
+        assertThat(searchIds(account, "chyba")).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("An attachment leaves the index with its message, and another account's is not found")
+    void attachmentNamesFollowTheirMessage() {
+        AccountEntity account = newAccount("fts-gone@example.com");
+        AccountEntity other = newAccount("fts-other@example.com");
+        MessageEntity message = withAttachment(account, 1L, "faktura.pdf", "application/pdf");
+        attach(message, "image001.png", "image/png");
+        messageRepository.saveAndFlush(message);
+        withAttachment(other, 1L, "faktura.pdf", "application/pdf");
+        assertThat(searchIds(account, "faktura")).containsExactly(message.getId());
+
+        messageRepository.deleteByStableId(message.getStableId());
+        entityManager.flush();
+
+        assertThat(searchIds(account, "faktura")).isEmpty();
+        assertThat(entityManager
+                .createNativeQuery("SELECT count(*) FROM attachment_search WHERE attachment_search MATCH 'faktura'")
+                .getSingleResult()).as("the other account's row alone").isEqualTo(1);
+        // Fails when the index and attachment_names no longer say the same.
+        entityManager
+                .createNativeQuery(
+                        "INSERT INTO attachment_search(attachment_search, rank) VALUES('integrity-check', 1)")
+                .executeUpdate();
+    }
+
+    @Test
+    @DisplayName("A word FTS5 reserves is searched for as a word")
+    void reservedWordsAreWords() {
+        AccountEntity account = newAccount("fts-reserved@example.com");
+        MessageEntity message = newMessage(account, 1L, "<r@example.com>", null, "T-r", "<r@example.com>");
+        message.setSubject("Rock and roll, or not near");
+        messageRepository.saveAndFlush(message);
+
+        assertThat(searchIds(account, "rock AND roll")).containsExactly(message.getId());
+        assertThat(searchIds(account, "OR NOT NEAR")).containsExactly(message.getId());
+    }
+
+    private List<Long> searchIds(AccountEntity account, String query) {
+        return new MessageService(messageRepository, pendingFlagWrites, pendingMoves)
+                .search(account.getId(), query, 0, 10).map(MailSummaryResponse::id).getContent();
+    }
+
+    private MessageEntity withAttachment(AccountEntity account, long uid, String fileName, String contentType) {
+        MessageEntity message = newMessage(account, uid, "<att" + uid + "@example.com>", null, "T-att" + uid,
+                "<att" + uid + "@example.com>");
+        attach(message, fileName, contentType);
+        return messageRepository.saveAndFlush(message);
+    }
+
+    private static void attach(MessageEntity message, String fileName, String contentType) {
+        AttachmentEntity attachment = new AttachmentEntity();
+        attachment.setPartPath(String.valueOf(message.getAttachments().size() + 2));
+        attachment.setFileName(fileName);
+        attachment.setContentType(contentType);
+        message.addAttachment(attachment);
     }
 
     @Test
@@ -657,6 +788,21 @@ class MessageRepositoryIT {
     }
 
     @Test
+    @DisplayName("A move or a delete says whether it was recorded, which it is not once the message's row has gone")
+    void aMoveSaysWhetherItWasRecorded() {
+        AccountEntity account = newAccount("move-count@example.com");
+        MessageEntity message = newMessage(account, 7L, "<mc1@example.com>", null, "T-mc1", "<mc1@example.com>");
+
+        assertThat(pendingMoves.recordMove(message.getStableId(), "Archive")).isOne();
+        assertThat(pendingMoves.recordMove(message.getStableId(), "Trash")).as("in place of the older one").isOne();
+        assertThat(pendingMoves.recordPurge(message.getStableId())).isOne();
+
+        messageRepository.deleteByStableId(message.getStableId());
+        assertThat(pendingMoves.recordMove(message.getStableId(), "Archive")).isZero();
+        assertThat(pendingMoves.recordPurge(message.getStableId())).isZero();
+    }
+
+    @Test
     @DisplayName("A recorded move names the message as the server does, and outlives the row it was taken from")
     void aRecordedMoveOutlivesItsRow() {
         AccountEntity account = newAccount("move-record@example.com");
@@ -852,7 +998,7 @@ class MessageRepositoryIT {
         assertThat(entityManager.createNativeQuery("SELECT COUNT(*) FROM attachments").getSingleResult())
                 .asInstanceOf(InstanceOfAssertFactories.type(Number.class)).extracting(Number::longValue).isEqualTo(0L);
         assertThat(pendingFlagWrites.existsById(emptied.getId())).as("the waiting flag").isFalse();
-        assertThat(messageRepository.fullTextSearchIds("vysypanyobsah*", account.getId(),
+        assertThat(messageRepository.fullTextSearchIds("[\"vysypanyobsah*\"]", account.getId(),
                 org.springframework.data.domain.PageRequest.of(0, 10)).getContent()).as("the search entry").isEmpty();
         assertThat(pendingMoves.findWaiting(account.getId(), "Trash")).as("the move, and a delete above the bound")
                 .extracting(PendingServerMoveEntity::getUid).containsExactly(7L, 10L);

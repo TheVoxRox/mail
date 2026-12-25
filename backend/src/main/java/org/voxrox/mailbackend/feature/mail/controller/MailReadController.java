@@ -100,7 +100,7 @@ public class MailReadController {
         return PagedResponse.from(mailFacade.getConversations(accountId, folderRef, finalPage, finalSize));
     }
 
-    @Operation(summary = "Fulltext message search", description = "Searches messages of an account across folders by the given query (subject/from/body). The query must not be empty and is capped at searchQueryMaxLength characters.")
+    @Operation(summary = "Fulltext message search", description = "Searches messages of an account across folders by the given query. Every word has to match, each in the message (subject, sender, recipients, body) or in the name of one of its attachments. The query must not be empty and is capped at searchQueryMaxLength characters.")
     @GetMapping("/account/{accountId}/search")
     public PagedResponse<MailSummaryResponse> searchMessages(
             @PathVariable @Positive(message = "{validation.positive}") Long accountId, @RequestParam("q") String query,
