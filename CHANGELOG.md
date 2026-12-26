@@ -63,7 +63,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   forwarded as an attachment, an invitation, or a file without a name. A nameless text file placed
   first was shown instead of the message. Mail downloaded before this version keeps the list of
   attachments it was stored with, and a message already opened keeps the text it was stored with
-  (content rendering audit 2.29, F10) (#1221).
+  (content rendering audit 2.30, F10) (#1221).
 - A message that is nothing but another message, sent as an `.eml` file, saves as that file. The
   download gave only the text inside it, without the headers and the files it carried (#1221).
 

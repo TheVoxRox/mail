@@ -48,7 +48,8 @@ public final class MimePartExtractor {
      * cap yields ExtractedBody.oversize and the caller serves a placeholder instead
      * of the content. The texts of one body share the cap. What is read and then
      * left out costs the server's bytes and a round trip all the same, so the whole
-     * reading of a body is bounded too, in bytes and in texts (BodyReading).
+     * reading of a body is bounded too, in decoded bytes and in texts
+     * (BodyReading).
      */
     private static final long MAX_BODY_BYTES = 8L * 1024 * 1024;
     private static final long MAX_BODY_BYTES_READ = 2 * MAX_BODY_BYTES;
@@ -521,15 +522,11 @@ public final class MimePartExtractor {
                 && signatureProtection(multipart.getBodyPart(index)) != MessageProtection.NONE;
     }
 
-    /**
-     * Why a part is listed; all but {@code FILE} depend on the rest of the message.
-     */
+    /** Why a part is listed. */
     private enum Listed {
         FILE,
         /** A picture the HTML of the message may show: a file only without HTML. */
-        PICTURE,
-        /** An invitation beside its text: a file unless the message attaches it too. */
-        INVITATION
+        PICTURE
     }
 
     private record Candidate(AttachmentResponse file, Listed as) {
@@ -541,18 +538,8 @@ public final class MimePartExtractor {
         private boolean html;
 
         private List<AttachmentResponse> files() {
-            boolean invitationAttached = candidates.stream()
-                    .anyMatch(candidate -> candidate.as() == Listed.FILE && isCalendar(candidate.file()));
-            return candidates.stream().filter(candidate -> switch (candidate.as()) {
-                case FILE -> true;
-                case PICTURE -> !html;
-                case INVITATION -> !invitationAttached;
-            }).map(Candidate::file).toList();
-        }
-
-        private static boolean isCalendar(AttachmentResponse file) {
-            return file.contentType().equals("text/calendar") || file.contentType().equals("application/ics")
-                    || file.fileName().toLowerCase(Locale.ROOT).endsWith(".ics");
+            return candidates.stream().filter(candidate -> candidate.as() == Listed.FILE || !html).map(Candidate::file)
+                    .toList();
         }
     }
 
@@ -613,10 +600,10 @@ public final class MimePartExtractor {
      *
      * <p>
      * Left out are a text of the body, another form of a text already shown
-     * ({@code multipart/alternative}), the control parts of {@link #isControlPart},
-     * and a picture with a {@code Content-ID} or in a {@code multipart/related}
-     * when the message has HTML to name it. A name or an attachment disposition
-     * lists even those.
+     * ({@code multipart/alternative}; an invitation is not one, since the app shows
+     * none), the control parts of {@link #isControlPart}, and a picture with a
+     * {@code Content-ID} or in a {@code multipart/related} when the message has
+     * HTML to name it. A name or an attachment disposition lists even those.
      */
     private static @Nullable Listed listedAs(Part parent, Multipart multipart, int index, boolean bodyRead)
             throws MessagingException {
@@ -635,7 +622,7 @@ public final class MimePartExtractor {
             return Listed.PICTURE;
         }
         if (parent.isMimeType("multipart/alternative") && part.isMimeType("text/*") && holdsDisplayable(multipart)) {
-            return part.isMimeType("text/calendar") ? Listed.INVITATION : null;
+            return part.isMimeType("text/calendar") ? Listed.FILE : null;
         }
         return Listed.FILE;
     }

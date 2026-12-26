@@ -346,6 +346,8 @@ class MimePartExtractorLeavesNothingOutTest {
                     "Content-Type: message/delivery-status\n\nAction: failed", INNER);
             assertThat(textsOf(bounce)).containsExactly("Hello.");
             assertThat(filesOf(bounce)).containsExactly("unnamed.eml");
+            assertThat(filesOf(multipart("report", TEXT, "Content-Type: message/delivery-status\n\nAction: failed",
+                    "Content-Type: text/rfc822-headers\n\nSubject: sent"))).containsExactly("unnamed.txt");
         }
 
         @Test
@@ -370,8 +372,8 @@ class MimePartExtractorLeavesNothingOutTest {
         }
 
         @Test
-        @DisplayName("An invitation the message attaches as well is listed once")
-        void invitationAttachedToo() throws Exception {
+        @DisplayName("An invitation is listed beside another calendar the message attaches")
+        void invitationBesideAttachedCalendar() throws Exception {
             String alternative = """
                     Content-Type: multipart/alternative; boundary="a"
 
@@ -387,8 +389,8 @@ class MimePartExtractorLeavesNothingOutTest {
 
             assertThat(filesOf(multipart("mixed", alternative))).containsExactly("unnamed.ics");
             assertThat(filesOf(multipart("mixed", alternative,
-                    "Content-Type: application/ics; name=\"invite.ics\"\n\nBEGIN:VCALENDAR")))
-                    .containsExactly("invite.ics");
+                    "Content-Type: application/ics; name=\"holidays.ics\"\n\nBEGIN:VCALENDAR")))
+                    .containsExactly("unnamed.ics", "holidays.ics");
         }
 
         @Test
