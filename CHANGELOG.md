@@ -66,11 +66,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   (content rendering audit 2.30, F10) (#1221).
 - A message that is nothing but another message, sent as an `.eml` file, saves as that file. The
   download gave only the text inside it, without the headers and the files it carried (#1221).
-- The original quoted in a reply or a forward keeps its lines. Lines that a message ends with a
-  line break ran together, "First.Second.", in every version since 0.2.0: an update of the library
-  that reads HTML (#876) stopped the way the app marked them. Lines written as separate blocks, as
-  many mail programs write them, ran together before that too. A backslash followed by an n in the
-  original, as in `C:\new`, no longer breaks the line (content rendering audit 2.31) (#1222).
+- The original quoted in a reply or a forward no longer breaks a line at a backslash followed by
+  an n, as in `C:\new`, and the lines of preformatted text no longer run together. Lines
+  written as separate blocks, as many mail programs write them, now have an empty line between
+  them, which is not wanted and is open (content rendering audit 2.33, F11) (#1222).
 - A reply goes where the message asks for it. The app always answered the sender and ignored the
   `Reply-To` header, so an answer to a web form, a helpdesk or a mailing list went to the wrong
   address, often one nobody reads. The field "Komu" shows where the reply goes, and
@@ -115,6 +114,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over #1222 to #1225 on `main`: IMAP/SMTP audit 2.57, API surface audit 1.62
+  and content rendering audit 2.33. Nothing blocks, and the three audits hold for `main` with no
+  acknowledged drift. Two functional findings are open, both Medium: the quote of a reply gets an
+  empty line after each line since #1222, whose bullet above is corrected, and a message with an
+  address the mail library refuses is not listed, in every release so far.
 - A sync no longer fails when no database connection is free at the moment it clears its notes of
   messages the user moved. Its new mail was then in the list but not announced. The six gaps the
   pass over #1218 found in the tests are closed too: IMAP/SMTP audit 2.50 (#1220).
