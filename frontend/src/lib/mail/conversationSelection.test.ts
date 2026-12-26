@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createConversationSelection } from './conversationSelection.js';
+import { createConversationSelection, type ShownConversation } from './conversationSelection.js';
 
 /*
  * The transition table of the two-level selection. Reachable inside the
@@ -13,6 +13,17 @@ import { createConversationSelection } from './conversationSelection.js';
 const REP = 'rep';
 const THREAD = 'thread-1';
 const ACTIONABLE = [REP, 'm1', 'm2'];
+
+/** The conversation as a collapsed row of the page, unless said otherwise. */
+const shown = (overrides: Partial<ShownConversation> = {}): ShownConversation => ({
+	repId: REP,
+	threadId: THREAD,
+	latestAt: 100,
+	leaving: false,
+	expandable: true,
+	actionableIds: undefined,
+	...overrides
+});
 
 describe('createConversationSelection', () => {
 	it('starts empty', () => {
@@ -147,7 +158,7 @@ describe('createConversationSelection', () => {
 					isSelected: true
 				});
 			}
-			selection.pruneToPage([], (threadId) => threadId === THREAD);
+			selection.pruneToPage([shown({ leaving: true, actionableIds: ['m1', 'm2'] })]);
 			expect(selection.isConversationSelected(REP)).toBe(false);
 			expect(selection.pickedMembersOf(THREAD)).toEqual(['m1', 'm2']);
 		});
@@ -229,11 +240,101 @@ describe('createConversationSelection', () => {
 		});
 	});
 
+	/*
+	 * A whole-conversation tick is stored under the newest message, so deleting
+	 * that one message used to take the selection of all the others with it.
+	 */
+	describe('a selected conversation whose representative is deleted', () => {
+		const selected = () => {
+			const selection = createConversationSelection();
+			selection.toggleConversation(REP, THREAD, true);
+			return selection;
+		};
+
+		it('ticks the messages left where they are on screen, and selects it again after the reload', () => {
+			const selection = selected();
+			selection.pruneToPage([shown({ leaving: true, actionableIds: ['m1', 'm2'] })]);
+			expect(selection.isConversationSelected(REP)).toBe(false);
+			expect(selection.pickedMembersOf(THREAD)).toEqual(['m1', 'm2']);
+			expect(selection.awaitsReload).toBe(false);
+
+			// The page is in, the thread is still being fetched.
+			selection.pruneToPage([shown({ repId: 'm1', latestAt: 90 })]);
+			expect(selection.pickedMembersOf(THREAD)).toEqual(['m1', 'm2']);
+			selection.pruneToPage([shown({ repId: 'm1', latestAt: 90, actionableIds: ['m1', 'm2'] })]);
+			expect(selection.isConversationSelected('m1')).toBe(true);
+			expect(selection.memberCount).toBe(0);
+		});
+
+		it('leaves a message that came meanwhile out of the ticks', () => {
+			const selection = selected();
+			selection.pruneToPage([shown({ leaving: true, actionableIds: ['m1', 'm2'] })]);
+			selection.pruneToPage([
+				shown({ repId: 'new', latestAt: 110, actionableIds: ['new', 'm1', 'm2'] })
+			]);
+			expect(selection.isMixed('new', THREAD)).toBe(true);
+			expect(selection.pickedMembersOf(THREAD)).toEqual(['m1', 'm2']);
+		});
+
+		it('waits for the reload while the thread is collapsed', () => {
+			const selection = selected();
+			selection.pruneToPage([shown({ leaving: true })]);
+			selection.pruneToPage([shown({ leaving: true })]);
+			// Nothing to act on meanwhile: the one known message is the deleted one.
+			expect(selection.isEmpty).toBe(true);
+			expect(selection.awaitsReload).toBe(true);
+
+			selection.pruneToPage([shown({ repId: 'm1', latestAt: 90 })]);
+			expect(selection.isConversationSelected('m1')).toBe(true);
+			expect(selection.awaitsReload).toBe(false);
+		});
+
+		it('is not selected again under a message that came meanwhile, nor once it is gone', () => {
+			for (const page of [[shown({ repId: 'new', latestAt: 110 })], []]) {
+				const selection = selected();
+				selection.pruneToPage([shown({ leaving: true })]);
+				selection.pruneToPage(page);
+				expect(selection.isEmpty).toBe(true);
+				expect(selection.awaitsReload).toBe(false);
+			}
+		});
+
+		it('selects the one message left as a conversation, not as part of one', () => {
+			const selection = selected();
+			selection.pruneToPage([shown({ leaving: true, actionableIds: ['m1'] })]);
+			selection.pruneToPage([shown({ repId: 'm1', latestAt: 90, expandable: false })]);
+			expect(selection.isConversationSelected('m1')).toBe(true);
+			expect(selection.memberCount).toBe(0);
+		});
+
+		it('drops a message on its own at once', () => {
+			const selection = selected();
+			selection.pruneToPage([shown({ leaving: true, expandable: false })]);
+			expect(selection.isEmpty).toBe(true);
+			expect(selection.awaitsReload).toBe(false);
+		});
+
+		it('forgets the wait when the user changes or clears the selection', () => {
+			const changes: Array<(selection: ReturnType<typeof selected>) => void> = [
+				(selection) => selection.clear(),
+				(selection) => selection.toggleConversation(REP, THREAD, false),
+				(selection) => selection.selectAll([])
+			];
+			for (const change of changes) {
+				const selection = selected();
+				selection.pruneToPage([shown({ leaving: true })]);
+				change(selection);
+				selection.pruneToPage([shown({ repId: 'm1', latestAt: 90 })]);
+				expect(selection.isEmpty).toBe(true);
+			}
+		});
+	});
+
 	describe('pruning after a reload', () => {
 		it('drops conversations the page no longer shows', () => {
 			const selection = createConversationSelection();
 			selection.selectAll([REP, 'gone']);
-			selection.pruneToPage([REP], () => true);
+			selection.pruneToPage([shown()]);
 			expect(selection.isConversationSelected(REP)).toBe(true);
 			expect(selection.isConversationSelected('gone')).toBe(false);
 		});
@@ -247,7 +348,7 @@ describe('createConversationSelection', () => {
 				memberId: 'm1',
 				isSelected: true
 			});
-			selection.pruneToPage([], (threadId) => threadId !== THREAD);
+			selection.pruneToPage([shown({ repId: 'rep-2', threadId: 'thread-2' })]);
 			expect(selection.memberCount).toBe(0);
 		});
 

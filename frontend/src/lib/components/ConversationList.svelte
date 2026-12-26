@@ -650,6 +650,16 @@
 		selection.toggleConversation(conversation.latest.stableId, conversation.threadId, isSelected);
 	}
 
+	/** The ids of `selectableMessagesOf` but for a deleted message whose row stays for the reload. */
+	function actionableIdsOf(
+		conversation: ConversationSummaryResponse,
+		members: readonly MailSummaryResponse[]
+	): string[] {
+		return selectableMessagesOf(conversation, members, currentFolderName)
+			.map((own) => own.stableId)
+			.filter((stableId) => !isLeaving($conversationsState, stableId));
+	}
+
 	function toggleMember(
 		conversation: ConversationSummaryResponse,
 		message: MailSummaryResponse,
@@ -660,13 +670,7 @@
 		selection.toggleMember({
 			repId: conversation.latest.stableId,
 			threadId,
-			actionableIds: selectableMessagesOf(
-				conversation,
-				memberCache.membersOf(threadId),
-				currentFolderName
-			)
-				.map((own) => own.stableId)
-				.filter((stableId) => !isLeaving($conversationsState, stableId)),
+			actionableIds: actionableIdsOf(conversation, memberCache.membersOf(threadId)),
 			memberId: message.stableId,
 			isSelected
 		});
@@ -1453,7 +1457,8 @@
 	// is a screen-reader signal of its own.
 	const announceBulkActions = createBulkAnnouncer(announceBulkActionsAvailable);
 	$effect(() => {
-		announceBulkActions(hasSelection);
+		// Not again for a selection that only waits out a reload.
+		announceBulkActions(hasSelection || selection.awaitsReload);
 	});
 
 	/*
@@ -1511,9 +1516,23 @@
 	});
 
 	// Prune selection to still-visible conversations after a same-view reload
-	// (e.g. sync_completed or a bulk action refetch).
+	// (e.g. sync_completed or a bulk action refetch), and once a representative
+	// is deleted.
 	$effect(() => {
-		selection.pruneToPage(pageRepIds, (threadId) => conversationByThread.has(threadId));
+		selection.pruneToPage(
+			pageConversations.map((conversation) => {
+				const { latest, threadId } = conversation;
+				const loaded = memberCache.isExpanded(threadId) ? memberCache.loaded(threadId) : undefined;
+				return {
+					repId: latest.stableId,
+					threadId,
+					latestAt: Date.parse(latest.receivedAt),
+					leaving: isLeaving($conversationsState, latest.stableId),
+					expandable: isExpandable(conversation),
+					actionableIds: loaded && actionableIdsOf(conversation, loaded)
+				};
+			})
+		);
 	});
 
 	// A refetched thread may have lost a ticked message (moved, deleted, synced

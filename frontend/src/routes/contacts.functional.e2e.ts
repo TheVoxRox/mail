@@ -527,6 +527,29 @@ test.describe('Contacts', () => {
 		expect(deleteBodies).toEqual([{ ids: [1, 2] }]);
 	});
 
+	test('„Zrušit výběr“ vrátí fokus na řádek, ze kterého se odešlo', async ({ page }) => {
+		// The button goes with the selection it clears, and focus went with it to
+		// <body>.
+		await openApp(page, '/contacts');
+		await bulkCreateContacts(page, [
+			{ name: 'Jan', surname: 'Novak', emails: [{ email: 'jan.novak@example.com' }] }
+		]);
+		await page.locator('#contacts-sidebar-search').fill('example.com');
+		await page.keyboard.press('Enter');
+		await page.waitForURL('**/contacts?q=example.com');
+		const box = page.getByLabel('Vybrat kontakt Jan Novak');
+		await page.getByLabel('Vybrat kontakt Jana Novak').check();
+		await box.press('Space');
+		await expect(box).toBeChecked();
+
+		await page.getByRole('button', { name: 'Zrušit výběr' }).press('Enter');
+
+		await expect(
+			contactGrid(page).getByRole('row').filter({ has: box }).getByRole('rowheader')
+		).toBeFocused();
+		await expect(contactGrid(page).getByRole('checkbox', { checked: true })).toHaveCount(0);
+	});
+
 	test('merge dialog zobrazí preview a sloučí vybrané kontakty', async ({ page }) => {
 		const mergeBodies: unknown[] = [];
 		page.on('request', (request) => {

@@ -139,6 +139,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The messages you tick in an open conversation stay ticked while its newest message is being deleted.
   Once all the others were ticked, the ticks and the buttons above the list vanished without a word
   (#1231).
+- A selected conversation stays selected when its newest message is deleted. The selection was kept under
+  that message and went with it, although the rest of the conversation stayed. A message that comes
+  meanwhile is not taken into it. A conversation with all of its messages ticked is again reported as
+  selected, not as partly selected, once the list has loaded.
+- "Zrušit výběr" in the contacts keeps focus in the list, on the contact you left it from. Focus went to
+  nothing with the button.
 - "Přesunout" works on an open message whose details failed to load. It stayed unavailable, while
   "Smazat" beside it worked (#1228).
 - "Přesunout" on an open message offers the right folders. In the conversation list and in search
