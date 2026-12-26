@@ -131,6 +131,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The row of a deleted message, shown until the list has loaded, says it is unavailable and cannot be
   selected. A screen reader did not learn why its keys did nothing, and deleting it once more with
   "Smazat vybrané" reported a failure (#1229).
+- "Zrušit výběr" above the mail list keeps focus in the list. The button goes with the selection, and
+  focus went with it to nothing: a screen reader lost its place and the list's keys did nothing. Focus
+  is now on the row you left the list from.
+- The messages you tick in an open conversation stay ticked while its newest message is being deleted.
+  Once all the others were ticked, the ticks and the buttons above the list vanished without a word.
 - "Přesunout" works on an open message whose details failed to load. It stayed unavailable, while
   "Smazat" beside it worked (#1228).
 - "Přesunout" on an open message offers the right folders. In the conversation list and in search

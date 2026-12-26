@@ -271,6 +271,16 @@
 		setMessageSelection(checked ? pageStableIds : []);
 	}
 
+	/**
+	 * The bar's Clear button goes with the selection, and focus would go with it to
+	 * `<body>`. It moves back to the row the user left the list from first, on its
+	 * reading anchor: the checkbox there would only say what was just cleared.
+	 */
+	function clearSelection(): void {
+		grid.focusNow(grid.row, COL_SUBJECT);
+		clearMessageSelection();
+	}
+
 	function selectionLabel(message: MailSummaryResponse): string {
 		return $_('messages.selectMessage', {
 			values: { subject: message.subject || $_('messages.noSubject') }
@@ -478,7 +488,7 @@
 				error={bulkError}
 				{emptyAction}
 				onSelectAll={handleSelectAll}
-				onClear={clearMessageSelection}
+				onClear={clearSelection}
 				onDelete={handleBulkDelete}
 				onMarkSeen={handleBulkMarkSeen}
 				onMoveTo={handleBulkMoveTo}

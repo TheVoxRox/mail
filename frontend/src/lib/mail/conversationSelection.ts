@@ -26,8 +26,8 @@ export interface ToggleMemberOptions {
 	repId: string;
 	threadId: string;
 	/**
-	 * The thread's messages this view can act on, representative included, in the
-	 * order the caller wants them ticked. This is what "the whole conversation is
+	 * The thread's messages this view can act on, in the order the caller wants
+	 * them ticked: the representative among them, unless it is being deleted. This is what "the whole conversation is
 	 * ticked" is measured against, so it must be the same folder-scoped set the
 	 * action will later resolve to.
 	 */
@@ -133,8 +133,14 @@ export function createConversationSelection(): ConversationSelection {
 			// Ticking the last missing message collapses the ticks back into the
 			// conversation-level selection, which is the state a collapsed row can
 			// still represent. A one-message thread has no whole-conversation form to
-			// collapse into — its single tick is the conversation.
-			if (actionableIds.length > 1 && actionableIds.every((id) => tickedMembers.has(id))) {
+			// collapse into — its single tick is the conversation. Nor has one whose
+			// representative is not actionable, as while its delete waits for the
+			// reload: the selection would hang on that id and go with it.
+			if (
+				actionableIds.length > 1 &&
+				actionableIds.includes(repId) &&
+				actionableIds.every((id) => tickedMembers.has(id))
+			) {
 				for (const stableId of actionableIds) tickedMembers.delete(stableId);
 				wholeConversations.add(repId);
 			}

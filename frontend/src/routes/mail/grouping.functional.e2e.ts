@@ -855,6 +855,35 @@ test.describe('Výběr jednotlivých zpráv ve vlákně', () => {
 		).toBeVisible();
 	});
 
+	test('zaškrtnutí zbylých zpráv vydrží, i když se nejnovější právě maže', async ({ page }) => {
+		// The deleted newest message represents the conversation until the reload,
+		// and the ticks were kept under its id: they went with it, bar and all.
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+
+		await archiveRow(page, 'arch-03').locator('[data-expand-toggle]').click();
+		const newest = archiveMember(page, 'arch-03').locator('[data-cell-target][data-col="4"]');
+		await newest.focus();
+		await waitForFocus(newest);
+		const reload = await holdNextFetch(page, '/messages/account/');
+		await page.keyboard.press('Delete');
+		await reload.started();
+
+		await memberBox(page, 'arch-01').check();
+		await memberBox(page, 'arch-02').check();
+		const toolbar = page.getByRole('toolbar', { name: 'Hromadné akce' });
+		await expect(toolbar.getByText('2 vybrané zprávy')).toBeVisible();
+
+		await reload.release();
+		await expect(anyArchiveRow(page, 'arch-03')).toHaveCount(0);
+		await expect(memberBox(page, 'arch-01')).toBeChecked();
+		await expect(memberBox(page, 'arch-02')).toBeChecked();
+		await expect(toolbar.getByText('2 vybrané zprávy')).toBeVisible();
+
+		await toolbar.getByRole('button', { name: 'Smazat vybrané' }).click();
+		await expect(anyArchiveRow(page, 'arch-01')).toHaveCount(0);
+		await expect(anyArchiveRow(page, 'arch-02')).toHaveCount(0);
+	});
+
 	test('opětovné zaškrtnutí všech členů se sloučí zpět na výběr konverzace', async ({ page }) => {
 		// A fully ticked thread has to fall back to the conversation-level
 		// selection: that is the state a collapsed row can still show, and what the

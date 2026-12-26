@@ -133,6 +133,25 @@ describe('createConversationSelection', () => {
 			expect(selection.pickedMembersOf(THREAD)).toEqual([REP]);
 		});
 
+		it('keeps the ticks while the representative is on its way out', () => {
+			// A deleted representative is left out of the actionable set while its
+			// row waits for the reload. A whole-conversation tick would hang on its
+			// id and go with it.
+			const selection = createConversationSelection();
+			for (const memberId of ['m1', 'm2']) {
+				selection.toggleMember({
+					repId: REP,
+					threadId: THREAD,
+					actionableIds: ['m1', 'm2'],
+					memberId,
+					isSelected: true
+				});
+			}
+			selection.pruneToPage([], (threadId) => threadId === THREAD);
+			expect(selection.isConversationSelected(REP)).toBe(false);
+			expect(selection.pickedMembersOf(THREAD)).toEqual(['m1', 'm2']);
+		});
+
 		it('never holds a conversation at both levels', () => {
 			const selection = createConversationSelection();
 			const bothLevels = (): boolean =>
