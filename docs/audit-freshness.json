@@ -50,12 +50,40 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "99f7681140cc423cc45868a801cc805bf8bff1bd"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "556750932f727a78009faa667ad56ecb079ebeaa",
+      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "ab52935e0d6d509a986936fcae9cb16f7b133063"
     },
     "acknowledgements": [
       {
         "date": "2026-12-26",
         "note": "A Low item recorded by the pass of 2.49. ExpectedArrivals.countDownloaded catches TransactionException beside DataAccessException, so a sync that finds no free connection for the delete of the notes counts every message as arrived and goes on, as it does when the notes cannot be read. No other class under the path changes, and no IMAP command, download, budget or lane. Every changed line was read, by the session that wrote it. Verdict unchanged (2.50)."
+      },
+      {
+        "date": "2026-12-26",
+        "note": "F10 of Boundary 4, with what the pass over it found. MimePartExtractor reads every text of the body instead of the first: at most 100 texts and 16 MiB per reading, counted across every level and whatever is kept, of which 8 MiB are kept; the first text over the cap still withholds the body. It lists every part that is neither a text of the body nor used by the message itself, from BODYSTRUCTURE alone: Content-ID is read through getContentID(), and a proxy in front of GreenMail saw one command per message for a multipart and at most two for a single part. AttachmentService numbers a message whose whole body is another message as IMAP does. MailContentService renders the texts one by one. No lane, timeout or retry changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.52)."
+      }
+    ]
+  },
+  "docs/CONTENT_RENDERING_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "ab52935e0d6d509a986936fcae9cb16f7b133063",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "8b744e6a557598e156a5aed5a413498810a83130"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-26",
+        "note": "The fix of F10: the body is every text a message shows in line, and each goes through HtmlSanitizer.sanitize or escapePlainText by itself before the results are joined with a line break, so nothing reaches the client that did not pass the same sanitizer as before. HtmlSanitizer, the frame and the CSP are untouched. Every changed line was read, by the session that wrote it. What the pass over 2.28 found is fixed in the choice of the parts, not in how a text is rendered. Verdict PASS (2.29)."
+      }
+    ]
+  },
+  "docs/API_SURFACE_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/AttachmentService.java": "b57aef754776206db85998f908945747b04246a2"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-26",
+        "note": "findPartByPath gives a message whose whole body is another message as its part 1, and the parts of that one as 1.1 and on. The path is still a list of indexes checked by the same pattern, the descent still asks for a content only where holdsParts says so, and a path that leads nowhere is still a 404. Every changed line was read, by the session that wrote it. Verdict PASS (1.59)."
       }
     ]
   }

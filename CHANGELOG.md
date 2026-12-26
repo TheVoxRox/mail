@@ -56,6 +56,16 @@ Entries before 2026-09-17 predate that split and are left as written.
   "1 nová zpráva", even for a message already read. Mail that another program or a rule
   on the server puts in the Inbox is still announced (docs/DECISIONS.md, "Mail the user
   moved is not announced as new").
+- A message now shows all of its text, and the files in it are listed. A message written in Apple
+  Mail with a picture between two paragraphs showed only the first paragraph, with nothing to say
+  that more had come, and the same happened to a mailing list's footer. A text file whose sender
+  left out one header was neither shown nor listed; nor was a message returned by a mail server or
+  forwarded as an attachment, an invitation, or a file without a name. A nameless text file placed
+  first was shown instead of the message. Mail downloaded before this version keeps the list of
+  attachments it was stored with, and a message already opened keeps the text it was stored with
+  (content rendering audit 2.29, F10) (#1221).
+- A message that is nothing but another message, sent as an `.eml` file, saves as that file. The
+  download gave only the text inside it, without the headers and the files it carried (#1221).
 
 ### Frontend
 

@@ -571,9 +571,9 @@ class MessageFetcherTest {
             when(msg.getFlags()).thenReturn(new Flags());
             when(msg.getHeader("In-Reply-To")).thenReturn(null);
             when(msg.getHeader("References")).thenReturn(null);
-            // MimePartExtractor.extractAttachmentMetadata calls isMimeType -> false = no
-            // attachments
+            // A message of plain text alone, which MimePartExtractor lists nothing for.
             when(msg.isMimeType("multipart/*")).thenReturn(false);
+            when(msg.isMimeType("text/plain")).thenReturn(true);
             when(msg.getFileName()).thenReturn(null);
             when(msg.getDisposition()).thenReturn(null);
             uidMap.put(msg, 7L);
