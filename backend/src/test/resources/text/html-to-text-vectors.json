@@ -1,0 +1,121 @@
+{
+  "about": [
+    "The plain text of a message body: what a reply or a forward quotes and what a draft opens with.",
+    "message is the HTML of the message, stored what HtmlSanitizer makes of it and the app keeps, text",
+    "the plain text of both. Both implementations run every vector on both forms: HtmlPlainText",
+    "(HtmlPlainTextTest, backend, which also checks that stored is what the sanitizer returns) and",
+    "mailHtmlToPlainText in frontend/src/lib/mail/content-sanitizer.ts. The stored form is here because",
+    "the sanitizer lays its result out with line breaks and indents of its own, which a test on the",
+    "message alone does not see."
+  ],
+  "vectors": [
+    {
+      "why": "Lines written as divs, as Gmail writes them",
+      "message": "<div>Hello,</div><div>see you.</div>",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><div>Hello,</div>\n<div>see you.</div></div>",
+      "text": "Hello,\nsee you."
+    },
+    {
+      "why": "An empty line between two divs, as Gmail writes it",
+      "message": "<div>One</div><div><br></div><div>Two</div>",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><div>One</div>\n<div>\n <br>\n</div>\n<div>Two</div></div>",
+      "text": "One\n\nTwo"
+    },
+    {
+      "why": "A text right before a nested div, as Gmail writes the first line",
+      "message": "Hello,<div>second</div>third",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'>Hello,\n<div>second</div>\nthird</div>",
+      "text": "Hello,\nsecond\nthird"
+    },
+    {
+      "why": "The end of a line and the end of a paragraph are told apart",
+      "message": "First.<br>Second.<br><br>Third.",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'>First.\n<br>\nSecond.\n<br>\n<br>\nThird.</div>",
+      "text": "First.\nSecond.\n\nThird."
+    },
+    {
+      "why": "A line break that ends a block adds no line of its own",
+      "message": "<div>One<br></div><div>Two</div>",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><div>\n One\n <br>\n</div>\n<div>Two</div></div>",
+      "text": "One\nTwo"
+    },
+    {
+      "why": "Paragraphs have an empty line between them, and so has the text around one",
+      "message": "before<p>One</p><p>Two</p>after",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'>before\n<p>One</p>\n<p>Two</p>\nafter</div>",
+      "text": "before\n\nOne\n\nTwo\n\nafter"
+    },
+    {
+      "why": "A heading and a list, one item to a line",
+      "message": "<h1>List</h1><ul><li>a</li><li>b<ol><li>c</li></ol></li></ul>",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><h1>List</h1>\n<ul>\n <li>a</li>\n <li>b\n  <ol>\n   <li>c</li>\n  </ol></li>\n</ul></div>",
+      "text": "List\na\nb\nc"
+    },
+    {
+      "why": "A row of a table to a line, its cells apart by a blank",
+      "message": "<table><tbody><tr><th>Day</th><th>Hour</th></tr><tr><td>Monday</td><td>9</td></tr></tbody></table>",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><table>\n <tbody>\n  <tr>\n   <th>Day</th>\n   <th>Hour</th>\n  </tr>\n  <tr>\n   <td>Monday</td>\n   <td>9</td>\n  </tr>\n </tbody>\n</table></div>",
+      "text": "Day Hour\nMonday 9"
+    },
+    {
+      "why": "A definition list",
+      "message": "<dl><dt>Term</dt><dd>Meaning</dd></dl>",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><dl>\n <dt>Term</dt>\n <dd>Meaning</dd>\n</dl></div>",
+      "text": "Term\nMeaning"
+    },
+    {
+      "why": "A quote inside the message",
+      "message": "<div>I agree.</div><blockquote>Shall we?</blockquote><div>Jan</div>",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><div>I agree.</div>\n<blockquote>Shall we?</blockquote>\n<div>Jan</div></div>",
+      "text": "I agree.\nShall we?\nJan"
+    },
+    {
+      "why": "Line ends and indents of the source are blanks, as in a browser",
+      "message": "<div>\n    One line\n    of   text\n</div>\n<div>\n    Two\n</div>",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><div>One line of text</div>\n<div>Two</div></div>",
+      "text": "One line of text\nTwo"
+    },
+    {
+      "why": "A blank between two inline elements stays, one of two is left",
+      "message": "a <b>b</b><i> c</i> <u> d</u>",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'>a <b>b</b><i> c</i> <u> d</u></div>",
+      "text": "a b c d"
+    },
+    {
+      "why": "Preformatted text keeps its lines and its blanks",
+      "message": "<div>Code:</div><pre>if (a) {\n    b();\n\n}</pre><div>Done</div>",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><div>Code:</div>\n<pre>if (a) {\n    b();\n\n}</pre>\n<div>Done</div></div>",
+      "text": "Code:\nif (a) {\n    b();\n\n}\nDone"
+    },
+    {
+      "why": "A line break inside preformatted text",
+      "message": "<pre>One<br>  Two</pre>",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><pre>One<br>  Two</pre></div>",
+      "text": "One\n  Two"
+    },
+    {
+      "why": "No more than one empty line is left",
+      "message": "<div>a </div><div><br></div><div><br></div><div><br></div><p>b</p>",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><div>a</div>\n<div>\n <br>\n</div>\n<div>\n <br>\n</div>\n<div>\n <br>\n</div>\n<p>b</p></div>",
+      "text": "a\n\nb"
+    },
+    {
+      "why": "A no-break space is a character of the text",
+      "message": "<div>10\u00a0000</div><div>\u00a0</div><div>end</div>",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><div>10&nbsp;000</div>\n<div>&nbsp;</div>\n<div>end</div></div>",
+      "text": "10\u00a0000\n\u00a0\nend"
+    },
+    {
+      "why": "Entities are decoded once",
+      "message": "<div>a &lt; b &amp;amp; c</div>",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><div>a &lt; b &amp;amp; c</div></div>",
+      "text": "a < b &amp; c"
+    },
+    {
+      "why": "A backslash and a letter are not a line break",
+      "message": "<div>Open C:\\new\\notes.txt</div>",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><div>Open C:\\new\\notes.txt</div></div>",
+      "text": "Open C:\\new\\notes.txt"
+    }
+  ]
+}

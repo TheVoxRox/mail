@@ -481,6 +481,16 @@ class MessageFetcherTest {
         }
 
         @Test
+        @DisplayName("formatAddress: a line break in the name or in the address does not reach the label")
+        void formatAddressIsOneLine() throws Exception {
+            InternetAddress address = new InternetAddress();
+            address.setAddress("eva\r\n@example.com");
+            address.setPersonal("Eva\r\nDate: today", "UTF-8");
+
+            assertThat(MessageFetcher.formatAddress(address)).isEqualTo("Eva Date: today <eva @example.com>");
+        }
+
+        @Test
         @DisplayName("formatAddress: null input returns null")
         void formatAddressNullSafe() {
             assertThat(MessageFetcher.formatAddress(null)).isNull();

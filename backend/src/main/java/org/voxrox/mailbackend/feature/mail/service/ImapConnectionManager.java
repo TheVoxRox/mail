@@ -862,6 +862,15 @@ public class ImapConnectionManager {
          */
         props.put("mail." + protocol + ".partialfetch", "true");
 
+        /*
+         * Angus checks every address of an envelope it reads and, by default, refuses
+         * the whole envelope over one: a domain with an underscore or without a name
+         * after the @ was enough for a message to be missing from its folder. An
+         * address of received mail is shown as it came; what a reply, a draft or a
+         * contact takes from it is checked by EmailAddresses.
+         */
+        props.put("mail.mime.address.strict", "false");
+
         // Read, connect and write bounds, the last of them since audit B1-6 — see
         // ImapSocketTimeouts, which the credential probe shares.
         ImapSocketTimeouts.configure(props, protocol, mailProps.imap());

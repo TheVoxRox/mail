@@ -207,9 +207,15 @@ public class MessageFetcher {
      * form, which leaks the encoded-word into the UI. We deliberately build
      * {@code "Personal <email>"} without quoting the personal part so the UI stays
      * clean — round-tripping through RFC 5322 isn't a concern, this is a display
-     * label.
+     * label. It is one line: neither an encoded name nor an address, which Angus
+     * hands over unchecked ({@link ImapConnectionManager}), brings a line break in.
      */
     static @Nullable String formatAddress(@Nullable Address addr) {
+        String label = addressLabel(addr);
+        return label == null ? null : LINE_BREAKS.matcher(label).replaceAll(" ");
+    }
+
+    private static @Nullable String addressLabel(@Nullable Address addr) {
         if (addr == null) {
             return null;
         }

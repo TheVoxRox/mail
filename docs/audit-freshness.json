@@ -50,7 +50,7 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "15852fe005c8e2055345f3c32d586e62d543584f",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "c7704417299d8b37bd643e293fc35cb2f4e9a48f",
       "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "a03d875934929ef8cf2b15329dc2221d8af110eb",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/mapper/MessageMapper.java": "f806a88b0840e51fed1a2a74aa09bd56f8295a2f"
     },
@@ -74,6 +74,10 @@
       {
         "date": "2026-12-26",
         "note": "MailFacade reads the stored Reply-To addresses for the message detail and MailDraftService says whether they differ from where a reply to the sender would go; MessageMapper.toDto passes the answer into the response. All of it is local; no IMAP command, download, budget or lane, and the sync and the reply are as at 2.55. Every changed line was read, by the session that wrote it. Verdict unchanged (2.56)."
+      },
+      {
+        "date": "2026-12-26",
+        "note": "ImapConnectionManager sets mail.mime.address.strict=false, so an address Angus refuses no longer costs the whole envelope; MessageFetcher.formatAddress makes a label one line; the flattening of a quote moves from MailDraftService to HtmlPlainText. No IMAP command, download, budget, lane or timeout changes, and every use of an address but its display still goes through EmailAddresses. Every changed line was read, by the session that wrote it. Verdict unchanged (2.58)."
       }
     ]
   },
@@ -81,7 +85,8 @@
     "reviewedTrees": {
       "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "a03d875934929ef8cf2b15329dc2221d8af110eb",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "8b744e6a557598e156a5aed5a413498810a83130",
-      "frontend/src/lib/components/message-detail": "d76cc9412b7fe11560e6089cd670530b7856356e"
+      "frontend/src/lib/components/message-detail": "d76cc9412b7fe11560e6089cd670530b7856356e",
+      "frontend/src/lib/mail/content-sanitizer.ts": "1f5d14acceec5d5f969989ea8adffac107eecbd2"
     },
     "acknowledgements": [
       {
@@ -95,6 +100,10 @@
       {
         "date": "2026-12-26",
         "note": "MessageHeaderCard shows one more line of interpolated text, the addresses a reply goes to when it does not go to the sender. No other file of the directory changes: the body frame, its sandbox and policy, the sanitizer and the remote image rules are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.32)."
+      },
+      {
+        "date": "2026-12-26",
+        "note": "mailHtmlToPlainText walks the tree once and counts white space of the source as blanks. sanitizeMailHtml and everything it uses are untouched, and the output is still plain text read off text nodes with script and style removed. Every changed line was read, by the session that wrote it. Verdict unchanged (2.34)."
       }
     ]
   },

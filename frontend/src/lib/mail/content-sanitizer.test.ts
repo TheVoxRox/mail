@@ -1,8 +1,50 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isMailHtml, mailHtmlToPlainText, sanitizeMailHtml } from './content-sanitizer.js';
 
+interface HtmlToTextVector {
+	why: string;
+	message: string;
+	stored: string;
+	text: string;
+}
+
+// The vectors the backend's HtmlPlainTextTest runs too: a draft opens with the
+// lines a reply would quote.
+const { vectors } = JSON.parse(
+	readFileSync(
+		// Not new URL(…, import.meta.url), which Vite rewrites to an http address here.
+		resolve(
+			import.meta.dirname,
+			'../../../../backend/src/test/resources/text/html-to-text-vectors.json'
+		),
+		'utf8'
+	)
+) as { vectors: HtmlToTextVector[] };
+
+describe('the plain text vectors shared with the backend', () => {
+	it.each(vectors)('$why', (vector) => {
+		expect(mailHtmlToPlainText(vector.stored)).toBe(vector.text);
+		expect(mailHtmlToPlainText(vector.message)).toBe(vector.text);
+	});
+});
+
 describe('mailHtmlToPlainText', () => {
+	it('flattens a long run of blanks in linear time', () => {
+		const blanks = ' '.repeat(300_000);
+
+		expect(mailHtmlToPlainText(`a${blanks}b`)).toBe('a b');
+		expect(mailHtmlToPlainText(`<pre>a${blanks}b</pre>`)).toHaveLength(300_002);
+	}, 5_000);
+
+	it('flattens tens of thousands of lines in linear time', () => {
+		const lines = 50_000;
+
+		expect(mailHtmlToPlainText('<div>line</div>'.repeat(lines))).toHaveLength(5 * lines - 1);
+	}, 5_000);
+
 	it('unwraps the backend mail-content-wrapper to plain text', () => {
 		const html =
 			"<div class='mail-content-wrapper' style='all: revert;'>this is an email sending test.</div>";
