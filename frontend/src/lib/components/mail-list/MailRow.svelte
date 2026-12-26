@@ -38,6 +38,11 @@
 		current?: boolean | null;
 		/** Ticked for a bulk action. */
 		ticked?: boolean;
+		/**
+		 * The message is gone and its row stays until a reload ends: the row says
+		 * it is unavailable, its cells with it, and the list drops what it does.
+		 */
+		leaving?: boolean;
 		onclick: (event: MouseEvent) => void;
 		onkeydown: (event: KeyboardEvent) => void;
 		children: Snippet;
@@ -50,6 +55,7 @@
 		unread,
 		current = null,
 		ticked = false,
+		leaving = false,
 		onclick,
 		onkeydown,
 		children
@@ -73,6 +79,7 @@
 	aria-rowindex={ariaRowIndex}
 	aria-selected={current == null ? undefined : current ? 'true' : 'false'}
 	aria-current={current ? 'page' : undefined}
+	aria-disabled={leaving ? 'true' : undefined}
 	class={cn(
 		'col-span-full grid cursor-pointer grid-cols-subgrid grid-rows-[auto_auto] border-b border-border/80 transition-colors focus-within:relative focus-within:z-10',
 		current

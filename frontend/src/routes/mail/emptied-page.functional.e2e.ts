@@ -166,7 +166,8 @@ for (const view of VIEWS) {
 
 				await page.keyboard.press('Delete');
 				await page.keyboard.press('Enter');
-				await lastRowCell(page).click();
+				// Forced: Playwright waits for a row that is not aria-disabled.
+				await lastRowCell(page).click({ force: true });
 				await reload.release();
 
 				await expect(pager(page)).toContainText('Strana 2 z 2');
@@ -177,6 +178,72 @@ for (const view of VIEWS) {
 				await expect(page.getByText('Zpráva nenalezena.')).toHaveCount(0);
 				expect(acted).toHaveLength(1);
 			});
+
+			test('smazaný řádek je nedostupný a nejde vybrat', async ({ page }) => {
+				const reload = await deleteAndHoldTheReload(page);
+				const row = rowsOf(view.grid(page)).first();
+				const all = page.getByRole('checkbox', { name: 'Vybrat vše' });
+				await expect(row).toHaveAttribute('aria-disabled', 'true');
+
+				await row.getByRole('checkbox').press('Space');
+				await expect(row.getByRole('checkbox')).not.toBeChecked();
+				await all.press('Space');
+				await expect(all).not.toBeChecked();
+				await expect(page.getByRole('button', { name: 'Smazat vybrané' })).toHaveCount(0);
+
+				await reload.release();
+				await expect(rowsOf(view.grid(page))).toHaveCount(12);
+				await expect(view.grid(page).locator('[aria-disabled]')).toHaveCount(0);
+			});
+
+			test('otevřená nabídka zůstane otevřená i s fokusem', async ({ page }) => {
+				const reload = await deleteAndHoldTheReload(page);
+				await page
+					.getByRole('region', { name: 'Podokno pošty' })
+					.getByRole('button', { name: 'Akce se složkou' })
+					.press('Enter');
+				const menu = page.getByRole('menu');
+				await expect(menu.locator(':focus')).toHaveCount(1);
+
+				await reload.release();
+				await expect(rowsOf(view.grid(page))).toHaveCount(12);
+				await page.waitForTimeout(100);
+
+				await expect(menu.locator(':focus')).toHaveCount(1);
+			});
 		});
 	});
 }
+
+/*
+ * The conversation list keeps its rows during the reload after a delete, so the
+ * arrows go on from the deleted one. The restore then took focus back to its
+ * neighbour.
+ */
+test('seskupený seznam: řádek, na který se mezitím přejde šipkami, si fokus nechá', async ({
+	page
+}) => {
+	await setPrefs(page, { locale: 'cs', readingPane: 'off', messageGrouping: 'grouped' });
+	await setMockFlags(page, { mailPageSize: 12 });
+	await openApp(page, '/mail/1/INBOX');
+	const rows = rowsOf(conversationGrid(page));
+	await expect(rows).toHaveCount(12);
+	const target = await rows.nth(7).getAttribute('data-stable-id');
+	const cell = rows.nth(4).locator('[data-cell-target][data-col="3"]');
+	await cell.focus();
+	await expect(cell).toBeFocused();
+
+	const reload = await holdNextFetch(page, '/messages/account/');
+	await page.keyboard.press('Delete');
+	await reload.started();
+	const reached = conversationGrid(page).locator(`[data-stable-id="${target}"] :focus`);
+	for (const row of [5, 6, 7]) {
+		await page.keyboard.press('ArrowDown');
+		await expect(rows.nth(row).locator(':focus')).toHaveCount(1);
+	}
+
+	await reload.release();
+	await expect(conversationGrid(page).locator('[aria-disabled]')).toHaveCount(0);
+	await page.waitForTimeout(100);
+	await expect(reached).toHaveCount(1);
+});

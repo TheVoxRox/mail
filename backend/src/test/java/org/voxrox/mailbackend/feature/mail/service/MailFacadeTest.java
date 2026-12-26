@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -384,7 +385,26 @@ class MailFacadeTest {
                     .thenReturn(OptionalLong.empty());
 
             assertThat(mailFacade.getEmails(ACCOUNT_ID, FOLDER_INBOX, 0, 20).getTotalElements()).isEqualTo(42L);
-            verify(pendingMoves, never()).countWaiting(any(), any());
+        }
+
+        /** The server carries the move out while the listing waits for its count. */
+        @Test
+        @DisplayName("A move settled while the server's count is on its way is still taken off it")
+        void moveSettledDuringTheCountIsTakenOffIt() {
+            AtomicLong waiting = new AtomicLong(1);
+            when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
+            when(messageRepository.findSummariesByAccountAndFolder(eq(ACCOUNT_ID), eq(FOLDER_INBOX),
+                    any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+            when(messageRepository.countByAccountIdAndFolderName(ACCOUNT_ID, FOLDER_INBOX)).thenReturn(2L);
+            when(folderCountCache.get(ACCOUNT_ID, FOLDER_INBOX)).thenReturn(OptionalLong.empty());
+            when(pendingMoves.countWaiting(ACCOUNT_ID, FOLDER_INBOX)).thenAnswer(call -> waiting.get());
+            when(mailSyncService.fetchServerCountAndEnsurePageLocally(account, FOLDER_INBOX, 0, 20))
+                    .thenAnswer(call -> {
+                        waiting.set(0);
+                        return OptionalLong.of(3);
+                    });
+
+            assertThat(mailFacade.getEmails(ACCOUNT_ID, FOLDER_INBOX, 0, 20).getTotalElements()).isEqualTo(2L);
         }
 
         /**

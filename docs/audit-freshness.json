@@ -47,5 +47,16 @@
     "",
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
-  ]
+  ],
+  "docs/IMAP_SMTP_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "e8703469ce7411c2a43237986fa245f0251b05b3"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-26",
+        "note": "MailDraftService puts a blank in place of a separator in a malformed sender's address, so the reply has one recipient the send refuses instead of two valid ones; MailFacade reads the waiting moves before the server's count instead of after it. No IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.61)."
+      }
+    ]
+  }
 }

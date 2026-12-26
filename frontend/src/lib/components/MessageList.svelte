@@ -79,9 +79,12 @@
 	});
 
 	const selectedCount = $derived($selectedMessageIds.length);
+	// What can be ticked: not a deleted message whose row stays for the reload.
 	const pageStableIds = $derived(
 		$messagesState.status === 'ready'
-			? $messagesState.page.content.map((message) => message.stableId)
+			? $messagesState.page.content
+					.map((message) => message.stableId)
+					.filter((stableId) => !isLeaving($messagesState, stableId))
 			: []
 	);
 	const allPageMessagesSelected = $derived(
@@ -537,6 +540,7 @@
 					{@const selected = $selectedMessage?.stableId === message.stableId}
 					{@const unread = !message.seen}
 					{@const multiSelected = $selectedMessageIdSet.has(message.stableId)}
+					{@const leaving = isLeaving($messagesState, message.stableId)}
 					<MailRow
 						{rowIndex}
 						stableId={message.stableId}
@@ -544,6 +548,7 @@
 						{unread}
 						current={selected}
 						ticked={multiSelected}
+						{leaving}
 						onclick={(e) => handleRowClick(e, message)}
 						onkeydown={(e) => handleKeydown(e, message, rowIndex)}
 					>
@@ -570,6 +575,9 @@
 									class={nativeControlClass}
 									checked={multiSelected}
 									aria-label={selectionLabel(message)}
+									onclick={(event) => {
+										if (leaving) event.preventDefault();
+									}}
 									onchange={(event) =>
 										toggleMessageSelection(
 											message.stableId,
@@ -610,11 +618,7 @@
 						/>
 
 						<MailActionsCell colIndex={COL_ACTIONS + 1} placement="col-start-5 row-span-2">
-							<MessageRowActionsMenu
-								{message}
-								cell={grid.cell(rowIndex, COL_ACTIONS)}
-								leaving={isLeaving($messagesState, message.stableId)}
-							/>
+							<MessageRowActionsMenu {message} cell={grid.cell(rowIndex, COL_ACTIONS)} {leaving} />
 						</MailActionsCell>
 					</MailRow>
 				{/each}
