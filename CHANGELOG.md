@@ -80,6 +80,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- A sync no longer fails when no database connection is free at the moment it clears its notes of
+  messages the user moved. Its new mail was then in the list but not announced. The six gaps the
+  pass over #1218 found in the tests are closed too: IMAP/SMTP audit 2.50 (#1220).
 - The independent pass over #1217 and #1218 on `main`: IMAP/SMTP audit 2.49, API surface audit
   1.58 and content rendering audit 2.27. Nothing blocks, B1-33 (Low) is confirmed fixed, and the
   three audits hold for `main` with no acknowledged drift. Recorded as Low: the note of a message the

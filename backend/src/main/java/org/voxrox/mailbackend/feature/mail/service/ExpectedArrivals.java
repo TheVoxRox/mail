@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
 import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
 import org.voxrox.mailbackend.feature.mail.entity.ExpectedArrivalEntity;
 import org.voxrox.mailbackend.feature.mail.repository.ExpectedArrivalRepository;
@@ -73,6 +74,8 @@ public class ExpectedArrivals {
      * <p>
      * Never fails the sync. When the notes cannot be read or deleted, the messages
      * count as arrived, since a needless announcement is better than a missing one.
+     * The delete runs in a transaction, and one that cannot begin, with no database
+     * connection free, is a {@code TransactionException} and no data-access one.
      *
      * @param uidBefore
      *            the highest UID the folder's mirror had reached before the
@@ -102,7 +105,7 @@ public class ExpectedArrivals {
                 expectedArrivals.deleteMoves(done);
             }
             return moved;
-        } catch (DataAccessException e) {
+        } catch (DataAccessException | TransactionException e) {
             log.warn("{} Could not tell which new messages in folder {} the user moved there; all count as arrived: {}",
                     LogCategory.SYNC, folderName, e.getMessage());
             return 0;
