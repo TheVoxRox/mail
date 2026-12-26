@@ -184,6 +184,19 @@ public class MailDraftService {
         return EMPTY_LINES.matcher(text).replaceAll("\n\n").strip();
     }
 
+    /**
+     * Where {@link #createReplyDraft} sends a reply to the message, when that is
+     * not its sender: the reading pane names it, so that a reply drawn elsewhere is
+     * known before it is written. {@code null} when the reply goes to the sender,
+     * also when {@code replyTo} names besides the sender only the user's own
+     * address, which a reply leaves out.
+     */
+    public @Nullable String replyToOtherThanSender(MessageEntity original, @Nullable String replyTo) {
+        Set<String> addresses = extractEmails(replyTo, original.getAccount().getEmail());
+        String sender = original.getFromEmailOnly();
+        return addresses.stream().allMatch(sender::equalsIgnoreCase) ? null : String.join(", ", addresses);
+    }
+
     /** Adds each address no field of the reply holds yet, and marks it taken. */
     private static void addUntaken(Collection<String> addresses, Set<String> taken, List<String> field) {
         for (String address : addresses) {

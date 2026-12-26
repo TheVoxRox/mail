@@ -286,7 +286,8 @@ public class MailFacade {
          */
         MessageEntity entity = messageRepository.findByStableIdWithAttachments(stableId).orElseThrow(
                 () -> new ResourceNotFoundException("Message not found: " + stableId, "error.message.notFound"));
-        return mapper.toDto(entity, protectionRepository.kindOf(entity.getId()));
+        String replyTo = mailDraftService.replyToOtherThanSender(entity, replyToRepository.addressesOf(entity.getId()));
+        return mapper.toDto(entity, protectionRepository.kindOf(entity.getId()), replyTo);
     }
 
     /**

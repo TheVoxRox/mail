@@ -120,6 +120,8 @@ function makeDetail(summary: MailSummaryResponse): MailDetailResponse {
 		folderName: summary.folderName,
 		subject: summary.subject,
 		sender: summary.sender,
+		// The seventh asks for its replies elsewhere, as a web form does.
+		replyTo: summary.stableId === 'msg-07' ? 'zakaznik@example.com' : null,
 		recipientsTo: 'tester@example.com',
 		recipientsCc: '',
 		recipientsBcc: '',
@@ -1443,7 +1445,9 @@ export function moveMessageToFolder(
 export function replyFor(stableId: string, all: boolean): MailRequest {
 	const detail = fixtureState.messageDetails[stableId];
 	return {
-		to: all ? `${detail.sender}, ${detail.recipientsTo}` : detail.sender,
+		to: all
+			? `${detail.replyTo ?? detail.sender}, ${detail.recipientsTo}`
+			: (detail.replyTo ?? detail.sender),
 		cc: all ? detail.recipientsCc : undefined,
 		subject: detail.subject.startsWith('Re:') ? detail.subject : `Re: ${detail.subject}`,
 		body: `\n\n--- Původní zpráva ---\n${plainBodyFor(detail)}`,

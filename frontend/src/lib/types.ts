@@ -245,6 +245,11 @@ export interface MailDetailResponse {
 	folderName: string;
 	subject: string;
 	sender: string;
+	/**
+	 * Where a reply goes when it does not go to the sender, bare addresses joined
+	 * with ", ". Null when it does, so the header names it only then.
+	 */
+	replyTo: string | null;
 	recipientsTo: string;
 	recipientsCc: string;
 	/** Only present on the user's own draft/sent copies; received mail never carries Bcc. */

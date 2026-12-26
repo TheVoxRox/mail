@@ -1139,6 +1139,10 @@
           "references" : {
             "type" : "string"
           },
+          "replyTo" : {
+            "description" : "Where a reply to the message goes, bare addresses joined with a comma and a space. Null when it goes to the sender: the message has no Reply-To, or one that changes nothing.",
+            "type" : [ "string", "null" ]
+          },
           "seen" : {
             "type" : "boolean"
           },

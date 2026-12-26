@@ -3,6 +3,7 @@ package org.voxrox.mailbackend.feature.mail.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
 
 import jakarta.mail.internet.InternetAddress;
@@ -220,6 +221,22 @@ class MailDraftServiceTest {
 
             assertThat(service.createReplyDraft(orig, "ME@example.com", "x", false).to())
                     .isEqualTo("alice@example.com");
+        }
+
+        @Test
+        @DisplayName("Where a reply goes is named only when it is not the sender, and as the reply is addressed")
+        void namesWhereAReplyGoesWhenNotTheSender() {
+            MessageEntity orig = newMessage("Alice <alice@example.com>", "Hi");
+
+            assertThat(service.replyToOtherThanSender(orig, null)).isNull();
+            assertThat(service.replyToOtherThanSender(orig, "ME@example.com")).isNull();
+            assertThat(service.replyToOtherThanSender(orig, "ALICE@example.com, me@example.com")).isNull();
+            for (String replyTo : List.of("desk@example.com", "me@example.com, desk@example.com",
+                    "alice@example.com, desk@example.com")) {
+                assertThat(service.replyToOtherThanSender(orig, replyTo))
+                        .isEqualTo(service.createReplyDraft(orig, replyTo, "x", false).to())
+                        .contains("desk@example.com");
+            }
         }
 
         @Test
