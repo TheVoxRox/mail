@@ -93,7 +93,8 @@ Entries before 2026-09-17 predate that split and are left as written.
   in the form pointed at it. It is one recipient now, which the form marks as invalid and which is
   not sent to until you correct it (IMAP/SMTP audit 2.61) (#1229).
 - The page count right after a delete no longer holds the deleted message when the server carries
-  the delete out while the list is loading (IMAP/SMTP audit 2.61) (#1229).
+  the delete out while the list is loading (IMAP/SMTP audit 2.61) (#1229). In a folder that is not
+  downloaded whole it can, rarely, be one message short until the list loads again.
 
 ### Frontend
 
@@ -130,12 +131,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   and the menu stayed open behind it (#1229).
 - The row of a deleted message, shown until the list has loaded, says it is unavailable and cannot be
   selected. A screen reader did not learn why its keys did nothing, and deleting it once more with
-  "Smazat vybrané" reported a failure (#1229).
+  "Smazat vybrané" reported a failure (#1229). In an opened conversation the row can still be
+  selected for the moment between the list and the conversation loading.
 - "Zrušit výběr" above the mail list keeps focus in the list. The button goes with the selection, and
   focus went with it to nothing: a screen reader lost its place and the list's keys did nothing. Focus
-  is now on the row you left the list from.
+  is now on the row you left the list from (#1231).
 - The messages you tick in an open conversation stay ticked while its newest message is being deleted.
-  Once all the others were ticked, the ticks and the buttons above the list vanished without a word.
+  Once all the others were ticked, the ticks and the buttons above the list vanished without a word
+  (#1231).
 - "Přesunout" works on an open message whose details failed to load. It stayed unavailable, while
   "Smazat" beside it worked (#1228).
 - "Přesunout" on an open message offers the right folders. In the conversation list and in search
@@ -153,6 +156,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over #1229 on `main`: IMAP/SMTP audit 2.62. Nothing blocks, and the audits hold
+  for `main` with no acknowledged drift. Two bullets above are corrected. New with #1229 (Low, fixed in #1231):
+  after deleting the newest message of an opened conversation, ticking all the others before the list
+  has loaded again loses the ticks.
 - The independent pass over #1227 and #1228 on `main`: IMAP/SMTP audit 2.60 and content rendering
   audit 2.36. Nothing blocks, and the audits hold for `main` with no acknowledged drift. Two bullets
   above are corrected: a left-out message that is the newest of its folder waits for a newer one, and
