@@ -16,8 +16,9 @@ interface ConversationsContext {
 	size: number;
 }
 
-const store = createPagedListStore<ConversationsContext, ConversationSummaryResponse>((ctx) =>
-	listConversations(ctx.accountId, ctx.folderName, { page: ctx.page, size: ctx.size })
+const store = createPagedListStore<ConversationsContext, ConversationSummaryResponse>(
+	(ctx) => listConversations(ctx.accountId, ctx.folderName, { page: ctx.page, size: ctx.size }),
+	{ atPage: (ctx, page) => ({ ...ctx, page }) }
 );
 
 export const conversationsState = store.state;

@@ -146,6 +146,44 @@ test.describe('Mail toolbar', () => {
 		await expect(page.locator('[role="row"][data-stable-id="msg-07"]')).toHaveCount(0);
 	});
 
+	/*
+	 * The menu took its own folder from the flat list. In the grouped view that
+	 * store is not loaded, and on the search screen it keeps the folder last
+	 * listed, so the menu offered the folder the message was in, which the
+	 * backend refuses, and hid the other one.
+	 */
+	test('nabídka Přesunout vynechá složku otevřené zprávy v seskupeném seznamu i ve hledání', async ({
+		page
+	}) => {
+		const toolbar = page.getByRole('toolbar', { name: 'Akce se zprávami' });
+		const menu = page.getByRole('menu', { name: 'Přesunout' });
+		const openMoveMenu = async () => {
+			await toolbar.getByRole('button', { name: 'Přesunout', exact: true }).click();
+			await expect(menu.getByRole('menuitem', { name: 'Spam', exact: true })).toBeVisible();
+		};
+		const archive = menu.getByRole('menuitem', { name: 'Archiv', exact: true });
+		const inbox = menu.getByRole('menuitem', { name: 'Doručené', exact: true });
+
+		// The search opens from the Inbox, so the flat list still names that folder.
+		await openApp(page, '/mail/1/INBOX');
+		await expect(page.locator('[role="row"][data-stable-id="msg-01"]')).toBeVisible();
+		await page.locator('#search-input').fill('plán');
+		await page.keyboard.press('Enter');
+		await page.waitForURL('**/search/1?q=*');
+		await page.locator('[role="row"][data-stable-id="arch-03"]').click();
+		await openMoveMenu();
+		await expect(archive).toHaveCount(0);
+		await expect(inbox).toHaveCount(1);
+
+		await setPrefs(page, { locale: 'cs', messageGrouping: 'grouped', readingPane: 'right' });
+		await openApp(page, '/mail/1/ARCHIVE');
+		await page.locator('[role="row"][data-stable-id="arch-03"]').first().click();
+		await page.waitForURL('**/mail/1/ARCHIVE/arch-03');
+		await openMoveMenu();
+		await expect(archive).toHaveCount(0);
+		await expect(inbox).toHaveCount(1);
+	});
+
 	test('multiselect zpráv podporuje hromadné přečtení, přesun a smazání', async ({ page }) => {
 		const flagRequests: string[] = [];
 		const moveBodies: unknown[] = [];

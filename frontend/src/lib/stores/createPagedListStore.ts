@@ -19,6 +19,7 @@
  */
 import { writable, get, type Writable } from 'svelte/store';
 import { toError } from '#lib/api/errors.js';
+import { lastPageIfPastEnd } from '#lib/paging.js';
 import type { PagedResponse } from '#lib/types.js';
 
 export type PagedListState<TContext, TItem> =
@@ -43,8 +44,19 @@ interface PagedListStore<TContext, TItem> {
 	mutateReadyPage(mutator: (page: PagedResponse<TItem>) => PagedResponse<TItem>): void;
 }
 
+interface PagedListOptions<TContext> {
+	/**
+	 * `context` at another page. A store that has it answers a page past the end
+	 * of the list with the last page there is, and stays on that page in later
+	 * reloads (`lastPageIfPastEnd`). Left out by a list whose page is named
+	 * elsewhere, as the search has it in the URL.
+	 */
+	atPage?: (context: TContext, page: number) => TContext;
+}
+
 export function createPagedListStore<TContext, TItem>(
-	loader: (context: TContext) => Promise<PagedResponse<TItem>>
+	loader: (context: TContext) => Promise<PagedResponse<TItem>>,
+	{ atPage }: PagedListOptions<TContext> = {}
 ): PagedListStore<TContext, TItem> {
 	const state = writable<PagedListState<TContext, TItem>>({ status: 'idle' });
 	let token = 0;
@@ -56,10 +68,17 @@ export function createPagedListStore<TContext, TItem>(
 	}
 
 	/** Fetches `context` and stores what it answers, unless a newer fetch started since `current`. */
-	async function fetchInto(context: TContext, current: number): Promise<void> {
+	async function fetchInto(asked: TContext, current: number): Promise<void> {
+		let context = asked;
 		try {
-			const page = await loader(context);
+			let page = await loader(context);
 			if (current !== token) return;
+			for (let back = lastPageIfPastEnd(page); atPage && back !== null;) {
+				context = atPage(context, back);
+				page = await loader(context);
+				if (current !== token) return;
+				back = lastPageIfPastEnd(page);
+			}
 			state.set({ status: 'ready', context, page });
 		} catch (err) {
 			if (current !== token) return;

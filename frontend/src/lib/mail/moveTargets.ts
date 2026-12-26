@@ -4,8 +4,8 @@
  *
  * Four surfaces offer the action — the detail toolbar, the row actions
  * submenu, and the bulk bars of both list modes — and each resolves the
- * current folder from a different source: the flat listing (`messagesState`),
- * the grouped listing (`conversationsState`), or the row itself in search
+ * current folder from a different source: the open message, the flat listing
+ * (`messagesState`), the grouped one (`conversationsState`), or the row in search
  * results, which spans folders. The filter is shared here; resolving *which*
  * folder is current stays with the caller, because there is no single answer.
  */

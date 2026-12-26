@@ -92,6 +92,15 @@ Entries before 2026-09-17 predate that split and are left as written.
   jumped to by heading and are read one by one. In a low window or at a high
   zoom the heading does not show, so it takes no room from the folders, but a
   screen reader still finds it (#1213).
+- A list whose page was just emptied shows the mail that is left. After the last message of the
+  last page was deleted or moved, or a whole page at once, the app said "Tato složka je prázdná."
+  and offered no way to the other pages. It now shows the next mail, or the page before when there
+  is none. When a single message was removed, focus goes to the one that was next to it. The
+  conversation list does the same (#1223).
+- "Přesunout" on an open message offers the right folders. In the conversation list and in search
+  results it could offer the folder the message was already in and hide another one (#1223).
+- A move of one message that fails says why. The app said "Zpráva přesunuta do složky …" although
+  the server or the app had refused the move and the message stayed where it was (#1223).
 
 ### Repo
 

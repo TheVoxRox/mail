@@ -259,6 +259,63 @@ describe('createPagedListStore', () => {
 		expect(states).toEqual(['error', 'loading', 'ready']);
 	});
 
+	describe('a page past the end of the list', () => {
+		interface PageCtx {
+			page: number;
+		}
+		/** A list of `total()` items in pages of two, answered the way the backend does. */
+		const pagesOf = (total: () => number, asked: number[]) => (ctx: PageCtx) => {
+			asked.push(ctx.page);
+			const all = Array.from({ length: total() }, (_, i) => ({ stableId: `m${i}` }));
+			return Promise.resolve({
+				...makePage(all.slice(ctx.page * 2, ctx.page * 2 + 2), all.length),
+				page: ctx.page,
+				totalPages: Math.ceil(all.length / 2)
+			});
+		};
+		const atPage = (ctx: PageCtx, page: number): PageCtx => ({ ...ctx, page });
+
+		it('is answered with the last page there is, which later reloads stay on', async () => {
+			let total = 5;
+			const asked: number[] = [];
+			const store = createPagedListStore<PageCtx, Item>(
+				pagesOf(() => total, asked),
+				{ atPage }
+			);
+			await store.load({ page: 2 });
+			total = 4;
+			await store.reload();
+			let snap = get(store.state);
+			if (snap.status !== 'ready') throw new Error('not ready');
+			expect(snap.context).toEqual({ page: 1 });
+			expect(snap.page.content.map((i) => i.stableId)).toEqual(['m2', 'm3']);
+
+			// New mail makes the page exist again; the user is not on it any more.
+			total = 5;
+			await store.reload();
+			snap = get(store.state);
+			expect(snap.status === 'ready' && snap.context).toEqual({ page: 1 });
+			expect(asked).toEqual([2, 2, 1, 1]);
+		});
+
+		it('stays an empty page when the whole list is empty', async () => {
+			const asked: number[] = [];
+			const store = createPagedListStore<PageCtx, Item>(
+				pagesOf(() => 0, asked),
+				{ atPage }
+			);
+			await store.load({ page: 0 });
+			expect(asked).toEqual([0]);
+		});
+
+		it('is left as it came by a list that names its page elsewhere, as search does in the URL', async () => {
+			const asked: number[] = [];
+			const store = createPagedListStore<PageCtx, Item>(pagesOf(() => 4, asked));
+			await store.load({ page: 2 });
+			expect(asked).toEqual([2]);
+		});
+	});
+
 	it('reload is a no-op in idle state', () => {
 		const store = createPagedListStore<Ctx, Item>(async () => makePage([]));
 		expect(store.reload()).toBeUndefined();
