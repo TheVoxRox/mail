@@ -140,11 +140,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   Once all the others were ticked, the ticks and the buttons above the list vanished without a word
   (#1231).
 - A selected conversation stays selected when its newest message is deleted. The selection was kept under
-  that message and went with it, although the rest of the conversation stayed. A message that comes
-  meanwhile is not taken into it. A conversation with all of its messages ticked is again reported as
-  selected, not as partly selected, once the list has loaded.
+  that message and went with it, although the rest of the conversation stayed. When a newer message
+  comes meanwhile, the conversation is no longer selected, so the message is not taken into it; one
+  moved in with the date of the deleted message, or an older one, is. A conversation with all of its
+  messages ticked is again reported as selected, not as partly selected, once the list has
+  loaded (#1233).
 - "Zrušit výběr" in the contacts keeps focus in the list, on the contact you left it from. Focus went to
-  nothing with the button.
+  nothing with the button (#1233).
 - "Přesunout" works on an open message whose details failed to load. It stayed unavailable, while
   "Smazat" beside it worked (#1228).
 - "Přesunout" on an open message offers the right folders. In the conversation list and in search
@@ -162,6 +164,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over #1231 and #1233 on `main`. Nothing blocks, no audit covers the changed code,
+  and one bullet above is corrected. New with #1233 and open (Low): a message with the date of the deleted
+  newest one, or an older one, that comes while the list loads joins the selected conversation, so a
+  bulk delete takes it too; and once all the messages left are ticked, the next newer message in that
+  conversation clears the ticks. New with both and open (Low): Enter held down on "Zrušit výběr" goes
+  on to open the row that gets focus.
 - The independent pass over #1229 on `main`: IMAP/SMTP audit 2.62. Nothing blocks, and the audits hold
   for `main` with no acknowledged drift. Two bullets above are corrected. New with #1229 (Low, fixed in #1231):
   after deleting the newest message of an opened conversation, ticking all the others before the list
