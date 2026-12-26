@@ -39,6 +39,7 @@ import org.voxrox.mailbackend.feature.mail.dto.*;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
 import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
+import org.voxrox.mailbackend.feature.mail.repository.MessageReplyToRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 
 /**
@@ -78,6 +79,9 @@ class MailFacadeTest {
     private ConversationViewService conversationViewService;
     @Mock
     private MessageProtectionRepository protectionRepository;
+
+    @Mock
+    private MessageReplyToRepository replyToRepository;
 
     /*
      * Real (not mocked) so the wrapped write actually runs: withDbWriteRetry
@@ -145,12 +149,25 @@ class MailFacadeTest {
             when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
             when(mailContentService.getOrFetchQuotableContent(MESSAGE_ID)).thenReturn("<p>Hello</p>");
             MailRequest expectedDraft = dummyMailRequest("Re: Test subject");
-            when(mailDraftService.createReplyDraft(entity, "<p>Hello</p>", false)).thenReturn(expectedDraft);
+            when(mailDraftService.createReplyDraft(entity, null, "<p>Hello</p>", false)).thenReturn(expectedDraft);
 
             MailRequest result = mailFacade.prepareReply(STABLE_ID, false);
 
             assertThat(result).isSameAs(expectedDraft);
-            verify(mailDraftService).createReplyDraft(entity, "<p>Hello</p>", false);
+            verify(mailDraftService).createReplyDraft(entity, null, "<p>Hello</p>", false);
+        }
+
+        @Test
+        @DisplayName("Hands the stored Reply-To of the message to createReplyDraft")
+        void shouldPassTheStoredReplyTo() {
+            when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
+            when(mailContentService.getOrFetchQuotableContent(MESSAGE_ID)).thenReturn("content");
+            when(replyToRepository.addressesOf(MESSAGE_ID)).thenReturn("desk@example.com");
+            MailRequest expectedDraft = dummyMailRequest("Re: Test subject");
+            when(mailDraftService.createReplyDraft(entity, "desk@example.com", "content", false))
+                    .thenReturn(expectedDraft);
+
+            assertThat(mailFacade.prepareReply(STABLE_ID, false)).isSameAs(expectedDraft);
         }
 
         @Test
@@ -159,11 +176,11 @@ class MailFacadeTest {
             when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
             when(mailContentService.getOrFetchQuotableContent(MESSAGE_ID)).thenReturn("content");
             MailRequest expectedDraft = dummyMailRequest("Re: Test subject");
-            when(mailDraftService.createReplyDraft(entity, "content", true)).thenReturn(expectedDraft);
+            when(mailDraftService.createReplyDraft(entity, null, "content", true)).thenReturn(expectedDraft);
 
             mailFacade.prepareReply(STABLE_ID, true);
 
-            verify(mailDraftService).createReplyDraft(entity, "content", true);
+            verify(mailDraftService).createReplyDraft(entity, null, "content", true);
         }
 
         @Test
@@ -182,13 +199,13 @@ class MailFacadeTest {
             when(mailContentService.getOrFetchQuotableContent(MESSAGE_ID))
                     .thenThrow(new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR, "IMAP down"));
             MailRequest expectedDraft = dummyMailRequest("Re: Test subject");
-            when(mailDraftService.createReplyDraft(entity, "Cached content", false)).thenReturn(expectedDraft);
+            when(mailDraftService.createReplyDraft(entity, null, "Cached content", false)).thenReturn(expectedDraft);
 
             MailRequest result = mailFacade.prepareReply(STABLE_ID, false);
 
             assertThat(result).isSameAs(expectedDraft);
             // Uses cached content from the entity.
-            verify(mailDraftService).createReplyDraft(entity, "Cached content", false);
+            verify(mailDraftService).createReplyDraft(entity, null, "Cached content", false);
         }
 
         @Test
@@ -199,12 +216,12 @@ class MailFacadeTest {
             when(mailContentService.getOrFetchQuotableContent(MESSAGE_ID))
                     .thenThrow(new ResourceNotFoundException("Content not found", "error.message.notFound"));
             MailRequest expectedDraft = dummyMailRequest("Re: Test subject");
-            when(mailDraftService.createReplyDraft(entity, "", false)).thenReturn(expectedDraft);
+            when(mailDraftService.createReplyDraft(entity, null, "", false)).thenReturn(expectedDraft);
 
             MailRequest result = mailFacade.prepareReply(STABLE_ID, false);
 
             assertThat(result).isSameAs(expectedDraft);
-            verify(mailDraftService).createReplyDraft(entity, "", false);
+            verify(mailDraftService).createReplyDraft(entity, null, "", false);
         }
     }
 

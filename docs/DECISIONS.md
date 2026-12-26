@@ -169,6 +169,31 @@ How it is applied:
 surrounding whitespace, or a multi-line one has to be compared or searched,
 which then takes a derived key rather than a rewritten value.
 
+### A reply goes to the message's Reply-To
+
+**Decided 2026-12-26** (#1224). When a message has a `Reply-To` with a valid
+address other than the user's own, a reply goes to every address it names and
+not to the sender. Without one the reply goes to the sender, as before.
+
+- Reply-all puts the `Reply-To` in the sender's place and adds the other
+  recipients. The sender is not added: on a mailing list the list reaches them,
+  and Gmail does the same. A sender copied in `To` or `Cc` stays there.
+- It holds for a message the user's own address sent. Web forms often send in
+  the name of the mailbox they write to and put the customer in `Reply-To`; a
+  reply would otherwise go back to the user.
+- The sync stores the addresses only when they differ from the sender, in
+  `message_reply_to` (V8), without the names. A table rather than a column, for
+  the reason `message_protection` is one.
+- Mail stored before V8 has none and is answered to its sender. Reading the
+  header again would mean a server command for each stored message or each
+  reply, for mail that is rarely answered; the recipient stands in the form.
+- The sender chooses the address, so a message that names a trusted sender can
+  draw a reply elsewhere. The form shows the address in "Komu" before anything
+  is sent; the reading pane does not name it.
+
+**Revisit when** the reading pane is to say that a reply goes elsewhere, or
+somebody asks for older mail to be answered at its `Reply-To`.
+
 ### An email address is judged by one rule, in the form and in the backend
 
 **Decided 2026-11-21** (#988). An email address the user types — a contact's

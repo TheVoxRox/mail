@@ -575,9 +575,9 @@ public class DraftPersistenceService {
             String sender = (from != null && from.length > 0)
                     ? MessageFetcher.formatAddress(from[0])
                     : account.getEmail();
-            FetchedMessage appended = new FetchedMessage(uid, request.subject(), sender, request.to(), request.cc(),
-                    request.bcc(), LocalDateTime.now(), false, false, false, identity.messageId(), request.inReplyTo(),
-                    request.references(), attachments, MessageProtection.NONE);
+            FetchedMessage appended = new FetchedMessage(uid, request.subject(), sender, null, request.to(),
+                    request.cc(), request.bcc(), LocalDateTime.now(), false, false, false, identity.messageId(),
+                    request.inReplyTo(), request.references(), attachments, MessageProtection.NONE);
             MessageEntity entity = messageMapper.toEntity(appended, account, identity.draftsFolder(), uidValidity);
             if (!identity.stableId().equals(entity.getStableId())) {
                 // Never expected — both sides derive from the same Message-ID. Guards

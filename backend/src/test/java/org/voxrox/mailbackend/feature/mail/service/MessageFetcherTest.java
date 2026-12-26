@@ -28,6 +28,7 @@ import jakarta.mail.UIDFolder;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -154,6 +155,28 @@ class MessageFetcherTest {
             assertThat(dto.references()).isEqualTo("<root@example.com> <prev@example.com>");
             assertThat(dto.hasAttachments()).isFalse();
             assertThat(dto.attachments()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("Reply-To is kept as bare addresses, the valid ones, each once")
+        void replyToIsKeptAsBareAddresses() throws Exception {
+            assertThat(replyToOf("" + "Reply-To: =?UTF-8?Q?Nov=C3=A1k=2C_Jan?= <jan@example.com>,\r\n"
+                    + " desk@example.com, JAN@example.com, not-an-address\r\n"))
+                    .isEqualTo("jan@example.com, desk@example.com");
+        }
+
+        @Test
+        @DisplayName("No Reply-To is kept when it is missing, holds no valid address or is the sender's own")
+        void replyToOfTheSenderIsNotKept() throws Exception {
+            assertThat(replyToOf("")).isNull();
+            assertThat(replyToOf("Reply-To: nobody\r\n")).isNull();
+            assertThat(replyToOf("Reply-To: Alice at work <ALICE@example.com>\r\n")).isNull();
+        }
+
+        private @Nullable String replyToOf(String header) throws Exception {
+            MimeMessage msg = register(
+                    parse(header + simpleEmail("Hi", "Alice <alice@example.com>", "bob@example.com")), 5L);
+            return fetcher.fetchBatch(new Message[]{msg}, uidFolder, "INBOX").getFirst().replyTo();
         }
 
         /**

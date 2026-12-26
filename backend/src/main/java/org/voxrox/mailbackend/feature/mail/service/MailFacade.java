@@ -21,6 +21,7 @@ import org.voxrox.mailbackend.feature.mail.dto.*;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
 import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
+import org.voxrox.mailbackend.feature.mail.repository.MessageReplyToRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.util.AuditLog;
 import org.voxrox.mailbackend.util.LogCategory;
@@ -49,6 +50,7 @@ public class MailFacade {
     private final RetryTemplate dbWriteRetryTemplate;
     private final FolderEmptyingGuard emptyingGuard;
     private final MessageProtectionRepository protectionRepository;
+    private final MessageReplyToRepository replyToRepository;
 
     public MailFacade(MessageRepository messageRepository, MessageMapper mapper, MailSyncService mailSyncService,
             MailContentService mailContentService, ImapActionService imapActionService,
@@ -56,7 +58,7 @@ public class MailFacade {
             MessageService messageService, MailDraftService mailDraftService, FolderCountCache folderCountCache,
             RemoteImageAllowlistService remoteImageAllowlistService, ConversationViewService conversationViewService,
             @Qualifier("dbWriteRetryTemplate") RetryTemplate dbWriteRetryTemplate, FolderEmptyingGuard emptyingGuard,
-            MessageProtectionRepository protectionRepository) {
+            MessageProtectionRepository protectionRepository, MessageReplyToRepository replyToRepository) {
         this.messageRepository = messageRepository;
         this.mapper = mapper;
         this.mailSyncService = mailSyncService;
@@ -73,6 +75,7 @@ public class MailFacade {
         this.dbWriteRetryTemplate = dbWriteRetryTemplate;
         this.emptyingGuard = emptyingGuard;
         this.protectionRepository = protectionRepository;
+        this.replyToRepository = replyToRepository;
     }
 
     /*
@@ -101,7 +104,8 @@ public class MailFacade {
         MessageEntity original = messageService.getByStableId(stableId).orElseThrow(
                 () -> new ResourceNotFoundException("Message not found: " + stableId, "error.message.notFound"));
         String content = fetchContentSafe(original);
-        return mailDraftService.createReplyDraft(original, content, replyAll);
+        return mailDraftService.createReplyDraft(original, replyToRepository.addressesOf(original.getId()), content,
+                replyAll);
     }
 
     public MailRequest prepareForward(String stableId) {

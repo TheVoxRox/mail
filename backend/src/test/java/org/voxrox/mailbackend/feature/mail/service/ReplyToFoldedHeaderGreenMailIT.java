@@ -32,6 +32,7 @@ import org.voxrox.mailbackend.feature.account.service.AccountService;
 import org.voxrox.mailbackend.feature.mail.dto.DraftRequest;
 import org.voxrox.mailbackend.feature.mail.dto.MailRequest;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
+import org.voxrox.mailbackend.feature.mail.repository.MessageReplyToRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 
 import com.icegreen.greenmail.junit5.GreenMailExtension;
@@ -48,6 +49,10 @@ import com.icegreen.greenmail.util.ServerSetup;
  * folded, as RFC 5322 folds a header past 78 characters, found by the pass over
  * 1.42; and a subject whose encoded word decodes to a line break, found by the
  * pass over 1.44.
+ *
+ * <p>
+ * It also covers where such a reply goes: to the original's {@code Reply-To}
+ * when it names somebody else than the sender, which the sync keeps (V8).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "mail.client.sync.initial-delay=PT1H", "mail.test-context=ReplyToFoldedHeaderGreenMailIT"})
@@ -102,6 +107,8 @@ class ReplyToFoldedHeaderGreenMailIT {
     @Autowired
     private MessageRepository messageRepository;
     @Autowired
+    private MessageReplyToRepository replyToRepository;
+    @Autowired
     private MailSyncService mailSyncService;
     @Autowired
     private MailFacade mailFacade;
@@ -137,6 +144,37 @@ class ReplyToFoldedHeaderGreenMailIT {
         assertThat(original.getSubject()).isEqualTo("Invoice due");
 
         assertReplyIsSaved(account, original);
+    }
+
+    @Test
+    @DisplayName("A reply goes to the Reply-To of the message, not to its sender")
+    void aReplyGoesToTheReplyTo() throws Exception {
+        long account = account();
+
+        MessageEntity original = deliverAndSync(account, "<form@greenmail.local>", "Subject: Web form",
+                "Reply-To: =?UTF-8?Q?Nov=C3=A1k=2C_Jan?= <customer@example.com>,\r\n Desk <desk@example.com>");
+
+        assertThat(mailFacade.prepareReply(original.getStableId(), false).to())
+                .isEqualTo("customer@example.com, desk@example.com");
+        assertThat(mailFacade.prepareReply(original.getStableId(), true).to())
+                .isEqualTo("customer@example.com, desk@example.com");
+        assertReplyIsSaved(account, original);
+
+        messageRepository.deleteById(original.getId());
+        assertThat(replyToRepository.addressesOf(original.getId())).as("the row goes with its message").isNull();
+    }
+
+    @Test
+    @DisplayName("A reply to a message without a Reply-To, or with the sender's own, goes to the sender")
+    void aReplyWithoutAReplyToGoesToTheSender() throws Exception {
+        long account = account();
+
+        MessageEntity without = deliverAndSync(account, "<plain@greenmail.local>", "Subject: Plain");
+        MessageEntity own = deliverAndSync(account, "<own@greenmail.local>", "Subject: Own",
+                "Reply-To: Somebody <SENDER@greenmail.local>");
+
+        assertThat(mailFacade.prepareReply(without.getStableId(), false).to()).isEqualTo("sender@greenmail.local");
+        assertThat(mailFacade.prepareReply(own.getStableId(), false).to()).isEqualTo("sender@greenmail.local");
     }
 
     private long account() throws Exception {
