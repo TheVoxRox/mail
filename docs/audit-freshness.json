@@ -50,7 +50,7 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "556750932f727a78009faa667ad56ecb079ebeaa",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "7f46372a2c9154b4d1b8a4f89bcb7a1d03942fbc",
       "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "a03d875934929ef8cf2b15329dc2221d8af110eb"
     },
     "acknowledgements": [
@@ -61,6 +61,10 @@
       {
         "date": "2026-12-26",
         "note": "F10 of Boundary 4, with what the pass over it found. MimePartExtractor reads every text of the body instead of the first: at most 100 texts and 16 MiB transfer-decoded per reading, counted across every level and whatever is kept, of which 8 MiB are kept; the first text over the cap still withholds the body. It lists every part that is neither a text of the body nor used by the message itself, from BODYSTRUCTURE alone: Content-ID is read through getContentID(), and a proxy in front of GreenMail saw one command per message for a multipart and at most two for a single part. AttachmentService numbers a message whose whole body is another message as IMAP does. MailContentService renders the texts one by one. No lane, timeout or retry changes. Every changed line was read, by the session that wrote it and by the pass of 2.53, but for the one after that pass, by which an invitation is always listed. Verdict unchanged (2.53)."
+      },
+      {
+        "date": "2026-12-26",
+        "note": "MailDraftService.htmlToPlainText reads the quote of a reply or a forward off the parsed tree instead of marking line breaks in the HTML, which jsoup 1.24.1 stopped writing out. No other method of the class and no other class changes. Its input is the sanitized body as before and its output plain text for the composer; both patterns run in linear time. No IMAP command, download or budget. Every changed line was read, by the session that wrote it. Verdict unchanged (2.54)."
       }
     ]
   },

@@ -3,8 +3,8 @@ package org.voxrox.mailbackend.feature.mail.service;
 import jakarta.mail.internet.InternetAddress;
 
 import org.jsoup.Jsoup;
-import org.jsoup.nodes.Document;
-import org.jsoup.nodes.Document.OutputSettings;
+import org.jsoup.nodes.Element;
+import org.jsoup.nodes.TextNode;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -34,6 +34,15 @@ public class MailDraftService {
      * shows a box there.
      */
     private static final Pattern FORMATTER_SPACE = Pattern.compile("\\h");
+
+    /**
+     * The end of a line, with the blanks before it. Tried only where a run of
+     * blanks begins, so a body of blanks alone takes linear time.
+     */
+    private static final Pattern LINE_END = Pattern.compile("(?<![ \\t])[ \\t]*+\\r?\\n");
+
+    /** More than one empty line. */
+    private static final Pattern EMPTY_LINES = Pattern.compile("\\n{3,}");
 
     private final MessageSource messageSource;
 
@@ -138,22 +147,30 @@ public class MailDraftService {
         return messageSource.getMessage(key, args, locale);
     }
 
-    // The compose textarea is a plain-text editor — sanitized HTML from the
-    // original message must be flattened to plain text, otherwise the user
-    // would see raw tags. Block-level elements become line breaks (the \\n
-    // sentinel is rewritten to a real \n after the clean step).
+    /**
+     * The compose editor is plain text, so the sanitized HTML of the original is
+     * flattened: an element that starts a line in the message starts one in the
+     * quote. The rules are those of {@code mailHtmlToPlainText} in
+     * {@code frontend/src/lib/mail/content-sanitizer.ts}, which opens a draft.
+     *
+     * <p>
+     * The breaks go into the tree as text nodes and the text is read off it. They
+     * used to be a marker written into the HTML, inside each line-break element.
+     * jsoup 1.24 no longer writes what such an element holds, so the lines ran
+     * together, and a backslash and an n of the sender's own were a marker too.
+     */
     private static String htmlToPlainText(String content) {
         if (content == null || content.isBlank()) {
             return "";
         }
-        Document doc = Jsoup.parse(content);
-        doc.outputSettings(new OutputSettings().prettyPrint(false));
-        doc.select("br").append("\\n");
-        doc.select("p").prepend("\\n\\n");
-        String withMarkers = doc.html();
-        String text = Jsoup.clean(withMarkers, "", org.jsoup.safety.Safelist.none(),
-                new OutputSettings().prettyPrint(false));
-        return org.jsoup.parser.Parser.unescapeEntities(text, false).replace("\\n", "\n").trim();
+        Element body = Jsoup.parse(content).body();
+        body.select("script, style").remove();
+        body.select("br").forEach(br -> br.replaceWith(new TextNode("\n")));
+        body.select("p").forEach(paragraph -> paragraph.prependChild(new TextNode("\n\n")));
+        body.select("div, tr, li, h1, h2, h3, h4, h5, h6, blockquote")
+                .forEach(block -> block.appendChild(new TextNode("\n")));
+        String text = LINE_END.matcher(body.wholeText()).replaceAll("\n");
+        return EMPTY_LINES.matcher(text).replaceAll("\n\n").strip();
     }
 
     /**

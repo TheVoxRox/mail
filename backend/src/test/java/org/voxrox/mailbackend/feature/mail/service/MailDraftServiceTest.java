@@ -12,11 +12,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.mail.dto.MailRequest;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
+import org.voxrox.mailbackend.util.HtmlSanitizer;
 
 /**
  * Unit tests for {@link MailDraftService}.
@@ -258,6 +260,64 @@ class MailDraftServiceTest {
 
             assertThat(reply.body()).contains("Thanks for the info!").contains("Původní zpráva")
                     .contains("Alice <alice@example.com>").contains("Hi");
+        }
+
+        /** The quoted text alone, without the header above it. */
+        private String quoted(String html) {
+            String subject = "Zpráva";
+            String body = service.createReplyDraft(newMessage("Alice <alice@example.com>", subject), html, false)
+                    .body();
+            assertThat(service.createForwardDraft(newMessage("Alice <alice@example.com>", subject), html).body())
+                    .endsWith(body.substring(body.indexOf(subject + "\n\n")));
+            return body.substring(body.indexOf(subject + "\n\n") + subject.length() + 2);
+        }
+
+        @Test
+        @DisplayName("A line break stays a line break, one after another too")
+        void lineBreaks() {
+            assertThat(quoted("First.<br>Second.<br/><br>Third.")).isEqualTo("First.\nSecond.\n\nThird.");
+        }
+
+        @Test
+        @DisplayName("Lines written as blocks do not run together")
+        void blocks() {
+            assertThat(quoted("<div>Hello,</div><div>see you.</div>")).isEqualTo("Hello,\nsee you.");
+            assertThat(quoted("<p>One</p><p>Two</p>")).isEqualTo("One\n\nTwo");
+            assertThat(quoted("<h1>List</h1><ul><li>a</li><li>b</li></ul>")).isEqualTo("List\na\nb");
+            assertThat(quoted("<table><tr><td>a</td></tr><tr><td>b</td></tr></table>")).isEqualTo("a\nb");
+        }
+
+        @Test
+        @DisplayName("Two texts of one message, each as the sanitizer gives it, do not run together")
+        void severalTexts() {
+            assertThat(quoted(HtmlSanitizer.escapePlainText("Before.\r\nStill before.") + "<br>"
+                    + HtmlSanitizer.sanitize("<p>After.</p>"))).isEqualTo("Before.\nStill before.\n\nAfter.");
+        }
+
+        @Test
+        @DisplayName("A backslash and a letter in the message are not a line break")
+        void backslashInTheText() {
+            assertThat(quoted("Open C:\\new\\notes.txt")).isEqualTo("Open C:\\new\\notes.txt");
+        }
+
+        @Test
+        @DisplayName("Entities are decoded once and markup is dropped")
+        void entitiesAndMarkup() {
+            assertThat(quoted("<b>a</b> &lt; b &amp;amp; c<style>p{}</style><script>x()</script>"))
+                    .isEqualTo("a < b &amp; c");
+        }
+
+        @Test
+        @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+        @DisplayName("A long run of blanks is flattened in linear time")
+        void longRunOfBlanks() {
+            assertThat(quoted("a" + " ".repeat(1_000_000) + "b")).hasSize(1_000_002);
+        }
+
+        @Test
+        @DisplayName("At most one empty line is left between paragraphs")
+        void emptyLines() {
+            assertThat(quoted("<div>a </div><div><br></div><div><br></div><p>b</p>")).isEqualTo("a\n\nb");
         }
     }
 
