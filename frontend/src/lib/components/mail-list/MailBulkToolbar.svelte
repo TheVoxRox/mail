@@ -25,6 +25,7 @@
 	 * offers it above the list. It acts on the whole folder rather than on
 	 * what is ticked, so it does not wait for a selection like the others.
 	 */
+	import { tick } from 'svelte';
 	import { DropdownMenu, Toolbar } from 'bits-ui';
 	import { MenuContent, menuItemVariants } from '#lib/components/ui/menu/index.js';
 	import Icon from '#lib/components/Icon.svelte';
@@ -100,6 +101,13 @@
 	 * not their own action to know about.
 	 */
 	const idle = $derived(busy === null);
+
+	/** With nothing on the page to select, the box must not stay ticked. */
+	async function selectAllFrom(box: HTMLInputElement): Promise<void> {
+		onSelectAll(box.checked);
+		await tick();
+		box.checked = allSelected;
+	}
 	const noMoveTarget = $derived(moveTargets.length === 0);
 
 	function whenIdle<A extends unknown[]>(action: (...args: A) => void): (...args: A) => void {
@@ -147,7 +155,7 @@
 					role={undefined}
 					class={nativeChoiceControlClass}
 					checked={allSelected}
-					onchange={(event) => onSelectAll((event.currentTarget as HTMLInputElement).checked)}
+					onchange={(event) => void selectAllFrom(event.currentTarget as HTMLInputElement)}
 				/>
 			{/snippet}
 		</Toolbar.Button>

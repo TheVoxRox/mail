@@ -233,6 +233,11 @@ public class MailFacade {
         // page navigation.
         long localCount = messageRepository.countByAccountIdAndFolderName(accountId, folderName);
         long needed = ((long) page + 1) * size;
+        // Before the server's count, which can take a while: a move carried out in
+        // between is then taken off a count that no longer holds it, and the local
+        // count below catches that. Read after it, the move was in the count and no
+        // longer among the waiting ones, and the total held a message that was gone.
+        long waiting = pendingMoves.countWaiting(accountId, folderName);
         OptionalLong cached = folderCountCache.get(accountId, folderName);
 
         OptionalLong serverCount;
@@ -260,7 +265,7 @@ public class MailFacade {
         // The count stays the server's; the pager ends where the lazy fetch stops
         // extending the mirror (B1-9).
         long total = serverCount.isPresent()
-                ? withoutWaitingMoves(accountId, folderName, serverCount.getAsLong(), localCount)
+                ? withoutWaitingMoves(serverCount.getAsLong(), waiting, localCount)
                 : localCount;
         return new WindowedPage<>(localPage.getContent(), pageable, total, mailSyncService.listingDepth());
     }
@@ -273,8 +278,7 @@ public class MailFacade {
      * reached. Never below what is held locally: between the server's answer to a
      * move and the end of its record the move is missing from the count already.
      */
-    private long withoutWaitingMoves(Long accountId, String folderName, long serverCount, long localCount) {
-        long waiting = pendingMoves.countWaiting(accountId, folderName);
+    private static long withoutWaitingMoves(long serverCount, long waiting, long localCount) {
         return waiting == 0 ? serverCount : Math.max(serverCount - waiting, localCount);
     }
 

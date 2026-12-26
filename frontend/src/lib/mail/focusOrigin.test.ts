@@ -20,7 +20,10 @@ beforeEach(() => {
 		<input id="search" type="search" />
 		<a id="folder" href="/">Sent</a>
 		<button id="delete">Delete</button>
-		<div id="list"><div id="row" tabindex="0"></div><div id="other-row" tabindex="-1"></div></div>
+		<div id="list">
+			<div role="row" id="row" tabindex="0"></div>
+			<div role="row" id="other-row" tabindex="-1"></div>
+		</div>
 		<div role="menu"><button id="menu-item">Delete</button></div>
 		<div role="alertdialog"><button id="confirm">Delete</button></div>
 		<div role="dialog"><input id="palette" /></div>
@@ -43,11 +46,38 @@ describe('userHasMovedOn', () => {
 		expect(userHasMovedOn(scope, list())).toBe(false);
 	});
 
-	it('is false on what had focus when the action began, and in the list', () => {
+	it('is false on what had focus when the action began', () => {
 		focus('#delete');
 		const scope = focusRestoreScope(INBOX);
 		expect(userHasMovedOn(scope, list())).toBe(false);
-		focus('#other-row');
+	});
+
+	it('is true on another row of the list, unless the list put focus there', () => {
+		for (const from of ['#row', '#delete', '#menu-item']) {
+			focus(from);
+			const scope = focusRestoreScope(INBOX);
+			focus('#other-row');
+			expect(userHasMovedOn(scope, list())).toBe(true);
+			expect(userHasMovedOn(scope, list(), (row) => row.id === 'other-row')).toBe(false);
+		}
+	});
+
+	it('is true in a menu or a dialog opened since, also after an action from another one', () => {
+		for (const from of ['#row', '#menu-item']) {
+			focus(from);
+			const scope = focusRestoreScope(INBOX);
+			const inside = focus('#confirm');
+			expect(userHasMovedOn(scope, list())).toBe(true);
+			// Closing, it is about to hand focus back.
+			inside.parentElement?.setAttribute('data-state', 'closed');
+			expect(userHasMovedOn(scope, list())).toBe(false);
+			inside.parentElement?.removeAttribute('data-state');
+		}
+	});
+
+	it('is false in the menu the action was taken from, while it closes', () => {
+		focus('#menu-item');
+		const scope = focusRestoreScope(INBOX);
 		expect(userHasMovedOn(scope, list())).toBe(false);
 	});
 

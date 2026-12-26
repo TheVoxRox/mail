@@ -212,8 +212,11 @@
 	const pageConversations = $derived(
 		$conversationsState.status === 'ready' ? $conversationsState.page.content : []
 	);
+	// What can be ticked: not a deleted message whose row stays for the reload.
 	const pageRepIds = $derived(
-		pageConversations.map((conversation) => conversation.latest.stableId)
+		pageConversations
+			.map((conversation) => conversation.latest.stableId)
+			.filter((stableId) => !isLeaving($conversationsState, stableId))
 	);
 	const conversationByThread = $derived(
 		new Map(
@@ -661,7 +664,9 @@
 				conversation,
 				memberCache.membersOf(threadId),
 				currentFolderName
-			).map((own) => own.stableId),
+			)
+				.map((own) => own.stableId)
+				.filter((stableId) => !isLeaving($conversationsState, stableId)),
 			memberId: message.stableId,
 			isSelected
 		});
@@ -845,6 +850,8 @@
 		page: number;
 		/** Where the user was when the action began. */
 		scope: FocusRestoreScope;
+		/** The row `heldFocus` put focus on meanwhile. */
+		placed?: string;
 	};
 	let pendingRowFocus = $state<RowFocusAnchor | null>(null);
 	// The anchor of the row action still running, for `heldFocus`: the restore
@@ -945,7 +952,10 @@
 		const frame = requestAnimationFrame(() => {
 			if (
 				!isAnotherListing(anchor.scope, shownListing()) &&
-				!userHasMovedOn(anchor.scope, gridElement)
+				!userHasMovedOn(anchor.scope, gridElement, (row) => {
+					const key = row.getAttribute('data-row-key');
+					return key === anchor.preferred || key === anchor.placed;
+				})
 			) {
 				grid.moveTo(index, col);
 			}
@@ -1026,6 +1036,7 @@
 		const anchor = untrack(() => runningActionAnchor ?? pendingRowFocus);
 		if (!anchor || anchor.preferred !== held.key || rows.length === 0) return;
 		const target = rowFocusTarget(anchor, rows);
+		anchor.placed = rowKey(rows[target.index]);
 		grid.focusNow(target.index, target.col);
 	});
 
@@ -1500,6 +1511,7 @@
 	// it loads then.
 	$effect(() => {
 		selection.dropTicksMissingFrom((threadId, stableId) => {
+			if (isLeaving($conversationsState, stableId)) return false;
 			const loaded = memberCache.loaded(threadId);
 			if (!loaded) return undefined;
 			return loaded.some((message) => message.stableId === stableId);
@@ -1609,6 +1621,7 @@
 					-->
 					{@const conversationHeader = isConversation && isOpen}
 					{@const statusLabel = messageStatusLabel(message, $_)}
+					{@const leaving = isLeaving($conversationsState, message.stableId)}
 					<!--
 						A member row carries the clock as well: inside one thread the list
 						format collapses a day's replies to a single string (a weekday name, a
@@ -1646,6 +1659,7 @@
 						aria-rowindex={rowIndex + 2}
 						aria-expanded={expandable ? (isOpen ? 'true' : 'false') : undefined}
 						aria-busy={isExpanding ? 'true' : undefined}
+						aria-disabled={leaving ? 'true' : undefined}
 						class={cn(
 							'col-span-full grid cursor-pointer grid-cols-subgrid grid-rows-[auto_auto] border-b border-border/80 transition-colors hover:bg-muted/40 focus-within:relative focus-within:z-10',
 							!isConversation && 'bg-muted/20',
@@ -1678,6 +1692,9 @@
 											node.indeterminate = mixed;
 										}}
 										aria-label={selectionLabel(row.conversation)}
+										onclick={(event) => {
+											if (leaving) event.preventDefault();
+										}}
 										onchange={(event) =>
 											toggleConversation(
 												row.conversation,
@@ -1704,6 +1721,9 @@
 										checked={conversationChecked(parentConversation) ||
 											selection.isMemberTicked(row.message.stableId)}
 										aria-label={memberSelectionLabel(memberIdentity(row.message))}
+										onclick={(event) => {
+											if (leaving) event.preventDefault();
+										}}
 										onchange={(event) =>
 											toggleMember(
 												parentConversation,
@@ -1996,7 +2016,7 @@
 									cell={grid.cell(rowIndex, COL_ACTIONS)}
 									currentFolderRef={currentFolderName}
 									actions={rowActions(row)}
-									leaving={isLeaving($conversationsState, message.stableId)}
+									{leaving}
 									seen={rowSeen(row)}
 									triggerLabel={isConversation
 										? isThread(row.conversation)

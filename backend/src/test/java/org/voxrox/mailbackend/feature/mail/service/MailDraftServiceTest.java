@@ -1,11 +1,13 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 
+import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
 
 import org.junit.jupiter.api.AfterEach;
@@ -13,11 +15,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.mail.dto.MailRequest;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
+import org.voxrox.mailbackend.util.EmailAddresses;
+import org.voxrox.mailbackend.util.HeaderAddresses;
 import org.voxrox.mailbackend.util.HtmlSanitizer;
 
 /**
@@ -250,6 +256,30 @@ class MailDraftServiceTest {
             assertThat(reply.to()).isEqualTo("dev@lists.example, bob@example.com");
             // The author was copied in by name, so reply-all keeps them.
             assertThat(reply.cc()).isEqualTo("carol@example.com, alice@example.com");
+        }
+
+        /**
+         * The address of a malformed sender is stored without its quotes, so one with a
+         * separator in it read as two recipients, the first of the sender's choosing.
+         */
+        @ParameterizedTest
+        @ValueSource(strings = {"eve@evil.example, victim@bank.example", "Bank <eve@evil.example,victim@bank.example>",
+                "eve@evil.example;victim@bank.example", "a@evil.example,,b@evil.example;c@bank.example"})
+        @DisplayName("A malformed sender is one recipient, which the form marks and the send refuses")
+        void malformedSenderIsOneRecipientNobodyIsSentTo(String sender) {
+            MessageEntity orig = newMessage(sender, "Hi");
+            orig.setRecipientsTo("me@example.com");
+
+            String to = service.createReplyDraft(orig, null, "x", false).to();
+
+            // What the compose form splits a field at (frontend addresses.ts).
+            assertThat(to).doesNotContainPattern("[,;\\n]");
+            assertThat(EmailAddresses.isValid(to)).isFalse();
+            assertThat(HeaderAddresses.parseValidTokens(to)).isEmpty();
+            assertThatThrownBy(() -> HeaderAddresses.parseAllValid(to)).isInstanceOf(AddressException.class);
+
+            orig.setRecipientsTo("me@example.com, bob@example.com");
+            assertThat(service.createReplyDraft(orig, null, "x", true).to()).isEqualTo(to + ", bob@example.com");
         }
 
         @Test

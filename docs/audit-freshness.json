@@ -50,7 +50,7 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "3ce7fdb96c240bdba0ddb73ea9d3bb7e0f540d10"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "e8703469ce7411c2a43237986fa245f0251b05b3"
     },
     "acknowledgements": [
       {
@@ -60,6 +60,10 @@
       {
         "date": "2026-12-26",
         "note": "MailFacade takes the moves the server has not carried out off the count of a listing, never below the local rows; ImapActionService drops the cached count before it settles a move; fetchServerCountAndEnsurePageLocally says when it has no count. The listing after a settled move opens the folder once more to count, on the interactive lane. No other IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.59)."
+      },
+      {
+        "date": "2026-12-26",
+        "note": "MailDraftService puts a blank in place of a separator in a malformed sender's address, so the reply has one recipient the send refuses instead of two valid ones; MailFacade reads the waiting moves before the server's count instead of after it. No IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.61)."
       }
     ]
   },

@@ -32,6 +32,12 @@ public class MailDraftService {
      */
     private static final Pattern FORMATTER_SPACE = Pattern.compile("\\h");
 
+    /**
+     * What ends a recipient in the compose form, {@code ADDRESS_SEPARATOR} in
+     * frontend/src/lib/compose/addresses.ts. No valid address holds one.
+     */
+    private static final Pattern RECIPIENT_SEPARATOR = Pattern.compile("[,;\\n]+");
+
     private final MessageSource messageSource;
 
     public MailDraftService(MessageSource messageSource) {
@@ -80,7 +86,7 @@ public class MailDraftService {
         // check.
         String senderEmail = original.getFromEmailOnly();
         if (toAddresses.isEmpty() && !senderEmail.isBlank() && !senderEmail.equalsIgnoreCase(myEmail)) {
-            addUntaken(List.of(senderEmail), taken, toAddresses);
+            addUntaken(List.of(asOneRecipient(senderEmail)), taken, toAddresses);
         }
 
         if (replyAll) {
@@ -157,6 +163,18 @@ public class MailDraftService {
         Set<String> addresses = extractEmails(replyTo, original.getAccount().getEmail());
         String sender = original.getFromEmailOnly();
         return addresses.stream().allMatch(sender::equalsIgnoreCase) ? null : String.join(", ", addresses);
+    }
+
+    /**
+     * The sender's address as one recipient of the reply. A malformed one can hold
+     * a separator: {@code "eve@evil.example, victim"@bank.example} is read without
+     * its quotes, and the compose form then showed two valid recipients, the first
+     * of them of the sender's choosing. With a blank in place of the separator it
+     * stays one recipient, which the form marks and the send refuses, as it does
+     * with every other malformed sender.
+     */
+    private static String asOneRecipient(String senderEmail) {
+        return RECIPIENT_SEPARATOR.matcher(senderEmail).replaceAll(" ").strip();
     }
 
     /** Adds each address no field of the reply holds yet, and marks it taken. */

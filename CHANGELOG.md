@@ -87,6 +87,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   carries the change out a moment later, and until then the app counted a message it no longer
   showed: "Strana 2 z 3" where two pages were left. Without a connection to the server the wrong
   count stayed (IMAP/SMTP audit 2.59) (#1228).
+- A reply to a malformed sender's address is never two recipients. An address with a comma in it
+  could put two valid addresses in "Komu", the first of them of the sender's choosing, and nothing
+  in the form pointed at it. It is one recipient now, which the form marks as invalid and which is
+  not sent to until you correct it (IMAP/SMTP audit 2.61).
+- The page count right after a delete no longer holds the deleted message when the server carries
+  the delete out while the list is loading (IMAP/SMTP audit 2.61).
 
 ### Frontend
 
@@ -118,6 +124,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   already typing in the search field or had opened another folder: the rest of the word went to the
   list. Until the list has loaded, the row of the deleted message stays, and it no longer reacts to
   Enter or Delete, which reported a message that could not be found (#1228).
+- A menu opened right after a delete keeps focus, and so does a conversation reached with the arrows.
+  Once the list had loaded again, focus went to the neighbour of the deleted message all the same,
+  and the menu stayed open behind it.
+- The row of a deleted message, shown until the list has loaded, says it is unavailable and cannot be
+  selected. A screen reader did not learn why its keys did nothing, and deleting it once more with
+  "Smazat vybrané" reported a failure.
 - "Přesunout" works on an open message whose details failed to load. It stayed unavailable, while
   "Smazat" beside it worked (#1228).
 - "Přesunout" on an open message offers the right folders. In the conversation list and in search
