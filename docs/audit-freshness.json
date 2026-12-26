@@ -55,31 +55,7 @@
     "acknowledgements": [
       {
         "date": "2026-12-26",
-        "note": "ImapConnectionManager sets mail.mime.address.strict=false, so an address Angus refuses no longer costs the whole envelope; MessageFetcher.formatAddress makes a label one line; the flattening of a quote moves from MailDraftService to HtmlPlainText. No IMAP command, download, budget, lane or timeout changes, and every use of an address but its display still goes through EmailAddresses. Every changed line was read, by the session that wrote it. Verdict unchanged (2.58)."
-      },
-      {
-        "date": "2026-12-26",
-        "note": "MailFacade takes the moves the server has not carried out off the count of a listing, never below the local rows; ImapActionService drops the cached count before it settles a move; fetchServerCountAndEnsurePageLocally says when it has no count. The listing after a settled move opens the folder once more to count, on the interactive lane. No other IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.59)."
-      },
-      {
-        "date": "2026-12-26",
         "note": "MailDraftService puts a blank in place of a separator in a malformed sender's address, so the reply has one recipient the send refuses instead of two valid ones; MailFacade reads the waiting moves before the server's count instead of after it. No IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.61)."
-      }
-    ]
-  },
-  "docs/CONTENT_RENDERING_AUDIT.md": {
-    "reviewedTrees": {
-      "frontend/src/lib/mail/content-sanitizer.ts": "1f5d14acceec5d5f969989ea8adffac107eecbd2",
-      "frontend/src/lib/components/message-detail": "b4690b273daaab8334a00a059664ad2978b83e64"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-26",
-        "note": "mailHtmlToPlainText walks the tree once and counts white space of the source as blanks. sanitizeMailHtml and everything it uses are untouched, and the output is still plain text read off text nodes with script and style removed. Every changed line was read, by the session that wrote it. Verdict unchanged (2.34)."
-      },
-      {
-        "date": "2026-12-26",
-        "note": "MessageMoveControl no longer waits for the folder of a message whose detail failed to load. Nothing of a body is read or rendered, and folder names stay text nodes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.35)."
       }
     ]
   }

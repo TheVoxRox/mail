@@ -76,7 +76,8 @@ Entries before 2026-09-17 predate that split and are left as written.
   the sender, the recipients or `Reply-To`, was enough for the whole message to be missing from its
   folder, and only the log said so: a domain with an underscore or two dots, or nothing after the @.
   It is shown with the address as it came. The messages that every version so far has left out come
-  with a later synchronization, as far back as the app keeps mail (IMAP/SMTP audit 2.58) (#1227).
+  with a later synchronization, as far back as the app keeps mail; one that is the newest in its
+  folder comes once a newer message does (IMAP/SMTP audit 2.60) (#1227).
 - A reply goes where the message asks for it. The app always answered the sender and ignored the
   `Reply-To` header, so an answer to a web form, a helpdesk or a mailing list went to the wrong
   address, often one nobody reads. The field "Komu" shows where the reply goes, and
@@ -90,9 +91,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 - A reply to a malformed sender's address is never two recipients. An address with a comma in it
   could put two valid addresses in "Komu", the first of them of the sender's choosing, and nothing
   in the form pointed at it. It is one recipient now, which the form marks as invalid and which is
-  not sent to until you correct it (IMAP/SMTP audit 2.61).
+  not sent to until you correct it (IMAP/SMTP audit 2.61) (#1229).
 - The page count right after a delete no longer holds the deleted message when the server carries
-  the delete out while the list is loading (IMAP/SMTP audit 2.61).
+  the delete out while the list is loading (IMAP/SMTP audit 2.61) (#1229).
 
 ### Frontend
 
@@ -119,17 +120,17 @@ Entries before 2026-09-17 predate that split and are left as written.
   and offered no way to the other pages. It now shows the next mail, or the page before when there
   is none. When a single message was removed, focus goes to the one that was next to it. The
   conversation list does the same (#1223).
-- Deleting a message no longer takes focus from where you have gone in the meantime. The list puts
+- Deleting a message no longer takes focus from the search field or from another folder. The list puts
   focus on a neighbouring message once it has loaded again, and it did so even when you were
   already typing in the search field or had opened another folder: the rest of the word went to the
   list. Until the list has loaded, the row of the deleted message stays, and it no longer reacts to
   Enter or Delete, which reported a message that could not be found (#1228).
 - A menu opened right after a delete keeps focus, and so does a conversation reached with the arrows.
   Once the list had loaded again, focus went to the neighbour of the deleted message all the same,
-  and the menu stayed open behind it.
+  and the menu stayed open behind it (#1229).
 - The row of a deleted message, shown until the list has loaded, says it is unavailable and cannot be
   selected. A screen reader did not learn why its keys did nothing, and deleting it once more with
-  "Smazat vybrané" reported a failure.
+  "Smazat vybrané" reported a failure (#1229).
 - "Přesunout" works on an open message whose details failed to load. It stayed unavailable, while
   "Smazat" beside it worked (#1228).
 - "Přesunout" on an open message offers the right folders. In the conversation list and in search
@@ -147,6 +148,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over #1227 and #1228 on `main`: IMAP/SMTP audit 2.60 and content rendering
+  audit 2.36. Nothing blocks, and the audits hold for `main` with no acknowledged drift. Two bullets
+  above are corrected: a left-out message that is the newest of its folder waits for a newer one, and
+  a deletion can still take focus from a menu opened, or from a row reached in the conversation list,
+  before the list has loaded again (Low, fixed in #1229).
 - The independent pass over #1222 to #1225 on `main`: IMAP/SMTP audit 2.57, API surface audit 1.62
   and content rendering audit 2.33. Nothing blocks, and the three audits hold for `main` with no
   acknowledged drift. Two functional findings are open, both Medium: the quote of a reply gets an
