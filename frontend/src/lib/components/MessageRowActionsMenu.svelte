@@ -53,6 +53,8 @@
 		actions?: RowActions;
 		/** Overrides the trigger's accessible name (a conversation is not a message). */
 		triggerLabel?: string;
+		/** The message is gone and its row stays until a reload ends: the menu does not open. */
+		leaving?: boolean;
 		/**
 		 * Read/starred state the labels describe. Defaults to the row's own
 		 * message; a conversation row passes the thread's state, which is what
@@ -69,6 +71,7 @@
 		onAfterAction,
 		actions,
 		triggerLabel: triggerLabelOverride,
+		leaving = false,
 		seen,
 		flagged
 	}: Props = $props();
@@ -123,7 +126,7 @@
 	const defaultItemClass = menuItemVariants();
 </script>
 
-<DropdownMenu.Root bind:open>
+<DropdownMenu.Root bind:open={() => open, (next) => (open = next && !leaving)}>
 	<DropdownMenu.Trigger
 		{...cell}
 		onkeydown={(e: KeyboardEvent) => {

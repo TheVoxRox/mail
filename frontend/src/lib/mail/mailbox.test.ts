@@ -519,7 +519,14 @@ describe('deleteMessages - the listing the grouped view is left with', () => {
 
 		await deleteMessages(['c1']);
 
-		expect(requestConversationFocusRestoreMock).toHaveBeenCalledWith('t-c1', 'c2', 0);
+		expect(requestConversationFocusRestoreMock).toHaveBeenCalledWith(
+			't-c1',
+			'c2',
+			0,
+			expect.objectContaining({ listing: { accountId: 1, folderName: 'INBOX' } })
+		);
+		// Its row stays until the refetched page is in, and must not act meanwhile.
+		expect(reloadConversationsMock).toHaveBeenCalledWith(['c1']);
 		expect(requestListFocusRestoreMock).not.toHaveBeenCalled();
 	});
 

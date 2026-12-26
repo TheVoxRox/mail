@@ -41,6 +41,7 @@ import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
 import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageReplyToRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 
 /**
  * Unit tests for {@link MailFacade}.
@@ -82,6 +83,8 @@ class MailFacadeTest {
 
     @Mock
     private MessageReplyToRepository replyToRepository;
+    @Mock
+    private PendingServerMoveRepository pendingMoves;
 
     /*
      * Real (not mocked) so the wrapped write actually runs: withDbWriteRetry
@@ -298,7 +301,8 @@ class MailFacadeTest {
             when(messageRepository.findSummariesByAccountAndFolder(eq(ACCOUNT_ID), eq(FOLDER_INBOX),
                     any(Pageable.class))).thenReturn(localPage);
             when(folderCountCache.get(ACCOUNT_ID, FOLDER_INBOX)).thenReturn(OptionalLong.empty());
-            when(mailSyncService.fetchServerCountAndEnsurePageLocally(account, FOLDER_INBOX, 0, 20)).thenReturn(1790L);
+            when(mailSyncService.fetchServerCountAndEnsurePageLocally(account, FOLDER_INBOX, 0, 20))
+                    .thenReturn(OptionalLong.of(1790L));
 
             Page<MailSummaryResponse> result = mailFacade.getEmails(ACCOUNT_ID, FOLDER_INBOX, 0, 20);
 
@@ -346,6 +350,43 @@ class MailFacadeTest {
             assertThat(result.getTotalElements()).isEqualTo(42L);
         }
 
+        private long totalWith(long serverCount, long localCount, long waiting) {
+            when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
+            when(messageRepository.findSummariesByAccountAndFolder(eq(ACCOUNT_ID), eq(FOLDER_INBOX),
+                    any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+            when(messageRepository.countByAccountIdAndFolderName(ACCOUNT_ID, FOLDER_INBOX)).thenReturn(localCount);
+            when(folderCountCache.get(ACCOUNT_ID, FOLDER_INBOX)).thenReturn(OptionalLong.of(serverCount));
+            when(pendingMoves.countWaiting(ACCOUNT_ID, FOLDER_INBOX)).thenReturn(waiting);
+            return mailFacade.getEmails(ACCOUNT_ID, FOLDER_INBOX, 0, 20).getTotalElements();
+        }
+
+        @Test
+        @DisplayName("A message the server still holds after the user moved it away is not counted")
+        void messagesWaitingForTheirMoveAreNotCounted() {
+            assertThat(totalWith(1790L, 300L, 2L)).isEqualTo(1788L);
+        }
+
+        @Test
+        @DisplayName("A move the count already reflects is not taken off it twice")
+        void moveTheCountAlreadyReflectsIsNotTakenOffTwice() {
+            assertThat(totalWith(40L, 40L, 1L)).isEqualTo(40L);
+        }
+
+        @Test
+        @DisplayName("Without the server's count the local one is used as it is, with moves waiting too")
+        void localCountIsUsedAsItIsWithMovesWaiting() {
+            when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
+            when(messageRepository.findSummariesByAccountAndFolder(eq(ACCOUNT_ID), eq(FOLDER_INBOX),
+                    any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+            when(messageRepository.countByAccountIdAndFolderName(ACCOUNT_ID, FOLDER_INBOX)).thenReturn(42L);
+            when(folderCountCache.get(ACCOUNT_ID, FOLDER_INBOX)).thenReturn(OptionalLong.empty());
+            when(mailSyncService.fetchServerCountAndEnsurePageLocally(account, FOLDER_INBOX, 0, 20))
+                    .thenReturn(OptionalLong.empty());
+
+            assertThat(mailFacade.getEmails(ACCOUNT_ID, FOLDER_INBOX, 0, 20).getTotalElements()).isEqualTo(42L);
+            verify(pendingMoves, never()).countWaiting(any(), any());
+        }
+
         /**
          * B1-9. The count says how much mail the folder holds; the pager ends where the
          * lazy fetch stops extending the mirror, so a last-page click no longer asks
@@ -359,7 +400,8 @@ class MailFacadeTest {
             when(messageRepository.findSummariesByAccountAndFolder(eq(ACCOUNT_ID), eq(FOLDER_INBOX),
                     any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
             when(folderCountCache.get(ACCOUNT_ID, FOLDER_INBOX)).thenReturn(OptionalLong.empty());
-            when(mailSyncService.fetchServerCountAndEnsurePageLocally(account, FOLDER_INBOX, 14, 20)).thenReturn(1790L);
+            when(mailSyncService.fetchServerCountAndEnsurePageLocally(account, FOLDER_INBOX, 14, 20))
+                    .thenReturn(OptionalLong.of(1790L));
 
             Page<MailSummaryResponse> result = mailFacade.getEmails(ACCOUNT_ID, FOLDER_INBOX, 14, 20);
 
@@ -376,7 +418,8 @@ class MailFacadeTest {
             when(messageRepository.findSummariesByAccountAndFolder(eq(ACCOUNT_ID), eq(FOLDER_INBOX),
                     any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
             when(folderCountCache.get(ACCOUNT_ID, FOLDER_INBOX)).thenReturn(OptionalLong.empty());
-            when(mailSyncService.fetchServerCountAndEnsurePageLocally(account, FOLDER_INBOX, 0, 20)).thenReturn(1790L);
+            when(mailSyncService.fetchServerCountAndEnsurePageLocally(account, FOLDER_INBOX, 0, 20))
+                    .thenReturn(OptionalLong.of(1790L));
 
             Page<MailSummaryResponse> result = mailFacade.getEmails(ACCOUNT_ID, FOLDER_INBOX, 0, 20);
 
@@ -791,7 +834,8 @@ class MailFacadeTest {
             when(messageRepository.findSummariesByAccountAndFolder(eq(ACCOUNT_ID), eq(FOLDER_DRAFTS),
                     any(Pageable.class))).thenReturn(localPage);
             when(folderCountCache.get(ACCOUNT_ID, FOLDER_DRAFTS)).thenReturn(OptionalLong.empty());
-            when(mailSyncService.fetchServerCountAndEnsurePageLocally(account, FOLDER_DRAFTS, 0, 20)).thenReturn(7L);
+            when(mailSyncService.fetchServerCountAndEnsurePageLocally(account, FOLDER_DRAFTS, 0, 20))
+                    .thenReturn(OptionalLong.of(7L));
 
             Page<MailSummaryResponse> result = mailFacade.listDrafts(ACCOUNT_ID, 0, 20);
 

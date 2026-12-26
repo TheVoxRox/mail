@@ -37,7 +37,12 @@ export async function loadConversationsPage(
 	await store.load({ accountId, folderName, page, size: finalSize });
 }
 
-/** Reloads the current conversations page (e.g. after `sync_completed`). */
-export function reloadCurrentConversationsPage(): Promise<void> | void {
-	return store.reload();
+/**
+ * Reloads the current conversations page (e.g. after `sync_completed`).
+ * `leaving` are the messages the caller has just removed from the folder.
+ */
+export function reloadCurrentConversationsPage(
+	leaving: readonly string[] = []
+): Promise<void> | void {
+	return store.reload(leaving);
 }

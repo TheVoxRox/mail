@@ -28,9 +28,8 @@
 	 * The message's own folder, not the one a list shows: it is opened from the
 	 * grouped view, where a conversation spans folders, and from search results.
 	 */
-	const currentFolderRef = $derived(
-		$selectedMessage?.stableId === stableId ? ($selectedMessage?.detail?.folderName ?? null) : null
-	);
+	const openMessage = $derived($selectedMessage?.stableId === stableId ? $selectedMessage : null);
+	const currentFolderRef = $derived(openMessage?.detail?.folderName ?? null);
 
 	/*
 	 * A move in flight makes the trigger aria-disabled, not disabled (#1055):
@@ -40,9 +39,12 @@
 	 * aria-disabled alone would not do. No target and no message are lasting
 	 * states and stay disabled, as on the bulk bar. The moment before the
 	 * message's detail says which folder it is in is aria-disabled too: Ctrl+.
-	 * changes the message with focus on this trigger.
+	 * changes the message with focus on this trigger. Only while that detail is
+	 * on its way: once it has failed nothing more comes, and the message can be
+	 * moved like it can be deleted. Its folder is unknown then, so every folder is
+	 * offered, and the backend refuses the one it is in.
 	 */
-	const waiting = $derived(moving || currentFolderRef === null);
+	const waiting = $derived(moving || (currentFolderRef === null && !openMessage?.error));
 
 	function setMenuOpen(open: boolean): void {
 		menuOpen = open && !waiting;

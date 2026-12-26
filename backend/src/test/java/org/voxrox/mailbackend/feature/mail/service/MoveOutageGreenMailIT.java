@@ -221,6 +221,40 @@ class MoveOutageGreenMailIT {
         });
     }
 
+    /*
+     * Three messages by two are two pages, and the delete leaves one. The server
+     * still holds all three, and the listing counted them.
+     */
+    @Test
+    @DisplayName("A message whose delete waits for the server is not counted in the listing")
+    void listingLeavesOutTheMessageWhoseDeleteWaits() throws Exception {
+        AccountEntity account = accountWithMessages("counted", "first", "middle", "last");
+        assertThat(pagesOfTwo(account)).as("pages before the delete").isEqualTo(2);
+
+        proxy.dropConnections();
+        proxy.refuse();
+        mailFacade.moveToTrash(row(account, INBOX, "last").getStableId());
+
+        assertThat(waitingMoves(account)).as("moves waiting after the failed write").hasSize(1);
+        assertThat(pagesOfTwo(account)).as("pages while the delete waits").isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("A message the server has moved is not counted from the count of the pass before")
+    void listingLeavesOutTheMessageTheServerMoved() throws Exception {
+        AccountEntity account = accountWithMessages("recount", "first", "middle", "last");
+        assertThat(pagesOfTwo(account)).as("pages before the delete").isEqualTo(2);
+
+        mailFacade.moveToTrash(row(account, INBOX, "last").getStableId());
+
+        assertThat(waitingMoves(account)).as("moves waiting after the write").isEmpty();
+        assertThat(pagesOfTwo(account)).as("pages after the delete").isEqualTo(1);
+    }
+
+    private int pagesOfTwo(AccountEntity account) {
+        return mailFacade.getEmails(account.getId(), INBOX, 0, 2).getTotalPages();
+    }
+
     @Test
     @DisplayName("A message deleted during an outage from inside the window is not downloaded back by the next pass")
     void deleteInsideTheWindowDuringOutageIsNotUndone() throws Exception {

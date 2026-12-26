@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { get } from 'svelte/store';
-import { createPagedListStore } from './createPagedListStore.js';
+import { createPagedListStore, isLeaving } from './createPagedListStore.js';
 import type { PagedResponse } from '#lib/types.js';
 
 interface Ctx {
@@ -314,6 +314,29 @@ describe('createPagedListStore', () => {
 			await store.load({ page: 2 });
 			expect(asked).toEqual([2]);
 		});
+	});
+
+	it('an item removed before a reload is leaving until its page arrives, through a second reload too', async () => {
+		const pages = [deferred<PagedResponse<Item>>(), deferred<PagedResponse<Item>>()];
+		let asked = 0;
+		const store = createPagedListStore<Ctx, Item>(() =>
+			asked++ === 0 ? Promise.resolve(makePage([{ stableId: 'a' }])) : pages[asked - 2].promise
+		);
+		await store.load({ id: 1 });
+		expect(isLeaving(get(store.state), 'a')).toBe(false);
+
+		const removal = store.reload(['a']);
+		// A sync event reloads the list while the first reload is out.
+		const sync = store.reload();
+		pages[0].resolve(makePage([{ stableId: 'a' }]));
+		await removal;
+		expect(isLeaving(get(store.state), 'a')).toBe(true);
+		expect(isLeaving(get(store.state), 'b')).toBe(false);
+
+		// A move the server refused brings the message back: it is no longer leaving.
+		pages[1].resolve(makePage([{ stableId: 'a' }]));
+		await sync;
+		expect(isLeaving(get(store.state), 'a')).toBe(false);
 	});
 
 	it('reload is a no-op in idle state', () => {

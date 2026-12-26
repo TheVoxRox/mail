@@ -999,9 +999,9 @@ public class MailSyncService {
      * adds newer UIDs at the top) and the existing page-0 backfill also extend the
      * cache contiguously.
      * <p>
-     * On IMAP failure (network, auth, MessagingException) the method falls back to
-     * the local count so a transient outage does not break the read path — the user
-     * keeps seeing whatever is cached.
+     * A server that does not say how many messages the folder holds gives an empty
+     * answer, and the caller falls back to the local count, so a transient outage
+     * does not break the read path — the user keeps seeing whatever is cached.
      * <p>
      * Split across both lanes, and the split is the point of this method now. The
      * count is what the paginator announces ("page X of Y") and the only part the
@@ -1010,7 +1010,8 @@ public class MailSyncService {
      * 59.3 s. Filling in missing messages stays on {@link Lane#BACKGROUND}, for the
      * reason in {@link #lazyFetchPageRange}.
      */
-    public long fetchServerCountAndEnsurePageLocally(AccountEntity account, String folderName, int page, int size) {
+    public OptionalLong fetchServerCountAndEnsurePageLocally(AccountEntity account, String folderName, int page,
+            int size) {
         long needed = ((long) page + 1) * size;
 
         Long serverCount = imapFolderService.executeInFolder(account.getId(), Lane.INTERACTIVE, folderName,
@@ -1028,10 +1029,10 @@ public class MailSyncService {
                     }
                 });
         if (serverCount == null) {
-            return messageRepository.countByAccountIdAndFolderName(account.getId(), folderName);
+            return OptionalLong.empty();
         }
         lazyFetchPageRange(account, folderName, page, needed);
-        return serverCount;
+        return OptionalLong.of(serverCount);
     }
 
     /**

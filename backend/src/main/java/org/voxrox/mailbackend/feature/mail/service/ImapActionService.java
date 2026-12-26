@@ -77,6 +77,7 @@ public class ImapActionService {
     private final ImapConnectionManager connectionManager;
     private final MailMetrics metrics;
     private final FolderListCache folderListCache;
+    private final FolderCountCache folderCountCache;
     private final PendingFlagWriteRepository pendingFlagWrites;
     private final PendingServerMoveRepository pendingMoves;
     private final SyncStateService syncStateService;
@@ -86,13 +87,15 @@ public class ImapActionService {
     private final RefusedMoves refusedMoves;
 
     public ImapActionService(ImapFolderExecutor folderExecutor, ImapConnectionManager connectionManager,
-            MailMetrics metrics, FolderListCache folderListCache, PendingFlagWriteRepository pendingFlagWrites,
-            PendingServerMoveRepository pendingMoves, SyncStateService syncStateService, MessageService messageService,
-            MailClientProperties mailProps, FolderEmptyingGuard emptyingGuard, RefusedMoves refusedMoves) {
+            MailMetrics metrics, FolderListCache folderListCache, FolderCountCache folderCountCache,
+            PendingFlagWriteRepository pendingFlagWrites, PendingServerMoveRepository pendingMoves,
+            SyncStateService syncStateService, MessageService messageService, MailClientProperties mailProps,
+            FolderEmptyingGuard emptyingGuard, RefusedMoves refusedMoves) {
         this.folderExecutor = folderExecutor;
         this.connectionManager = connectionManager;
         this.metrics = metrics;
         this.folderListCache = folderListCache;
+        this.folderCountCache = folderCountCache;
         this.pendingFlagWrites = pendingFlagWrites;
         this.pendingMoves = pendingMoves;
         this.syncStateService = syncStateService;
@@ -223,7 +226,7 @@ public class ImapActionService {
                 List<PendingServerMoveEntity> gone = waiting.get();
                 log.warn("{} Folder {} no longer exists on the server; dropping {} waiting move(s) out of it.",
                         LogCategory.IMAP, folderName, gone.size());
-                gone.forEach(move -> pendingMoves.settle(move.getId()));
+                gone.forEach(this::settle);
                 return;
             }
             if (Throwables.causalChain(e).stream().anyMatch(ReadOnlyFolderException.class::isInstance)) {
@@ -243,6 +246,17 @@ public class ImapActionService {
         }
     }
 
+    /**
+     * Ends the record of a move with nothing left to do on the server. The listing
+     * takes the waiting moves off the folder's cached count (MailFacade), and that
+     * count may still hold this message, so it goes first: once the record is gone,
+     * nothing would take the message off it until the next sync.
+     */
+    private void settle(PendingServerMoveEntity move) {
+        folderCountCache.invalidate(move.getAccountId(), move.getFolderName());
+        pendingMoves.settle(move.getId());
+    }
+
     /** The commands, inside the lane, one message at a time. */
     private boolean carryOutInFolder(Long accountId, Folder src, UIDFolder uidSrc, List<PendingServerMoveEntity> moves,
             String folderName) throws MessagingException {
@@ -259,13 +273,13 @@ public class ImapActionService {
                 AuditLog.failure(auditAction(move), "account=" + accountId,
                         "folder=" + folderName + " uid=" + uid + " uid_validity");
                 recordOutcome(move, MailMetrics.OUTCOME_FAILURE);
-                pendingMoves.settle(move.getId());
+                settle(move);
                 continue;
             }
             Message msg = uidSrc.getMessageByUID(uid);
             if (msg == null) {
                 log.debug("{} UID {} is no longer in folder {}; its move is done.", LogCategory.IMAP, uid, folderName);
-                pendingMoves.settle(move.getId());
+                settle(move);
                 continue;
             }
             try {
@@ -285,7 +299,7 @@ public class ImapActionService {
                 refuse(accountId, move, e.getClass().getSimpleName());
                 continue;
             }
-            pendingMoves.settle(move.getId());
+            settle(move);
             recordOutcome(move, MailMetrics.OUTCOME_SUCCESS);
             countsChanged = true;
         }

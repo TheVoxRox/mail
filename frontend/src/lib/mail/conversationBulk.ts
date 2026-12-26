@@ -132,7 +132,7 @@ export async function deleteConversationMembers(
 	const unread = new Set(ctx.unreadMemberIds);
 	const removedUnread = outcome.succeeded.filter((id) => unread.has(id)).length;
 	if (removedUnread > 0) adjustFolderUnread(ctx.accountId, ctx.folderName, -removedUnread);
-	await reloadCurrentConversationsPage();
+	await reloadCurrentConversationsPage(outcome.succeeded);
 	reportDeleted(outcome, ctx.named);
 	// Nothing changed server-side when every item failed — keep the selection so
 	// the user can retry without reselecting.
@@ -154,7 +154,7 @@ export async function moveConversationMembers(
 	const unread = new Set(ctx.unreadMemberIds);
 	const removedUnread = outcome.succeeded.filter((id) => unread.has(id)).length;
 	if (removedUnread > 0) adjustFolderUnread(ctx.accountId, ctx.folderName, -removedUnread);
-	await reloadCurrentConversationsPage();
+	await reloadCurrentConversationsPage(outcome.succeeded);
 	reportOutcome(outcome, 'messages.bulkMoveDone', { folder: label });
 	return outcome.succeeded.length > 0;
 }

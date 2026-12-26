@@ -83,6 +83,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   "Odpovědět všem" names an address once, however the message writes it. Mail downloaded before
   this version is still answered to its sender (docs/DECISIONS.md, "A reply goes to the message's
   Reply-To"; IMAP/SMTP audit 2.55) (#1224).
+- The page count of a folder is right as soon as a message is deleted or moved. The mail server
+  carries the change out a moment later, and until then the app counted a message it no longer
+  showed: "Strana 2 z 3" where two pages were left. Without a connection to the server the wrong
+  count stayed (IMAP/SMTP audit 2.59) (#1228).
 
 ### Frontend
 
@@ -109,6 +113,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   and offered no way to the other pages. It now shows the next mail, or the page before when there
   is none. When a single message was removed, focus goes to the one that was next to it. The
   conversation list does the same (#1223).
+- Deleting a message no longer takes focus from where you have gone in the meantime. The list puts
+  focus on a neighbouring message once it has loaded again, and it did so even when you were
+  already typing in the search field or had opened another folder: the rest of the word went to the
+  list. Until the list has loaded, the row of the deleted message stays, and it no longer reacts to
+  Enter or Delete, which reported a message that could not be found (#1228).
+- "Přesunout" works on an open message whose details failed to load. It stayed unavailable, while
+  "Smazat" beside it worked (#1228).
 - "Přesunout" on an open message offers the right folders. In the conversation list and in search
   results it could offer the folder the message was already in and hide another one (#1223).
 - A message shown as plain text has the lines it has when shown as HTML. It had an empty line between

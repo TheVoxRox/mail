@@ -147,6 +147,42 @@ test.describe('Mail toolbar', () => {
 	});
 
 	/*
+	 * The message's own folder comes with its detail, and the button waits for
+	 * it. A detail that failed to load never brings one, so the button stayed
+	 * unavailable while Delete beside it worked.
+	 */
+	test('zprávu, jejíž detail se nenačetl, jde přesunout', async ({ page }) => {
+		const moves: unknown[] = [];
+		page.on('request', (request) => {
+			if (request.method() === 'POST' && /\/messages\/msg-07\/move$/.test(request.url())) {
+				moves.push(request.postDataJSON());
+			}
+		});
+		await openApp(page, `/mail/${fixture.accountId}/${encodeURIComponent(fixture.folderName)}`);
+		// Patched here because MSW answers before page.route could.
+		await page.evaluate(() => {
+			const original = window.fetch;
+			window.fetch = async (...args) => {
+				const request = new Request(...args);
+				if (request.method === 'GET' && request.url.endsWith('/messages/msg-07')) {
+					return new Response('{}', { status: 500 });
+				}
+				return original(...args);
+			};
+		});
+		await page.locator('[role="row"][data-stable-id="msg-07"]').click();
+		await page.waitForURL('**/msg-07');
+
+		const toolbar = page.getByRole('toolbar', { name: 'Akce se zprávami' });
+		await toolbar.getByRole('button', { name: 'Přesunout', exact: true }).click();
+		const menu = page.getByRole('menu', { name: 'Přesunout' });
+		await menu.getByRole('menuitem', { name: 'Archiv', exact: true }).click();
+
+		await expect.poll(() => moves).toEqual([{ folderRef: 'ARCHIVE' }]);
+		await expect(page.locator('[role="row"][data-stable-id="msg-07"]')).toHaveCount(0);
+	});
+
+	/*
 	 * The menu took its own folder from the flat list. In the grouped view that
 	 * store is not loaded, and on the search screen it keeps the folder last
 	 * listed, so the menu offered the folder the message was in, which the

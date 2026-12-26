@@ -23,7 +23,7 @@ import {
 	requestEmptyListFocus,
 	requestListFocusRestore,
 	selectedMessage,
-	type ListFocusRestore
+	type ListFocusTarget
 } from '#lib/stores/selectedMessage.js';
 import {
 	markSeenLocally,
@@ -42,6 +42,7 @@ import {
 	listingContexts
 } from '#lib/mail/currentListing.js';
 import { closeOpenDetail } from '#lib/mail/detailHost.js';
+import { focusRestoreScope, type FocusRestoreScope } from '#lib/mail/focusOrigin.js';
 import { folderLabel } from '#lib/mail/folderLabel.js';
 import { overruleAutoMarkSeen } from '#lib/mail/message-seen.js';
 import { announcePolite, pushToast } from '#lib/stores/toasts.js';
@@ -171,7 +172,7 @@ function wasUnread(stableId: string): boolean {
  * mounted while a message is open in `off` mode, cannot work this out for
  * itself afterwards: by then the row is gone and the page has been refetched.
  */
-function focusTargetAfterRemoving(stableId: string): ListFocusRestore | null {
+function focusTargetAfterRemoving(stableId: string): ListFocusTarget | null {
 	const state = currentMessagesState();
 	if (state.status === 'ready') {
 		const index = state.page.content.findIndex((message) => message.stableId === stableId);
@@ -211,12 +212,20 @@ function focusTargetAfterRemoving(stableId: string): ListFocusRestore | null {
 }
 
 /** Applies a target from `focusTargetAfterRemoving`; a null target asks for nothing. */
-function requestFocusTarget(target: ListFocusRestore | null | undefined): void {
+function requestFocusTarget(
+	target: ListFocusTarget | null | undefined,
+	scope: FocusRestoreScope
+): void {
 	if (!target) return;
-	if (target.kind === 'row') requestListFocusRestore(target.stableId);
+	if (target.kind === 'row') requestListFocusRestore(target.stableId, scope);
 	else if (target.kind === 'conversation')
-		requestConversationFocusRestore(target.threadId, target.fallbackStableId, target.fromPage);
-	else requestEmptyListFocus(target.fromPage);
+		requestConversationFocusRestore(
+			target.threadId,
+			target.fallbackStableId,
+			target.fromPage,
+			scope
+		);
+	else requestEmptyListFocus(target.fromPage, scope);
 }
 
 async function ensureMessageDetail(stableId: string) {
@@ -235,12 +244,15 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 
 	// Compute the focus target before the mutation — after removeMessageLocally
 	// the message is no longer in the list and findIndex would return -1.
-	const focusTargetsBeforeMutation = new Map<string, ListFocusRestore | null>();
+	const focusTargetsBeforeMutation = new Map<string, ListFocusTarget | null>();
 	if (options.clearDetailIfAffected) {
 		for (const id of ids) {
 			focusTargetsBeforeMutation.set(id, focusTargetAfterRemoving(id));
 		}
 	}
+
+	// Before the request goes out too: the user can move on while it runs.
+	const focusScope = focusRestoreScope(currentListingContext());
 
 	// Snapshot which ids were unread and where — before the mutation, while the
 	// rows are still in the list — for the optimistic folder-unread adjustment.
@@ -289,14 +301,14 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 	 * that redraws a moment later.
 	 */
 	if (result.succeeded > 0 && groupedListingIsShowing()) {
-		void reloadCurrentConversationsPage();
+		void reloadCurrentConversationsPage(options.clearDetailIfAffected ? succeededIds : []);
 	}
 
 	if (options.clearDetailIfAffected) {
 		const selected = get(selectedMessage);
 		if (selected && succeededIds.includes(selected.stableId)) {
 			if (succeededIds.length === 1) {
-				requestFocusTarget(focusTargetsBeforeMutation.get(succeededIds[0]));
+				requestFocusTarget(focusTargetsBeforeMutation.get(succeededIds[0]), focusScope);
 			}
 			/*
 			 * Closing goes through whoever is showing the detail (see
@@ -327,7 +339,7 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 			 * null when the row was not on the current list page (e.g. the action
 			 * came from search results), so nothing to restore.
 			 */
-			requestFocusTarget(focusTargetsBeforeMutation.get(succeededIds[0]));
+			requestFocusTarget(focusTargetsBeforeMutation.get(succeededIds[0]), focusScope);
 		}
 	}
 

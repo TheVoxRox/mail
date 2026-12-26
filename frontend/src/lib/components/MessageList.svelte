@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { messagesState, loadPage } from '#lib/stores/messages.js';
+	import { isLeaving } from '#lib/stores/createPagedListStore.js';
 	import { folders } from '#lib/stores/folders.js';
 	import {
 		clearMessageSelection,
@@ -38,6 +39,7 @@
 		markMessagesSeen,
 		moveMessages
 	} from '#lib/mail/mailbox.js';
+	import { isAnotherListing, userHasMovedOn } from '#lib/mail/focusOrigin.js';
 	import { rowAfterEmptiedPage } from '#lib/paging.js';
 	import { messagesPageInfo, olderMailOnServerOnly } from '#lib/mail/pageInfoAnnouncement.js';
 	import { printableSelection, printInProgress, printMessages } from '#lib/mail/printMessages.js';
@@ -147,7 +149,7 @@
 		message: MailSummaryResponse,
 		options: { focusBody?: boolean } = {}
 	): Promise<void> {
-		if ($messagesState.status !== 'ready') return;
+		if ($messagesState.status !== 'ready' || isLeaving($messagesState, message.stableId)) return;
 		const { accountId, folderName } = $messagesState.context;
 		// Drafts open in the composer (with a Send button), not the read-only viewer.
 		const folder = $folders.find((f: FolderResponse) => f.folderRef === folderName);
@@ -172,6 +174,10 @@
 	}
 
 	function handleKeydown(event: KeyboardEvent, message: MailSummaryResponse, rowIndex: number) {
+		// The last message of a page keeps its row until the next page is in. The
+		// keys that act on a message are claimed there and dropped, like a repeat:
+		// a second Delete reported a message that could not be found.
+		const gone = isLeaving($messagesState, message.stableId);
 		if (event.key === 'Enter' || event.key === ' ') {
 			if (grid.col === COL_SELECT || grid.col === COL_ACTIONS) return;
 			event.preventDefault();
@@ -187,7 +193,7 @@
 		const unmodified = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
 		if (event.key === 'Delete' && unmodified) {
 			event.preventDefault();
-			if (!event.repeat) void deleteMessages([message.stableId]);
+			if (!event.repeat && !gone) void deleteMessages([message.stableId]);
 			return;
 		}
 		// Plain Backspace archives the row, as in Outlook's list — claimed here so
@@ -195,7 +201,7 @@
 		// auto-repeat is claimed and dropped, as for Delete.
 		if (event.key === 'Backspace' && unmodified) {
 			event.preventDefault();
-			if (!event.repeat) void archiveMessage(message.stableId, message.folderName);
+			if (!event.repeat && !gone) void archiveMessage(message.stableId, message.folderName);
 			return;
 		}
 		// Ctrl+Q / Ctrl+U mark the row read or unread, as in Outlook's list. Claimed
@@ -205,7 +211,7 @@
 		const seen = readStateShortcut(event);
 		if (seen !== null) {
 			event.preventDefault();
-			if (!event.repeat) void markMessagesSeen([message.stableId], seen);
+			if (!event.repeat && !gone) void markMessagesSeen([message.stableId], seen);
 			return;
 		}
 		if ($messagesState.status !== 'ready') return;
@@ -339,6 +345,11 @@
 		// Not during a reload either: the previous page stays up for it, and the
 		// row this would land on may be about to go.
 		if (!restore || $messagesState.status !== 'ready' || $messagesState.refreshing) return;
+		const { scope } = restore;
+		if (isAnotherListing(scope, $messagesState.context)) {
+			clearListFocusRestore();
+			return;
+		}
 
 		/*
 		 * The mutation took the last row with it: the grid is gone and the
@@ -350,7 +361,7 @@
 		if (restore.kind === 'emptied' && emptyStateElement) {
 			const target = emptyStateElement;
 			const frame = requestAnimationFrame(() => {
-				target.focus();
+				if (!userHasMovedOn(scope, target)) target.focus();
 				clearListFocusRestore();
 			});
 			return () => cancelAnimationFrame(frame);
@@ -385,7 +396,7 @@
 			 */
 			const anchorCol =
 				grid.col === COL_ACTIONS || grid.col === COL_SELECT ? COL_SUBJECT : grid.col;
-			grid.moveTo(idx, anchorCol);
+			if (!userHasMovedOn(scope, gridElement)) grid.moveTo(idx, anchorCol);
 			clearListFocusRestore();
 		});
 
@@ -599,7 +610,11 @@
 						/>
 
 						<MailActionsCell colIndex={COL_ACTIONS + 1} placement="col-start-5 row-span-2">
-							<MessageRowActionsMenu {message} cell={grid.cell(rowIndex, COL_ACTIONS)} />
+							<MessageRowActionsMenu
+								{message}
+								cell={grid.cell(rowIndex, COL_ACTIONS)}
+								leaving={isLeaving($messagesState, message.stableId)}
+							/>
 						</MailActionsCell>
 					</MailRow>
 				{/each}

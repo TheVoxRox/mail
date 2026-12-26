@@ -16,6 +16,8 @@
  * else could be on screen for that view meanwhile. `refreshing` marks that
  * round trip, for whatever has to wait for the page the reload brings, as a
  * focus restore does: the rows it would land on may be about to change.
+ * `leaving` names the items on that page which are already gone, so that a key
+ * pressed on such a row meanwhile is not taken for one on a message still there.
  */
 import { writable, get, type Writable } from 'svelte/store';
 import { toError } from '#lib/api/errors.js';
@@ -25,7 +27,13 @@ import type { PagedResponse } from '#lib/types.js';
 export type PagedListState<TContext, TItem> =
 	| { status: 'idle' }
 	| { status: 'loading'; context: TContext }
-	| { status: 'ready'; context: TContext; page: PagedResponse<TItem>; refreshing?: true }
+	| {
+			status: 'ready';
+			context: TContext;
+			page: PagedResponse<TItem>;
+			refreshing?: true;
+			leaving?: readonly string[];
+	  }
 	| { status: 'error'; context: TContext; error: Error };
 
 interface PagedListStore<TContext, TItem> {
@@ -34,9 +42,10 @@ interface PagedListStore<TContext, TItem> {
 	/**
 	 * Reloads the current context (no-op in idle state). A ready list stays
 	 * ready, on its current page and `refreshing`, until the new page replaces
-	 * it.
+	 * it. `leaving` are the ids of items the caller has just removed, kept in the
+	 * state until that page arrives.
 	 */
-	reload(): Promise<void> | void;
+	reload(leaving?: readonly string[]): Promise<void> | void;
 	/**
 	 * Atomic mutation of the `ready` page — for optimistic content changes
 	 * (e.g. flag, item deletion). No-op in other states.
@@ -87,12 +96,14 @@ export function createPagedListStore<TContext, TItem>(
 		}
 	}
 
-	function reload(): Promise<void> | void {
+	function reload(leaving: readonly string[] = []): Promise<void> | void {
 		const snapshot = get(state);
 		if (snapshot.status === 'idle') return;
 		if (snapshot.status !== 'ready') return load(snapshot.context);
 		const current = ++token;
-		state.set({ ...snapshot, refreshing: true });
+		// A reload that supersedes another shows the same page: what was leaving still is.
+		const gone = [...(snapshot.leaving ?? []), ...leaving];
+		state.set({ ...snapshot, refreshing: true, ...(gone.length > 0 ? { leaving: gone } : {}) });
 		return fetchInto(snapshot.context, current);
 	}
 
@@ -104,4 +115,9 @@ export function createPagedListStore<TContext, TItem>(
 	}
 
 	return { state, load, reload, mutateReadyPage };
+}
+
+/** Whether the item is gone and its row stays only until the running reload ends. */
+export function isLeaving(state: PagedListState<unknown, unknown>, stableId: string): boolean {
+	return state.status === 'ready' && (state.leaving?.includes(stableId) ?? false);
 }
