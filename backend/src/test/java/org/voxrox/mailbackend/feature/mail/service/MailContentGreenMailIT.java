@@ -37,6 +37,7 @@ import org.voxrox.mailbackend.feature.account.dto.MailServerSettings;
 import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
 import org.voxrox.mailbackend.feature.account.service.AccountService;
+import org.voxrox.mailbackend.feature.mail.entity.AttachmentEntity;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.util.HtmlSanitizer;
@@ -243,6 +244,31 @@ class MailContentGreenMailIT {
         // inlining is covered by MimePartExtractorTest.
         assertThat(content).contains("rich body");
         assertThat(content).doesNotContain("plain body");
+    }
+
+    @Test
+    @DisplayName("Text after a picture is shown and a named text without a disposition is listed, over the wire")
+    void everyPartIsShownOrListed() throws Exception {
+        String subject = "text-picture-text";
+        MimeBodyPart before = new MimeBodyPart();
+        before.setText("a<b before", "utf-8");
+        MimeBodyPart picture = new MimeBodyPart();
+        picture.setDataHandler(new DataHandler(new ByteArrayDataSource(new byte[]{1, 2, 3}, "image/png")));
+        picture.setFileName("photo.png");
+        picture.setDisposition("inline");
+        MimeBodyPart after = new MimeBodyPart();
+        after.setContent("<p>after</p>", "text/html; charset=utf-8");
+        MimeBodyPart named = new MimeBodyPart();
+        named.setContent("log line", "text/plain; charset=utf-8; name=\"log.txt\"");
+        MimeMessage message = emptyMessage(subject);
+        message.setContent(new MimeMultipart(before, picture, after, named));
+        deliverAndSync(message);
+        MessageEntity entity = messageBySubject(subject);
+
+        assertThat(mailContentService.getOrFetchMessageContent(entity.getId()).html()).isEqualTo(
+                HtmlSanitizer.escapePlainText("a<b before") + "<br>" + HtmlSanitizer.sanitize("<p>after</p>"));
+        assertThat(messageRepository.findByStableIdWithAttachments(entity.getStableId()).orElseThrow().getAttachments())
+                .extracting(AttachmentEntity::getFileName).containsExactlyInAnyOrder("photo.png", "log.txt");
     }
 
     @Test

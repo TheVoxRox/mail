@@ -1,6 +1,7 @@
 package org.voxrox.mailbackend.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.voxrox.mailbackend.util.ExtractedBodies.textOf;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -208,13 +209,13 @@ class MimePartExtractorHostileMimeTest {
         @Test
         @DisplayName("nesting past MAX_DEPTH does not reach the marker at the bottom")
         void depthBoundStopsTheWalk() throws Exception {
-            assertThat(MimePartExtractor.extractBody(parse(nested(25))).text()).doesNotContain("DEEPMARKER");
+            assertThat(textOf(MimePartExtractor.extractBody(parse(nested(25))))).doesNotContain("DEEPMARKER");
         }
 
         @Test
         @DisplayName("nesting within MAX_DEPTH still reaches the marker")
         void withinTheBoundTheWalkCompletes() throws Exception {
-            assertThat(MimePartExtractor.extractBody(parse(nested(5))).text()).contains("DEEPMARKER");
+            assertThat(textOf(MimePartExtractor.extractBody(parse(nested(5))))).contains("DEEPMARKER");
         }
 
         @Test

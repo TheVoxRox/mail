@@ -175,21 +175,20 @@ public class MailContentService {
                         if (body.oversize()) {
                             return FetchedBody.OVERSIZE;
                         }
-                        if (!body.isHtml()) {
-                            // A genuine text/plain body is escaped and wrapped, never parsed
-                            // as HTML, so literal <...> sequences (code snippets, a<b and c>d)
-                            // render verbatim instead of being dropped as bogus tags (F3).
-                            return new FetchedBody(HtmlSanitizer.escapePlainText(body.text()), false, protection);
+                        // Only walk the MIME tree for pictures when a text actually
+                        // references a cid: image — the common case (no embedded images)
+                        // stays a single extraction pass, and only referenced parts are
+                        // ever read.
+                        Set<String> referencedCids = new HashSet<>();
+                        for (MimePartExtractor.BodyText text : body.texts()) {
+                            if (text.isHtml()) {
+                                referencedCids.addAll(HtmlSanitizer.referencedCids(text.text()));
+                            }
                         }
-                        String rawText = body.text();
-                        // Only walk the MIME tree when the body actually references a cid:
-                        // image — the common case (no embedded images) stays a single
-                        // extraction pass, and only referenced parts are ever read.
-                        Set<String> referencedCids = HtmlSanitizer.referencedCids(rawText);
                         Map<String, String> inlineImages = referencedCids.isEmpty()
                                 ? Map.of()
                                 : MimePartExtractor.collectInlineImages(message, referencedCids);
-                        return new FetchedBody(HtmlSanitizer.sanitize(rawText, inlineImages), false, protection);
+                        return new FetchedBody(renderTexts(body.texts(), inlineImages), false, protection);
                     } catch (IOException | RuntimeException e) {
                         // RuntimeException too: a malformed MIME structure can throw an
                         // unchecked JavaMail error. Wrap it so the caller gets a typed
@@ -230,6 +229,22 @@ public class MailContentService {
         log.debug("{} Fetched and sanitized in {} ms", LogCategory.SYNC, System.currentTimeMillis() - startTime);
 
         return ShownContent.body(contentPersister.updateLocalCache(messageInternalId, fetched.html()));
+    }
+
+    /**
+     * The texts of a body as one HTML. Each is sanitized by itself, so markup one
+     * leaves open cannot reach into the next. A genuine text/plain text is escaped
+     * and wrapped, never parsed as HTML, so literal {@code <...>} sequences (code
+     * snippets, {@code a<b and c>d}) render verbatim instead of being dropped as
+     * bogus tags (F3). The line break keeps two texts apart where the HTML is
+     * flattened to plain text, as when it is quoted in a reply.
+     */
+    private static String renderTexts(List<MimePartExtractor.BodyText> texts, Map<String, String> inlineImages) {
+        return texts.stream()
+                .map(text -> text.isHtml()
+                        ? HtmlSanitizer.sanitize(text.text(), inlineImages)
+                        : HtmlSanitizer.escapePlainText(text.text()))
+                .collect(Collectors.joining("<br>"));
     }
 
     /**

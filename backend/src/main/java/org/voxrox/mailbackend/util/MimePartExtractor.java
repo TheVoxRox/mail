@@ -15,9 +15,11 @@ import java.util.Set;
 
 import jakarta.mail.*;
 import jakarta.mail.internet.ContentType;
+import jakarta.mail.internet.MimePart;
 import jakarta.mail.internet.MimeUtility;
 import jakarta.mail.internet.ParseException;
 
+import org.eclipse.angus.mail.util.DecodingException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,56 +45,89 @@ public final class MimePartExtractor {
      * Body budget (IMAP/SMTP audit finding B1-1). The selected text part is read
      * through the same bounded stream as inline images, so a hostile server
      * declaring a multi-hundred-MB body cannot exhaust the heap: a part over the
-     * cap yields ExtractedBody.OVERSIZE and the caller serves a placeholder instead
-     * of the content.
+     * cap yields ExtractedBody.oversize and the caller serves a placeholder instead
+     * of the content. The texts of one body share the cap, and their number is
+     * bounded too, since each is a round trip to the server.
      */
     private static final long MAX_BODY_BYTES = 8L * 1024 * 1024;
+    private static final int MAX_BODY_TEXTS = 100;
 
     /**
      * Raster image subtypes safe to inline. SVG is excluded — it can carry script.
      */
     private static final Set<String> INLINE_IMAGE_SUBTYPES = Set.of("gif", "png", "jpeg", "webp", "bmp");
 
+    /** The transfer encodings Jakarta Mail decodes. */
+    private static final Set<String> KNOWN_ENCODINGS = Set.of("7bit", "8bit", "binary", "quoted-printable", "base64",
+            "uuencode", "x-uuencode", "x-uue");
+
     private MimePartExtractor() {
     }
 
     /**
-     * The selected body plus whether it came from a {@code text/html} part. The
-     * flag lets the caller escape a genuine {@code text/plain} body instead of
-     * parsing it as HTML (content-rendering audit finding F3). {@code oversize}
-     * marks a body part whose transfer-decoded size exceeded
-     * {@link #MAX_BODY_BYTES} (audit B1-1) — {@code text} is then intentionally
-     * empty and the caller substitutes a placeholder.
+     * One text of the body plus whether it came from a {@code text/html} part. The
+     * flag lets the caller escape a genuine {@code text/plain} text instead of
+     * parsing it as HTML (content-rendering audit finding F3).
      */
-    public record ExtractedBody(String text, boolean isHtml, boolean oversize) {
-        private static final ExtractedBody EMPTY = new ExtractedBody("", false, false);
-        private static final ExtractedBody OVERSIZE = new ExtractedBody("", false, true);
+    public record BodyText(String text, boolean isHtml) {
     }
 
-    public static ExtractedBody extractBody(Part part) throws MessagingException, IOException {
-        return extractBodyInternal(part, 0);
+    /**
+     * The texts of the body in the order they are read. {@code oversize} marks a
+     * body whose first text exceeded {@link #MAX_BODY_BYTES} once transfer-decoded
+     * (audit B1-1); {@code texts} is then intentionally empty and the caller
+     * substitutes a placeholder.
+     */
+    public record ExtractedBody(List<BodyText> texts, boolean oversize) {
+        public ExtractedBody {
+            texts = List.copyOf(texts);
+        }
     }
 
-    private static ExtractedBody extractBodyInternal(Part part, int depth) throws MessagingException, IOException {
+    /** What a walk has read so far, with the bytes it took from the budget. */
+    private record ReadBody(List<BodyText> texts, long bytes, boolean oversize) {
+        private static final ReadBody EMPTY = new ReadBody(List.of(), 0, false);
+        private static final ReadBody OVERSIZE = new ReadBody(List.of(), 0, true);
+    }
+
+    /**
+     * The body of a message: every text of it a mail program shows in line, not
+     * only the first. Apple Mail writes a message with a picture in the middle as
+     * text, picture and text in one {@code multipart/mixed}, and a mailing list
+     * adds its footer the same way.
+     */
+    public static ExtractedBody extractBody(Part message) throws MessagingException, IOException {
+        ReadBody body = readWholeBody(message, 0, MAX_BODY_BYTES);
+        return new ExtractedBody(body.texts(), body.oversize());
+    }
+
+    /**
+     * The body of a message as a whole, the outer one or one it encapsulates. A
+     * text that is the entire message is its body whatever its headers call it: the
+     * message holds nothing else to show.
+     */
+    private static ReadBody readWholeBody(@Nullable Part message, int depth, long cap)
+            throws MessagingException, IOException {
+        if (message != null && isDisplayableType(message)) {
+            return readBodyText(message, cap);
+        }
+        return readBody(message, depth, cap);
+    }
+
+    private static ReadBody readBody(@Nullable Part part, int depth, long cap) throws MessagingException, IOException {
         if (part == null || depth > MAX_DEPTH) {
             if (depth > MAX_DEPTH) {
                 log.warn("{} Maximum MIME recursion depth exceeded.", LogCategory.SYNC);
             }
-            return ExtractedBody.EMPTY;
+            return ReadBody.EMPTY;
         }
 
-        if (part.isMimeType("text/plain") && part.getFileName() == null) {
-            return readBodyText(part, false);
-        }
-        if (part.isMimeType("text/html") && part.getFileName() == null) {
-            return readBodyText(part, true);
+        if (isBodyText(part)) {
+            return readBodyText(part, cap);
         }
 
         if (part.isMimeType("message/rfc822")) {
-            Object content = part.getContent();
-            return content instanceof Part nestedPart
-                    ? extractBodyInternal(nestedPart, depth + 1)
-                    : ExtractedBody.EMPTY;
+            return part.getContent() instanceof Part nested ? readWholeBody(nested, depth + 1, cap) : ReadBody.EMPTY;
         }
 
         if (part.isMimeType("multipart/*")) {
@@ -101,20 +136,73 @@ public final class MimePartExtractor {
                 // is not (JavaMail hands back the raw String). Degrade to no text
                 // rather than letting a ClassCastException escape the parser.
                 log.warn("{} Part claims multipart but content is not; no text extracted.", LogCategory.SYNC);
-                return ExtractedBody.EMPTY;
+                return ReadBody.EMPTY;
             }
             if (part.isMimeType("multipart/alternative")) {
-                return selectAlternative(multipart, depth);
+                return selectAlternative(multipart, depth, cap);
             }
-            for (int i = 0; i < multipart.getCount(); i++) {
-                ExtractedBody extracted = extractBodyInternal(multipart.getBodyPart(i), depth + 1);
-                if (!extracted.text().isEmpty() || extracted.oversize()) {
-                    return extracted;
-                }
-            }
-            return ExtractedBody.EMPTY;
+            // The rest of a multipart/related is what its first part refers to.
+            return readTexts(multipart, depth, cap, part.isMimeType("multipart/related"));
         }
-        return ExtractedBody.EMPTY;
+        return ReadBody.EMPTY;
+    }
+
+    /**
+     * Joins the texts of a multipart in their order. A message in it is one of its
+     * attachments ({@link #isAttachment}), so its body is read only when the
+     * multipart has no text of its own, as in a message forwarded without a word.
+     *
+     * <p>
+     * The first text decides as it did when it was the only one read: over the cap
+     * it makes the body oversize, and an error in it is the caller's. A later text
+     * must not cost the reader the ones before it, so one that no longer fits in
+     * the budget or cannot be decoded is left out and logged. Any other error still
+     * fails the read, a lost connection above all: the body is stored once read,
+     * and a text missing for that reason would stay missing.
+     */
+    private static ReadBody readTexts(Multipart multipart, int depth, long cap, boolean firstOnly)
+            throws MessagingException, IOException {
+        List<BodyText> texts = new ArrayList<>();
+        long bytes = 0;
+        Part firstMessage = null;
+        for (int i = 0; i < multipart.getCount(); i++) {
+            Part child = multipart.getBodyPart(i);
+            if (child.isMimeType("message/rfc822")) {
+                firstMessage = firstMessage == null ? child : firstMessage;
+                continue;
+            }
+            if (texts.size() >= MAX_BODY_TEXTS) {
+                log.warn("{} More than {} texts in one body; the rest is left out.", LogCategory.SYNC, MAX_BODY_TEXTS);
+                break;
+            }
+            ReadBody read;
+            try {
+                read = readBody(child, depth + 1, cap - bytes);
+            } catch (DecodingException e) {
+                if (texts.isEmpty()) {
+                    throw e;
+                }
+                log.warn("{} A later text of the body cannot be decoded and is left out: {}", LogCategory.SYNC,
+                        e.getMessage());
+                continue;
+            }
+            if (read.oversize()) {
+                if (texts.isEmpty()) {
+                    return ReadBody.OVERSIZE;
+                }
+                log.warn("{} A later text does not fit in the body budget and is left out.", LogCategory.SYNC);
+                continue;
+            }
+            texts.addAll(read.texts());
+            bytes += read.bytes();
+            if (firstOnly && !texts.isEmpty()) {
+                break;
+            }
+        }
+        if (texts.isEmpty() && firstMessage != null) {
+            return readBody(firstMessage, depth + 1, cap);
+        }
+        return new ReadBody(texts, bytes, false);
     }
 
     /**
@@ -127,48 +215,81 @@ public final class MimePartExtractor {
      * recommends it, hostile or sloppy senders do not comply), and the oversize
      * marker survives only when no sibling is displayable.
      */
-    private static ExtractedBody selectAlternative(Multipart multipart, int depth)
+    private static ReadBody selectAlternative(Multipart multipart, int depth, long cap)
             throws MessagingException, IOException {
-        ExtractedBody textFallback = null;
-        ExtractedBody oversizeRich = null;
+        ReadBody textFallback = null;
+        ReadBody oversizeRich = null;
         for (int i = 0; i < multipart.getCount(); i++) {
             Part bodyPart = multipart.getBodyPart(i);
-            if (bodyPart.isMimeType("text/plain") && bodyPart.getFileName() == null) {
-                textFallback = extractBodyInternal(bodyPart, depth + 1);
-            } else if ((bodyPart.isMimeType("text/html") && bodyPart.getFileName() == null)
-                    || bodyPart.isMimeType("multipart/*")) {
-                ExtractedBody rich = extractBodyInternal(bodyPart, depth + 1);
+            if (bodyPart.isMimeType("text/plain")) {
+                if (isBodyText(bodyPart)) {
+                    textFallback = readBody(bodyPart, depth + 1, cap);
+                }
+            } else if (isBodyText(bodyPart) || bodyPart.isMimeType("multipart/*")) {
+                ReadBody rich = readBody(bodyPart, depth + 1, cap);
                 if (rich.oversize()) {
                     oversizeRich = rich;
-                } else if (!rich.text().isEmpty()) {
+                } else if (!rich.texts().isEmpty()) {
                     return rich;
                 }
             }
         }
-        if (textFallback != null && !textFallback.oversize() && !textFallback.text().isEmpty()) {
+        if (textFallback != null && !textFallback.texts().isEmpty()) {
             return textFallback;
         }
         if (oversizeRich != null) {
             return oversizeRich;
         }
-        return textFallback != null ? textFallback : ExtractedBody.EMPTY;
+        return textFallback != null ? textFallback : ReadBody.EMPTY;
+    }
+
+    private static boolean isDisplayableType(Part part) throws MessagingException {
+        return part.isMimeType("text/plain") || part.isMimeType("text/html");
     }
 
     /**
-     * Reads a text body part with the transfer-decoded bytes capped at
-     * {@link #MAX_BODY_BYTES} (audit B1-1) — {@code getContent()} would buffer the
-     * entire, attacker-sized part on the heap. Charset decoding happens here for
-     * the same reason; unlike {@code getContent()}, an unknown charset degrades to
-     * a UTF-8 decode with replacement characters instead of failing the message.
+     * Whether a part of a multipart is a text of the body rather than a file: text
+     * or HTML with no file name and not sent as an attachment. The one rule both
+     * walks read, the body and the attachments, so that no text falls between them.
      */
-    private static ExtractedBody readBodyText(Part part, boolean isHtml) throws MessagingException, IOException {
-        byte[] bytes = readBounded(part, MAX_BODY_BYTES);
-        if (bytes.length > MAX_BODY_BYTES) {
-            log.warn("{} Text body part exceeds the {}-byte cap; returning the oversize marker.", LogCategory.SYNC,
-                    MAX_BODY_BYTES);
-            return ExtractedBody.OVERSIZE;
+    private static boolean isBodyText(Part part) throws MessagingException {
+        return isDisplayableType(part) && part.getFileName() == null
+                && !Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition());
+    }
+
+    /**
+     * Reads a text body part with the transfer-decoded bytes capped at what is left
+     * of {@link #MAX_BODY_BYTES} (audit B1-1) — {@code getContent()} would buffer
+     * the entire, attacker-sized part on the heap. Charset decoding happens here
+     * for the same reason; unlike {@code getContent()}, an unknown charset degrades
+     * to a UTF-8 decode with replacement characters instead of failing the message.
+     */
+    private static ReadBody readBodyText(Part part, long cap) throws MessagingException, IOException {
+        byte[] bytes;
+        try {
+            bytes = readBounded(part, cap);
+        } catch (IOException e) {
+            if (hasUnknownEncoding(part)) {
+                // Jakarta Mail reports it as a plain IOException, like a lost connection.
+                throw new DecodingException(e.getMessage());
+            }
+            throw e;
         }
-        return new ExtractedBody(new String(bytes, charsetOf(part)), isHtml, false);
+        if (bytes.length > cap) {
+            log.warn("{} Text body part exceeds the {} bytes left for it; returning the oversize marker.",
+                    LogCategory.SYNC, cap);
+            return ReadBody.OVERSIZE;
+        }
+        String text = new String(bytes, charsetOf(part));
+        // Apple Mail puts an empty line between two pictures as a text of its own.
+        return text.isBlank()
+                ? ReadBody.EMPTY
+                : new ReadBody(List.of(new BodyText(text, part.isMimeType("text/html"))), bytes.length, false);
+    }
+
+    private static boolean hasUnknownEncoding(Part part) throws MessagingException {
+        String encoding = part instanceof MimePart mimePart ? mimePart.getEncoding() : null;
+        return encoding != null && !KNOWN_ENCODINGS.contains(encoding.toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -391,7 +512,7 @@ public final class MimePartExtractor {
                 if (isSignaturePart(part, multipart, i)) {
                     continue;
                 }
-                if (isAttachment(bodyPart)) {
+                if (isAttachment(part, multipart, i)) {
                     attachments.add(mapToAttachmentResponse(bodyPart, nextPath));
                 }
 
@@ -399,27 +520,81 @@ public final class MimePartExtractor {
                     attachments.addAll(extractAttachmentMetadataInternal(bodyPart, nextPath, depth + 1));
                 }
             }
-        } else if (currentPath.isEmpty() && isAttachment(part)) {
+        } else if (currentPath.isEmpty() && isWholeMessageAttachment(part)) {
             attachments.add(mapToAttachmentResponse(part, "1"));
         }
         return attachments;
     }
 
-    private static boolean isAttachment(Part part) throws MessagingException {
-        String fileName = part.getFileName();
-        String disposition = part.getDisposition();
-
-        if (disposition != null && disposition.equalsIgnoreCase(Part.ATTACHMENT)) {
+    /**
+     * Whether a part of a multipart is listed as an attachment: whatever is neither
+     * a text of the body nor part of how the message is built. Mail sends files
+     * without a name or a {@code Content-Disposition}, and a part no rule claims
+     * would be neither read nor listed, so the user would not know it came.
+     *
+     * <p>
+     * Left out are the parts the message itself uses: a picture with a
+     * {@code Content-ID} or in a {@code multipart/related}, which the HTML names,
+     * another form of a text already shown ({@code multipart/alternative}), and the
+     * control parts of {@link #isControlPart}. A name or an attachment disposition
+     * lists even those.
+     */
+    private static boolean isAttachment(Part parent, Multipart multipart, int index) throws MessagingException {
+        Part part = multipart.getBodyPart(index);
+        if (part.getFileName() != null || Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition())) {
             return true;
         }
-        if (disposition != null && disposition.equalsIgnoreCase(Part.INLINE)) {
-            return fileName != null;
+        if (part.isMimeType("message/rfc822")) {
+            return true;
         }
-        return fileName != null && !part.isMimeType("text/html") && !part.isMimeType("text/plain");
+        if (part.isMimeType("multipart/*") || isBodyText(part) || isControlPart(parent, index)) {
+            return false;
+        }
+        if (parent.isMimeType("multipart/alternative")) {
+            return !holdsDisplayable(multipart);
+        }
+        return !parent.isMimeType("multipart/related") && contentIdKey(part) == null;
+    }
+
+    /**
+     * A part that serves the mail program and holds nothing of the sender's: the
+     * version part of a {@code multipart/encrypted} (RFC 1847, section 2.2) and the
+     * machine-readable half of a {@code multipart/report} (RFC 6522), whose first
+     * part says the same in words.
+     */
+    private static boolean isControlPart(Part parent, int index) throws MessagingException {
+        return (index == 0 && parent.isMimeType("multipart/encrypted"))
+                || (index == 1 && parent.isMimeType("multipart/report"));
+    }
+
+    private static boolean holdsDisplayable(Multipart multipart) throws MessagingException {
+        for (int i = 0; i < multipart.getCount(); i++) {
+            Part part = multipart.getBodyPart(i);
+            if (isBodyText(part) || part.isMimeType("multipart/*")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a message that is one part, not a multipart, is itself a file. Its
+     * text is shown as the body ({@link #readWholeBody}) and listed only when the
+     * sender marked it as a file; a message it encapsulates is shown the same way.
+     */
+    private static boolean isWholeMessageAttachment(Part message) throws MessagingException {
+        String disposition = message.getDisposition();
+        if (Part.ATTACHMENT.equalsIgnoreCase(disposition)) {
+            return true;
+        }
+        if (isDisplayableType(message)) {
+            return message.getFileName() != null && Part.INLINE.equalsIgnoreCase(disposition);
+        }
+        return message.getFileName() != null || !message.isMimeType("message/rfc822");
     }
 
     private static AttachmentResponse mapToAttachmentResponse(Part part, String path) throws MessagingException {
-        String fileName = "unnamed";
+        String fileName = "unnamed" + extensionOf(part);
         try {
             String rawName = part.getFileName();
             if (rawName != null) {
@@ -444,6 +619,26 @@ public final class MimePartExtractor {
         return new AttachmentResponse(path, fileName, contentType, size);
     }
 
+    /**
+     * Extension for a part sent without a name, so that the saved file opens: the
+     * kinds {@link #isAttachment} lists most often without one.
+     */
+    private static String extensionOf(Part part) throws MessagingException {
+        if (part.isMimeType("message/rfc822")) {
+            return ".eml";
+        }
+        if (part.isMimeType("text/calendar")) {
+            return ".ics";
+        }
+        if (part.isMimeType("text/html")) {
+            return ".html";
+        }
+        if (part.isMimeType("text/plain")) {
+            return ".txt";
+        }
+        return part.isMimeType("application/pdf") ? ".pdf" : "";
+    }
+
     public static boolean hasAttachments(Part part) throws MessagingException, IOException {
         return hasAttachmentsInternal(part, 0);
     }
@@ -462,7 +657,7 @@ public final class MimePartExtractor {
                 if (isSignaturePart(part, multipart, i)) {
                     continue;
                 }
-                if (isAttachment(bodyPart)) {
+                if (isAttachment(part, multipart, i)) {
                     return true;
                 }
                 if (bodyPart.isMimeType("multipart/*") && hasAttachmentsInternal(bodyPart, depth + 1)) {
@@ -471,6 +666,6 @@ public final class MimePartExtractor {
             }
             return false;
         }
-        return isAttachment(part);
+        return isWholeMessageAttachment(part);
     }
 }

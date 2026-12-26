@@ -50,12 +50,29 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "99f7681140cc423cc45868a801cc805bf8bff1bd"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "f8c10163e1583b1298985f583af312d5f49aa029",
+      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "3a45af65d9953d9241e60ed82e653d7f0cbb169b"
     },
     "acknowledgements": [
       {
         "date": "2026-12-26",
         "note": "A Low item recorded by the pass of 2.49. ExpectedArrivals.countDownloaded catches TransactionException beside DataAccessException, so a sync that finds no free connection for the delete of the notes counts every message as arrived and goes on, as it does when the notes cannot be read. No other class under the path changes, and no IMAP command, download, budget or lane. Every changed line was read, by the session that wrote it. Verdict unchanged (2.50)."
+      },
+      {
+        "date": "2026-12-26",
+        "note": "F10 of Boundary 4: MimePartExtractor reads every text of the body instead of the first, and lists every part that is neither a text of the body nor used by the message itself. Opening a message can fetch up to 100 texts, which share the 8 MiB of B1-1; the first one over it still withholds the body. MAX_DEPTH bounds the walks as before, and the list of attachments is still made from the structure alone. MailContentService renders the texts one by one. No IMAP command, lane, timeout or retry changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.51)."
+      }
+    ]
+  },
+  "docs/CONTENT_RENDERING_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "3a45af65d9953d9241e60ed82e653d7f0cbb169b",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "8bac4afc0e5a1781f46c8ca4f8e4f8e5b358e0b9"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-26",
+        "note": "The fix of F10: the body is every text a message shows in line, and each goes through HtmlSanitizer.sanitize or escapePlainText by itself before the results are joined with a line break, so nothing reaches the client that did not pass the same sanitizer as before. HtmlSanitizer, the frame and the CSP are untouched. Every changed line was read, by the session that wrote it. Verdict PASS (2.28)."
       }
     ]
   }
