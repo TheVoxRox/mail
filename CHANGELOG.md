@@ -80,6 +80,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over #1217 and #1218 on `main`: IMAP/SMTP audit 2.49, API surface audit
+  1.58 and content rendering audit 2.27. Nothing blocks, B1-33 (Low) is confirmed fixed, and the
+  three audits hold for `main` with no acknowledged drift. Recorded as Low: the note of a message the
+  user moved can stay longer than #1218 said, which can cost one message with the same Message-ID
+  its announcement, and a database with no free connection can still fail the sync there.
 - The rest of B1-33 (Low) is fixed: a message opened, or an attachment saved, while its folder
   gives its name to another one and gets it back is read from its own folder (IMAP/SMTP audit
   2.48) (#1217).
