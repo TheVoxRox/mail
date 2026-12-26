@@ -50,31 +50,9 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "c7704417299d8b37bd643e293fc35cb2f4e9a48f",
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "a03d875934929ef8cf2b15329dc2221d8af110eb",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/mapper/MessageMapper.java": "f806a88b0840e51fed1a2a74aa09bd56f8295a2f"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "c7704417299d8b37bd643e293fc35cb2f4e9a48f"
     },
     "acknowledgements": [
-      {
-        "date": "2026-12-26",
-        "note": "A Low item recorded by the pass of 2.49. ExpectedArrivals.countDownloaded catches TransactionException beside DataAccessException, so a sync that finds no free connection for the delete of the notes counts every message as arrived and goes on, as it does when the notes cannot be read. No other class under the path changes, and no IMAP command, download, budget or lane. Every changed line was read, by the session that wrote it. Verdict unchanged (2.50)."
-      },
-      {
-        "date": "2026-12-26",
-        "note": "F10 of Boundary 4, with what the pass over it found. MimePartExtractor reads every text of the body instead of the first: at most 100 texts and 16 MiB transfer-decoded per reading, counted across every level and whatever is kept, of which 8 MiB are kept; the first text over the cap still withholds the body. It lists every part that is neither a text of the body nor used by the message itself, from BODYSTRUCTURE alone: Content-ID is read through getContentID(), and a proxy in front of GreenMail saw one command per message for a multipart and at most two for a single part. AttachmentService numbers a message whose whole body is another message as IMAP does. MailContentService renders the texts one by one. No lane, timeout or retry changes. Every changed line was read, by the session that wrote it and by the pass of 2.53, but for the one after that pass, by which an invitation is always listed. Verdict unchanged (2.53)."
-      },
-      {
-        "date": "2026-12-26",
-        "note": "MailDraftService.htmlToPlainText reads the quote of a reply or a forward off the parsed tree instead of marking line breaks in the HTML, which jsoup 1.24.1 stopped writing out. No other method of the class and no other class changes. Its input is the sanitized body as before and its output plain text for the composer; both patterns run in linear time. No IMAP command, download or budget. Every changed line was read, by the session that wrote it. Verdict unchanged (2.54)."
-      },
-      {
-        "date": "2026-12-26",
-        "note": "A reply goes to the message's Reply-To. MessageFetcher reads it with getReplyTo() from the envelope the batch already fetched and keeps the valid addresses that are not the sender's own; MessageDownloader writes them to message_reply_to (V8) in the batch's transaction; MailDraftService addresses the reply to them and names no address twice. No IMAP command, download, budget, lane or timeout changes. That the address is of the sender's choosing is recorded as Low and accepted, in the audit and in a STRIDE row. Every changed line was read, by the session that wrote it. Verdict unchanged (2.55)."
-      },
-      {
-        "date": "2026-12-26",
-        "note": "MailFacade reads the stored Reply-To addresses for the message detail and MailDraftService says whether they differ from where a reply to the sender would go; MessageMapper.toDto passes the answer into the response. All of it is local; no IMAP command, download, budget or lane, and the sync and the reply are as at 2.55. Every changed line was read, by the session that wrote it. Verdict unchanged (2.56)."
-      },
       {
         "date": "2026-12-26",
         "note": "ImapConnectionManager sets mail.mime.address.strict=false, so an address Angus refuses no longer costs the whole envelope; MessageFetcher.formatAddress makes a label one line; the flattening of a quote moves from MailDraftService to HtmlPlainText. No IMAP command, download, budget, lane or timeout changes, and every use of an address but its display still goes through EmailAddresses. Every changed line was read, by the session that wrote it. Verdict unchanged (2.58)."
@@ -83,43 +61,12 @@
   },
   "docs/CONTENT_RENDERING_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "a03d875934929ef8cf2b15329dc2221d8af110eb",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "8b744e6a557598e156a5aed5a413498810a83130",
-      "frontend/src/lib/components/message-detail": "d76cc9412b7fe11560e6089cd670530b7856356e",
       "frontend/src/lib/mail/content-sanitizer.ts": "1f5d14acceec5d5f969989ea8adffac107eecbd2"
     },
     "acknowledgements": [
       {
         "date": "2026-12-26",
-        "note": "The fix of F10: the body is every text a message shows in line, and each goes through HtmlSanitizer.sanitize or escapePlainText by itself before the results are joined with a line break, so nothing reaches the client that did not pass the same sanitizer as before. HtmlSanitizer, the frame and the CSP are untouched. Every changed line was read, by the session that wrote it. What the pass over 2.28 found is fixed in the choice of the parts, not in how a text is rendered. The pass of 2.30 confirmed it; an invitation is always listed since. Verdict PASS (2.30)."
-      },
-      {
-        "date": "2026-12-26",
-        "note": "MessageMoveControl takes the folder it leaves out of the Move to menu from the open message instead of the flat list, and its menu does not open before that folder is known. No other file of the directory changes: the body frame, its sandbox and policy, the sanitizer and the remote image rules are untouched, and the component renders folder names as text, as before. Every changed line was read, by the session that wrote it. Verdict unchanged."
-      },
-      {
-        "date": "2026-12-26",
-        "note": "MessageHeaderCard shows one more line of interpolated text, the addresses a reply goes to when it does not go to the sender. No other file of the directory changes: the body frame, its sandbox and policy, the sanitizer and the remote image rules are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.32)."
-      },
-      {
-        "date": "2026-12-26",
         "note": "mailHtmlToPlainText walks the tree once and counts white space of the source as blanks. sanitizeMailHtml and everything it uses are untouched, and the output is still plain text read off text nodes with script and style removed. Every changed line was read, by the session that wrote it. Verdict unchanged (2.34)."
-      }
-    ]
-  },
-  "docs/API_SURFACE_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/AttachmentService.java": "b57aef754776206db85998f908945747b04246a2",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "136b5fb1768df304e4a73851fa3eafa383dd0dd7"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-26",
-        "note": "findPartByPath gives a message whose whole body is another message as its part 1, and the parts of that one as 1.1 and on. The path is still a list of indexes checked by the same pattern, the descent still asks for a content only where holdsParts says so, and a path that leads nowhere is still a 404. Every changed line was read, by the session that wrote it and by the pass of 1.60. Verdict PASS (1.60)."
-      },
-      {
-        "date": "2026-12-26",
-        "note": "MailDetailResponse gains replyTo, a nullable response field read from the local database. No other DTO changes, and no endpoint, parameter, request field or bound. Every changed line was read, by the session that wrote it. Verdict PASS (1.61)."
       }
     ]
   }

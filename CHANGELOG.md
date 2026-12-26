@@ -66,12 +66,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   (content rendering audit 2.30, F10) (#1221).
 - A message that is nothing but another message, sent as an `.eml` file, saves as that file. The
   download gave only the text inside it, without the headers and the files it carried (#1221).
-- The original quoted in a reply or a forward has the lines it is shown with. The end of a line and
-  the end of a paragraph used to look the same, with an empty line after both, wherever a message
-  ends its lines with a line break; the cells of a table came one to a line, and a line could start
-  with a blank of the app's own. The lines of preformatted text no longer run together, and a
-  backslash followed by an n in the original, as in `C:\new`, no longer breaks the line (content
-  rendering audit 2.31 and 2.34) (#1222, #1227).
+- The original quoted in a reply or a forward has the lines it is shown with. Where a message ends
+  its lines with a line break, each had an empty line of the app's own after it; the cells of a
+  table came one to a line, and a line could start with a blank that is not in the message. The
+  lines of preformatted text no longer run together, and a backslash followed by an n in the
+  original, as in `C:\new`, no longer breaks the line (content rendering audit 2.34, F11) (#1222,
+  #1227).
 - A message with a malformed address is in the list. One address that the mail library refuses, in
   the sender, the recipients or `Reply-To`, was enough for the whole message to be missing from its
   folder, and only the log said so: a domain with an underscore or two dots, or nothing after the @.
@@ -124,6 +124,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over #1222 to #1225 on `main`: IMAP/SMTP audit 2.57, API surface audit 1.62
+  and content rendering audit 2.33. Nothing blocks, and the three audits hold for `main` with no
+  acknowledged drift. Two functional findings are open, both Medium: the quote of a reply gets an
+  empty line after each line since #1222, whose bullet above is corrected, and a message with an
+  address the mail library refuses is not listed, in every release so far.
 - A sync no longer fails when no database connection is free at the moment it clears its notes of
   messages the user moved. Its new mail was then in the list but not announced. The six gaps the
   pass over #1218 found in the tests are closed too: IMAP/SMTP audit 2.50 (#1220).
