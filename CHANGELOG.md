@@ -66,6 +66,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   (content rendering audit 2.30, F10) (#1221).
 - A message that is nothing but another message, sent as an `.eml` file, saves as that file. The
   download gave only the text inside it, without the headers and the files it carried (#1221).
+- The original quoted in a reply or a forward keeps its lines. Lines that a message ends with a
+  line break ran together, "First.Second.", in every version since 0.2.0: an update of the library
+  that reads HTML (#876) stopped the way the app marked them. Lines written as separate blocks, as
+  many mail programs write them, ran together before that too. A backslash followed by an n in the
+  original, as in `C:\new`, no longer breaks the line (content rendering audit 2.31) (#1222).
 
 ### Frontend
 
