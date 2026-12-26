@@ -238,6 +238,7 @@
 	},
 	"detail": {
 		"from": "From:",
+		"replyTo": "Reply to:",
 		"to": "To:",
 		"cc": "Cc:",
 		"date": "Date:",

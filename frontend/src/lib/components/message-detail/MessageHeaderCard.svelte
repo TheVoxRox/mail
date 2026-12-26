@@ -159,6 +159,17 @@
 					)}
 				{/if}
 			</p>
+			<!--
+				The sender chooses where a reply goes, and the composer puts focus in the
+				text, past the address. So the reader is told here, right after who the
+				message says it is from.
+			-->
+			{#if detail.replyTo}
+				<p>
+					<span class="mr-1.5 font-medium text-foreground">{$_('detail.replyTo')}</span>
+					{detail.replyTo}
+				</p>
+			{/if}
 			{#if detail.recipientsTo}
 				<p>
 					<span class="mr-1.5 font-medium text-foreground">{$_('detail.to')}</span>

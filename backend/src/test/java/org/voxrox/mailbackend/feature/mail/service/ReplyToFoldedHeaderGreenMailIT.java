@@ -158,6 +158,8 @@ class ReplyToFoldedHeaderGreenMailIT {
                 .isEqualTo("customer@example.com, desk@example.com");
         assertThat(mailFacade.prepareReply(original.getStableId(), true).to())
                 .isEqualTo("customer@example.com, desk@example.com");
+        assertThat(mailFacade.getEmailDetailByStableId(original.getStableId()).replyTo())
+                .isEqualTo("customer@example.com, desk@example.com");
         assertReplyIsSaved(account, original);
 
         messageRepository.deleteById(original.getId());

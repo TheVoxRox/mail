@@ -74,9 +74,9 @@ public class MessageMapper {
         return entity;
     }
 
-    public MailDetailResponse toDto(MessageEntity entity, MessageProtection protection) {
+    public MailDetailResponse toDto(MessageEntity entity, MessageProtection protection, @Nullable String replyTo) {
         return new MailDetailResponse(entity.getStableId(), entity.getFolderName(), displaySubject(entity.getSubject()),
-                displaySender(entity.getSender()), entity.getRecipientsTo(), entity.getRecipientsCc(),
+                displaySender(entity.getSender()), replyTo, entity.getRecipientsTo(), entity.getRecipientsCc(),
                 entity.getRecipientsBcc(), entity.getReceivedAt(), entity.isSeen(), entity.isFlagged(),
                 entity.isAnswered(), entity.getMessageId(), entity.getInReplyTo(), entity.getReferences(),
                 entity.isHasAttachments(),

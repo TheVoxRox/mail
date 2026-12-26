@@ -1479,6 +1479,8 @@ export interface components {
 			recipientsCc?: string;
 			recipientsTo?: string;
 			references?: string;
+			/** @description Where a reply to the message goes, bare addresses joined with a comma and a space. Null when it goes to the sender: the message has no Reply-To, or one that changes nothing. */
+			replyTo?: string | null;
 			seen?: boolean;
 			sender?: string;
 			/** @description Stable message identifier for the REST API. The client sends it to the detail, content and action endpoints. */

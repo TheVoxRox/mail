@@ -105,6 +105,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   conversation list does the same (#1223).
 - "Přesunout" on an open message offers the right folders. In the conversation list and in search
   results it could offer the folder the message was already in and hide another one (#1223).
+- The header of a message says when a reply will not go to the sender. After "Od:" comes
+  "Odpověď na:" with the address the message asks for. The sender chooses that address, so a
+  forged message can use it to draw a reply elsewhere, and writing a reply starts in the text, past
+  the field that shows it (docs/DECISIONS.md, "A reply goes to the message's Reply-To"; IMAP/SMTP
+  audit 2.56) (#1225).
 - A move of one message that fails says why. The app said "Zpráva přesunuta do složky …" although
   the server or the app had refused the move and the message stayed where it was (#1223).
 

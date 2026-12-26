@@ -188,11 +188,15 @@ not to the sender. Without one the reply goes to the sender, as before.
   header again would mean a server command for each stored message or each
   reply, for mail that is rarely answered; the recipient stands in the form.
 - The sender chooses the address, so a message that names a trusted sender can
-  draw a reply elsewhere. The form shows the address in "Komu" before anything
-  is sent; the reading pane does not name it.
+  draw a reply elsewhere. The form shows the address in "Komu", but focus
+  starts in the text, past it. So the header of the message names the address
+  too, in a line "Odpověď na:" right after the sender, and only when a reply
+  does not go to the sender: on every message it would soon go unread. It is a
+  plain line and not a warning, since most such messages are honest (added the
+  same day by the maintainer's word, #1225).
 
-**Revisit when** the reading pane is to say that a reply goes elsewhere, or
-somebody asks for older mail to be answered at its `Reply-To`.
+**Revisit when** somebody asks for older mail to be answered at its
+`Reply-To`.
 
 ### An email address is judged by one rule, in the form and in the backend
 

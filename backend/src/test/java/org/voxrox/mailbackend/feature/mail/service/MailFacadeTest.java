@@ -440,12 +440,15 @@ class MailFacadeTest {
     class GetEmailDetail {
 
         @Test
-        @DisplayName("Returns the mapped detail, with the stored protection, without fetching the body")
+        @DisplayName("Returns the mapped detail, with the stored protection and where a reply goes, without fetching the body")
         void shouldReturnDetailWithoutFetchingBody() {
             when(messageRepository.findByStableIdWithAttachments(STABLE_ID)).thenReturn(Optional.of(entity));
             when(protectionRepository.kindOf(MESSAGE_ID)).thenReturn(MessageProtection.SMIME_SIGNED);
             MailDetailResponse expectedDetail = dummyDetailResponse();
-            when(mapper.toDto(entity, MessageProtection.SMIME_SIGNED)).thenReturn(expectedDetail);
+            when(replyToRepository.addressesOf(MESSAGE_ID)).thenReturn("user@example.com, desk@example.com");
+            when(mailDraftService.replyToOtherThanSender(entity, "user@example.com, desk@example.com"))
+                    .thenReturn("desk@example.com");
+            when(mapper.toDto(entity, MessageProtection.SMIME_SIGNED, "desk@example.com")).thenReturn(expectedDetail);
 
             MailDetailResponse result = mailFacade.getEmailDetailByStableId(STABLE_ID);
 
@@ -1071,7 +1074,7 @@ class MailFacadeTest {
 
     private MailDetailResponse dummyDetailResponse() {
         return new MailDetailResponse(STABLE_ID, FOLDER_INBOX, "Test subject", "Alice <alice@example.com>", null, null,
-                null, LocalDateTime.of(2026, 1, 15, 10, 0), false, false, false, null, null, null, false, List.of(),
-                null, MessageProtection.NONE);
+                null, null, LocalDateTime.of(2026, 1, 15, 10, 0), false, false, false, null, null, null, false,
+                List.of(), null, MessageProtection.NONE);
     }
 }

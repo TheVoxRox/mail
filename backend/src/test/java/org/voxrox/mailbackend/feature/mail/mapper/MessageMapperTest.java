@@ -227,12 +227,13 @@ class MessageMapperTest {
             var entity = createEntity();
 
             // Act
-            MailDetailResponse result = mapper.toDto(entity, MessageProtection.NONE);
+            MailDetailResponse result = mapper.toDto(entity, MessageProtection.NONE, "desk@example.com");
 
             // Assert
             assertThat(result.stableId()).isEqualTo("abc123def456");
             assertThat(result.subject()).isEqualTo("Test subject");
             assertThat(result.sender()).isEqualTo("John Doe <john@example.com>");
+            assertThat(result.replyTo()).isEqualTo("desk@example.com");
             assertThat(result.recipientsTo()).isEqualTo("recipient@example.com");
             assertThat(result.recipientsCc()).isEqualTo("cc@example.com");
             assertThat(result.recipientsBcc()).isEqualTo("bcc@example.com");
@@ -256,7 +257,7 @@ class MessageMapperTest {
             entity.setSender(null);
             LocaleContextHolder.setLocale(Locale.ENGLISH);
 
-            MailDetailResponse result = mapper.toDto(entity, MessageProtection.NONE);
+            MailDetailResponse result = mapper.toDto(entity, MessageProtection.NONE, null);
 
             assertThat(result.subject()).isEqualTo("(No subject)");
             assertThat(result.sender()).isEqualTo("[Unknown sender]");
@@ -269,7 +270,7 @@ class MessageMapperTest {
             var entity = createEntityWithAttachments();
 
             // Act
-            MailDetailResponse result = mapper.toDto(entity, MessageProtection.NONE);
+            MailDetailResponse result = mapper.toDto(entity, MessageProtection.NONE, null);
 
             // Assert
             assertThat(result.hasAttachments()).isTrue();

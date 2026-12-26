@@ -238,6 +238,7 @@
 	},
 	"detail": {
 		"from": "Od:",
+		"replyTo": "Odpověď na:",
 		"to": "Komu:",
 		"cc": "Kopie:",
 		"date": "Datum:",
