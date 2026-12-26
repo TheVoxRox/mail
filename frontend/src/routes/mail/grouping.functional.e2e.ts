@@ -877,11 +877,83 @@ test.describe('Výběr jednotlivých zpráv ve vlákně', () => {
 		await expect(anyArchiveRow(page, 'arch-03')).toHaveCount(0);
 		await expect(memberBox(page, 'arch-01')).toBeChecked();
 		await expect(memberBox(page, 'arch-02')).toBeChecked();
-		await expect(toolbar.getByText('2 vybrané zprávy')).toBeVisible();
+		// The two are all the conversation has left.
+		await expect(toolbar.getByText('1 vybraná konverzace')).toBeVisible();
 
 		await toolbar.getByRole('button', { name: 'Smazat vybrané' }).click();
 		await expect(anyArchiveRow(page, 'arch-01')).toHaveCount(0);
 		await expect(anyArchiveRow(page, 'arch-02')).toHaveCount(0);
+	});
+
+	test('vybraná rozbalená konverzace zůstane vybraná, když se smaže její nejnovější zpráva', async ({
+		page
+	}) => {
+		// The tick of a conversation is kept under its newest message, and went
+		// with it although the rest of the conversation stayed.
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+		await archiveRow(page, 'arch-03').locator('[data-expand-toggle]').click();
+		await expect(archiveMember(page, 'arch-01')).toBeVisible();
+		await parentBox(page, 'arch-03').check();
+
+		const newest = archiveMember(page, 'arch-03').locator('[data-cell-target][data-col="4"]');
+		await newest.focus();
+		await waitForFocus(newest);
+		const reload = await holdNextFetch(page, '/messages/account/');
+		await page.keyboard.press('Delete');
+		await reload.started();
+		const toolbar = page.getByRole('toolbar', { name: 'Hromadné akce' });
+		await expect(toolbar.getByText('2 vybrané zprávy')).toBeVisible();
+		await expect(memberBox(page, 'arch-01')).toBeChecked();
+		await expect(memberBox(page, 'arch-02')).toBeChecked();
+
+		await reload.release();
+		await expect(anyArchiveRow(page, 'arch-03')).toHaveCount(0);
+		await expect(toolbar.getByText('1 vybraná konverzace')).toBeVisible();
+		await expect(parentBox(page, 'arch-02')).toBeChecked();
+		await expect(parentBox(page, 'arch-02')).toHaveJSProperty('indeterminate', false);
+
+		await toolbar.getByRole('button', { name: 'Smazat vybrané' }).click();
+		await expect(anyArchiveRow(page, 'arch-01')).toHaveCount(0);
+		await expect(anyArchiveRow(page, 'arch-02')).toHaveCount(0);
+	});
+
+	test('vybraná sbalená konverzace zůstane vybraná, když se smaže její otevřená zpráva', async ({
+		page
+	}) => {
+		await setPrefs(page, { readingPane: 'right' });
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+		await parentBox(page, 'arch-03').check();
+		await archiveRow(page, 'arch-03').locator('[data-cell-target][data-col="3"]').click();
+		await page.waitForURL(`**/mail/${accountId}/ARCHIVE/arch-03`);
+
+		await page
+			.getByRole('toolbar', { name: 'Akce se zprávami' })
+			.getByRole('button', { name: 'Smazat', exact: true })
+			.click();
+
+		await expect(anyArchiveRow(page, 'arch-03')).toHaveCount(0);
+		await expect(parentBox(page, 'arch-02')).toBeChecked();
+		await expect(
+			page.getByRole('toolbar', { name: 'Hromadné akce' }).getByText('1 vybraná konverzace')
+		).toBeVisible();
+	});
+
+	test('poslední zbylá zpráva vybrané konverzace zůstane vybraná', async ({ page }) => {
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+		await archiveRow(page, 'arch-03').locator('[data-expand-toggle]').click();
+		await expect(archiveMember(page, 'arch-01')).toBeVisible();
+		await archiveMember(page, 'arch-02')
+			.locator('[data-cell-target][data-col="4"]')
+			.press('Delete');
+		await expect(anyArchiveRow(page, 'arch-02')).toHaveCount(0);
+		await parentBox(page, 'arch-03').check();
+		await archiveMember(page, 'arch-03')
+			.locator('[data-cell-target][data-col="4"]')
+			.press('Delete');
+
+		await expect(anyArchiveRow(page, 'arch-03')).toHaveCount(0);
+		await expect(parentBox(page, 'arch-01')).toBeChecked();
+		await expect(parentBox(page, 'arch-01')).toHaveJSProperty('indeterminate', false);
 	});
 
 	test('opětovné zaškrtnutí všech členů se sloučí zpět na výběr konverzace', async ({ page }) => {

@@ -322,7 +322,12 @@
 		selectedIds = checked ? visibleIds : [];
 	}
 
+	/**
+	 * The Clear button goes with the selection, and focus would go with it to
+	 * `<body>`. It moves back to the row the user left the list from first.
+	 */
 	function clearSelection() {
+		grid.focusNow(grid.row, COL_NAME);
 		selectedIds = [];
 		bulkError = null;
 	}
