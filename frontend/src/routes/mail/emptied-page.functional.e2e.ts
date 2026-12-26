@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
 	conversationGrid,
+	holdNextFetch,
 	messageGrid,
 	openApp,
 	rowsOf,
@@ -103,6 +104,79 @@ for (const view of VIEWS) {
 			await expect(pager(page)).toContainText('Strana 1 z 2');
 			await expect(rowsOf(view.grid(page))).toHaveCount(12);
 			expect(await wasEmpty()).toBe(false);
+		});
+
+		/*
+		 * The next page takes a round trip, and the user does not wait for it.
+		 * Focus went to the list when it came all the same, and the rest of what
+		 * was being typed went with it.
+		 */
+		test.describe('než dorazí další stránka', () => {
+			const lastRowCell = (page: Page) =>
+				rowsOf(view.grid(page)).first().locator('[data-cell-target][data-col="3"]');
+
+			/** Deletes the row and holds the request for the page that replaces it. */
+			async function deleteAndHoldTheReload(page: Page) {
+				await openLastPage(page);
+				await lastRowCell(page).focus();
+				await expect(lastRowCell(page)).toBeFocused();
+				const reload = await holdNextFetch(page, '/messages/account/');
+				await page.keyboard.press('Delete');
+				await reload.started();
+				return reload;
+			}
+
+			test('psaní do hledání zůstane v hledání', async ({ page }) => {
+				const reload = await deleteAndHoldTheReload(page);
+				const search = page.locator('#search-input');
+				await search.click();
+				await search.pressSequentially('fakt');
+
+				await reload.release();
+				await expect(rowsOf(view.grid(page))).toHaveCount(12);
+				// Past the frame a restore would land in.
+				await page.waitForTimeout(100);
+				await page.keyboard.type('ura');
+
+				await expect(search).toBeFocused();
+				await expect(search).toHaveValue('faktura');
+			});
+
+			test('v jiné složce fokus do seznamu neskočí', async ({ page }) => {
+				const reload = await deleteAndHoldTheReload(page);
+				await page
+					.getByRole('region', { name: 'Podokno pošty' })
+					.getByRole('link', { name: /^Archiv/ })
+					.click();
+				await page.waitForURL('**/mail/1/ARCHIVE');
+
+				await reload.release();
+				await expect(rowsOf(view.grid(page)).first()).toBeVisible();
+				await page.waitForTimeout(100);
+
+				await expect(view.grid(page).locator(':focus')).toHaveCount(0);
+			});
+
+			test('smazaný řádek už nejde otevřít ani smazat znovu', async ({ page }) => {
+				const acted: string[] = [];
+				page.on('request', (request) => {
+					if (request.method() === 'DELETE') acted.push(request.url());
+				});
+				const reload = await deleteAndHoldTheReload(page);
+
+				await page.keyboard.press('Delete');
+				await page.keyboard.press('Enter');
+				await lastRowCell(page).click();
+				await reload.release();
+
+				await expect(pager(page)).toContainText('Strana 2 z 2');
+				await expect(
+					rowsOf(view.grid(page)).last().locator('[data-cell-target]:focus')
+				).toHaveCount(1);
+				await expect(page).toHaveURL(/\/mail\/1\/INBOX$/);
+				await expect(page.getByText('Zpráva nenalezena.')).toHaveCount(0);
+				expect(acted).toHaveLength(1);
+			});
 		});
 	});
 }

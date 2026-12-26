@@ -23,6 +23,7 @@ import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
 import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageReplyToRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
+import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 import org.voxrox.mailbackend.util.AuditLog;
 import org.voxrox.mailbackend.util.LogCategory;
 import org.voxrox.mailbackend.util.LogMasker;
@@ -51,6 +52,7 @@ public class MailFacade {
     private final FolderEmptyingGuard emptyingGuard;
     private final MessageProtectionRepository protectionRepository;
     private final MessageReplyToRepository replyToRepository;
+    private final PendingServerMoveRepository pendingMoves;
 
     public MailFacade(MessageRepository messageRepository, MessageMapper mapper, MailSyncService mailSyncService,
             MailContentService mailContentService, ImapActionService imapActionService,
@@ -58,7 +60,8 @@ public class MailFacade {
             MessageService messageService, MailDraftService mailDraftService, FolderCountCache folderCountCache,
             RemoteImageAllowlistService remoteImageAllowlistService, ConversationViewService conversationViewService,
             @Qualifier("dbWriteRetryTemplate") RetryTemplate dbWriteRetryTemplate, FolderEmptyingGuard emptyingGuard,
-            MessageProtectionRepository protectionRepository, MessageReplyToRepository replyToRepository) {
+            MessageProtectionRepository protectionRepository, MessageReplyToRepository replyToRepository,
+            PendingServerMoveRepository pendingMoves) {
         this.messageRepository = messageRepository;
         this.mapper = mapper;
         this.mailSyncService = mailSyncService;
@@ -76,6 +79,7 @@ public class MailFacade {
         this.emptyingGuard = emptyingGuard;
         this.protectionRepository = protectionRepository;
         this.replyToRepository = replyToRepository;
+        this.pendingMoves = pendingMoves;
     }
 
     /*
@@ -231,9 +235,9 @@ public class MailFacade {
         long needed = ((long) page + 1) * size;
         OptionalLong cached = folderCountCache.get(accountId, folderName);
 
-        long serverCount;
+        OptionalLong serverCount;
         if (cached.isPresent() && needed <= localCount) {
-            serverCount = cached.getAsLong();
+            serverCount = cached;
         } else {
             // Either the count is stale OR the page falls beyond the local window —
             // open IMAP for a fresh count, and lazy-fetch the missing range if
@@ -246,7 +250,7 @@ public class MailFacade {
             } catch (RuntimeException e) {
                 log.warn("{} Server count unavailable for account {} folder {} ({}); serving local cache only.",
                         LogCategory.SYNC, accountId, folderName, e.getMessage());
-                serverCount = cached.orElse(localCount);
+                serverCount = cached;
             }
         }
 
@@ -255,7 +259,23 @@ public class MailFacade {
                 pageable);
         // The count stays the server's; the pager ends where the lazy fetch stops
         // extending the mirror (B1-9).
-        return new WindowedPage<>(localPage.getContent(), pageable, serverCount, mailSyncService.listingDepth());
+        long total = serverCount.isPresent()
+                ? withoutWaitingMoves(accountId, folderName, serverCount.getAsLong(), localCount)
+                : localCount;
+        return new WindowedPage<>(localPage.getContent(), pageable, total, mailSyncService.listingDepth());
+    }
+
+    /**
+     * The server's count without the messages the user has moved or deleted out of
+     * the folder and the server still holds (#1063). Their rows are gone here, so
+     * counting them promised a page with nothing on it: "page 2 of 3" right after
+     * the delete that emptied page 3, and for as long as the server could not be
+     * reached. Never below what is held locally: between the server's answer to a
+     * move and the end of its record the move is missing from the count already.
+     */
+    private long withoutWaitingMoves(Long accountId, String folderName, long serverCount, long localCount) {
+        long waiting = pendingMoves.countWaiting(accountId, folderName);
+        return waiting == 0 ? serverCount : Math.max(serverCount - waiting, localCount);
     }
 
     /**

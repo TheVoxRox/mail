@@ -23,6 +23,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 
 import jakarta.mail.Folder;
@@ -1431,9 +1432,9 @@ class MailSyncServiceTest {
             when(folder.getMessageCount()).thenReturn(1790);
             stubExecuteInFolderRunCallback(folder);
 
-            long total = service.fetchServerCountAndEnsurePageLocally(account, "INBOX", 0, 20);
+            OptionalLong total = service.fetchServerCountAndEnsurePageLocally(account, "INBOX", 0, 20);
 
-            assertThat(total).isEqualTo(1790L);
+            assertThat(total).hasValue(1790L);
             verify(messageDownloader, never()).downloadSequenceRange(any(), anyInt(), anyInt());
             verify(folderCountCache).put(ACCOUNT_ID, "INBOX", 1790L);
         }
@@ -1452,9 +1453,9 @@ class MailSyncServiceTest {
             // - 300 + 1 = 1491; newest window first.
             when(messageDownloader.downloadSequenceRange(any(), anyInt(), anyInt())).thenReturn(100);
 
-            long total = service.fetchServerCountAndEnsurePageLocally(account, "INBOX", 5, 50);
+            OptionalLong total = service.fetchServerCountAndEnsurePageLocally(account, "INBOX", 5, 50);
 
-            assertThat(total).isEqualTo(1790L);
+            assertThat(total).hasValue(1790L);
             InOrder windows = inOrder(messageDownloader);
             windows.verify(messageDownloader).downloadSequenceRange(any(), eq(1591), eq(1690));
             windows.verify(messageDownloader).downloadSequenceRange(any(), eq(1491), eq(1590));
@@ -1501,10 +1502,10 @@ class MailSyncServiceTest {
             when(syncStateService.getOrCreateState(eq(ACCOUNT_ID), eq("INBOX"), eq(FolderRole.USER)))
                     .thenReturn(new FolderSyncStateEntity());
 
-            long total = service.fetchServerCountAndEnsurePageLocally(account, "INBOX", 5, 50);
+            OptionalLong total = service.fetchServerCountAndEnsurePageLocally(account, "INBOX", 5, 50);
 
             // The paginator gets the interactive count it asked for...
-            assertThat(total).isEqualTo(1790L);
+            assertThat(total).hasValue(1790L);
             // ...while the range is computed from 1792: endSeq = 1792 - 100,
             // startSeq = 1792 - min(300, 1792) + 1, in two windows.
             verify(messageDownloader).downloadSequenceRange(any(), eq(1593), eq(1692));
@@ -1528,11 +1529,11 @@ class MailSyncServiceTest {
             when(imapFolderService.executeInFolder(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), any(String.class), anyInt(),
                     any())).thenThrow(new ResourceNotFoundException("folder gone", "error.folder.notFoundOnServer"));
 
-            long total = service.fetchServerCountAndEnsurePageLocally(account, "INBOX", 5, 50);
+            OptionalLong total = service.fetchServerCountAndEnsurePageLocally(account, "INBOX", 5, 50);
 
             // The count was already fetched and cached; throwing it away would make the
             // paginator show the local count for a folder whose real size is known.
-            assertThat(total).isEqualTo(1790L);
+            assertThat(total).hasValue(1790L);
             verify(folderCountCache).put(ACCOUNT_ID, "INBOX", 1790L);
         }
 
@@ -1555,9 +1556,9 @@ class MailSyncServiceTest {
 
             // The last page of the folder: needed = 1800, capped at the depth of 300, so
             // endSeq = 1790 - 250 = 1540 and startSeq = 1790 - 300 + 1 = 1491.
-            long total = service.fetchServerCountAndEnsurePageLocally(account, "INBOX", 35, 50);
+            OptionalLong total = service.fetchServerCountAndEnsurePageLocally(account, "INBOX", 35, 50);
 
-            assertThat(total).isEqualTo(1790L);
+            assertThat(total).hasValue(1790L);
             verify(messageDownloader).downloadSequenceRange(any(), eq(1491), eq(1540));
             verifyNoMoreInteractions(messageDownloader);
         }
@@ -1571,9 +1572,9 @@ class MailSyncServiceTest {
             when(folder.getMessageCount()).thenReturn(1790);
             stubExecuteInFolderRunCallback(folder);
 
-            long total = service.fetchServerCountAndEnsurePageLocally(account, "INBOX", 35, 50);
+            OptionalLong total = service.fetchServerCountAndEnsurePageLocally(account, "INBOX", 35, 50);
 
-            assertThat(total).isEqualTo(1790L);
+            assertThat(total).hasValue(1790L);
             verify(imapFolderService, never()).executeInFolder(eq(ACCOUNT_ID), eq(Lane.BACKGROUND), any(), anyInt(),
                     any());
         }
@@ -1593,16 +1594,15 @@ class MailSyncServiceTest {
         }
 
         @Test
-        @DisplayName("MessagingException during fetch -> falls back to local count, cache untouched")
-        void fallsBackToLocalCountOnMessagingException() throws Exception {
+        @DisplayName("MessagingException during fetch -> no count, cache untouched")
+        void noCountOnMessagingException() throws Exception {
             Folder folder = mock(Folder.class);
-            when(messageRepository.countByAccountIdAndFolderName(ACCOUNT_ID, "INBOX")).thenReturn(123L);
             when(folder.getMessageCount()).thenThrow(new MessagingException("server down"));
             stubExecuteInFolderRunCallback(folder);
 
-            long total = service.fetchServerCountAndEnsurePageLocally(account, "INBOX", 0, 20);
+            OptionalLong total = service.fetchServerCountAndEnsurePageLocally(account, "INBOX", 0, 20);
 
-            assertThat(total).isEqualTo(123L);
+            assertThat(total).isEmpty();
             verify(messageDownloader, never()).downloadSequenceRange(any(), anyInt(), anyInt());
             verify(folderCountCache, never()).put(anyLong(), any(), anyLong());
         }

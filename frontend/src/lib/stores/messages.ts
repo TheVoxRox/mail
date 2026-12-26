@@ -73,7 +73,7 @@ export function markSeenLocally(stableId: string, seen: boolean): void {
  * The last row of a page is not taken away while the folder holds more: the
  * list would say the folder is empty and draw no pager to leave by. The page is
  * loaded again instead, and the row stays until the new one arrives, as every
- * row does through a reload.
+ * row does through a reload, marked as leaving.
  */
 export function removeMessageLocally(stableId: string): void {
 	const shown = get(store.state);
@@ -83,7 +83,7 @@ export function removeMessageLocally(stableId: string): void {
 		shown.page.content.length === 1 &&
 		shown.page.content[0].stableId === stableId
 	) {
-		void store.reload();
+		void store.reload([stableId]);
 		return;
 	}
 	store.mutateReadyPage((page) => {

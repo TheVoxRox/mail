@@ -103,6 +103,9 @@ class ImapActionServiceTest {
     private PendingServerMoveRepository pendingMoves;
 
     @Mock
+    private FolderCountCache folderCountCache;
+
+    @Mock
     private SyncStateService syncStateService;
 
     @Mock
@@ -115,9 +118,9 @@ class ImapActionServiceTest {
         SyncProperties sync = new SyncProperties(100, 2, Duration.ofMinutes(5), Duration.ofSeconds(10), 50, 30, 300, 4,
                 256, 200, Duration.ofMinutes(30), Duration.ofSeconds(30), Duration.ofHours(1), 500);
         // ImapActionService reads only mailProps.sync().batchSize().
-        return new ImapActionService(folderExecutor, connectionManager, metrics, folderListCache, pendingFlagWrites,
-                pendingMoves, syncStateService, messageService, new MailClientProperties(null, null, sync, null),
-                emptyingGuard, new RefusedMoves(pendingMoves));
+        return new ImapActionService(folderExecutor, connectionManager, metrics, folderListCache, folderCountCache,
+                pendingFlagWrites, pendingMoves, syncStateService, messageService,
+                new MailClientProperties(null, null, sync, null), emptyingGuard, new RefusedMoves(pendingMoves));
     }
 
     /**
@@ -534,7 +537,10 @@ class ImapActionServiceTest {
             service.moveOnServerAsync(ACCOUNT_ID, INBOX, UID);
 
             verify(folder).moveMessages(new Message[]{message}, dest);
-            verify(pendingMoves).settle(MOVE_ID);
+            // The count first: with the record gone, nothing takes the message off it.
+            InOrder order = inOrder(folderCountCache, pendingMoves);
+            order.verify(folderCountCache).invalidate(ACCOUNT_ID, INBOX);
+            order.verify(pendingMoves).settle(MOVE_ID);
             verify(metrics).recordMove(MailMetrics.OUTCOME_SUCCESS);
             verify(folderListCache).invalidate(ACCOUNT_ID);
         }

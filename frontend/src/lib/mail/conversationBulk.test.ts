@@ -57,6 +57,7 @@ describe('conversationBulk', () => {
 		expect(confirmAction).not.toHaveBeenCalled();
 		expect(deleteMessage).toHaveBeenCalledTimes(3);
 		expect(reloadCurrentConversationsPage).toHaveBeenCalledOnce();
+		expect(reloadCurrentConversationsPage).toHaveBeenCalledWith(['a', 'b', 'c']);
 	});
 
 	it('asks for confirmation in the trash and aborts when declined', async () => {

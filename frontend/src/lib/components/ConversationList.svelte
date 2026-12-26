@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { conversationsState, loadConversationsPage } from '#lib/stores/conversations.js';
+	import { isLeaving } from '#lib/stores/createPagedListStore.js';
 	import { folders } from '#lib/stores/folders.js';
 	import { _, appLocale } from '#lib/i18n/index.js';
 	import { toErrorMessage } from '#lib/api/errors.js';
@@ -58,6 +59,13 @@
 	} from '#lib/mail/conversationResolve.js';
 	import { createConversationSelection } from '#lib/mail/conversationSelection.js';
 	import { createThreadMemberCache } from '#lib/mail/threadMembers.js';
+	import {
+		focusRestoreScope,
+		isAnotherListing,
+		userHasMovedOn,
+		type FocusRestoreScope
+	} from '#lib/mail/focusOrigin.js';
+	import type { ListingContext } from '#lib/mail/currentListing.js';
 	import type { RowActions } from '#lib/mail/rowActions.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import MessageFlags from '#lib/components/MessageFlags.svelte';
@@ -338,7 +346,7 @@
 		folderName: string,
 		options: { focusBody?: boolean } = {}
 	): Promise<void> {
-		if ($conversationsState.status !== 'ready') return;
+		if ($conversationsState.status !== 'ready' || isLeaving($conversationsState, stableId)) return;
 		const { accountId } = $conversationsState.context;
 		if (folderRoleByRef.get(folderName) === 'DRAFTS') {
 			await goto(rowHref(stableId, folderName));
@@ -835,6 +843,8 @@
 		col: number;
 		/** The page the action ran on; see `rowAfterEmptiedPage`. */
 		page: number;
+		/** Where the user was when the action began. */
+		scope: FocusRestoreScope;
 	};
 	let pendingRowFocus = $state<RowFocusAnchor | null>(null);
 	// The anchor of the row action still running, for `heldFocus`: the restore
@@ -849,6 +859,11 @@
 	 */
 	function settledPage(): boolean {
 		return $conversationsState.status === 'ready' && !$conversationsState.refreshing;
+	}
+
+	/** The folder on screen. */
+	function shownListing(): ListingContext | null {
+		return $conversationsState.status === 'idle' ? null : $conversationsState.context;
 	}
 
 	/** The index of the page on screen. */
@@ -901,7 +916,8 @@
 			fallbacks,
 			index: Math.max(0, index),
 			col: grid.col,
-			page: shownPage()
+			page: shownPage(),
+			scope: focusRestoreScope(shownListing())
 		};
 	}
 
@@ -927,7 +943,12 @@
 
 		const { index, col } = rowFocusTarget(anchor, rows);
 		const frame = requestAnimationFrame(() => {
-			grid.moveTo(index, col);
+			if (
+				!isAnotherListing(anchor.scope, shownListing()) &&
+				!userHasMovedOn(anchor.scope, gridElement)
+			) {
+				grid.moveTo(index, col);
+			}
 			pendingRowFocus = null;
 		});
 		return () => cancelAnimationFrame(frame);
@@ -1049,6 +1070,11 @@
 	$effect(() => {
 		const restore = $listFocusRestore;
 		if (!restore || !settledPage() || !gridElement) return;
+		const { scope } = restore;
+		if (isAnotherListing(scope, shownListing())) {
+			clearListFocusRestore();
+			return;
+		}
 		const rows = visibleRows;
 		if (rows.length === 0) return; // The empty-state effect below answers instead.
 		// An expanded thread's members are still refetching; landing now would
@@ -1063,7 +1089,9 @@
 			return;
 		}
 		const frame = requestAnimationFrame(() => {
-			grid.moveTo(index, readingAnchorCol(rows[index].kind));
+			if (!userHasMovedOn(scope, gridElement)) {
+				grid.moveTo(index, readingAnchorCol(rows[index].kind));
+			}
 			clearListFocusRestore();
 		});
 		return () => cancelAnimationFrame(frame);
@@ -1072,9 +1100,11 @@
 	/** The same, once the folder has no rows left at all. */
 	$effect(() => {
 		if (!$listFocusRestore || !emptyStateElement) return;
+		const { scope } = $listFocusRestore;
 		const target = emptyStateElement;
 		const frame = requestAnimationFrame(() => {
-			target.focus();
+			if (!isAnotherListing(scope, shownListing()) && !userHasMovedOn(scope, target))
+				target.focus();
 			clearListFocusRestore();
 		});
 		return () => cancelAnimationFrame(frame);
@@ -1083,9 +1113,11 @@
 	/** The last row went with the mutation — only the empty state is left. */
 	$effect(() => {
 		if (!pendingRowFocus || !emptyStateElement) return;
+		const { scope } = pendingRowFocus;
 		const target = emptyStateElement;
 		const frame = requestAnimationFrame(() => {
-			target.focus();
+			if (!isAnotherListing(scope, shownListing()) && !userHasMovedOn(scope, target))
+				target.focus();
 			pendingRowFocus = null;
 		});
 		return () => cancelAnimationFrame(frame);
@@ -1096,6 +1128,8 @@
 		action: (memberIds: string[], ctx: ConversationBulkContext) => Promise<boolean>
 	): Promise<void> {
 		if (rowActionBusy || bulkAction || $conversationsState.status !== 'ready') return;
+		// Deleted from the open message, and here only until the reload ends.
+		if (isLeaving($conversationsState, rowMessage(row).stableId)) return;
 		/*
 		 * Nor before the previous action's list has settled. Until its expanded
 		 * threads are fetched again they show the messages from before it, a
@@ -1962,6 +1996,7 @@
 									cell={grid.cell(rowIndex, COL_ACTIONS)}
 									currentFolderRef={currentFolderName}
 									actions={rowActions(row)}
+									leaving={isLeaving($conversationsState, message.stableId)}
 									seen={rowSeen(row)}
 									triggerLabel={isConversation
 										? isThread(row.conversation)

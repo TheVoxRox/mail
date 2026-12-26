@@ -8,6 +8,7 @@ import { get, writable } from 'svelte/store';
 import { getMessageContent, getMessageDetail } from '#lib/api/mailRead.js';
 import { ApiError } from '#lib/api/client.js';
 import { toError } from '#lib/api/errors.js';
+import type { FocusRestoreScope } from '#lib/mail/focusOrigin.js';
 import { reloadCurrentPage } from '#lib/stores/messages.js';
 import type { MailContentResponse, MailDetailResponse } from '#lib/types.js';
 
@@ -48,10 +49,13 @@ export const selectedMessage = writable<SelectedMessage | null>(null);
  * the page that was emptied, says which of its rows is next to the one that
  * went (`rowAfterEmptiedPage`).
  */
-export type ListFocusRestore =
+export type ListFocusTarget =
 	| { kind: 'row'; stableId: string }
 	| { kind: 'conversation'; threadId: string; fallbackStableId: string | null; fromPage: number }
 	| { kind: 'emptied'; fromPage: number };
+
+/** A request without a scope is honoured wherever the user is. */
+export type ListFocusRestore = ListFocusTarget & { scope?: FocusRestoreScope };
 
 export const listFocusRestore = writable<ListFocusRestore | null>(null);
 
@@ -75,22 +79,23 @@ export function clearSelection(): void {
 	selectedMessage.set(null);
 }
 
-export function requestListFocusRestore(stableId: string): void {
-	listFocusRestore.set({ kind: 'row', stableId });
+export function requestListFocusRestore(stableId: string, scope?: FocusRestoreScope): void {
+	listFocusRestore.set({ kind: 'row', stableId, scope });
 }
 
 /** The grouped list's restore request — see {@link ListFocusRestore}. */
 export function requestConversationFocusRestore(
 	threadId: string,
 	fallbackStableId: string | null,
-	fromPage: number
+	fromPage: number,
+	scope?: FocusRestoreScope
 ): void {
-	listFocusRestore.set({ kind: 'conversation', threadId, fallbackStableId, fromPage });
+	listFocusRestore.set({ kind: 'conversation', threadId, fallbackStableId, fromPage, scope });
 }
 
 /** The mutation removed the last row of the page `fromPage` — see {@link ListFocusRestore}. */
-export function requestEmptyListFocus(fromPage = 0): void {
-	listFocusRestore.set({ kind: 'emptied', fromPage });
+export function requestEmptyListFocus(fromPage = 0, scope?: FocusRestoreScope): void {
+	listFocusRestore.set({ kind: 'emptied', fromPage, scope });
 }
 
 export function clearListFocusRestore(): void {
