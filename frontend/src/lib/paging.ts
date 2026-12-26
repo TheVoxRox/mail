@@ -31,6 +31,18 @@ export function clampPageTarget(
 }
 
 /**
+ * The row focus goes to when the last row of page `from` went and the list then
+ * loaded `shown`: the last one when it had to step back, since that row stood
+ * just before the one that went, otherwise the first, which followed it.
+ */
+export function rowAfterEmptiedPage(
+	shown: { content: readonly unknown[]; page: number },
+	from: number
+): number {
+	return shown.page < from ? Math.max(0, shown.content.length - 1) : 0;
+}
+
+/**
  * The page to load in place of `shown` when `shown` lies past the end of the
  * list: the last page that still exists. Null when `shown` is fine as it came —
  * it has rows, or the whole list is empty and page 0 is where that is said.

@@ -117,6 +117,22 @@ describe('openAdjacentMessage in the flat list', () => {
 		expect(goto).not.toHaveBeenCalled();
 	});
 
+	it('says there is nothing further when the next page is gone, and does not start this one over', async () => {
+		const page = { content: [message('a'), message('b')], first: true, last: false };
+		const context = { accountId: 1, folderName: 'INBOX', page: 0, size: 2 };
+		flat.set({ status: 'ready', context, page });
+		// The store answers a page past the end with the last one there is.
+		loadPage.mockImplementationOnce(() => {
+			flat.set({ status: 'ready', context, page: { ...page, last: true } });
+			return Promise.resolve();
+		});
+		open('b');
+		await openAdjacentMessage('next');
+
+		expect(toastKeys()).toEqual(['detail.adjacent.noNext']);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
 	it('drops a press while the one before it is being answered', async () => {
 		open('a');
 		await Promise.all([openAdjacentMessage('next'), openAdjacentMessage('next')]);

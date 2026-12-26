@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { folders } from '#lib/stores/folders.js';
-	import { messagesState } from '#lib/stores/messages.js';
+	import { selectedMessage } from '#lib/stores/selectedMessage.js';
 	import { moveMessages } from '#lib/mail/mailbox.js';
 	import { moveTargetsFor } from '#lib/mail/moveTargets.js';
 	import { toErrorMessage } from '#lib/api/errors.js';
@@ -25,24 +25,33 @@
 	let menuOpen = $state(false);
 
 	/*
+	 * The message's own folder, not the one a list shows: it is opened from the
+	 * grouped view, where a conversation spans folders, and from search results.
+	 */
+	const currentFolderRef = $derived(
+		$selectedMessage?.stableId === stableId ? ($selectedMessage?.detail?.folderName ?? null) : null
+	);
+
+	/*
 	 * A move in flight makes the trigger aria-disabled, not disabled (#1055):
 	 * the menu hands the focus back to the trigger as it closes on the chosen
 	 * folder, and a trigger that then turned disabled dropped it to <body>,
 	 * where a failed move left it. The menu refuses to open meanwhile, which
 	 * aria-disabled alone would not do. No target and no message are lasting
-	 * states and stay disabled, as on the bulk bar.
+	 * states and stay disabled, as on the bulk bar. The moment before the
+	 * message's detail says which folder it is in is aria-disabled too: Ctrl+.
+	 * changes the message with focus on this trigger.
 	 */
+	const waiting = $derived(moving || currentFolderRef === null);
+
 	function setMenuOpen(open: boolean): void {
-		menuOpen = open && !moving;
+		menuOpen = open && !waiting;
 	}
 
-	const currentFolderName = $derived(
-		$messagesState.status === 'idle' ? '' : $messagesState.context.folderName
-	);
-	const moveTargets = $derived(moveTargetsFor($folders, currentFolderName));
+	const moveTargets = $derived(moveTargetsFor($folders, currentFolderRef ?? ''));
 
 	async function handleMoveTo(folderRef: string) {
-		if (!stableId || moving) return;
+		if (!stableId || waiting) return;
 		moving = true;
 		moveError = null;
 		try {
@@ -68,7 +77,7 @@
 					{...props}
 					class={cn(buttonVariants({ variant: 'outline', size }), 'data-[state=open]:bg-muted')}
 					title={$_('toolbar.move')}
-					aria-disabled={moving && stableId && moveTargets.length > 0 ? 'true' : undefined}
+					aria-disabled={waiting && stableId && moveTargets.length > 0 ? 'true' : undefined}
 					aria-busy={moving ? 'true' : undefined}
 				>
 					<Icon name="folder" />

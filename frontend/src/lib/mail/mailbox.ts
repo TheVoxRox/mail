@@ -163,7 +163,8 @@ function wasUnread(stableId: string): boolean {
  * Where focus goes once `stableId` leaves the list. `null` means the row is
  * not on the page the list is showing (the action came from search results, or
  * from another page), so this list has no say; `emptied` means it was the last
- * row and only the empty state is left to receive focus.
+ * row of the page, so focus goes to the page that takes its place, or to the
+ * empty state.
  *
  * Both listings answer, because both can be the one the user came from and the
  * one they are dropped back into — and the grouped list, which is never
@@ -177,7 +178,9 @@ function focusTargetAfterRemoving(stableId: string): ListFocusRestore | null {
 		if (index >= 0) {
 			const neighbour =
 				state.page.content[index + 1]?.stableId ?? state.page.content[index - 1]?.stableId ?? null;
-			return neighbour ? { kind: 'row', stableId: neighbour } : { kind: 'emptied' };
+			return neighbour
+				? { kind: 'row', stableId: neighbour }
+				: { kind: 'emptied', fromPage: state.context.page };
 		}
 	}
 	const conversations = get(conversationsState);
@@ -191,12 +194,20 @@ function focusTargetAfterRemoving(stableId: string): ListFocusRestore | null {
 	if (index < 0) return null;
 	const neighbour = rows[index + 1] ?? rows[index - 1] ?? null;
 	const threadId = rows[index].threadId;
+	const fromPage = conversations.context.page;
 	// A thread the backfill has not processed yet is a singleton, so its row
 	// goes with the message and only the neighbour is left to land on.
 	if (threadId === null) {
-		return neighbour ? { kind: 'row', stableId: neighbour.latest.stableId } : { kind: 'emptied' };
+		return neighbour
+			? { kind: 'row', stableId: neighbour.latest.stableId }
+			: { kind: 'emptied', fromPage };
 	}
-	return { kind: 'conversation', threadId, fallbackStableId: neighbour?.latest.stableId ?? null };
+	return {
+		kind: 'conversation',
+		threadId,
+		fallbackStableId: neighbour?.latest.stableId ?? null,
+		fromPage
+	};
 }
 
 /** Applies a target from `focusTargetAfterRemoving`; a null target asks for nothing. */
@@ -204,8 +215,8 @@ function requestFocusTarget(target: ListFocusRestore | null | undefined): void {
 	if (!target) return;
 	if (target.kind === 'row') requestListFocusRestore(target.stableId);
 	else if (target.kind === 'conversation')
-		requestConversationFocusRestore(target.threadId, target.fallbackStableId);
-	else requestEmptyListFocus();
+		requestConversationFocusRestore(target.threadId, target.fallbackStableId, target.fromPage);
+	else requestEmptyListFocus(target.fromPage);
 }
 
 async function ensureMessageDetail(stableId: string) {
@@ -524,8 +535,9 @@ export async function moveMessages(
 ): Promise<BulkResult> {
 	const targetFolder = get(folderList).find((folder) => folder.folderRef === targetFolderName);
 	const targetFolderLabel = targetFolder ? folderLabel(targetFolder, get(_)) : targetFolderName;
+	const single = stableIds.length === 1;
 
-	return executeBulkMessageAction({
+	const result = await executeBulkMessageAction({
 		ids: stableIds,
 		perItem: async (id) => {
 			await moveMessage(id, { folderRef: targetFolderName });
@@ -535,9 +547,21 @@ export async function moveMessages(
 		pruneSelection: stableIds.length > 1,
 		clearDetailIfAffected: true,
 		adjustSourceFolderUnread: true,
-		toastKey: stableIds.length > 1 ? 'messages.bulkMoveDone' : 'toolbar.moveDone',
+		// The text for a single move has no words for a failure, so a refused one
+		// was reported as done. It is told below, as a single delete is.
+		toastKey: single ? undefined : 'messages.bulkMoveDone',
 		toastValues: { folder: targetFolderLabel }
 	});
+	if (single) {
+		if (result.succeeded === 1) {
+			pushToast(get(_)('toolbar.moveDone', { values: { folder: targetFolderLabel } }), {
+				tone: 'success'
+			});
+		} else if (result.failed === 1) {
+			pushErrorToast(result.firstError);
+		}
+	}
+	return result;
 }
 
 /**

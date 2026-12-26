@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampPageTarget, lastPageIfPastEnd } from './paging.js';
+import { clampPageTarget, lastPageIfPastEnd, rowAfterEmptiedPage } from './paging.js';
 
 describe('clampPageTarget', () => {
 	it('resolves a target inside the range', () => {
@@ -79,5 +79,17 @@ describe('lastPageIfPastEnd', () => {
 		// A caller loops until null, so an inconsistent answer must not keep it on
 		// the same index.
 		expect(lastPageIfPastEnd({ content: [], page: 3, totalPages: 9, totalElements: 200 })).toBe(2);
+	});
+});
+
+describe('rowAfterEmptiedPage', () => {
+	const content = [{}, {}, {}];
+
+	it('is the first row when later mail moved up onto the page', () => {
+		expect(rowAfterEmptiedPage({ content, page: 1 }, 1)).toBe(0);
+	});
+
+	it('is the last row when the list stepped back a page', () => {
+		expect(rowAfterEmptiedPage({ content, page: 1 }, 2)).toBe(2);
 	});
 });

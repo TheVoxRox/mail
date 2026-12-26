@@ -103,6 +103,7 @@ vi.mock('#lib/stores/toasts.js', () => ({
 }));
 
 import { archiveMessage, deleteMessages } from './mailbox.js';
+import { pushErrorToast } from '#lib/api/errors.js';
 import { deleteMessage, moveMessage } from '#lib/api/mailAction.js';
 import { folders } from '#lib/stores/folders.js';
 import { searchState } from '#lib/stores/search.js';
@@ -518,7 +519,7 @@ describe('deleteMessages - the listing the grouped view is left with', () => {
 
 		await deleteMessages(['c1']);
 
-		expect(requestConversationFocusRestoreMock).toHaveBeenCalledWith('t-c1', 'c2');
+		expect(requestConversationFocusRestoreMock).toHaveBeenCalledWith('t-c1', 'c2', 0);
 		expect(requestListFocusRestoreMock).not.toHaveBeenCalled();
 	});
 
@@ -571,9 +572,20 @@ describe('archiveMessage - Backspace on the open message', () => {
 		expect(moveMessageMock).toHaveBeenCalledExactlyOnceWith('m1', { folderRef: ARCHIVE_REF });
 		expect(result?.succeeded).toBe(1);
 		expect(pushToastMock).toHaveBeenCalledWith(
-			`toolbar.moveDone ${JSON.stringify({ count: 1, failed: 0, folder: 'Archives' })}`,
+			`toolbar.moveDone ${JSON.stringify({ folder: 'Archives' })}`,
 			{ tone: 'success' }
 		);
+	});
+
+	it('says why a move was refused, not that the message was moved', async () => {
+		const refusal = new Error('refused');
+		moveMessageMock.mockRejectedValueOnce(refusal);
+
+		const result = await archiveMessage('m1');
+
+		expect(result?.failed).toBe(1);
+		expect(pushToastMock).not.toHaveBeenCalled();
+		expect(pushErrorToast).toHaveBeenCalledExactlyOnceWith(refusal);
 	});
 
 	it('says so instead of moving when the account has no Archive folder', async () => {

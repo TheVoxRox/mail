@@ -38,6 +38,7 @@
 		markMessagesSeen,
 		moveMessages
 	} from '#lib/mail/mailbox.js';
+	import { rowAfterEmptiedPage } from '#lib/paging.js';
 	import { messagesPageInfo, olderMailOnServerOnly } from '#lib/mail/pageInfoAnnouncement.js';
 	import { printableSelection, printInProgress, printMessages } from '#lib/mail/printMessages.js';
 	import {
@@ -343,10 +344,10 @@
 		 * The mutation took the last row with it: the grid is gone and the
 		 * empty-state message is the only thing left to receive focus. Without
 		 * this focus falls to <body> — the deletion would be silent and the
-		 * reading cursor would be nowhere.
+		 * reading cursor would be nowhere. A folder with more mail shows another
+		 * page instead, and focus goes to a row of it below.
 		 */
-		if (restore.kind === 'emptied') {
-			if (!emptyStateElement) return;
+		if (restore.kind === 'emptied' && emptyStateElement) {
 			const target = emptyStateElement;
 			const frame = requestAnimationFrame(() => {
 				target.focus();
@@ -362,13 +363,16 @@
 		 * the request is stale — so it is dropped here rather than left to answer
 		 * itself later.
 		 */
-		if (restore.kind !== 'row') {
+		if (restore.kind === 'conversation') {
 			clearListFocusRestore();
 			return;
 		}
 
 		if (!gridElement) return;
-		const idx = $messagesState.page.content.findIndex((m) => m.stableId === restore.stableId);
+		const idx =
+			restore.kind === 'emptied'
+				? rowAfterEmptiedPage($messagesState.page, restore.fromPage)
+				: $messagesState.page.content.findIndex((m) => m.stableId === restore.stableId);
 		if (idx < 0) return;
 
 		const frame = requestAnimationFrame(() => {

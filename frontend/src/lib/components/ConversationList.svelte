@@ -20,6 +20,7 @@
 	import { folderLabelByRef } from '#lib/mail/folderLabel.js';
 	import { draftHref, messageHref } from '#lib/mail/messageHref.js';
 	import { moveTargetsFor } from '#lib/mail/moveTargets.js';
+	import { rowAfterEmptiedPage } from '#lib/paging.js';
 	import { messageStatusLabel } from '#lib/mail/messageStatus.js';
 	import { messagesPageInfo } from '#lib/mail/pageInfoAnnouncement.js';
 	import { noteExpandedMembers } from '#lib/mail/adjacentMessage.js';
@@ -827,7 +828,14 @@
 	 * alone would be ambiguous here. `fallbacks` are tried in order for a row
 	 * that does not come back, and `index` is the last resort.
 	 */
-	type RowFocusAnchor = { preferred: string; fallbacks: string[]; index: number; col: number };
+	type RowFocusAnchor = {
+		preferred: string;
+		fallbacks: string[];
+		index: number;
+		col: number;
+		/** The page the action ran on; see `rowAfterEmptiedPage`. */
+		page: number;
+	};
 	let pendingRowFocus = $state<RowFocusAnchor | null>(null);
 	// The anchor of the row action still running, for `heldFocus`: the restore
 	// above is asked for only once the action is done, and the re-render that
@@ -841,6 +849,11 @@
 	 */
 	function settledPage(): boolean {
 		return $conversationsState.status === 'ready' && !$conversationsState.refreshing;
+	}
+
+	/** The index of the page on screen. */
+	function shownPage(): number {
+		return $conversationsState.status === 'ready' ? $conversationsState.page.page : 0;
 	}
 
 	function rowThreadId(row: VisibleRow): string | null {
@@ -883,7 +896,13 @@
 		for (const neighbour of [after.find(outsideThread), before.find(outsideThread)]) {
 			if (neighbour) fallbacks.push(rowKey(neighbour));
 		}
-		return { preferred: key, fallbacks, index: Math.max(0, index), col: grid.col };
+		return {
+			preferred: key,
+			fallbacks,
+			index: Math.max(0, index),
+			col: grid.col,
+			page: shownPage()
+		};
 	}
 
 	$effect(() => {
@@ -937,7 +956,10 @@
 			index = rows.findIndex((row) => rowKey(row) === fallback);
 			if (index >= 0) break;
 		}
-		if (index < 0) index = Math.min(anchor.index, rows.length - 1);
+		if (index < 0) {
+			// Back on the page before, the row next to the lost one is the last.
+			index = shownPage() < anchor.page ? rows.length - 1 : Math.min(anchor.index, rows.length - 1);
+		}
 		return { index, col: readingAnchorCol(rows[index].kind) };
 	}
 
@@ -1002,13 +1024,18 @@
 					? row.conversation.latest.stableId === stableId
 					: row.message.stableId === stableId
 			);
-		if (restore.kind === 'emptied') return -1;
+		// Every row went, so none of these is one the request could name.
+		const ofNextPage = (fromPage: number) =>
+			rowAfterEmptiedPage({ content: rows, page: shownPage() }, fromPage);
+		if (restore.kind === 'emptied') return ofNextPage(restore.fromPage);
 		if (restore.kind === 'row') return rowOf(restore.stableId);
 		const own = rows.findIndex(
 			(row) => row.kind === 'conversation' && row.conversation.threadId === restore.threadId
 		);
 		if (own >= 0) return own;
-		return restore.fallbackStableId === null ? -1 : rowOf(restore.fallbackStableId);
+		return restore.fallbackStableId === null
+			? ofNextPage(restore.fromPage)
+			: rowOf(restore.fallbackStableId);
 	}
 
 	/*

@@ -42,13 +42,16 @@ export const selectedMessage = writable<SelectedMessage | null>(null);
  * its messages is still in the folder, and then it is the row the user was
  * reading, but which message represents it has changed, so it is named by
  * thread and carries a neighbouring row for when it does not survive.
- * `emptied` says the list has no rows left, so the empty-state message is the
- * only place focus can go — without it focus would fall to `<body>`.
+ * `emptied` says the page has no rows left. In a folder with no more mail the
+ * empty-state message is then the only place focus can go — without it focus
+ * would fall to `<body>`. Otherwise another page takes its place, and `fromPage`,
+ * the page that was emptied, says which of its rows is next to the one that
+ * went (`rowAfterEmptiedPage`).
  */
 export type ListFocusRestore =
 	| { kind: 'row'; stableId: string }
-	| { kind: 'conversation'; threadId: string; fallbackStableId: string | null }
-	| { kind: 'emptied' };
+	| { kind: 'conversation'; threadId: string; fallbackStableId: string | null; fromPage: number }
+	| { kind: 'emptied'; fromPage: number };
 
 export const listFocusRestore = writable<ListFocusRestore | null>(null);
 
@@ -79,14 +82,15 @@ export function requestListFocusRestore(stableId: string): void {
 /** The grouped list's restore request — see {@link ListFocusRestore}. */
 export function requestConversationFocusRestore(
 	threadId: string,
-	fallbackStableId: string | null
+	fallbackStableId: string | null,
+	fromPage: number
 ): void {
-	listFocusRestore.set({ kind: 'conversation', threadId, fallbackStableId });
+	listFocusRestore.set({ kind: 'conversation', threadId, fallbackStableId, fromPage });
 }
 
-/** The mutation removed the last row — focus belongs on the empty state. */
-export function requestEmptyListFocus(): void {
-	listFocusRestore.set({ kind: 'emptied' });
+/** The mutation removed the last row of the page `fromPage` — see {@link ListFocusRestore}. */
+export function requestEmptyListFocus(fromPage = 0): void {
+	listFocusRestore.set({ kind: 'emptied', fromPage });
 }
 
 export function clearListFocusRestore(): void {

@@ -3,6 +3,7 @@
  * state built on `createPagedListStore`; local mutations for optimistic
  * content changes.
  */
+import { get } from 'svelte/store';
 import { listMessages } from '#lib/api/mailRead.js';
 import { getClientConfigSnapshot } from '#lib/stores/clientConfig.js';
 import { createPagedListStore, type PagedListState } from './createPagedListStore.js';
@@ -17,8 +18,9 @@ interface MessagesContext {
 
 export type MessagesState = PagedListState<MessagesContext, MailSummaryResponse>;
 
-const store = createPagedListStore<MessagesContext, MailSummaryResponse>((ctx) =>
-	listMessages(ctx.accountId, ctx.folderName, { page: ctx.page, size: ctx.size })
+const store = createPagedListStore<MessagesContext, MailSummaryResponse>(
+	(ctx) => listMessages(ctx.accountId, ctx.folderName, { page: ctx.page, size: ctx.size }),
+	{ atPage: (ctx, page) => ({ ...ctx, page }) }
 );
 
 export const messagesState = store.state;
@@ -65,8 +67,25 @@ export function markSeenLocally(stableId: string, seen: boolean): void {
 	patchMessageLocally(stableId, { seen });
 }
 
-/** Removes a message from the current list (use after DELETE). */
+/**
+ * Removes a message from the current list (use after DELETE).
+ *
+ * The last row of a page is not taken away while the folder holds more: the
+ * list would say the folder is empty and draw no pager to leave by. The page is
+ * loaded again instead, and the row stays until the new one arrives, as every
+ * row does through a reload.
+ */
 export function removeMessageLocally(stableId: string): void {
+	const shown = get(store.state);
+	if (
+		shown.status === 'ready' &&
+		shown.page.totalElements > 1 &&
+		shown.page.content.length === 1 &&
+		shown.page.content[0].stableId === stableId
+	) {
+		void store.reload();
+		return;
+	}
 	store.mutateReadyPage((page) => {
 		const content = page.content.filter((m) => m.stableId !== stableId);
 		if (content.length === page.content.length) return page;

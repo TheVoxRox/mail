@@ -126,7 +126,10 @@ async function step(direction: AdjacentDirection): Promise<void> {
 			pushErrorToast(state.error);
 			return;
 		}
-		target = currentRun()?.messages.at(forward ? 0 : -1);
+		// The next page can be gone since this one was loaded; the list then shows
+		// the last page there is, which is this one or one before it.
+		if (forward && state.status === 'ready' && state.context.page <= page) target = undefined;
+		else target = currentRun()?.messages.at(forward ? 0 : -1);
 	}
 	if (!target) {
 		pushToast(get(_)(forward ? 'detail.adjacent.noNext' : 'detail.adjacent.noPrevious'), {
