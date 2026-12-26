@@ -144,32 +144,98 @@ export function isMailHtml(content: string): boolean {
 	return /<\w+[\s\S]*?>/.test(content);
 }
 
+/** The elements that start a line and end one, of those the backend's sanitizer keeps. */
+const BLOCK_TAGS = new Set(
+	'blockquote caption dd div dl dt h1 h2 h3 h4 h5 h6 li ol pre table tr ul'.split(' ')
+);
+
 /**
  * Flattens display HTML (as returned by the content endpoint, wrapped in the
- * backend's `mail-content-wrapper`) into plain text for the plain-text compose
- * editor. Mirrors the backend `MailDraftService.htmlToPlainText` used for
- * reply/forward: block elements and <br> become line breaks; entities are
- * decoded via textContent.
+ * backend's `mail-content-wrapper`) into plain text, for a draft opened in the
+ * compose editor and for the plain-text view. The lines are the ones a browser
+ * shows: a block starts a line and ends one, <br> ends one, a paragraph has an
+ * empty line around it, the cells of a row stand apart by a blank, and white
+ * space of the source is one blank, except in <pre>. The backend lays its HTML
+ * out with line breaks of its own, so counting those as lines set the lines of
+ * the message apart by empty ones (content rendering audit F11).
+ *
+ * The rules are those of the backend's `HtmlPlainText`, which quotes a message
+ * in a reply; the vectors in
+ * `backend/src/test/resources/text/html-to-text-vectors.json` run on both.
  */
 export function mailHtmlToPlainText(html: string): string {
 	if (!html) return '';
 	if (typeof DOMParser === 'undefined') return html;
 
 	const doc = new DOMParser().parseFromString(html, 'text/html');
-	// Drop non-visible elements first — textContent would otherwise leak their
-	// source (e.g. a <script> body) into the flattened plain text.
+	// Drop non-visible elements first — their source (e.g. a <script> body) would
+	// otherwise leak into the flattened plain text.
 	doc.querySelectorAll('script, style').forEach((node) => node.remove());
-	doc.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
-	doc.querySelectorAll('p').forEach((p) => p.prepend('\n\n'));
-	doc
-		.querySelectorAll('div, tr, li, h1, h2, h3, h4, h5, h6, blockquote')
-		.forEach((el) => el.append('\n'));
 
-	const text = doc.body.textContent ?? '';
-	return text
-		.replace(/[ \t]+\n/g, '\n')
-		.replace(/\n{3,}/g, '\n\n')
-		.trim();
+	const chunks: string[] = [];
+	// How many line breaks the text ends with; its beginning is a line start too.
+	let breaks = 2;
+	// White space was read and not written yet: it counts only inside a line.
+	let blank = false;
+	const append = (source: string) => {
+		if (source === '') return;
+		if (blank && breaks === 0) chunks.push(' ');
+		blank = false;
+		chunks.push(source);
+		let end = source.length;
+		while (end > 0 && source[end - 1] === '\n') end--;
+		breaks = source.length - end + (end === 0 ? breaks : 0);
+	};
+	const newLine = () => {
+		blank = false;
+		append('\n');
+	};
+	const startLine = () => {
+		blank = false;
+		if (breaks === 0) newLine();
+	};
+	const emptyLine = () => {
+		startLine();
+		if (breaks === 1) newLine();
+	};
+	const walk = (parent: Node, preformatted: boolean) => {
+		for (const node of parent.childNodes) {
+			if (node.nodeType === Node.TEXT_NODE) {
+				const source = node.nodeValue ?? '';
+				if (preformatted) {
+					append(source);
+					continue;
+				}
+				// Not \s: a no-break space is a character of the text.
+				source.split(/[ \t\n\r\f]+/).forEach((word, index) => {
+					if (index > 0) blank = true;
+					append(word);
+				});
+				continue;
+			}
+			if (!(node instanceof Element)) continue;
+			const tag = node.tagName.toLowerCase();
+			if (tag === 'br') {
+				newLine();
+				continue;
+			}
+			const breakLine = tag === 'p' ? emptyLine : BLOCK_TAGS.has(tag) ? startLine : undefined;
+			if (tag === 'td' || tag === 'th') blank = true;
+			breakLine?.();
+			walk(node, preformatted || tag === 'pre');
+			breakLine?.();
+		}
+	};
+	walk(doc.body, false);
+
+	return (
+		chunks
+			.join('')
+			// Tried only where a run of blanks begins, so a long run takes linear time.
+			.replace(/(?<![ \t])[ \t]*\r?\n/g, '\n')
+			.replace(/\n{3,}/g, '\n\n')
+			.trim()
+	);
 }
 
 export function sanitizeMailHtml(html: string, origin?: string): string {

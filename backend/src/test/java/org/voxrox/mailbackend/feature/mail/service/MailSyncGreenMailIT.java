@@ -44,6 +44,7 @@ import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
 import org.voxrox.mailbackend.feature.account.service.AccountService;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.event.MailSyncCompletedEvent;
+import org.voxrox.mailbackend.feature.mail.repository.MessageReplyToRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 
 import com.icegreen.greenmail.junit5.GreenMailExtension;
@@ -126,6 +127,8 @@ class MailSyncGreenMailIT {
     private AccountRepository accountRepository;
     @Autowired
     private MessageRepository messageRepository;
+    @Autowired
+    private MessageReplyToRepository replyToRepository;
     @Autowired
     private MailSyncService mailSyncService;
     @Autowired
@@ -329,6 +332,52 @@ class MailSyncGreenMailIT {
         MessageEntity ordinary = storedByMessageId("<ordinary@greenmail.local>");
         assertThat(ordinary.isHasAttachments()).isTrue();
         assertThat(accountRepository.findById(account.getId()).orElseThrow().getLastError()).isNull();
+    }
+
+    /**
+     * Angus checks every address of an envelope, and one it refused failed the
+     * whole envelope: the message was left out of the folder, and nothing but the
+     * log said so.
+     */
+    @Test
+    @DisplayName("A message with a malformed address is listed, with the address as it came")
+    void aMessageWithAMalformedAddressIsListed() throws Exception {
+        String folderName = "Malformed";
+        String good = "Reply-To: desk@example.com";
+        withFolder(folderName, folder -> {
+            folder.create(Folder.HOLDS_MESSAGES);
+            folder.open(Folder.READ_WRITE);
+            try {
+                folder.appendMessages(new Message[]{message("host", "From: Shop <news@my_shop.example.com>", good),
+                        message("nodomain", "From: sender@example.com", "Reply-To: broken@, desk@example.com"),
+                        message("dots", "From: sender@example.com", "Cc: Jan <jan@example..com>, eva@example.com"),
+                        message("fine", "From: sender@example.com", good)});
+            } finally {
+                folder.close(false);
+            }
+        });
+
+        assertThat(mailSyncService.performFullSyncCycle(account, folderName)).isTrue();
+
+        assertThat(messageRepository.countByAccountIdAndFolderName(account.getId(), folderName)).isEqualTo(4);
+        MessageEntity host = storedByMessageId("<host@greenmail.local>");
+        assertThat(host.getSender()).isEqualTo("Shop <news@my_shop.example.com>");
+        assertThat(host.getSubject()).isEqualTo("Subject of host");
+        assertThat(storedByMessageId("<dots@greenmail.local>").getRecipientsCc())
+                .isEqualTo("Jan <jan@example..com>, eva@example.com");
+        // A reply uses only an address the compose form accepts.
+        for (String id : List.of("host", "nodomain", "fine")) {
+            assertThat(replyToRepository.addressesOf(storedByMessageId("<" + id + "@greenmail.local>").getId())).as(id)
+                    .isEqualTo("desk@example.com");
+        }
+    }
+
+    private static MimeMessage message(String id, String... headers) throws Exception {
+        String raw = String.join("\r\n", headers) + "\r\nTo: " + EMAIL + "\r\nSubject: Subject of " + id
+                + "\r\nMessage-ID: <" + id + "@greenmail.local>\r\nMIME-Version: 1.0\r\n"
+                + "Content-Type: text/plain; charset=UTF-8\r\n\r\nHello\r\n";
+        return new MimeMessage(Session.getInstance(new Properties()),
+                new ByteArrayInputStream(raw.getBytes(StandardCharsets.US_ASCII)));
     }
 
     private MessageEntity storedByMessageId(String messageId) {

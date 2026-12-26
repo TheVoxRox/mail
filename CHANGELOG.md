@@ -66,10 +66,17 @@ Entries before 2026-09-17 predate that split and are left as written.
   (content rendering audit 2.30, F10) (#1221).
 - A message that is nothing but another message, sent as an `.eml` file, saves as that file. The
   download gave only the text inside it, without the headers and the files it carried (#1221).
-- The original quoted in a reply or a forward no longer breaks a line at a backslash followed by
-  an n, as in `C:\new`, and the lines of preformatted text no longer run together. Lines
-  written as separate blocks, as many mail programs write them, now have an empty line between
-  them, which is not wanted and is open (content rendering audit 2.33, F11) (#1222).
+- The original quoted in a reply or a forward has the lines it is shown with. Where a message ends
+  its lines with a line break, each had an empty line of the app's own after it; the cells of a
+  table came one to a line, and a line could start with a blank that is not in the message. The
+  lines of preformatted text no longer run together, and a backslash followed by an n in the
+  original, as in `C:\new`, no longer breaks the line (content rendering audit 2.34, F11) (#1222,
+  #1227).
+- A message with a malformed address is in the list. One address that the mail library refuses, in
+  the sender, the recipients or `Reply-To`, was enough for the whole message to be missing from its
+  folder, and only the log said so: a domain with an underscore or two dots, or nothing after the @.
+  It is shown with the address as it came. The messages that every version so far has left out come
+  with a later synchronization, as far back as the app keeps mail (IMAP/SMTP audit 2.58) (#1227).
 - A reply goes where the message asks for it. The app always answered the sender and ignored the
   `Reply-To` header, so an answer to a web form, a helpdesk or a mailing list went to the wrong
   address, often one nobody reads. The field "Komu" shows where the reply goes, and
@@ -104,6 +111,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   conversation list does the same (#1223).
 - "Přesunout" on an open message offers the right folders. In the conversation list and in search
   results it could offer the folder the message was already in and hide another one (#1223).
+- A message shown as plain text has the lines it has when shown as HTML. It had an empty line between
+  any two lines that the message writes as separate blocks, and one with a very long run of blanks
+  could stop the window for a minute (content rendering audit 2.34) (#1227).
 - The header of a message says when a reply will not go to the sender. After "Od:" comes
   "Odpověď na:" with the address the message asks for. The sender chooses that address, so a
   forged message can use it to draw a reply elsewhere, and writing a reply starts in the text, past
