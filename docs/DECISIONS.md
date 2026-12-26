@@ -778,7 +778,9 @@ work for something they did themselves.
   has just downloaded, one message per move, and deletes the note it met. The
   note of a move that has ended goes with the first sync after it, met or not: a
   move and a sync hold the same lane, so a sync that starts later has seen the
-  message if there was one. A note therefore cannot silence later mail. It is
+  message if there was one. It can stay longer when the server refused the move,
+  or when the folder was renumbered or is gone (IMAP/SMTP audit §5), but all it
+  can ever take out of the count is one message with the same Message-ID. It is
   kept in the database because the sync can come after a restart of the app.
 - **Why not the UID from `COPYUID`,** which would be exact. A server does not
   have to send it, and the answer is lost with the connection, while the message
