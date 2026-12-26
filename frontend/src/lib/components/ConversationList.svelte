@@ -678,6 +678,17 @@
 	}
 
 	/**
+	 * The bar's Clear button goes with the selection, and focus would go with it to
+	 * `<body>`. It moves back to the row the user left the list from first, on its
+	 * reading anchor: the checkbox there would only say what was just cleared.
+	 */
+	function clearSelection(): void {
+		const row = visibleRows[grid.row];
+		if (row) grid.focusNow(grid.row, readingAnchorCol(row.kind));
+		selection.clear();
+	}
+
+	/**
 	 * What a resolution reads from this view: the folder in view and a fresh
 	 * load of a thread through the member cache. The rules themselves — folder
 	 * scope, a fresh thread, all or nothing — are in mail/conversationResolve.ts.
@@ -1548,7 +1559,7 @@
 				error={bulkError}
 				{emptyAction}
 				onSelectAll={handleSelectAll}
-				onClear={() => selection.clear()}
+				onClear={clearSelection}
 				onDelete={handleBulkDelete}
 				onMarkSeen={handleBulkMarkSeen}
 				onMoveTo={handleBulkMoveTo}
