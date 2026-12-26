@@ -2115,6 +2115,52 @@ class MailSyncServiceTest {
         }
 
         @Test
+        @DisplayName("Nor when an attempt that met it was abandoned for a blip")
+        void anAbandonedAttemptDoesNotCountWhatTheUserMovedHere() throws Exception {
+            stubPassThatFailsAfterItsDownload(new MessagingException("failed to create new store connection"));
+
+            assertThat(newMessagesOfAManualPass()).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("Nor when the cycle that met it failed")
+        void aFailedCycleDoesNotCountWhatTheUserMovedHere() throws Exception {
+            stubPassThatFailsAfterItsDownload(new IllegalStateException("cleanup failed"));
+
+            assertThat(newMessagesOfAManualPass()).isEqualTo(2);
+        }
+
+        /**
+         * Three messages come down into the inbox, one of them moved there by the user,
+         * and what follows the download fails once.
+         */
+        private void stubPassThatFailsAfterItsDownload(Exception failure) throws Exception {
+            FolderSyncStateEntity inbox = state("INBOX", FolderRole.INBOX, MIRRORED_UP_TO);
+            when(lockManager.tryLock(ACCOUNT_ID, true)).thenReturn(true);
+            when(lockManager.unlock(ACCOUNT_ID)).thenReturn(true);
+            when(imapFolderService.getFolders(ACCOUNT_ID))
+                    .thenReturn(List.of(new FolderResponse("INBOX", "INBOX", 0, FolderRole.INBOX, null)));
+            stubExecuteInFolderRunCallback(mock(Folder.class));
+            stubTransactionTemplateExecuteRunCallback();
+            when(syncStateService.getOrCreateState(ACCOUNT_ID, "INBOX", FolderRole.INBOX)).thenReturn(inbox);
+            when(flagSyncService.handleUidValidity(any())).thenReturn(true);
+            when(messageDownloader.syncNewMessages(any())).thenReturn(3).thenReturn(0);
+            when(expectedArrivals.countDownloaded(ACCOUNT_ID, "INBOX", MIRRORED_UP_TO)).thenReturn(1).thenReturn(0);
+            when(flagSyncService.cleanupDeletedInWindow(any())).thenThrow(failure).thenReturn(List.of());
+        }
+
+        private int newMessagesOfAManualPass() {
+            service.syncAllFolders(account, SyncTrigger.MANUAL);
+
+            ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+            verify(eventPublisher, org.mockito.Mockito.atLeastOnce()).publishEvent(events.capture());
+            return events.getAllValues().stream().filter(MailSyncCycleCompletedEvent.class::isInstance)
+                    .map(MailSyncCycleCompletedEvent.class::cast).findFirst()
+                    .orElseThrow(() -> new AssertionError("No MailSyncCycleCompletedEvent was published"))
+                    .newMessagesCount();
+        }
+
+        @Test
         @DisplayName("Newsletters deliver new mail as the inbox does")
         void forwardDownloadIntoNewslettersHasArrived() throws Exception {
             MailSyncCompletedEvent event = runCycle(state("newsletters", FolderRole.NEWSLETTERS, MIRRORED_UP_TO),

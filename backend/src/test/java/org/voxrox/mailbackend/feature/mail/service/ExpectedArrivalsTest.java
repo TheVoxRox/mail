@@ -17,6 +17,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.voxrox.mailbackend.feature.mail.entity.ExpectedArrivalEntity;
 import org.voxrox.mailbackend.feature.mail.repository.ExpectedArrivalRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
@@ -75,6 +76,17 @@ class ExpectedArrivalsTest {
     }
 
     @Test
+    @DisplayName("One message meets one note: the second move of its Message-ID, which waits, keeps its own")
+    void oneMessageMeetsOneNote() {
+        expected(move(1L, A), move(2L, A));
+        downloaded(List.of(A), A);
+        when(repository.findStillWaiting(ACCOUNT_ID, INBOX)).thenReturn(List.of(2L));
+
+        assertThat(count()).isOne();
+        verify(repository).deleteMoves(List.of(1L));
+    }
+
+    @Test
     @DisplayName("The note of a move that has ended goes although its message was not met, so it silences nothing later")
     void theNoteOfAnEndedMoveGoes() {
         expected(move(1L, A));
@@ -120,6 +132,22 @@ class ExpectedArrivalsTest {
     @DisplayName("A database that cannot be read does not fail the sync: the messages count as arrived")
     void aFailureCountsNothing() {
         when(repository.findOfFolder(ACCOUNT_ID, INBOX)).thenThrow(new CannotAcquireLockException("busy"));
+
+        assertThat(count()).isZero();
+    }
+
+    /*
+     * No connection free for the delete's transaction is a TransactionException,
+     * which is no DataAccessException. It used to end the folder's cycle, and the
+     * mail it had downloaded was never announced.
+     */
+    @Test
+    @DisplayName("Nor does a delete of the notes that finds no free connection")
+    void aDeleteWithoutAConnectionCountsNothing() {
+        expected(move(1L, A));
+        downloaded(List.of(A), A);
+        when(repository.deleteMoves(List.of(1L)))
+                .thenThrow(new CannotCreateTransactionException("Connection is not available, request timed out"));
 
         assertThat(count()).isZero();
     }

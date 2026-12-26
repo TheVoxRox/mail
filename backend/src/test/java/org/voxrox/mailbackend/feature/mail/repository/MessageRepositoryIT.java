@@ -33,6 +33,7 @@ import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
 import org.voxrox.mailbackend.feature.mail.dto.MailSummaryResponse;
 import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
 import org.voxrox.mailbackend.feature.mail.entity.AttachmentEntity;
+import org.voxrox.mailbackend.feature.mail.entity.ExpectedArrivalEntity;
 import org.voxrox.mailbackend.feature.mail.entity.FolderSyncStateEntity;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.entity.PendingFlagWriteEntity;
@@ -916,6 +917,53 @@ class MessageRepositoryIT {
 
         assertThat(expectedArrivals.deleteMoves(List.of(moveId))).isOne();
         assertThat(expectedArrivals.findOfFolder(account.getId(), "Inbox")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("The move noted is the one of the message's own UIDVALIDITY, not an earlier one of the same UID")
+    void theMoveOfAnotherUidValidityIsNotNoted() {
+        AccountEntity account = newAccount("expected-validity@example.com");
+        syncStates.saveAndFlush(new FolderSyncStateEntity(account, "Inbox", FolderRole.INBOX));
+        Set<String> roles = Set.of("INBOX", "NEWSLETTERS");
+        MessageEntity earlier = newMessage(account, 7L, "<ev1@example.com>", null, "T-ev1", "<ev1@example.com>");
+        recordAndDelete(earlier, "Inbox");
+        MessageEntity current = newMessage(account, 7L, "<ev2@example.com>", null, "T-ev2", "<ev2@example.com>");
+        current.setUidValidity(2L);
+        messageRepository.saveAndFlush(current);
+        pendingMoves.recordMove(current.getStableId(), "Inbox");
+
+        assertThat(expectedArrivals.recordMovedIn(current.getStableId(), roles)).isOne();
+        entityManager.clear();
+
+        Long moveId = pendingMoves.findWaitingOfUid(account.getId(), "INBOX", 7L).stream()
+                .filter(move -> move.getUidValidity() == 2L).findFirst().orElseThrow().getId();
+        assertThat(expectedArrivals.findOfFolder(account.getId(), "Inbox")).singleElement()
+                .extracting(ExpectedArrivalEntity::getMoveId).isEqualTo(moveId);
+    }
+
+    @Test
+    @DisplayName("A folder is asked for its own notes and its own messages, not for another folder's")
+    void notesAndMessagesOfAnotherFolderAreLeftOut() {
+        AccountEntity account = newAccount("expected-folders@example.com");
+        syncStates.saveAndFlush(new FolderSyncStateEntity(account, "Inbox", FolderRole.INBOX));
+        syncStates.saveAndFlush(new FolderSyncStateEntity(account, "News", FolderRole.NEWSLETTERS));
+        Set<String> roles = Set.of("INBOX", "NEWSLETTERS");
+        MessageEntity toInbox = newMessage(account, 7L, "<ef1@example.com>", null, "T-ef1", "<ef1@example.com>");
+        MessageEntity toNews = newMessage(account, 8L, "<ef2@example.com>", null, "T-ef2", "<ef2@example.com>");
+        pendingMoves.recordMove(toInbox.getStableId(), "Inbox");
+        pendingMoves.recordMove(toNews.getStableId(), "News");
+        expectedArrivals.recordMovedIn(toInbox.getStableId(), roles);
+        expectedArrivals.recordMovedIn(toNews.getStableId(), roles);
+        MessageEntity elsewhere = newMessage(account, 9L, "<ef1@example.com>", null, "T-ef1", "<ef1@example.com>");
+        elsewhere.setFolderName("Archive");
+        messageRepository.saveAndFlush(elsewhere);
+        entityManager.clear();
+
+        assertThat(expectedArrivals.findOfFolder(account.getId(), "Inbox"))
+                .extracting(ExpectedArrivalEntity::getMessageId).containsExactly("<ef1@example.com>");
+        assertThat(expectedArrivals.findStillWaiting(account.getId(), "Inbox")).hasSize(1);
+        assertThat(messageRepository.findMessageIdsAbove(account.getId(), "INBOX", 7L, List.of("<ef1@example.com>")))
+                .isEmpty();
     }
 
     @Test

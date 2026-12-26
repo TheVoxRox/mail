@@ -47,5 +47,16 @@
     "",
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
-  ]
+  ],
+  "docs/IMAP_SMTP_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "99f7681140cc423cc45868a801cc805bf8bff1bd"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-26",
+        "note": "A Low item recorded by the pass of 2.49. ExpectedArrivals.countDownloaded catches TransactionException beside DataAccessException, so a sync that finds no free connection for the delete of the notes counts every message as arrived and goes on, as it does when the notes cannot be read. No other class under the path changes, and no IMAP command, download, budget or lane. Every changed line was read, by the session that wrote it. Verdict unchanged (2.50)."
+      }
+    ]
+  }
 }
