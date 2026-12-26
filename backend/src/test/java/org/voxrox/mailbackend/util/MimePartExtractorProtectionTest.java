@@ -2,6 +2,7 @@ package org.voxrox.mailbackend.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.voxrox.mailbackend.util.ExtractedBodies.textOf;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -130,7 +131,7 @@ class MimePartExtractorProtectionTest {
                 .extracting(AttachmentResponse::partPath, AttachmentResponse::fileName)
                 .containsExactly(tuple("1.2", "smlouva.pdf"));
         assertThat(MimePartExtractor.hasAttachments(message)).isTrue();
-        assertThat(MimePartExtractor.extractBody(message).text()).contains("posilame smlouvu");
+        assertThat(textOf(MimePartExtractor.extractBody(message))).contains("posilame smlouvu");
     }
 
     @Test
@@ -150,7 +151,7 @@ class MimePartExtractorProtectionTest {
         assertThat(MimePartExtractor.protectionOf(message)).isEqualTo(MessageProtection.OPENPGP_SIGNED);
         assertThat(MimePartExtractor.extractAttachmentMetadata(message, "")).isEmpty();
         assertThat(MimePartExtractor.hasAttachments(message)).isFalse();
-        assertThat(MimePartExtractor.extractBody(message).text()).contains("Hello.");
+        assertThat(textOf(MimePartExtractor.extractBody(message))).contains("Hello.");
     }
 
     @Test

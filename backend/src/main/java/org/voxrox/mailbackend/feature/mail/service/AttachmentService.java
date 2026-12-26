@@ -211,9 +211,17 @@ public class AttachmentService {
         int index = partIndex(segments[0], fullPath);
         Object content = holdsParts(part) ? part.getContent() : null;
 
-        // An encapsulated message (message/rfc822) is numbered from its own body.
+        // An encapsulated message (message/rfc822) is numbered from its own body. A
+        // message whose whole body is another one has that one as its part 1; its
+        // numbers used to be the inner message's, so "1" of a message sent as a
+        // single .eml gave the text in the file instead of the file.
         if (content instanceof jakarta.mail.Message innerMsg) {
-            return findPartByPath(innerMsg, path, fullPath);
+            if (!(part instanceof jakarta.mail.Message)) {
+                return findPartByPath(innerMsg, path, fullPath);
+            }
+            if (index == 0) {
+                return segments.length == 1 ? part : findPartByPath(innerMsg, segments[1], fullPath);
+            }
         }
 
         if (content instanceof Multipart multipart) {

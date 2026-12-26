@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.voxrox.mailbackend.util.ExtractedBodies.isHtml;
+import static org.voxrox.mailbackend.util.ExtractedBodies.textOf;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.Charset;
@@ -47,7 +49,7 @@ class MimePartExtractorTest {
     @Test
     @DisplayName("extractBody degrades to empty when a 'multipart' body is not a Multipart")
     void extractBodyHandlesMalformedMultipart() throws Exception {
-        assertThat(MimePartExtractor.extractBody(malformedMultipart()).text()).isEmpty();
+        assertThat(textOf(MimePartExtractor.extractBody(malformedMultipart()))).isEmpty();
     }
 
     @Test
@@ -82,7 +84,7 @@ class MimePartExtractorTest {
     void extractBodyReadsPlainText() throws Exception {
         Part part = textPart("text/plain", "text/plain; charset=utf-8", "hello world".getBytes(StandardCharsets.UTF_8));
 
-        assertThat(MimePartExtractor.extractBody(part).text()).isEqualTo("hello world");
+        assertThat(textOf(MimePartExtractor.extractBody(part))).isEqualTo("hello world");
     }
 
     @Test
@@ -91,8 +93,8 @@ class MimePartExtractorTest {
         Part part = textPart("text/plain", "text/plain; charset=utf-8", "a<b and c>d".getBytes(StandardCharsets.UTF_8));
 
         MimePartExtractor.ExtractedBody body = MimePartExtractor.extractBody(part);
-        assertThat(body.isHtml()).isFalse();
-        assertThat(body.text()).isEqualTo("a<b and c>d");
+        assertThat(isHtml(body)).isFalse();
+        assertThat(textOf(body)).isEqualTo("a<b and c>d");
     }
 
     @Test
@@ -101,8 +103,8 @@ class MimePartExtractorTest {
         Part part = textPart("text/html", "text/html; charset=utf-8", "<p>hi</p>".getBytes(StandardCharsets.UTF_8));
 
         MimePartExtractor.ExtractedBody body = MimePartExtractor.extractBody(part);
-        assertThat(body.isHtml()).isTrue();
-        assertThat(body.text()).isEqualTo("<p>hi</p>");
+        assertThat(isHtml(body)).isTrue();
+        assertThat(textOf(body)).isEqualTo("<p>hi</p>");
     }
 
     @Test
@@ -112,7 +114,7 @@ class MimePartExtractorTest {
         Part part = textPart("text/plain", "text/plain; charset=iso-8859-2",
                 czech.getBytes(Charset.forName("ISO-8859-2")));
 
-        assertThat(MimePartExtractor.extractBody(part).text()).isEqualTo(czech);
+        assertThat(textOf(MimePartExtractor.extractBody(part))).isEqualTo(czech);
     }
 
     @Test
@@ -121,7 +123,7 @@ class MimePartExtractorTest {
         Part part = textPart("text/plain", "text/plain; charset=x-no-such-charset",
                 "héllo".getBytes(StandardCharsets.UTF_8));
 
-        assertThat(MimePartExtractor.extractBody(part).text()).isEqualTo("héllo");
+        assertThat(textOf(MimePartExtractor.extractBody(part))).isEqualTo("héllo");
     }
 
     @Test
@@ -133,7 +135,7 @@ class MimePartExtractorTest {
 
         MimePartExtractor.ExtractedBody body = MimePartExtractor.extractBody(part);
         assertThat(body.oversize()).isTrue();
-        assertThat(body.text()).isEmpty();
+        assertThat(textOf(body)).isEmpty();
     }
 
     @Test
@@ -154,8 +156,8 @@ class MimePartExtractorTest {
 
         MimePartExtractor.ExtractedBody body = MimePartExtractor.extractBody(message);
         assertThat(body.oversize()).isFalse();
-        assertThat(body.isHtml()).isFalse();
-        assertThat(body.text()).isEqualTo("plain body");
+        assertThat(isHtml(body)).isFalse();
+        assertThat(textOf(body)).isEqualTo("plain body");
     }
 
     @Test
@@ -176,7 +178,7 @@ class MimePartExtractorTest {
 
         MimePartExtractor.ExtractedBody body = MimePartExtractor.extractBody(message);
         assertThat(body.oversize()).isFalse();
-        assertThat(body.text()).isEqualTo("plain body");
+        assertThat(textOf(body)).isEqualTo("plain body");
     }
 
     @Test
@@ -206,8 +208,8 @@ class MimePartExtractorTest {
         message.saveChanges();
 
         MimePartExtractor.ExtractedBody body = MimePartExtractor.extractBody(message);
-        assertThat(body.isHtml()).isTrue();
-        assertThat(body.text()).contains("<p>rich body</p>");
+        assertThat(isHtml(body)).isTrue();
+        assertThat(textOf(body)).contains("<p>rich body</p>");
     }
 
     @Test
@@ -227,8 +229,8 @@ class MimePartExtractorTest {
         message.saveChanges();
 
         MimePartExtractor.ExtractedBody body = MimePartExtractor.extractBody(message);
-        assertThat(body.isHtml()).isTrue();
-        assertThat(body.text()).contains("<p>html body</p>");
+        assertThat(isHtml(body)).isTrue();
+        assertThat(textOf(body)).contains("<p>html body</p>");
     }
 
     private static MimeMessage relatedMessage(byte[] imageBytes, String imageType, String contentId) throws Exception {

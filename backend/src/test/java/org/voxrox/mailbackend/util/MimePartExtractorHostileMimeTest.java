@@ -1,6 +1,7 @@
 package org.voxrox.mailbackend.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.voxrox.mailbackend.util.ExtractedBodies.textOf;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -145,17 +146,15 @@ class MimePartExtractorHostileMimeTest {
     }
 
     /**
-     * The two attachment walks must agree.
+     * The two answers about attachments must agree.
      *
-     * {@code hasAttachments} and {@code extractAttachmentMetadata} are separate
-     * recursive walks over the same tree, each with its own use of
-     * {@code isAttachment} and its own depth accounting, and the list page uses the
-     * first while the detail page uses the second. Nothing but this test stops them
-     * drifting into a paperclip icon on a message with no listed attachment, or the
-     * reverse.
+     * {@code hasAttachments} and {@code extractAttachmentMetadata} used to be
+     * separate recursive walks over the same tree. The first now asks the second,
+     * and this holds should they ever be parted again: a paperclip on a message
+     * with no listed attachment, or the reverse, is what it stops.
      *
-     * The corpus is raw MIME rather than a hand-built tree because the shape they
-     * walk is jakarta.mail's decision. What is deliberately not asserted is which
+     * The corpus is raw MIME rather than a hand-built tree because the shape it
+     * walks is jakarta.mail's decision. What is deliberately not asserted is which
      * of these inputs the library throws on — four of the thirteen do today, and
      * recording that would pin the parse decisions this file exists not to depend
      * on. Throwing is inside the contract: all four entry points declare
@@ -175,8 +174,8 @@ class MimePartExtractorHostileMimeTest {
      */
     @ParameterizedTest(name = "{0}")
     @MethodSource("hostileMessages")
-    @DisplayName("the two attachment walks agree on hostile MIME")
-    void attachmentWalksAgree(String name, String raw) throws Exception {
+    @DisplayName("the two answers about attachments agree on hostile MIME")
+    void attachmentAnswersAgree(String name, String raw) throws Exception {
         MimeMessage message = parse(raw);
 
         Boolean flag = quietly(() -> MimePartExtractor.hasAttachments(message));
@@ -208,13 +207,13 @@ class MimePartExtractorHostileMimeTest {
         @Test
         @DisplayName("nesting past MAX_DEPTH does not reach the marker at the bottom")
         void depthBoundStopsTheWalk() throws Exception {
-            assertThat(MimePartExtractor.extractBody(parse(nested(25))).text()).doesNotContain("DEEPMARKER");
+            assertThat(textOf(MimePartExtractor.extractBody(parse(nested(25))))).doesNotContain("DEEPMARKER");
         }
 
         @Test
         @DisplayName("nesting within MAX_DEPTH still reaches the marker")
         void withinTheBoundTheWalkCompletes() throws Exception {
-            assertThat(MimePartExtractor.extractBody(parse(nested(5))).text()).contains("DEEPMARKER");
+            assertThat(textOf(MimePartExtractor.extractBody(parse(nested(5))))).contains("DEEPMARKER");
         }
 
         @Test
