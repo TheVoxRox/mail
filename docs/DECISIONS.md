@@ -173,7 +173,8 @@ which then takes a derived key rather than a rewritten value.
 
 **Decided 2026-12-26** (#1224). When a message has a `Reply-To` with a valid
 address other than the user's own, a reply goes to every address it names and
-not to the sender. Without one the reply goes to the sender, as before.
+not to the sender. Without one the reply goes to the sender, as before, or to
+every author when the message names several in `From`.
 
 - Reply-all puts the `Reply-To` in the sender's place and adds the other
   recipients. The sender is not added: on a mailing list the list reaches them,
