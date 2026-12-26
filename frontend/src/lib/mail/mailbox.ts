@@ -161,39 +161,54 @@ function wasUnread(stableId: string): boolean {
 }
 
 /**
- * Where focus goes once `stableId` leaves the list. `null` means the row is
- * not on the page the list is showing (the action came from search results, or
- * from another page), so this list has no say; `emptied` means it was the last
- * row of the page, so focus goes to the page that takes its place, or to the
- * empty state.
+ * The row focus goes to when the rows `goes` picks leave a list: the next one
+ * that stays after the first of them, which is `rows[first]`, else the one
+ * before it.
+ */
+function survivorBeside<T>(
+	rows: readonly T[],
+	first: number,
+	goes: (row: T) => boolean
+): T | undefined {
+	return rows.slice(first + 1).find((row) => !goes(row)) ?? rows[first - 1];
+}
+
+/**
+ * Where focus goes once the messages leave the list. `null` means none of them
+ * has a row on the page the list is showing (the action came from search
+ * results, or from another page), so this list has no say; `emptied` means they
+ * were all the rows of the page, so focus goes to the page that takes its
+ * place, or to the empty state.
  *
  * Both listings answer, because both can be the one the user came from and the
  * one they are dropped back into — and the grouped list, which is never
  * mounted while a message is open in `off` mode, cannot work this out for
  * itself afterwards: by then the row is gone and the page has been refetched.
  */
-function focusTargetAfterRemoving(stableId: string): ListFocusTarget | null {
+function focusTargetAfterRemoving(stableIds: readonly string[]): ListFocusTarget | null {
+	const going = new Set(stableIds);
 	const state = currentMessagesState();
 	if (state.status === 'ready') {
-		const index = state.page.content.findIndex((message) => message.stableId === stableId);
+		const goes = (message: { stableId: string }) => going.has(message.stableId);
+		const index = state.page.content.findIndex(goes);
 		if (index >= 0) {
-			const neighbour =
-				state.page.content[index + 1]?.stableId ?? state.page.content[index - 1]?.stableId ?? null;
+			const neighbour = survivorBeside(state.page.content, index, goes);
 			return neighbour
-				? { kind: 'row', stableId: neighbour }
+				? { kind: 'row', stableId: neighbour.stableId }
 				: { kind: 'emptied', fromPage: state.context.page };
 		}
 	}
 	const conversations = get(conversationsState);
 	if (conversations.status !== 'ready') return null;
 	const rows = conversations.page.content;
-	const index = rows.findIndex((row) => row.latest.stableId === stableId);
+	const goes = (row: (typeof rows)[number]) => going.has(row.latest.stableId);
+	const index = rows.findIndex(goes);
 	// Only a conversation's representative is resolvable here: a member of an
 	// expanded thread lives in the list's own cache, which this store does not
 	// carry. That row keeps the list's own restore (`pendingRowFocus`), because
 	// a member is opened from a list that stays mounted.
 	if (index < 0) return null;
-	const neighbour = rows[index + 1] ?? rows[index - 1] ?? null;
+	const neighbour = survivorBeside(rows, index, goes);
 	const threadId = rows[index].threadId;
 	const fromPage = conversations.context.page;
 	// A thread the backfill has not processed yet is a singleton, so its row
@@ -211,11 +226,18 @@ function focusTargetAfterRemoving(stableId: string): ListFocusTarget | null {
 	};
 }
 
+/**
+ * The row focus goes to when these messages leave the list, or `null` when no
+ * row of the page stays. For the flat list, whose bulk buttons go before the
+ * action is done and asks for the restore.
+ */
+export function rowAfterRemoving(stableIds: readonly string[]): string | null {
+	const target = focusTargetAfterRemoving(stableIds);
+	return target?.kind === 'row' ? target.stableId : null;
+}
+
 /** Applies a target from `focusTargetAfterRemoving`; a null target asks for nothing. */
-function requestFocusTarget(
-	target: ListFocusTarget | null | undefined,
-	scope: FocusRestoreScope
-): void {
+function requestFocusTarget(target: ListFocusTarget | null, scope: FocusRestoreScope): void {
 	if (!target) return;
 	if (target.kind === 'row') requestListFocusRestore(target.stableId, scope);
 	else if (target.kind === 'conversation')
@@ -243,13 +265,8 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 	}
 
 	// Compute the focus target before the mutation — after removeMessageLocally
-	// the message is no longer in the list and findIndex would return -1.
-	const focusTargetsBeforeMutation = new Map<string, ListFocusTarget | null>();
-	if (options.clearDetailIfAffected) {
-		for (const id of ids) {
-			focusTargetsBeforeMutation.set(id, focusTargetAfterRemoving(id));
-		}
-	}
+	// the messages are no longer in the list and findIndex would return -1.
+	const focusTarget = options.clearDetailIfAffected ? focusTargetAfterRemoving(ids) : null;
 
 	// Before the request goes out too: the user can move on while it runs.
 	const focusScope = focusRestoreScope(currentListingContext());
@@ -305,11 +322,20 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 	}
 
 	if (options.clearDetailIfAffected) {
+		/*
+		 * What focus was on goes with the messages: the open message's toolbar,
+		 * the cell or menu trigger of a row deleted while another message is open
+		 * or none is, or the buttons of the bulk bar, which leaves with the
+		 * selection. Without a restore focus falls to <body>. Hand it to a
+		 * neighbouring row — or, when those were the last rows, to the empty state.
+		 *
+		 * Not when a message was refused: it stays, and so does what the action
+		 * was started from. In the bulk bar the refused ones are still ticked, and
+		 * focus is on the button that tries them again.
+		 */
+		if (result.failed === 0) requestFocusTarget(focusTarget, focusScope);
 		const selected = get(selectedMessage);
 		if (selected && succeededIds.includes(selected.stableId)) {
-			if (succeededIds.length === 1) {
-				requestFocusTarget(focusTargetsBeforeMutation.get(succeededIds[0]), focusScope);
-			}
 			/*
 			 * Closing goes through whoever is showing the detail (see
 			 * mail/detailHost.ts): on the mail route that means back to the
@@ -329,17 +355,6 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 				clearSelection();
 				await goto(currentFolderHref(), { reset: false });
 			}
-		} else if (succeededIds.length === 1) {
-			/*
-			 * The removed row was not the open message (Delete on a list row in
-			 * off mode, or on a non-selected row next to an open reading pane).
-			 * Its cell — or its row-menu trigger — just unmounted, so without a
-			 * restore focus falls back to <body>. Hand it to a neighbouring row —
-			 * or, when that was the last row, to the empty state. The target is
-			 * null when the row was not on the current list page (e.g. the action
-			 * came from search results), so nothing to restore.
-			 */
-			requestFocusTarget(focusTargetsBeforeMutation.get(succeededIds[0]), focusScope);
 		}
 	}
 

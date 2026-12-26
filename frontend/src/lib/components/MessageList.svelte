@@ -14,6 +14,7 @@
 	import {
 		clearListFocusRestore,
 		listFocusRestore,
+		requestListFocusRestore,
 		selectedMessage
 	} from '#lib/stores/selectedMessage.js';
 	import { _, appLocale } from '#lib/i18n/index.js';
@@ -37,9 +38,10 @@
 		archiveMessage,
 		deleteMessages,
 		markMessagesSeen,
-		moveMessages
+		moveMessages,
+		rowAfterRemoving
 	} from '#lib/mail/mailbox.js';
-	import { isAnotherListing, userHasMovedOn } from '#lib/mail/focusOrigin.js';
+	import { focusRestoreScope, isAnotherListing, userHasMovedOn } from '#lib/mail/focusOrigin.js';
 	import { rowAfterEmptiedPage } from '#lib/paging.js';
 	import { messagesPageInfo, olderMailOnServerOnly } from '#lib/mail/pageInfoAnnouncement.js';
 	import { printableSelection, printInProgress, printMessages } from '#lib/mail/printMessages.js';
@@ -57,7 +59,7 @@
 	import { announcePolite } from '#lib/stores/toasts.js';
 	import { readStateShortcut } from '#lib/shortcuts/globalShortcuts.js';
 	import { nativeControlClass } from '#lib/components/ui/native-control/index.js';
-	import { getContext } from 'svelte';
+	import { getContext, untrack } from 'svelte';
 	import { get } from 'svelte/store';
 
 	const COL_SELECT = 0;
@@ -289,6 +291,9 @@
 		});
 	}
 
+	/** Where focus goes once the running delete or move has taken its rows. */
+	let rowAfterBulk: string | null = null;
+
 	async function runBulkAction(
 		action: BulkAction,
 		run: (stableIds: readonly string[]) => Promise<unknown>
@@ -297,17 +302,32 @@
 		if (ids.length === 0 || bulkAction) return;
 		bulkAction = action;
 		bulkError = null;
+		if (action === 'delete' || action === 'move') rowAfterBulk = rowAfterRemoving(ids);
 		try {
 			await run(ids);
 		} catch (err) {
 			bulkError = toErrorMessage(err);
 		} finally {
 			bulkAction = null;
+			rowAfterBulk = null;
 		}
 	}
 
+	/**
+	 * The rows stay, but the bar's buttons go when the action clears the
+	 * selection, and focus with them. It goes back to the row the user left the
+	 * list from. An action that kept a selection (a single message, or one the
+	 * backend refused) kept the button focus is on.
+	 */
 	function handleBulkMarkSeen(seen: boolean): void {
-		void runBulkAction(seen ? 'read' : 'unread', (stableIds) => markMessagesSeen(stableIds, seen));
+		void runBulkAction(seen ? 'read' : 'unread', async (stableIds) => {
+			const listing = $messagesState.status === 'ready' ? $messagesState.context : null;
+			const scope = focusRestoreScope(listing);
+			await markMessagesSeen(stableIds, seen);
+			if (selectedCount > 0 || $messagesState.status !== 'ready') return;
+			const left = $messagesState.page.content[grid.row];
+			if (left) requestListFocusRestore(left.stableId, scope);
+		});
 	}
 
 	function handleBulkDelete(): void {
@@ -431,6 +451,32 @@
 		if ($messagesState.status !== 'ready') return;
 		void $messagesState.page.content;
 		grid.followFocus();
+	});
+
+	/*
+	 * Focus on a button of the bulk bar goes with the selection. It goes into the
+	 * list in the same flush, before a frame is drawn: a screen reader told that
+	 * focus is on `<body>` reads the page and the grid again before the row
+	 * (#1104). The row is the one the restore above will ask for, which comes only
+	 * once the action is done, else the one the user left the list from.
+	 */
+	let focusOfEmptiedBar: Element | null = null;
+
+	$effect.pre(() => {
+		focusOfEmptiedBar = selectedCount > 0 ? null : document.activeElement;
+	});
+
+	$effect(() => {
+		if (selectedCount > 0) return;
+		const lost = focusOfEmptiedBar;
+		focusOfEmptiedBar = null;
+		if (!lost || lost.isConnected || document.activeElement !== document.body) return;
+		untrack(() => {
+			if ($messagesState.status !== 'ready') return;
+			const items = $messagesState.page.content;
+			const index = items.findIndex((message) => message.stableId === rowAfterBulk);
+			grid.focusNow(index >= 0 ? index : grid.row, COL_SUBJECT);
+		});
 	});
 
 	// Ctrl+. in the reading pane changes the open message with focus out there.

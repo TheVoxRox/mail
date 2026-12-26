@@ -172,6 +172,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   audit 2.56) (#1225).
 - A move of one message that fails says why. The app said "Zpráva přesunuta do složky …" although
   the server or the app had refused the move and the message stayed where it was (#1223).
+- After a bulk delete, a bulk move or a bulk change of read state, focus stays in the list. The
+  buttons above the list go with the selection, and focus went with them to nothing: a screen
+  reader lost its place and the list's keys did nothing. After a delete or a move, focus is now on
+  the next message that stayed, or the one before when none follows; on a message of the page that
+  takes over when the whole page went; and on the sentence that the folder is empty when it is.
+  After marking as read or unread it is on the row you left the list from. When some messages could
+  not be deleted or moved in the ungrouped list, they stay selected and focus stays on the button.
+  Focus goes straight from the button to the row, also while the list is still loading (#1236).
 
 ### Repo
 

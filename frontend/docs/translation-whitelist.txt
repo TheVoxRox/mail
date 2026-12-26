@@ -56,6 +56,7 @@ frontend/src/routes/mail/shortcuts.functional.e2e.ts -- Mail-body iframe keyboar
 frontend/src/routes/mail/toolbar.functional.e2e.ts -- Mail toolbar action assertions ("Smazat", "Označit jako přečtené", etc.).
 frontend/src/routes/mail/trash-delete.functional.e2e.ts -- Trash permanent-delete confirm dialog assertions against Czech UI ("Trvalé smazání", "Smazat trvale", "Zrušit") under mail.locale = 'cs'.
 frontend/src/routes/mail/clear-selection.functional.e2e.ts -- Assertions on where focus lands once the selection is cleared, against Czech UI ("Zrušit výběr", "Hromadné akce", "Vybrat vše") under mail.locale = 'cs'.
+frontend/src/routes/mail/bulk-focus.functional.e2e.ts -- Assertions on where focus goes after a bulk delete, move or change of read state, against Czech UI ("Hromadné akce", "Smazat vybrané", "Tato složka je prázdná.") under mail.locale = 'cs'.
 frontend/src/routes/mail/emptied-page.functional.e2e.ts -- Assertions on the page shown after a removal emptied the one on screen, against Czech UI ("Tato složka je prázdná.", "Stránkování zpráv", "Smazat vybrané") under mail.locale = 'cs'.
 frontend/src/routes/mail/empty-folder.functional.e2e.ts -- Empty Trash / Empty Spam button, confirmation and toast assertions against Czech UI ("Vyprázdnit koš", "Vyprázdnit spam", "Smazat trvale") under mail.locale = 'cs'.
 frontend/src/routes/palette.functional.e2e.ts -- Command palette assertions against localized command titles.
