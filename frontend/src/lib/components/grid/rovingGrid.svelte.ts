@@ -90,6 +90,16 @@ export interface RovingGrid {
 	 */
 	followFocus(): void;
 	/**
+	 * Keeps the roving position on its row when a re-render moves that row while
+	 * focus is elsewhere, as new mail does under the toolbar: Tab back in, or
+	 * whatever returns focus to the position, landed on the message now at the
+	 * old index. `keys` name the rendered rows in order; a row that is gone
+	 * leaves the position where it was. Moves no focus and scrolls nothing. Call
+	 * it before `clampRow`, which would lose the row. Untracked, as
+	 * `followFocus` is.
+	 */
+	followRenderedRow(keys: readonly string[]): void;
+	/**
 	 * Moves the roving position to a row the app went to while focus was
 	 * elsewhere, and scrolls it into view: Ctrl+. in the open message moves the
 	 * selection without the list hearing a key, and Tab back into the list would
@@ -111,6 +121,7 @@ interface RovingGridOptions {
 export function createRovingGrid({ element, initialCol, maxCol }: RovingGridOptions): RovingGrid {
 	let row = $state(0);
 	let col = $state(initialCol);
+	let renderedKeys: readonly string[] = [];
 
 	function track(rowIndex: number, nextCol: number): void {
 		row = rowIndex;
@@ -180,6 +191,14 @@ export function createRovingGrid({ element, initialCol, maxCol }: RovingGridOpti
 			const cellCol = Number(cell.getAttribute('data-col'));
 			if (!Number.isInteger(rowIndex) || !Number.isInteger(cellCol)) return;
 			if (untrack(() => row !== rowIndex || col !== cellCol)) track(rowIndex, cellCol);
+		},
+		followRenderedRow(keys) {
+			const from = untrack(() => row);
+			const key = renderedKeys[from];
+			renderedKeys = keys;
+			if (key === undefined || element()?.contains(document.activeElement)) return;
+			const rowIndex = keys.indexOf(key);
+			if (rowIndex >= 0 && rowIndex !== from) row = rowIndex;
 		},
 		followRow(rowIndex) {
 			const root = element();

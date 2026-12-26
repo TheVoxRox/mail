@@ -187,6 +187,60 @@ export async function holdNextFetch(
 }
 
 /**
+ * Has the next response from a listing endpoint whose URL contains `pathPart`
+ * lead with two new messages, `new-1` and `new-2`, as a sync that brought new
+ * mail answers. The mock adds no mail of its own on `sync_completed`.
+ */
+export async function newMailOnTopOfNextListing(page: Page, pathPart: string): Promise<void> {
+	await page.evaluate((part) => {
+		const original = window.fetch;
+		window.fetch = async (...args) => {
+			const response = await original(...args);
+			const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+			if (!url.includes(part)) return response;
+			window.fetch = original;
+			const body = await response.json();
+			let first = body.content[0];
+			if (!first) {
+				// An empty folder has no row to copy; the inbox lends one.
+				const inbox = new URL(url, location.href);
+				inbox.searchParams.set('folderRef', 'INBOX');
+				const init = args[0] instanceof Request ? { headers: args[0].headers } : args[1];
+				first = (await (await original(inbox, init)).json()).content[0];
+			}
+			const arrived = (n: number) =>
+				first.latest
+					? {
+							...first,
+							threadId: `new-${n}`,
+							messageCount: 1,
+							latest: { ...first.latest, stableId: `new-${n}`, subject: `New ${n}` }
+						}
+					: { ...first, stableId: `new-${n}`, subject: `New ${n}` };
+			body.content = [arrived(1), arrived(2), ...body.content];
+			return new Response(JSON.stringify(body), {
+				status: 200,
+				headers: { 'content-type': 'application/json' }
+			});
+		};
+	}, pathPart);
+}
+
+/** Reports a finished sync of the folder, as the backend's event stream does. */
+export async function pushSyncCompleted(page: Page, folderName: string): Promise<void> {
+	await page.waitForFunction(() => window.__MAIL_MSW__?.syncStreamConnected() === true);
+	await page.evaluate(
+		(name) =>
+			window.__MAIL_MSW__?.pushSyncCompleted({
+				accountId: 1,
+				folderName: name,
+				newMessagesCount: 1
+			}),
+		folderName
+	);
+}
+
+/**
  * The rows focus was in since `watchFocusWithin`, in order and starting with
  * the one it was in then; a row entered again straight after itself counts
  * once, so focus put back on its own row adds nothing. Each is named by

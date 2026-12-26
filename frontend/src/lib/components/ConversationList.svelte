@@ -304,17 +304,37 @@
 		noteExpandedMembers(visibleRows.filter((row) => row.kind === 'member'));
 	});
 
+	// Before the effect below, which moves the position by the new rows.
+	$effect(() => {
+		// A conversation goes by its thread: a new message in it brings a new
+		// representative, and usually a new place.
+		grid.followRenderedRow(
+			visibleRows.map((row) =>
+				row.kind === 'conversation' && row.conversation.threadId != null
+					? `thread:${row.conversation.threadId}`
+					: rowKey(row)
+			)
+		);
+	});
+
 	// Ctrl+. in the reading pane changes the open message with focus out there.
 	// An expanded thread shows its newest message on two rows; the position stays
-	// on whichever of them it is already on.
+	// on whichever of them it is already on. Once for as long as the list
+	// shows it: a reload with the same message open leaves the position on the row
+	// the user left the list from.
+	let followedOpenId: string | null = null;
 	$effect(() => {
 		const openId = $selectedMessage?.stableId;
-		if (!openId) return;
 		const shows = (row: VisibleRow | undefined) =>
 			row !== undefined && rowMessage(row).stableId === openId;
-		if (shows(visibleRows[untrack(() => grid.row)])) return;
 		const index = visibleRows.findIndex(shows);
-		if (index >= 0) grid.followRow(index);
+		if (!openId || index < 0) {
+			followedOpenId = null;
+			return;
+		}
+		if (openId === followedOpenId) return;
+		followedOpenId = openId;
+		if (!shows(visibleRows[untrack(() => grid.row)])) grid.followRow(index);
 	});
 
 	/**
@@ -1350,7 +1370,9 @@
 			// otherwise toggle AND navigate on a single Enter.
 			if (grid.col === COL_SELECT || grid.col === COL_EXPAND || grid.col === COL_ACTIONS) return;
 			event.preventDefault();
-			openRow(row);
+			// A held key stops here: its repeats come to a row that has just got focus,
+			// as from the Clear button above the list, and would open it.
+			if (!event.repeat) openRow(row);
 			return;
 		}
 		// Plain Delete and Backspace only, as in the flat list: a modified one falls
@@ -1522,13 +1544,16 @@
 		selection.pruneToPage(
 			pageConversations.map((conversation) => {
 				const { latest, threadId } = conversation;
-				const loaded = memberCache.isExpanded(threadId) ? memberCache.loaded(threadId) : undefined;
+				const expanded = memberCache.isExpanded(threadId);
+				const loaded = expanded ? memberCache.loaded(threadId) : undefined;
 				return {
 					repId: latest.stableId,
 					threadId,
 					latestAt: Date.parse(latest.receivedAt),
+					messageCount: conversation.messageCount,
 					leaving: isLeaving($conversationsState, latest.stableId),
 					expandable: isExpandable(conversation),
+					expanded,
 					actionableIds: loaded && actionableIdsOf(conversation, loaded)
 				};
 			})

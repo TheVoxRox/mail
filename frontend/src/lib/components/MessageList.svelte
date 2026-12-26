@@ -184,7 +184,9 @@
 		if (event.key === 'Enter' || event.key === ' ') {
 			if (grid.col === COL_SELECT || grid.col === COL_ACTIONS) return;
 			event.preventDefault();
-			void handleSelect(message, { focusBody: true });
+			// A held key stops here: its repeats come to a row that has just got focus,
+			// as from the Clear button above the list, and would open it.
+			if (!event.repeat) void handleSelect(message, { focusBody: true });
 			return;
 		}
 		// Plain Delete only — matches the open-message handler in globalShortcuts.ts
@@ -418,7 +420,9 @@
 
 	$effect(() => {
 		if ($messagesState.status !== 'ready') return;
-		grid.clampRow($messagesState.page.content.length);
+		const items = $messagesState.page.content;
+		grid.followRenderedRow(items.map((message) => message.stableId));
+		grid.clampRow(items.length);
 	});
 
 	// A reload keeps the grid on the page (#1104), so new mail above the focused
@@ -430,11 +434,20 @@
 	});
 
 	// Ctrl+. in the reading pane changes the open message with focus out there.
+	// Once for as long as the list shows it: a reload with the same message open
+	// leaves the position on the row the user left the list from.
+	let followedOpenId: string | null = null;
 	$effect(() => {
 		const openId = $selectedMessage?.stableId;
-		if (!openId || $messagesState.status !== 'ready') return;
-		const index = $messagesState.page.content.findIndex((m) => m.stableId === openId);
-		if (index >= 0) grid.followRow(index);
+		const items = $messagesState.status === 'ready' ? $messagesState.page.content : [];
+		const index = items.findIndex((message) => message.stableId === openId);
+		if (!openId || index < 0) {
+			followedOpenId = null;
+			return;
+		}
+		if (openId === followedOpenId) return;
+		followedOpenId = openId;
+		grid.followRow(index);
 	});
 
 	$effect(() => {

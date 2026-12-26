@@ -3,6 +3,7 @@ import {
 	conversationGrid,
 	framesFocusWasOutside,
 	messageGrid,
+	newMailOnTopOfNextListing,
 	openApp,
 	recordSeenWrites,
 	rowsFocusEntered,
@@ -18,46 +19,6 @@ test.beforeEach(async ({ page }) => {
 	await setPrefs(page, { locale: 'cs', readingPane: 'right' });
 	await setMockFlags(page, { e2e: true });
 });
-
-/**
- * Has the next response from a listing endpoint whose URL contains `pathPart`
- * lead with two new messages, `new-1` and `new-2`, as a sync that brought new
- * mail answers. The mock adds no mail of its own on `sync_completed`.
- */
-async function newMailOnTopOfNextListing(page: Page, pathPart: string): Promise<void> {
-	await page.evaluate((part) => {
-		const original = window.fetch;
-		window.fetch = async (...args) => {
-			const response = await original(...args);
-			const url = String(args[0] instanceof Request ? args[0].url : args[0]);
-			if (!url.includes(part)) return response;
-			window.fetch = original;
-			const body = await response.json();
-			let first = body.content[0];
-			if (!first) {
-				// An empty folder has no row to copy; the inbox lends one.
-				const inbox = new URL(url, location.href);
-				inbox.searchParams.set('folderRef', 'INBOX');
-				const init = args[0] instanceof Request ? { headers: args[0].headers } : args[1];
-				first = (await (await original(inbox, init)).json()).content[0];
-			}
-			const arrived = (n: number) =>
-				first.latest
-					? {
-							...first,
-							threadId: `new-${n}`,
-							messageCount: 1,
-							latest: { ...first.latest, stableId: `new-${n}`, subject: `New ${n}` }
-						}
-					: { ...first, stableId: `new-${n}`, subject: `New ${n}` };
-			body.content = [arrived(1), arrived(2), ...body.content];
-			return new Response(JSON.stringify(body), {
-				status: 200,
-				headers: { 'content-type': 'application/json' }
-			});
-		};
-	}, pathPart);
-}
 
 /** Collects the manual sync triggers the page sends for account 1. */
 function recordSyncTriggers(page: Page): string[] {

@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { contactGrid, expectAnnouncedOnce, openApp, setMockFlags } from './e2e-helpers';
+import {
+	contactGrid,
+	expectAnnouncedOnce,
+	openApp,
+	setMockFlags,
+	waitForFocus
+} from './e2e-helpers';
 
 type ContactSeed = {
 	name: string;
@@ -548,6 +554,26 @@ test.describe('Contacts', () => {
 			contactGrid(page).getByRole('row').filter({ has: box }).getByRole('rowheader')
 		).toBeFocused();
 		await expect(contactGrid(page).getByRole('checkbox', { checked: true })).toHaveCount(0);
+	});
+
+	test('podržený Enter na „Zrušit výběr“ kontakt neotevře k úpravě', async ({ page }) => {
+		// The repeats of the held key land on the row that got focus.
+		await openApp(page, '/contacts');
+		const box = page.getByLabel('Vybrat kontakt Jana Novak');
+		await box.press('Space');
+		const clear = page.getByRole('button', { name: 'Zrušit výběr' });
+		await clear.focus();
+		await waitForFocus(clear);
+
+		await page.keyboard.down('Enter');
+		const cell = contactGrid(page).getByRole('row').filter({ has: box }).getByRole('rowheader');
+		await waitForFocus(cell);
+		await page.keyboard.down('Enter');
+		await page.keyboard.up('Enter');
+		// Nothing to wait for when nothing opens.
+		await page.waitForTimeout(700);
+		await expect(cell).toBeFocused();
+		await expect(page).toHaveURL(/\/contacts$/);
 	});
 
 	test('merge dialog zobrazí preview a sloučí vybrané kontakty', async ({ page }) => {
