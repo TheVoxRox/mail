@@ -347,7 +347,8 @@ class AttachmentServiceTest {
         /**
          * A nested message with an envelope: Angus 2.0.5 hands an
          * {@code IMAPNestedMessage} to a {@code DataHandler} as an object, so its
-         * content is that message and reading it fetches no body.
+         * content is that message and reading it fetches no body. The message sent is
+         * nothing but the nested one, which is therefore its part 1.
          */
         @Test
         @DisplayName("A nested message built from the server's structure is descended into")
@@ -359,9 +360,13 @@ class AttachmentServiceTest {
             when(onServer.isMimeType("message/rfc822")).thenReturn(true);
             when(onServer.getDataHandler()).thenReturn(new DataHandler(inner, "message/rfc822"));
             when(onServer.getContent()).thenReturn(inner);
+            byte[] eml = "Subject: nested".getBytes(StandardCharsets.US_ASCII);
+            when(onServer.getInputStream()).thenAnswer(_ -> new ByteArrayInputStream(eml));
             serverHas(onServer);
 
-            assertThat(download("2")).isEqualTo(pdf);
+            assertThat(download("1")).isEqualTo(eml);
+            assertThat(download("1.2")).isEqualTo(pdf);
+            assertThatThrownBy(() -> download("2")).isInstanceOf(ResourceNotFoundException.class);
         }
 
         @Test

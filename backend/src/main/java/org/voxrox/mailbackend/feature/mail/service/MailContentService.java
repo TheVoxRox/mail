@@ -236,8 +236,7 @@ public class MailContentService {
      * leaves open cannot reach into the next. A genuine text/plain text is escaped
      * and wrapped, never parsed as HTML, so literal {@code <...>} sequences (code
      * snippets, {@code a<b and c>d}) render verbatim instead of being dropped as
-     * bogus tags (F3). The line break keeps two texts apart where the HTML is
-     * flattened to plain text, as when it is quoted in a reply.
+     * bogus tags (F3).
      */
     private static String renderTexts(List<MimePartExtractor.BodyText> texts, Map<String, String> inlineImages) {
         return texts.stream()

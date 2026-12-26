@@ -10,7 +10,10 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
+import jakarta.mail.MessagingException;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeBodyPart;
 import jakarta.mail.internet.MimeMessage;
@@ -105,14 +108,14 @@ class MimePartExtractorLeavesNothingOutTest {
         }
 
         @Test
-        @DisplayName("In a multipart/related the first text is the body, the rest is what it refers to")
+        @DisplayName("In a multipart/related the first text is the body and another one is listed")
         void relatedHasOneText() throws Exception {
             MimeMessage message = multipart("related", "Content-Type: text/html\n\n<p>Hello.</p>",
                     "Content-Type: text/html\nContent-ID: <frame>\n\n<p>frame</p>",
                     "Content-Type: image/png; name=\"logo.png\"\nContent-ID: <logo>\n\nPNG");
 
             assertThat(textsOf(message)).containsExactly("<p>Hello.</p>");
-            assertThat(filesOf(message)).containsExactly("logo.png");
+            assertThat(filesOf(message)).containsExactly("unnamed.html", "logo.png");
         }
 
         @Test
@@ -152,6 +155,122 @@ class MimePartExtractorLeavesNothingOutTest {
             java.util.Arrays.fill(parts, "Content-Type: text/plain\n\nx");
 
             assertThat(textsOf(multipart("mixed", parts))).hasSize(100);
+        }
+
+        @Test
+        @DisplayName("Nested levels share the bound, and a text that is left out counts")
+        void everyReadCounts() throws Exception {
+            AtomicInteger reads = new AtomicInteger();
+            MimeMultipart level = new MimeMultipart();
+            for (int depth = 0; depth < 5; depth++) {
+                MimeMultipart outer = new MimeMultipart();
+                for (int i = 0; i < 50; i++) {
+                    outer.addBodyPart(counted(i % 2 == 0 ? "x" : " ", reads));
+                }
+                if (level.getCount() > 0) {
+                    MimeBodyPart holder = new MimeBodyPart();
+                    holder.setContent(level);
+                    outer.addBodyPart(holder);
+                }
+                level = outer;
+            }
+
+            assertThat(MimePartExtractor.extractBody(holding(level)).texts()).hasSize(50);
+            assertThat(reads).hasValue(100);
+        }
+
+        @Test
+        @DisplayName("Texts too large to keep stop being fetched")
+        void bytesReadAreBounded() throws Exception {
+            AtomicLong bytes = new AtomicLong();
+            MimeMultipart multipart = new MimeMultipart();
+            multipart.addBodyPart(counted("Hello.", new AtomicInteger()));
+            for (int i = 0; i < 10; i++) {
+                MimeBodyPart large = new MimeBodyPart() {
+                    @Override
+                    public InputStream getInputStream() {
+                        return new InputStream() {
+                            @Override
+                            public int read() {
+                                bytes.incrementAndGet();
+                                return 'x';
+                            }
+
+                            @Override
+                            public int read(byte[] target, int offset, int length) {
+                                java.util.Arrays.fill(target, offset, offset + length, (byte) 'x');
+                                bytes.addAndGet(length);
+                                return length;
+                            }
+                        };
+                    }
+                };
+                large.setText("x");
+                multipart.addBodyPart(large);
+            }
+
+            assertThat(MimePartExtractor.extractBody(holding(multipart)).texts()).hasSize(1);
+            assertThat(bytes.get()).isLessThanOrEqualTo(16L * 1024 * 1024 + 10);
+        }
+
+        @Test
+        @DisplayName("In a later group an undecodable first text does not cost the readable ones")
+        void undecodableTextInLaterGroup() throws Exception {
+            String group = """
+                    Content-Type: multipart/mixed; boundary="g"
+
+                    --g
+                    Content-Type: text/plain
+                    Content-Transfer-Encoding: x-bogus
+
+                    broken
+                    --g
+                    Content-Type: text/plain
+
+                    readable
+                    --g--""";
+
+            assertThat(textsOf(multipart("mixed", "Content-Type: text/plain\n\nHello.", group)))
+                    .containsExactly("Hello.", "readable");
+        }
+
+        @Test
+        @DisplayName("A mailing list's digest does not read a forwarded message into its own text")
+        void digest() throws Exception {
+            String digest = """
+                    Content-Type: multipart/mixed; boundary="d"
+
+                    --d
+                    Content-Type: message/rfc822
+
+                    Subject: first
+                    Content-Type: text/plain
+
+                    Text of the first message.
+                    --d--""";
+            MimeMessage message = multipart("mixed", digest, "Content-Type: text/plain\n\nfooter");
+
+            assertThat(textsOf(message)).containsExactly("footer");
+            assertThat(filesOf(message)).containsExactly("unnamed.eml");
+        }
+
+        private static MimeBodyPart counted(String text, AtomicInteger reads) throws Exception {
+            MimeBodyPart part = new MimeBodyPart() {
+                @Override
+                public InputStream getInputStream() throws IOException, MessagingException {
+                    reads.incrementAndGet();
+                    return super.getInputStream();
+                }
+            };
+            part.setText(text);
+            return part;
+        }
+
+        private static MimeMessage holding(MimeMultipart multipart) throws Exception {
+            MimeMessage message = new MimeMessage((Session) null);
+            message.setContent(multipart);
+            message.saveChanges();
+            return message;
         }
 
         @Test
@@ -239,20 +358,95 @@ class MimePartExtractorLeavesNothingOutTest {
         }
 
         @Test
-        @DisplayName("An invitation with nothing else to show; beside a text it is another form of it")
+        @DisplayName("An invitation, beside a text too, but another form of the text is not listed")
         void calendarAlternative() throws Exception {
             String calendar = "Content-Type: text/calendar; method=REQUEST\n\nBEGIN:VCALENDAR";
 
             assertThat(filesOf(multipart("alternative", calendar))).containsExactly("unnamed.ics");
-            assertThat(filesOf(multipart("alternative", TEXT, calendar))).isEmpty();
+            assertThat(filesOf(multipart("alternative", "Content-Type: text/plain\n\n ", calendar)))
+                    .containsExactly("unnamed.ics");
+            assertThat(filesOf(multipart("alternative", TEXT, "Content-Type: text/x-amp-html\n\n<html>"))).isEmpty();
             assertThat(filesOf(parse(calendar + "\n"))).containsExactly("unnamed.ics");
+        }
+
+        @Test
+        @DisplayName("An invitation the message attaches as well is listed once")
+        void invitationAttachedToo() throws Exception {
+            String alternative = """
+                    Content-Type: multipart/alternative; boundary="a"
+
+                    --a
+                    Content-Type: text/plain
+
+                    You are invited.
+                    --a
+                    Content-Type: text/calendar; method=REQUEST
+
+                    BEGIN:VCALENDAR
+                    --a--""";
+
+            assertThat(filesOf(multipart("mixed", alternative))).containsExactly("unnamed.ics");
+            assertThat(filesOf(multipart("mixed", alternative,
+                    "Content-Type: application/ics; name=\"invite.ics\"\n\nBEGIN:VCALENDAR")))
+                    .containsExactly("invite.ics");
+        }
+
+        @Test
+        @DisplayName("A nameless file the HTML cannot show, wherever it is")
+        void namelessFileWithContentId() throws Exception {
+            String html = "Content-Type: text/html\n\n<p>Hello.</p>";
+            String pdf = "Content-Type: application/pdf\nContent-ID: <doc>\n\nPDF";
+
+            assertThat(filesOf(multipart("related", html, pdf))).containsExactly("unnamed.pdf");
+            assertThat(filesOf(multipart("mixed", html, pdf))).containsExactly("unnamed.pdf");
+            assertThat(filesOf(multipart("alternative", html, pdf))).containsExactly("unnamed.pdf");
+        }
+
+        @Test
+        @DisplayName("A nameless picture is listed when the message has no HTML to show it")
+        void namelessPictureWithoutHtml() throws Exception {
+            String picture = "Content-Type: image/jpeg\nContent-ID: <p>\n\nJPG";
+
+            assertThat(filesOf(multipart("mixed", TEXT, picture))).containsExactly("unnamed.jpeg");
+            assertThat(filesOf(multipart("related", TEXT, "Content-Type: image/png\n\nPNG")))
+                    .containsExactly("unnamed.png");
+        }
+
+        @Test
+        @DisplayName("A message that is nothing but another message is shown and listed")
+        void wholeMessageIsAnotherMessage() throws Exception {
+            MimeMessage message = parse(INNER + "\n");
+
+            assertThat(textsOf(message)).containsExactly("Inner text.");
+            assertThat(filesOf(message)).containsExactly("unnamed.eml");
+        }
+
+        @Test
+        @DisplayName("Listing asks the server for no part's headers")
+        void listedFromTheStructureAlone() throws Exception {
+            MimeBodyPart picture = new MimeBodyPart() {
+                @Override
+                public String[] getHeader(String name) throws MessagingException {
+                    // On the server's part this fetches BODY[n.MIME].
+                    throw new MessagingException("NO refused");
+                }
+            };
+            picture.setContent(new byte[]{1}, "image/png");
+            picture.setHeader("Content-Type", "image/png");
+            picture.setHeader("Content-ID", "<p>");
+            MimeMessage message = new MimeMessage((Session) null);
+            message.setContent(new MimeMultipart(picture));
+            message.setHeader("Content-Type", "multipart/mixed");
+
+            assertThat(filesOf(message)).containsExactly("unnamed.png");
         }
 
         @Test
         @DisplayName("A nameless file, but not a picture the HTML names")
         void namelessFile() throws Exception {
-            assertThat(filesOf(multipart("mixed", TEXT, "Content-Type: application/pdf\n\nPDF",
-                    "Content-Type: image/png\nContent-ID: <logo>\n\nPNG"))).containsExactly("unnamed.pdf");
+            assertThat(filesOf(multipart("mixed", "Content-Type: text/html\n\n<img src=\"cid:logo\">",
+                    "Content-Type: application/pdf\n\nPDF", "Content-Type: image/png\nContent-ID: <logo>\n\nPNG")))
+                    .containsExactly("unnamed.pdf");
             assertThat(filesOf(multipart("related", "Content-Type: text/html\n\n<img src=\"cid:logo\">",
                     "Content-Type: image/png\nContent-Location: logo.png\n\nPNG"))).isEmpty();
         }

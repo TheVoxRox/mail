@@ -260,15 +260,22 @@ class MailContentGreenMailIT {
         after.setContent("<p>after</p>", "text/html; charset=utf-8");
         MimeBodyPart named = new MimeBodyPart();
         named.setContent("log line", "text/plain; charset=utf-8; name=\"log.txt\"");
+        MimeBodyPart nameless = new MimeBodyPart();
+        nameless.setDataHandler(new DataHandler(new ByteArrayDataSource(new byte[]{4}, "application/pdf")));
+        nameless.setContentID("<doc>");
+        MimeBodyPart shownPicture = new MimeBodyPart();
+        shownPicture.setDataHandler(new DataHandler(new ByteArrayDataSource(new byte[]{5}, "image/png")));
+        shownPicture.setContentID("<logo>");
         MimeMessage message = emptyMessage(subject);
-        message.setContent(new MimeMultipart(before, picture, after, named));
+        message.setContent(new MimeMultipart(before, picture, after, named, nameless, shownPicture));
         deliverAndSync(message);
         MessageEntity entity = messageBySubject(subject);
 
         assertThat(mailContentService.getOrFetchMessageContent(entity.getId()).html()).isEqualTo(
                 HtmlSanitizer.escapePlainText("a<b before") + "<br>" + HtmlSanitizer.sanitize("<p>after</p>"));
         assertThat(messageRepository.findByStableIdWithAttachments(entity.getStableId()).orElseThrow().getAttachments())
-                .extracting(AttachmentEntity::getFileName).containsExactlyInAnyOrder("photo.png", "log.txt");
+                .extracting(AttachmentEntity::getFileName)
+                .containsExactlyInAnyOrder("photo.png", "log.txt", "unnamed.pdf");
     }
 
     @Test
