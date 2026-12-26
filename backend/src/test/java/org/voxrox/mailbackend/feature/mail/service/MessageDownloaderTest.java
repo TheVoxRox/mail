@@ -27,6 +27,7 @@ import jakarta.mail.Folder;
 import jakarta.mail.Message;
 import jakarta.mail.UIDFolder;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -47,6 +48,7 @@ import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageStableId;
 import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
+import org.voxrox.mailbackend.feature.mail.repository.MessageReplyToRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 
@@ -77,6 +79,8 @@ class MessageDownloaderTest {
     @Mock
     private MessageProtectionRepository protections;
     @Mock
+    private MessageReplyToRepository replyTos;
+    @Mock
     private Folder folder;
     @Mock
     private UIDFolder uidFolder;
@@ -91,7 +95,7 @@ class MessageDownloaderTest {
     void setUp() {
         refusedMoves = new RefusedMoves(pendingMoves);
         downloader = new MessageDownloader(messageRepository, messageFetcher, syncStateService, transactionTemplate,
-                mailProps, messageMapper, threadingService, correspondentService, pendingMoves, protections,
+                mailProps, messageMapper, threadingService, correspondentService, pendingMoves, protections, replyTos,
                 emptyingGuard, refusedMoves);
 
         account = new AccountEntity();
@@ -412,12 +416,12 @@ class MessageDownloaderTest {
     }
 
     @Nested
-    @DisplayName("protection of a stored message")
-    class ProtectionOfAStoredMessage {
+    @DisplayName("protection and Reply-To of a stored message")
+    class ProtectionAndReplyToOfAStoredMessage {
 
         @Test
-        @DisplayName("Records the protection of each newly stored signed or encrypted message, and only of those")
-        void recordsProtectionOfNewlyStoredMessages() throws Exception {
+        @DisplayName("Records the protection and the Reply-To of each newly stored message that has one")
+        void recordsProtectionAndReplyToOfNewlyStoredMessages() throws Exception {
             syncState.setLastKnownUid(950L);
             Message m1 = mock(Message.class);
             Message m2 = mock(Message.class);
@@ -426,9 +430,9 @@ class MessageDownloaderTest {
             when(uidFolder.getMessagesByUID(951L, 1002L)).thenReturn(new Message[]{m1, m2, m3});
             when(uidFolder.getUID(m3)).thenReturn(1002L);
             // 1000 is signed but already stored by a concurrent sync, 1001 is signed and
-            // new, 1002 is neither.
-            FetchedMessage dto1 = fetchedMessage(1000L, MessageProtection.SMIME_SIGNED);
-            FetchedMessage dto2 = fetchedMessage(1001L, MessageProtection.OPENPGP_SIGNED);
+            // new, 1002 is neither; the first two name a Reply-To.
+            FetchedMessage dto1 = fetchedMessage(1000L, MessageProtection.SMIME_SIGNED, "old@example.com");
+            FetchedMessage dto2 = fetchedMessage(1001L, MessageProtection.OPENPGP_SIGNED, "desk@example.com");
             FetchedMessage dto3 = fetchedMessage(1002L);
             when(messageFetcher.fetchBatch(any(), eq(uidFolder), eq(FOLDER))).thenReturn(List.of(dto1, dto2, dto3));
             MessageEntity e1 = entityWithUid(1000L);
@@ -446,7 +450,8 @@ class MessageDownloaderTest {
             downloader.syncNewMessages(context());
 
             verify(protections).upsert(72L, "OPENPGP_SIGNED");
-            verifyNoMoreInteractions(protections);
+            verify(replyTos).upsert(72L, "desk@example.com");
+            verifyNoMoreInteractions(protections, replyTos);
         }
     }
 
@@ -921,11 +926,11 @@ class MessageDownloaderTest {
     }
 
     private static FetchedMessage fetchedMessage(long uid) {
-        return fetchedMessage(uid, MessageProtection.NONE);
+        return fetchedMessage(uid, MessageProtection.NONE, null);
     }
 
-    private static FetchedMessage fetchedMessage(long uid, MessageProtection protection) {
-        return new FetchedMessage(uid, "Subject", "from@example.com", "to@example.com", null, null,
+    private static FetchedMessage fetchedMessage(long uid, MessageProtection protection, @Nullable String replyTo) {
+        return new FetchedMessage(uid, "Subject", "from@example.com", replyTo, "to@example.com", null, null,
                 LocalDateTime.of(2026, 1, 1, 10, 0), false, false, false, null, null, null, List.of(), protection);
     }
 }

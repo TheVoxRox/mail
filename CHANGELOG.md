@@ -71,6 +71,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   that reads HTML (#876) stopped the way the app marked them. Lines written as separate blocks, as
   many mail programs write them, ran together before that too. A backslash followed by an n in the
   original, as in `C:\new`, no longer breaks the line (content rendering audit 2.31) (#1222).
+- A reply goes where the message asks for it. The app always answered the sender and ignored the
+  `Reply-To` header, so an answer to a web form, a helpdesk or a mailing list went to the wrong
+  address, often one nobody reads. The field "Komu" shows where the reply goes, and
+  "Odpovědět všem" names an address once, however the message writes it. Mail downloaded before
+  this version is still answered to its sender (docs/DECISIONS.md, "A reply goes to the message's
+  Reply-To"; IMAP/SMTP audit 2.55) (#1224).
 
 ### Frontend
 

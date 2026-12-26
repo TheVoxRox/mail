@@ -50,7 +50,18 @@ public class MailDraftService {
         this.messageSource = messageSource;
     }
 
-    public MailRequest createReplyDraft(MessageEntity original, String content, boolean replyAll) {
+    /**
+     * The reply to a message. It goes to {@code replyTo}, the addresses its
+     * {@code Reply-To} names ({@code MessageReplyToRepository}), and to the sender
+     * only when there are none besides the user's own (docs/DECISIONS.md, "A reply
+     * goes to the message's Reply-To"). It used to go to the sender always, so an
+     * answer to a web form or a helpdesk went to an address nobody reads. A message
+     * the user's own address sent follows its {@code Reply-To} too: a web form
+     * often sends in the name of the mailbox it writes to. No address stands in the
+     * reply twice, in whatever case the headers write it.
+     */
+    public MailRequest createReplyDraft(MessageEntity original, @Nullable String replyTo, String content,
+            boolean replyAll) {
         String myEmail = original.getAccount().getEmail();
 
         // A subject-less original still gets the "Re: " prefill — the send-side
@@ -72,21 +83,21 @@ public class MailDraftService {
                 ? currentRefs
                 : (currentRefs.isEmpty() ? original.getMessageId() : currentRefs + " " + original.getMessageId());
 
-        Set<String> toAddresses = new LinkedHashSet<>();
-        Set<String> ccAddresses = new LinkedHashSet<>();
+        List<String> toAddresses = new ArrayList<>();
+        List<String> ccAddresses = new ArrayList<>();
+        Set<String> taken = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 
+        addUntaken(extractEmails(replyTo, myEmail), taken, toAddresses);
         // getFromEmailOnly() returns "" instead of null, so isBlank() is the right
         // check.
         String senderEmail = original.getFromEmailOnly();
-        if (!senderEmail.isBlank() && !senderEmail.equalsIgnoreCase(myEmail)) {
-            toAddresses.add(senderEmail);
+        if (toAddresses.isEmpty() && !senderEmail.isBlank() && !senderEmail.equalsIgnoreCase(myEmail)) {
+            addUntaken(List.of(senderEmail), taken, toAddresses);
         }
 
         if (replyAll) {
-            toAddresses.addAll(extractEmails(original.getRecipientsTo(), myEmail));
-            ccAddresses.addAll(extractEmails(original.getRecipientsCc(), myEmail));
-            if (!senderEmail.isBlank())
-                ccAddresses.remove(senderEmail);
+            addUntaken(extractEmails(original.getRecipientsTo(), myEmail), taken, toAddresses);
+            addUntaken(extractEmails(original.getRecipientsCc(), myEmail), taken, ccAddresses);
         }
 
         if (toAddresses.isEmpty())
@@ -173,9 +184,18 @@ public class MailDraftService {
         return EMPTY_LINES.matcher(text).replaceAll("\n\n").strip();
     }
 
+    /** Adds each address no field of the reply holds yet, and marks it taken. */
+    private static void addUntaken(Collection<String> addresses, Set<String> taken, List<String> field) {
+        for (String address : addresses) {
+            if (taken.add(address)) {
+                field.add(address);
+            }
+        }
+    }
+
     /**
-     * The addresses of a header field the reply-all fills in: the ones the compose
-     * form accepts, read as a draft reads its own recipients
+     * The addresses of a header field the reply fills in: the ones the compose form
+     * accepts, read as a draft reads its own recipients
      * ({@link HeaderAddresses#parseValidTokens}). One malformed address used to
      * cost the whole field, since the strict parse refuses a field over one token.
      */

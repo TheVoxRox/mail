@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.voxrox.mailbackend.feature.mail.dto.AttachmentResponse;
 import org.voxrox.mailbackend.feature.mail.dto.MessageProtection;
+import org.voxrox.mailbackend.util.EmailAddresses;
 import org.voxrox.mailbackend.util.LogCategory;
 import org.voxrox.mailbackend.util.MimePartExtractor;
 
@@ -82,6 +83,7 @@ public class MessageFetcher {
         if (from != null && from.length > 0) {
             sender = formatAddress(from[0]);
         }
+        String replyTo = replyToOtherThanSender(message, from, uid, folderName);
 
         String to = joinAddresses(message.getRecipients(Message.RecipientType.TO));
         String cc = joinAddresses(message.getRecipients(Message.RecipientType.CC));
@@ -148,8 +150,45 @@ public class MessageFetcher {
             }
         }
 
-        return new FetchedMessage(uid, safeSubject, sender, to, cc, bcc, receivedAt, seen, flagged, answered, messageId,
-                inReplyTo, references, attachments, protection);
+        return new FetchedMessage(uid, safeSubject, sender, replyTo, to, cc, bcc, receivedAt, seen, flagged, answered,
+                messageId, inReplyTo, references, attachments, protection);
+    }
+
+    /**
+     * The addresses of the message's {@code Reply-To}, joined with {@code ", "}, or
+     * {@code null} when a reply to them is a reply to the sender. Most messages
+     * carry no {@code Reply-To}, and the envelope the batch fetched then names the
+     * author in its place (RFC 9051 §7.5.2). Only addresses the compose form
+     * accepts are kept ({@link EmailAddresses}), so a malformed header leaves the
+     * reply with the sender, and each once. The names are left out: a reply uses
+     * the bare address.
+     */
+    private static @Nullable String replyToOtherThanSender(Message message, @Nullable Address @Nullable [] from,
+            long uid, String folderName) {
+        Address[] replyTo;
+        try {
+            replyTo = message.getReplyTo();
+        } catch (MessagingException e) {
+            log.warn("{} Failed to read Reply-To for UID {} in {}: {}", LogCategory.IMAP, uid, folderName,
+                    e.getMessage());
+            return null;
+        }
+        if (replyTo == null) {
+            return null;
+        }
+        Set<String> addresses = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        List<String> kept = new ArrayList<>();
+        for (Address address : replyTo) {
+            if (address instanceof InternetAddress ia && EmailAddresses.isValid(ia.getAddress())
+                    && addresses.add(ia.getAddress())) {
+                kept.add(ia.getAddress());
+            }
+        }
+        if (from != null && from.length > 0 && from[0] instanceof InternetAddress sender && kept.size() == 1
+                && kept.getFirst().equalsIgnoreCase(sender.getAddress())) {
+            return null;
+        }
+        return kept.isEmpty() ? null : String.join(", ", kept);
     }
 
     private @Nullable String joinAddresses(@Nullable Address[] addresses) {

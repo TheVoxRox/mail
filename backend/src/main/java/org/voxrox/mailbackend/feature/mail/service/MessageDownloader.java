@@ -15,6 +15,7 @@ import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageMapper;
 import org.voxrox.mailbackend.feature.mail.mapper.MessageStableId;
 import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
+import org.voxrox.mailbackend.feature.mail.repository.MessageReplyToRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 import org.voxrox.mailbackend.util.LogCategory;
@@ -51,6 +52,7 @@ public class MessageDownloader {
     private final CorrespondentService correspondentService;
     private final PendingServerMoveRepository pendingMoves;
     private final MessageProtectionRepository protections;
+    private final MessageReplyToRepository replyTos;
     private final FolderEmptyingGuard emptyingGuard;
     private final RefusedMoves refusedMoves;
 
@@ -58,11 +60,12 @@ public class MessageDownloader {
             SyncStateService syncStateService, TransactionTemplate transactionTemplate, MailClientProperties mailProps,
             MessageMapper messageMapper, ThreadingService threadingService, CorrespondentService correspondentService,
             PendingServerMoveRepository pendingMoves, MessageProtectionRepository protections,
-            FolderEmptyingGuard emptyingGuard, RefusedMoves refusedMoves) {
+            MessageReplyToRepository replyTos, FolderEmptyingGuard emptyingGuard, RefusedMoves refusedMoves) {
         this.emptyingGuard = emptyingGuard;
         this.refusedMoves = refusedMoves;
         this.pendingMoves = pendingMoves;
         this.protections = protections;
+        this.replyTos = replyTos;
         this.messageRepository = messageRepository;
         this.messageFetcher = messageFetcher;
         this.syncStateService = syncStateService;
@@ -399,6 +402,7 @@ public class MessageDownloader {
                     threadingService.assignThread(entity, ctx.account());
                 }
                 saveProtections(downloaded, saved);
+                saveReplyTos(downloaded, saved);
                 /*
                  * Correspondent harvesting rides the same batch, and deliberately only over
                  * `saved` — dropAlreadyPersisted has already removed the rows this folder
@@ -456,6 +460,29 @@ public class MessageDownloader {
             MessageProtection protection = byUid.get(entity.getUid());
             if (protection != null) {
                 protections.upsert(entity.getId(), protection.name());
+            }
+        }
+    }
+
+    /**
+     * Records where each newly stored message asks its replies to go, the way and
+     * for the reasons {@link #saveProtections} gives. A row exists only for a
+     * message whose {@code Reply-To} is not simply its sender.
+     */
+    private void saveReplyTos(List<FetchedMessage> downloaded, List<MessageEntity> saved) {
+        Map<Long, String> byUid = new HashMap<>();
+        for (FetchedMessage message : downloaded) {
+            if (message.replyTo() != null) {
+                byUid.put(message.uid(), message.replyTo());
+            }
+        }
+        if (byUid.isEmpty()) {
+            return;
+        }
+        for (MessageEntity entity : saved) {
+            String addresses = byUid.get(entity.getUid());
+            if (addresses != null) {
+                replyTos.upsert(entity.getId(), addresses);
             }
         }
     }

@@ -50,7 +50,7 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "7f46372a2c9154b4d1b8a4f89bcb7a1d03942fbc",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "9af89ff5cd8419e605933069cc5ddbcdf2637ae9",
       "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "a03d875934929ef8cf2b15329dc2221d8af110eb"
     },
     "acknowledgements": [
@@ -65,6 +65,10 @@
       {
         "date": "2026-12-26",
         "note": "MailDraftService.htmlToPlainText reads the quote of a reply or a forward off the parsed tree instead of marking line breaks in the HTML, which jsoup 1.24.1 stopped writing out. No other method of the class and no other class changes. Its input is the sanitized body as before and its output plain text for the composer; both patterns run in linear time. No IMAP command, download or budget. Every changed line was read, by the session that wrote it. Verdict unchanged (2.54)."
+      },
+      {
+        "date": "2026-12-26",
+        "note": "A reply goes to the message's Reply-To. MessageFetcher reads it with getReplyTo() from the envelope the batch already fetched and keeps the valid addresses that are not the sender's own; MessageDownloader writes them to message_reply_to (V8) in the batch's transaction; MailDraftService addresses the reply to them and names no address twice. No IMAP command, download, budget, lane or timeout changes. That the address is of the sender's choosing is recorded as Low and accepted, in the audit and in a STRIDE row. Every changed line was read, by the session that wrote it. Verdict unchanged (2.55)."
       }
     ]
   },

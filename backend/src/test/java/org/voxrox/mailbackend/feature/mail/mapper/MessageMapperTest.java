@@ -64,7 +64,7 @@ class MessageMapperTest {
 
     private FetchedMessage createFetched() {
         return new FetchedMessage(42L, // uid
-                "Test subject", "John Doe <john@example.com>", "recipient@example.com", "cc@example.com",
+                "Test subject", "John Doe <john@example.com>", null, "recipient@example.com", "cc@example.com",
                 "bcc@example.com", RECEIVED_AT, true, // seen
                 false, // flagged
                 true, // answered
@@ -76,8 +76,8 @@ class MessageMapperTest {
         var attachments = List.of(new AttachmentResponse("1.1", "document.pdf", "application/pdf", 1024),
                 new AttachmentResponse("1.2", "image.png", "image/png", 2048));
 
-        return new FetchedMessage(42L, "Message with attachment", "sender@example.com", "recipient@example.com", null,
-                null, RECEIVED_AT, false, true, false, "<msg-002@example.com>", null, null, attachments,
+        return new FetchedMessage(42L, "Message with attachment", "sender@example.com", null, "recipient@example.com",
+                null, null, RECEIVED_AT, false, true, false, "<msg-002@example.com>", null, null, attachments,
                 MessageProtection.NONE);
     }
 
