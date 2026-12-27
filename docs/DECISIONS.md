@@ -322,6 +322,42 @@ real one.
 **Revisit when:** importing a database made by another tool becomes a feature.
 That needs its own path with a schema check, not baselining.
 
+### A transaction that may write takes the write lock first
+
+Decided on 2026-12-27. SQLite lets one connection write at a time, and a writer
+that finds the lock taken waits up to `busy_timeout`, five seconds. That does
+not hold for a transaction that has read before it writes: if another
+connection committed in between, its write is refused at once
+(`SQLITE_BUSY_SNAPSHOT`), because it would build on a state that is gone. Most
+services read first, so any of them could fail beside a sync. A full build
+showed it once, where one account's sync finished a move while another stored
+its first messages. The failing account reported a sync error and got its mail
+one pass later.
+
+`WriteLockFirstTransactionManager` therefore takes the lock as every
+transaction begins, unless the transaction is marked `readOnly = true`.
+Considered and not taken:
+
+- **Retrying.** It has to be added at each place, every retried step has to be
+  safe to run twice, and under a steady stream of short writes it can lose each
+  time. `dbWriteRetryTemplate` stays for the user's actions, for the wait that
+  runs out.
+- **The driver's `transaction_mode=IMMEDIATE`.** It applies to read-only
+  transactions too, so reading a list would wait for a sync, and it takes the
+  lock again right after every commit. When the wait runs out, the connection
+  is left believing it is in a transaction, and its next one cannot commit
+  (measured, sqlite-jdbc 3.55.0.0).
+- **The driver's `jdbc.explicit_readonly`.** It leaves a connection refusing
+  writes after a read-only transaction, which would fail the `VACUUM` that runs
+  outside a transaction (measured, the same version).
+
+The price: a transaction holds the lock while it reads, some milliseconds
+longer, and one that only reads but does not say so waits for the writers.
+The rule that follows for the code is in `backend/docs/CONCURRENCY.md`, rule 3.
+
+**Revisit when:** the database is no longer SQLite, or the driver can take the
+lock for writing transactions alone.
+
 ### A released migration is frozen by its tag
 
 **Decided 2026-11-23** (#997). A file under

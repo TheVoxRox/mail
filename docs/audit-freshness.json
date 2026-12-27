@@ -61,13 +61,18 @@
   },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "925dd5ed8e78ee42ae88e9d3e90ca61592e6e015",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "f98cddbc4af363973e8d81eb9480186b8f3f15c0"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "d1d5ef1549a832394215ed0b40d1ecf35edf0cda",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "f98cddbc4af363973e8d81eb9480186b8f3f15c0",
+      "backend/src/main/java/org/voxrox/mailbackend/core/config/RetryConfig.java": "82cc6ac6129ef4eb797cd2ce401b52dfd5f16085"
     },
     "acknowledgements": [
       {
         "date": "2026-12-27",
         "note": "The query behind the conversation listing also reads the stable ids of the messages each row of the page counted, with bound parameters only, and ConversationViewService answers them. No IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.63)."
+      },
+      {
+        "date": "2026-12-27",
+        "note": "A transaction that may write takes SQLite's write lock as it begins (WriteLockFirstTransactionManager, outside the code paths), so the download batch is no longer refused when another account's sync commits between its reads and its INSERT. Under the code paths, MessageDownloader asks for the batch's highest UID before the transaction instead of inside it, so no server answer is waited for under the lock, and the comment of the write retry says what is left for it. No IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.66)."
       }
     ]
   }

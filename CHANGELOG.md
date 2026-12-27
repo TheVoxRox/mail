@@ -95,6 +95,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The page count right after a delete no longer holds the deleted message when the server carries
   the delete out while the list is loading (IMAP/SMTP audit 2.61) (#1229). In a folder that is not
   downloaded whole it can, rarely, be one message short until the list loads again.
+- Two accounts syncing at once no longer fail each other. When one account wrote to the local
+  database in the moment another was about to store its new messages, the other's sync ended with an
+  error, and its new mail came only with the next sync. No mail was lost. The same moment could fail
+  opening a message for the first time, or saving a contact or an account. The later writer now waits
+  its turn (docs/DECISIONS.md, "A transaction that may write takes the write lock first"; IMAP/SMTP
+  audit 2.66).
 
 ### Frontend
 
