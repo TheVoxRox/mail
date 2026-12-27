@@ -150,7 +150,8 @@ Entries before 2026-09-17 predate that split and are left as written.
   deleted. One put back from Trash meanwhile, or one of the same second, became part of it, and
   "Smazat vybrané" took it too. When the app cannot tell, as after moving the newest message of a closed
   conversation to another folder, the conversation is no longer selected. A message moved in at that
-  moment from another folder that the row already counts still joins a closed conversation (#1235).
+  moment from another folder that the row already counts still joins a closed conversation, and so does,
+  at any time, a message no newer than the conversation's newest one (#1235).
 - Messages ticked in an open conversation stay ticked when another one arrives in it, and the new one is
   not ticked. With all of them ticked, a newer message took the whole selection away without a word (#1235).
 - The last message left of a selected conversation is counted once. The bar could say "1 vybraná
@@ -179,10 +180,19 @@ Entries before 2026-09-17 predate that split and are left as written.
   takes over when the whole page went; and on the sentence that the folder is empty when it is.
   After marking as read or unread it is on the row you left the list from. When some messages could
   not be deleted or moved in the ungrouped list, they stay selected and focus stays on the button.
-  Focus goes straight from the button to the row, also while the list is still loading (#1236).
+  Focus goes from the button to a row at once, also while the list is still loading, and at times it
+  moves once more when the list has loaded: after a whole page went, or when a conversation is left
+  with one message (#1236).
 
 ### Repo
 
+- The independent pass over #1235 on `main` and #1236 before its merge. Nothing blocks, no audit covers
+  the changed code, and two bullets above are corrected. Found in #1236 and fixed there before the merge
+  (Low): going back in history from an open message with the reading pane off put focus on the first message
+  of the ungrouped list, not on the folder heading. New with #1236 (Low, open): focus can pass through
+  another row, or through nothing for a moment, before it settles. New with #1235 (Low, open): when another
+  client removes the newest message of a selected open conversation, the bar counts one message too many
+  until the conversation has loaded (#1237).
 - The e2e test of Ctrl+U and Ctrl+Q on the row of the open message waits for the list, not for the toolbar.
   The list drops a key until its reload has landed and focus is back, so the second one was at times lost (#1235).
 - The independent pass over #1231 and #1233 on `main`. Nothing blocks, no audit covers the changed code,
