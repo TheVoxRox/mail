@@ -149,14 +149,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   deleted. One put back from Trash meanwhile, or one of the same second, became part of it, and
   "Smazat vybrané" took it too. When the app cannot tell, as after moving the newest message of a closed
   conversation to another folder, the conversation is no longer selected. A message moved in at that
-  moment from another folder that the row already counts still joins a closed conversation.
+  moment from another folder that the row already counts still joins a closed conversation (#1235).
 - Messages ticked in an open conversation stay ticked when another one arrives in it, and the new one is
-  not ticked. With all of them ticked, a newer message took the whole selection away without a word.
+  not ticked. With all of them ticked, a newer message took the whole selection away without a word (#1235).
 - The last message left of a selected conversation is counted once. The bar could say "1 vybraná
-  konverzace, 1 vybraná zpráva" for that one message.
-- Enter held down on "Zrušit výběr" no longer opens the message, or the contact, that gets focus.
+  konverzace, 1 vybraná zpráva" for that one message (#1235).
+- Enter held down on "Zrušit výběr" no longer opens the message, or the contact, that gets focus (#1235).
 - "Zrušit výběr" returns to the message you left the list from also when new mail has moved it meanwhile.
-  Focus went to the message now in its old place, or to the one open in the reading pane.
+  Focus went to the message now in its old place, or to the one open in the reading pane (#1235).
 - "Přesunout" works on an open message whose details failed to load. It stayed unavailable, while
   "Smazat" beside it worked (#1228).
 - "Přesunout" on an open message offers the right folders. In the conversation list and in search
@@ -175,7 +175,7 @@ Entries before 2026-09-17 predate that split and are left as written.
 ### Repo
 
 - The e2e test of Ctrl+U and Ctrl+Q on the row of the open message waits for the list, not for the toolbar.
-  The list drops a key until its reload has landed and focus is back, so the second one was at times lost.
+  The list drops a key until its reload has landed and focus is back, so the second one was at times lost (#1235).
 - The independent pass over #1229 on `main`: IMAP/SMTP audit 2.62. Nothing blocks, and the audits hold
   for `main` with no acknowledged drift. Two bullets above are corrected. New with #1229 (Low, fixed in #1231):
   after deleting the newest message of an opened conversation, ticking all the others before the list
