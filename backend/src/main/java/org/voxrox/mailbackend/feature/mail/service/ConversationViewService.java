@@ -137,10 +137,8 @@ public class ConversationViewService {
                 // representative is a singleton by construction, so it keeps its own.
                 messageCount = crossFolderSizes.getOrDefault(latest.threadId(), messageCount);
             }
-            @Nullable
-            String folderMessageIds = (String) r[3];
             content.add(new ConversationSummaryResponse(latest.threadId(), latest, messageCount, unreadCount,
-                    folderMessageIds == null ? List.of(latest.stableId()) : List.of(folderMessageIds.split(","))));
+                    List.of(((String) r[3]).split(","))));
         }
         return new PageImpl<>(content, pageable, total);
     }

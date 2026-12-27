@@ -709,10 +709,15 @@
 	): void {
 		const threadId = conversation.threadId;
 		if (threadId == null) return;
+		const selectable = selectableConversation(conversation);
+		const actionableIds = actionableIdsOf(conversation, memberCache.membersOf(threadId));
 		selection.toggleMember({
-			...selectableConversation(conversation),
+			...selectable,
 			threadId,
-			actionableIds: actionableIdsOf(conversation, memberCache.membersOf(threadId)),
+			// While the thread is fetched again, the listing can name a message the
+			// open thread does not show yet: the last tick must not select that too.
+			messageIds: memberCache.loaded(threadId) ? selectable.messageIds : actionableIds,
+			actionableIds,
 			memberId: message.stableId,
 			isSelected
 		});
