@@ -101,6 +101,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   opening a message for the first time, or saving a contact or an account. The later writer now waits
   its turn (docs/DECISIONS.md, "A transaction that may write takes the write lock first"; IMAP/SMTP
   audit 2.66) (#1242).
+- Deleting a folder no longer needs memory for the mail in it, and neither does starting a folder over after
+  the server renumbered it. The app read every message of the folder first, with the text of each one that had been opened.
+  A folder with thousands of opened messages could use up the memory of the backend, which then stops; the
+  rest of the app waited with its own writes meanwhile. It is one statement now (IMAP/SMTP audit 2.68) (#1244).
 
 ### Frontend
 

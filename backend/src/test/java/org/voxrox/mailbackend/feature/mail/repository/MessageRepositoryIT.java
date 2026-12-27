@@ -15,6 +15,8 @@ import java.util.UUID;
 import jakarta.persistence.EntityManager;
 
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -797,6 +799,63 @@ class MessageRepositoryIT {
         assertThat(pendingFlagWrites.clearSeen(account.getId(), "INBOX", List.of(1L), false)).isOne();
         assertThat(pendingFlagWrites.deleteSettled()).isOne();
         assertThat(pendingFlagWrites.findById(message.getId())).as("after the clear of the newest value").isEmpty();
+    }
+
+    /*
+     * Loading each message to remove it would hold a whole folder's bodies in
+     * memory, and the write lock for as long as that takes. What hangs on a message
+     * goes by the schema's cascades and triggers.
+     */
+    @Test
+    @DisplayName("A folder is deleted in one statement that loads no message, with its attachments and both search indexes")
+    void aFolderIsDeletedWithoutLoadingItsMessages() {
+        AccountEntity account = newAccount("folder-delete@example.com");
+        AccountEntity other = newAccount("folder-kept@example.com");
+        for (long uid = 1; uid <= 3; uid++) {
+            withAttachment(
+                    newMessage(account, uid, "<fd" + uid + "@example.com>", null, "T-fd" + uid, "<fd@example.com>"));
+        }
+        MessageEntity elsewhere = newMessage(account, 4L, "<fd4@example.com>", null, "T-fd4", "<fd4@example.com>");
+        elsewhere.setFolderName("Archive");
+        withAttachment(elsewhere);
+        MessageEntity ofAnother = withAttachment(
+                newMessage(other, 1L, "<fd5@example.com>", null, "T-fd5", "<fd5@example.com>"));
+        entityManager.clear();
+        Statistics statistics = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+        try {
+            messageRepository.deleteByAccountIdAndFolderName(account.getId(), "INBOX");
+
+            assertThat(statistics.getEntityLoadCount()).as("entities loaded").isZero();
+            assertThat(statistics.getPrepareStatementCount()).as("statements").isOne();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
+
+        assertThat(messageRepository.findAll()).extracting(MessageEntity::getId)
+                .containsExactlyInAnyOrder(elsewhere.getId(), ofAnother.getId());
+        assertThat(ids("SELECT message_id FROM attachments")).containsExactlyInAnyOrder(elsewhere.getId(),
+                ofAnother.getId());
+        assertThat(ids("SELECT rowid FROM message_search WHERE message_search MATCH 'mazanaslozka'"))
+                .containsExactlyInAnyOrder(elsewhere.getId(), ofAnother.getId());
+        assertThat(ids("SELECT rowid FROM attachment_search WHERE attachment_search MATCH 'priloha'")).hasSize(2);
+    }
+
+    private MessageEntity withAttachment(MessageEntity message) {
+        message.setContent("mazanaslozka");
+        AttachmentEntity attachment = new AttachmentEntity();
+        attachment.setPartPath("2");
+        attachment.setFileName("priloha.pdf");
+        attachment.setContentType("application/pdf");
+        message.addAttachment(attachment);
+        return messageRepository.saveAndFlush(message);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Long> ids(String sql) {
+        return ((List<Number>) entityManager.createNativeQuery(sql).getResultList()).stream().map(Number::longValue)
+                .toList();
     }
 
     @Test
