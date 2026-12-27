@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createConversationSelection, type ShownConversation } from './conversationSelection.js';
+import {
+	createConversationSelection,
+	type SelectableConversation,
+	type ShownConversation
+} from './conversationSelection.js';
 
 /*
  * The transition table of the two-level selection. Reachable inside the
@@ -14,12 +18,27 @@ const REP = 'rep';
 const THREAD = 'thread-1';
 const ACTIONABLE = [REP, 'm1', 'm2'];
 
-/** The conversation as a collapsed row of the page, unless its messages are given or said otherwise. */
-const shown = (overrides: Partial<ShownConversation> = {}): ShownConversation => ({
+/** The conversation as the user selects it, with its three messages. */
+const CONVERSATION: SelectableConversation = {
 	repId: REP,
 	threadId: THREAD,
-	latestAt: 100,
-	messageCount: 3,
+	messageIds: ACTIONABLE
+};
+
+const OTHER: SelectableConversation = {
+	repId: 'rep-2',
+	threadId: 'thread-2',
+	messageIds: ['rep-2', 'other']
+};
+
+/**
+ * The conversation as a collapsed row of the page, unless its thread is given or
+ * said otherwise. The messages the listing names are those of the thread, less
+ * the representative when it is on its way out.
+ */
+const shown = (overrides: Partial<ShownConversation> = {}): ShownConversation => ({
+	...CONVERSATION,
+	messageIds: overrides.actionableIds ?? (overrides.leaving ? ['m1', 'm2'] : ACTIONABLE),
 	leaving: false,
 	expandable: true,
 	expanded: overrides.actionableIds !== undefined,
@@ -38,10 +57,10 @@ describe('createConversationSelection', () => {
 	describe('whole conversations', () => {
 		it('ticks and unticks by representative id', () => {
 			const selection = createConversationSelection();
-			selection.toggleConversation(REP, THREAD, true);
+			selection.toggleConversation(CONVERSATION, true);
 			expect(selection.isConversationSelected(REP)).toBe(true);
 			expect(selection.conversationCount).toBe(1);
-			selection.toggleConversation(REP, THREAD, false);
+			selection.toggleConversation(CONVERSATION, false);
 			expect(selection.isConversationSelected(REP)).toBe(false);
 			expect(selection.isEmpty).toBe(true);
 		});
@@ -49,14 +68,14 @@ describe('createConversationSelection', () => {
 		it('swallows the individual ticks of the thread when the parent is ticked', () => {
 			const selection = createConversationSelection();
 			selection.toggleMember({
-				repId: REP,
+				...CONVERSATION,
 				threadId: THREAD,
 				actionableIds: ACTIONABLE,
 				memberId: 'm1',
 				isSelected: true
 			});
 			expect(selection.memberCount).toBe(1);
-			selection.toggleConversation(REP, THREAD, true);
+			selection.toggleConversation(CONVERSATION, true);
 			expect(selection.memberCount).toBe(0);
 			expect(selection.isConversationSelected(REP)).toBe(true);
 		});
@@ -66,17 +85,18 @@ describe('createConversationSelection', () => {
 			selection.toggleMember({
 				repId: 'rep-2',
 				threadId: 'thread-2',
+				messageIds: ['rep-2', 'other'],
 				actionableIds: ['rep-2', 'other'],
 				memberId: 'other',
 				isSelected: true
 			});
-			selection.toggleConversation(REP, THREAD, true);
+			selection.toggleConversation(CONVERSATION, true);
 			expect(selection.pickedMembersOf('thread-2')).toEqual(['other']);
 		});
 
 		it('handles a row with no thread id (a message the backfill has not reached)', () => {
 			const selection = createConversationSelection();
-			selection.toggleConversation(REP, null, true);
+			selection.toggleConversation({ repId: REP, threadId: null, messageIds: [REP] }, true);
 			expect(selection.isConversationSelected(REP)).toBe(true);
 			expect(selection.isMixed(REP, null)).toBe(false);
 			expect(selection.pickedMembersOf(null)).toEqual([]);
@@ -87,7 +107,7 @@ describe('createConversationSelection', () => {
 		it('ticks one message without selecting the conversation', () => {
 			const selection = createConversationSelection();
 			selection.toggleMember({
-				repId: REP,
+				...CONVERSATION,
 				threadId: THREAD,
 				actionableIds: ACTIONABLE,
 				memberId: 'm1',
@@ -100,9 +120,9 @@ describe('createConversationSelection', () => {
 
 		it('rewrites a whole-conversation tick as per-message ticks when one is removed', () => {
 			const selection = createConversationSelection();
-			selection.toggleConversation(REP, THREAD, true);
+			selection.toggleConversation(CONVERSATION, true);
 			selection.toggleMember({
-				repId: REP,
+				...CONVERSATION,
 				threadId: THREAD,
 				actionableIds: ACTIONABLE,
 				memberId: 'm1',
@@ -118,7 +138,7 @@ describe('createConversationSelection', () => {
 			const selection = createConversationSelection();
 			for (const memberId of ACTIONABLE) {
 				selection.toggleMember({
-					repId: REP,
+					...CONVERSATION,
 					threadId: THREAD,
 					actionableIds: ACTIONABLE,
 					memberId,
@@ -136,7 +156,7 @@ describe('createConversationSelection', () => {
 			// conversation", which would act on more than the row offers.
 			const selection = createConversationSelection();
 			selection.toggleMember({
-				repId: REP,
+				...CONVERSATION,
 				threadId: THREAD,
 				actionableIds: [REP],
 				memberId: REP,
@@ -153,7 +173,7 @@ describe('createConversationSelection', () => {
 			const selection = createConversationSelection();
 			for (const memberId of ['m1', 'm2']) {
 				selection.toggleMember({
-					repId: REP,
+					...CONVERSATION,
 					threadId: THREAD,
 					actionableIds: ['m1', 'm2'],
 					memberId,
@@ -173,7 +193,7 @@ describe('createConversationSelection', () => {
 			const violations: string[] = [];
 			for (const memberId of [...ACTIONABLE, 'm1', 'm2', REP, 'm2']) {
 				selection.toggleMember({
-					repId: REP,
+					...CONVERSATION,
 					threadId: THREAD,
 					actionableIds: ACTIONABLE,
 					memberId,
@@ -185,14 +205,14 @@ describe('createConversationSelection', () => {
 			// ticks is the transition that can leave a conversation at both levels,
 			// and a sequence that happens to end whole-selected never reaches it.
 			selection.toggleMember({
-				repId: REP,
+				...CONVERSATION,
 				threadId: THREAD,
 				actionableIds: ACTIONABLE,
 				memberId: 'm1',
 				isSelected: false
 			});
 			if (bothLevels()) violations.push('untick m1');
-			selection.toggleConversation(REP, THREAD, true);
+			selection.toggleConversation(CONVERSATION, true);
 			if (bothLevels()) violations.push('toggleConversation');
 			expect(violations).toEqual([]);
 		});
@@ -200,14 +220,14 @@ describe('createConversationSelection', () => {
 		it('reports mixed only while the conversation itself is not ticked', () => {
 			const selection = createConversationSelection();
 			selection.toggleMember({
-				repId: REP,
+				...CONVERSATION,
 				threadId: THREAD,
 				actionableIds: ACTIONABLE,
 				memberId: 'm1',
 				isSelected: true
 			});
 			expect(selection.isMixed(REP, THREAD)).toBe(true);
-			selection.toggleConversation(REP, THREAD, true);
+			selection.toggleConversation(CONVERSATION, true);
 			expect(selection.isMixed(REP, THREAD)).toBe(false);
 		});
 	});
@@ -216,23 +236,24 @@ describe('createConversationSelection', () => {
 		it('select-all takes whole conversations and drops leftover ticks', () => {
 			const selection = createConversationSelection();
 			selection.toggleMember({
-				repId: REP,
+				...CONVERSATION,
 				threadId: THREAD,
 				actionableIds: ACTIONABLE,
 				memberId: 'm1',
 				isSelected: true
 			});
-			selection.selectAll([REP, 'rep-2']);
+			selection.selectAll([CONVERSATION, OTHER]);
 			expect(selection.conversationCount).toBe(2);
 			expect(selection.memberCount).toBe(0);
 		});
 
 		it('clear empties both levels', () => {
 			const selection = createConversationSelection();
-			selection.selectAll([REP]);
+			selection.selectAll([CONVERSATION]);
 			selection.toggleMember({
 				repId: 'rep-2',
 				threadId: 'thread-2',
+				messageIds: ['rep-2', 'other'],
 				actionableIds: ['rep-2', 'other'],
 				memberId: 'other',
 				isSelected: true
@@ -249,7 +270,7 @@ describe('createConversationSelection', () => {
 	describe('a selected conversation whose representative is deleted', () => {
 		const selected = () => {
 			const selection = createConversationSelection();
-			selection.toggleConversation(REP, THREAD, true);
+			selection.toggleConversation(CONVERSATION, true);
 			return selection;
 		};
 
@@ -261,9 +282,9 @@ describe('createConversationSelection', () => {
 			expect(selection.awaitsReload).toBe(false);
 
 			// The page is in, the thread is still being fetched.
-			selection.pruneToPage([shown({ repId: 'm1', latestAt: 90 })]);
+			selection.pruneToPage([shown({ repId: 'm1', messageIds: ['m1', 'm2'], expanded: true })]);
 			expect(selection.pickedMembersOf(THREAD)).toEqual(['m1', 'm2']);
-			selection.pruneToPage([shown({ repId: 'm1', latestAt: 90, actionableIds: ['m1', 'm2'] })]);
+			selection.pruneToPage([shown({ repId: 'm1', actionableIds: ['m1', 'm2'] })]);
 			expect(selection.isConversationSelected('m1')).toBe(true);
 			expect(selection.memberCount).toBe(0);
 		});
@@ -271,9 +292,7 @@ describe('createConversationSelection', () => {
 		it('leaves a message that came meanwhile out of the ticks', () => {
 			const selection = selected();
 			selection.pruneToPage([shown({ leaving: true, actionableIds: ['m1', 'm2'] })]);
-			selection.pruneToPage([
-				shown({ repId: 'new', latestAt: 110, actionableIds: ['new', 'm1', 'm2'] })
-			]);
+			selection.pruneToPage([shown({ repId: 'new', actionableIds: ['new', 'm1', 'm2'] })]);
 			expect(selection.isMixed('new', THREAD)).toBe(true);
 			expect(selection.pickedMembersOf(THREAD)).toEqual(['m1', 'm2']);
 		});
@@ -286,24 +305,34 @@ describe('createConversationSelection', () => {
 			expect(selection.isEmpty).toBe(true);
 			expect(selection.awaitsReload).toBe(true);
 
-			selection.pruneToPage([shown({ repId: 'm1', latestAt: 90, messageCount: 2 })]);
+			selection.pruneToPage([shown({ repId: 'm1', messageIds: ['m1', 'm2'] })]);
 			expect(selection.isConversationSelected('m1')).toBe(true);
 			expect(selection.awaitsReload).toBe(false);
 		});
 
-		it('is not selected again when a message no newer than the deleted one came meanwhile', () => {
-			// Moved in from Trash, or in the same second: its date says nothing, but
-			// the conversation did not get smaller.
-			for (const latestAt of [100, 90]) {
+		it('is not selected again with a message that came meanwhile, whichever represents it', () => {
+			for (const [repId, messageIds] of [
+				['new', ['new', 'm1', 'm2']],
+				// As many messages as before, and as one fewer: a count cannot tell.
+				['m1', ['m1', 'm2', 'new']],
+				['m1', ['m1', 'new']]
+			] as const) {
 				const selection = selected();
 				selection.pruneToPage([shown({ leaving: true })]);
-				selection.pruneToPage([shown({ repId: 'other', latestAt, messageCount: 3 })]);
+				selection.pruneToPage([shown({ repId, messageIds })]);
 				expect(selection.isEmpty).toBe(true);
 				expect(selection.awaitsReload).toBe(false);
 			}
 		});
 
-		it('ticks the messages it last showed when it is deleted while the thread is refetched', () => {
+		it('is not selected again under the deleted message when the server kept it', () => {
+			const selection = selected();
+			selection.pruneToPage([shown({ leaving: true })]);
+			selection.pruneToPage([shown()]);
+			expect(selection.isEmpty).toBe(true);
+		});
+
+		it('ticks the messages it had when it is deleted while the thread is refetched', () => {
 			const selection = selected();
 			selection.pruneToPage([shown({ actionableIds: ACTIONABLE })]);
 			selection.pruneToPage([shown({ expanded: true })]);
@@ -312,21 +341,18 @@ describe('createConversationSelection', () => {
 			expect(selection.awaitsReload).toBe(false);
 		});
 
-		it('is not selected again under a message that came meanwhile, nor once it is gone', () => {
-			// Smaller than before, as when another message went with the deleted one.
-			for (const page of [[shown({ repId: 'new', latestAt: 110, messageCount: 2 })], []]) {
-				const selection = selected();
-				selection.pruneToPage([shown({ leaving: true })]);
-				selection.pruneToPage(page);
-				expect(selection.isEmpty).toBe(true);
-				expect(selection.awaitsReload).toBe(false);
-			}
+		it('is dropped when its row is gone after the reload', () => {
+			const selection = selected();
+			selection.pruneToPage([shown({ leaving: true })]);
+			selection.pruneToPage([]);
+			expect(selection.isEmpty).toBe(true);
+			expect(selection.awaitsReload).toBe(false);
 		});
 
 		it('selects the one message left as a conversation, not as part of one', () => {
 			const selection = selected();
 			selection.pruneToPage([shown({ leaving: true, actionableIds: ['m1'] })]);
-			selection.pruneToPage([shown({ repId: 'm1', latestAt: 90, expandable: false })]);
+			selection.pruneToPage([shown({ repId: 'm1', messageIds: ['m1'], expandable: false })]);
 			expect(selection.isConversationSelected('m1')).toBe(true);
 			expect(selection.memberCount).toBe(0);
 		});
@@ -334,9 +360,7 @@ describe('createConversationSelection', () => {
 		it('counts the one message left once when the others went with the reload', () => {
 			const selection = selected();
 			selection.pruneToPage([shown({ leaving: true, actionableIds: ['m1', 'm2'] })]);
-			selection.pruneToPage([
-				shown({ repId: 'm1', latestAt: 90, messageCount: 1, expandable: false })
-			]);
+			selection.pruneToPage([shown({ repId: 'm1', messageIds: ['m1'], expandable: false })]);
 			expect(selection.isConversationSelected('m1')).toBe(true);
 			expect(selection.memberCount).toBe(0);
 		});
@@ -344,15 +368,13 @@ describe('createConversationSelection', () => {
 		it('drops the ticks when the one message left was not ticked', () => {
 			const selection = createConversationSelection();
 			selection.toggleMember({
-				repId: REP,
+				...CONVERSATION,
 				threadId: THREAD,
 				actionableIds: ACTIONABLE,
 				memberId: 'm2',
 				isSelected: true
 			});
-			selection.pruneToPage([
-				shown({ repId: 'm1', latestAt: 90, messageCount: 1, expandable: false })
-			]);
+			selection.pruneToPage([shown({ repId: 'm1', messageIds: ['m1'], expandable: false })]);
 			expect(selection.isEmpty).toBe(true);
 		});
 
@@ -366,71 +388,129 @@ describe('createConversationSelection', () => {
 		it('forgets the wait when the user changes or clears the selection', () => {
 			const changes: Array<(selection: ReturnType<typeof selected>) => void> = [
 				(selection) => selection.clear(),
-				(selection) => selection.toggleConversation(REP, THREAD, false),
+				(selection) => selection.toggleConversation(CONVERSATION, false),
 				(selection) => selection.selectAll([])
 			];
 			for (const change of changes) {
 				const selection = selected();
 				selection.pruneToPage([shown({ leaving: true })]);
 				change(selection);
-				selection.pruneToPage([shown({ repId: 'm1', latestAt: 90 })]);
+				selection.pruneToPage([shown({ repId: 'm1', messageIds: ['m1', 'm2'] })]);
 				expect(selection.isEmpty).toBe(true);
 			}
 		});
 	});
 
+	/*
+	 * A bulk delete acts on the selection. The message the user has not seen must
+	 * not be in it, whatever its date and however many the row counts.
+	 */
 	describe('a selected conversation that another message comes to', () => {
-		const selectedAndExpanded = () => {
+		const selected = (whileShown: Partial<ShownConversation> = {}) => {
 			const selection = createConversationSelection();
-			for (const memberId of ACTIONABLE) {
-				selection.toggleMember({
-					repId: REP,
-					threadId: THREAD,
-					actionableIds: ACTIONABLE,
-					memberId,
-					isSelected: true
-				});
-			}
+			selection.toggleConversation(CONVERSATION, true);
+			selection.pruneToPage([shown(whileShown)]);
 			expect(selection.isConversationSelected(REP)).toBe(true);
-			selection.pruneToPage([shown({ actionableIds: ACTIONABLE })]);
 			return selection;
 		};
+		const expanded = { actionableIds: ACTIONABLE };
 
-		it('keeps its messages ticked and leaves the new one out', () => {
-			const selection = selectedAndExpanded();
+		it('is held to the messages it had', () => {
+			const selection = selected();
+			expect(selection.selectedMessagesOf(REP, THREAD)).toEqual(ACTIONABLE);
+		});
+
+		it('goes while the thread is closed, which cannot show the ticks', () => {
+			const arrivals: Array<Partial<ShownConversation>> = [
+				{ repId: 'new', messageIds: ['new', ...ACTIONABLE] },
+				// Older than the newest one, so the row keeps its representative.
+				{ messageIds: [...ACTIONABLE, 'old'] },
+				// Another went at the same time, so the row counts as many as before.
+				{ messageIds: [REP, 'm1', 'old'] }
+			];
+			for (const arrival of arrivals) {
+				const selection = selected();
+				selection.pruneToPage([shown(arrival)]);
+				expect(selection.isEmpty).toBe(true);
+			}
+		});
+
+		it('keeps its messages ticked while the thread is open, and leaves the new one out', () => {
+			const selection = selected(expanded);
 			// The page is in, the thread is still being fetched.
-			const reloaded = { repId: 'new', latestAt: 110, messageCount: 4, expanded: true };
-			selection.pruneToPage([shown(reloaded)]);
+			const messageIds = ['new', ...ACTIONABLE];
+			selection.pruneToPage([shown({ repId: 'new', messageIds, expanded: true })]);
 			expect(selection.pickedMembersOf(THREAD)).toEqual(ACTIONABLE);
-			selection.pruneToPage([shown({ ...reloaded, actionableIds: ['new', ...ACTIONABLE] })]);
+			selection.pruneToPage([shown({ repId: 'new', actionableIds: messageIds })]);
 			expect(selection.pickedMembersOf(THREAD)).toEqual(ACTIONABLE);
 			expect(selection.isMixed('new', THREAD)).toBe(true);
 			expect(selection.isConversationSelected('new')).toBe(false);
 		});
 
 		it('leaves out an older message too, which leaves the conversation its representative', () => {
-			const selection = selectedAndExpanded();
-			selection.pruneToPage([shown({ messageCount: 4, expanded: true })]);
-			expect(selection.isConversationSelected(REP)).toBe(true);
-			selection.pruneToPage([shown({ messageCount: 4, actionableIds: [...ACTIONABLE, 'old'] })]);
+			const selection = selected(expanded);
+			selection.pruneToPage([shown({ messageIds: [...ACTIONABLE, 'old'], expanded: true })]);
 			expect(selection.pickedMembersOf(THREAD)).toEqual(ACTIONABLE);
 			expect(selection.isMixed(REP, THREAD)).toBe(true);
 		});
 
-		it('stays selected when its newest message went without the app deleting it', () => {
-			const selection = selectedAndExpanded();
-			const reloaded = { repId: 'm1', latestAt: 90, messageCount: 2, expanded: true };
-			selection.pruneToPage([shown(reloaded)]);
-			selection.dropTicksMissingFrom((_threadId, stableId) => stableId !== REP);
-			selection.pruneToPage([shown({ ...reloaded, actionableIds: ['m1', 'm2'] })]);
-			expect(selection.isConversationSelected('m1')).toBe(true);
+		it('ticks only the messages it still has', () => {
+			const selection = selected(expanded);
+			selection.pruneToPage([
+				shown({ repId: 'new', messageIds: ['new', 'm1', 'm2'], expanded: true })
+			]);
+			expect(selection.pickedMembersOf(THREAD)).toEqual(['m1', 'm2']);
+		});
+
+		it('leaves out a message that only the thread knows of, once it is opened', () => {
+			const selection = selected();
+			selection.pruneToPage([
+				shown({ messageIds: ACTIONABLE, actionableIds: [...ACTIONABLE, 'new'] })
+			]);
+			expect(selection.pickedMembersOf(THREAD)).toEqual(ACTIONABLE);
+		});
+
+		it('stays selected when a message went without the app deleting it', () => {
+			for (const isExpanded of [false, true]) {
+				const selection = selected(isExpanded ? expanded : {});
+				selection.pruneToPage([
+					shown({ repId: 'm1', messageIds: ['m1', 'm2'], expanded: isExpanded })
+				]);
+				expect(selection.isConversationSelected('m1')).toBe(true);
+				expect(selection.conversationCount).toBe(1);
+				expect(selection.memberCount).toBe(0);
+			}
+		});
+
+		it('stays selected when the listing names a copy the thread leaves out', () => {
+			// Two copies of one mail in one folder are one message of the thread.
+			const messageIds = [...ACTIONABLE, 'copy'];
+			const selection = createConversationSelection();
+			selection.toggleMember({
+				...CONVERSATION,
+				threadId: THREAD,
+				actionableIds: ACTIONABLE,
+				memberId: REP,
+				isSelected: true
+			});
+			for (const memberId of ['m1', 'm2']) {
+				selection.toggleMember({
+					repId: REP,
+					threadId: THREAD,
+					messageIds,
+					actionableIds: ACTIONABLE,
+					memberId,
+					isSelected: true
+				});
+			}
+			selection.pruneToPage([shown({ messageIds, expanded: true })]);
+			expect(selection.isConversationSelected(REP)).toBe(true);
 			expect(selection.memberCount).toBe(0);
 		});
 
-		it('is dropped when the thread was collapsed, which cannot show the ticks', () => {
-			const selection = selectedAndExpanded();
-			selection.pruneToPage([shown()]);
-			selection.pruneToPage([shown({ repId: 'new', latestAt: 110, messageCount: 4 })]);
+		it('is held to the messages it had after another conversation joined its thread', () => {
+			const selection = selected();
+			selection.pruneToPage([shown({ threadId: 'merged', messageIds: [...ACTIONABLE, 'other'] })]);
 			expect(selection.isEmpty).toBe(true);
 		});
 	});
@@ -438,16 +518,16 @@ describe('createConversationSelection', () => {
 	describe('pruning after a reload', () => {
 		it('drops conversations the page no longer shows', () => {
 			const selection = createConversationSelection();
-			selection.selectAll([REP, 'gone']);
+			selection.selectAll([CONVERSATION, OTHER]);
 			selection.pruneToPage([shown()]);
 			expect(selection.isConversationSelected(REP)).toBe(true);
-			expect(selection.isConversationSelected('gone')).toBe(false);
+			expect(selection.isConversationSelected('rep-2')).toBe(false);
 		});
 
 		it('drops ticks whose thread left the page', () => {
 			const selection = createConversationSelection();
 			selection.toggleMember({
-				repId: REP,
+				...CONVERSATION,
 				threadId: THREAD,
 				actionableIds: ACTIONABLE,
 				memberId: 'm1',
@@ -460,7 +540,7 @@ describe('createConversationSelection', () => {
 		it('drops ticks of threads that are no longer expanded', () => {
 			const selection = createConversationSelection();
 			selection.toggleMember({
-				repId: REP,
+				...CONVERSATION,
 				threadId: THREAD,
 				actionableIds: ACTIONABLE,
 				memberId: 'm1',
@@ -469,6 +549,7 @@ describe('createConversationSelection', () => {
 			selection.toggleMember({
 				repId: 'rep-2',
 				threadId: 'thread-2',
+				messageIds: ['rep-2', 'other'],
 				actionableIds: ['rep-2', 'other'],
 				memberId: 'other',
 				isSelected: true
@@ -481,7 +562,7 @@ describe('createConversationSelection', () => {
 		it('drops a tick the refetched thread no longer holds', () => {
 			const selection = createConversationSelection();
 			selection.toggleMember({
-				repId: REP,
+				...CONVERSATION,
 				threadId: THREAD,
 				actionableIds: ACTIONABLE,
 				memberId: 'm1',
@@ -496,7 +577,7 @@ describe('createConversationSelection', () => {
 			// the thread it loads when the action runs.
 			const selection = createConversationSelection();
 			selection.toggleMember({
-				repId: REP,
+				...CONVERSATION,
 				threadId: THREAD,
 				actionableIds: ACTIONABLE,
 				memberId: 'm1',

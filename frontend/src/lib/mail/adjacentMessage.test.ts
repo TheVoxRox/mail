@@ -58,7 +58,13 @@ function ready(content: unknown[], page = 0, totalPages = 1) {
 }
 
 function conversation(threadId: string | null, latest: string) {
-	return { threadId, latest: message(latest), messageCount: 1, unreadCount: 0 };
+	return {
+		threadId,
+		latest: message(latest),
+		messageCount: 1,
+		unreadCount: 0,
+		folderMessageIds: [latest]
+	};
 }
 
 const open = (stableId: string) => selected.set({ stableId });

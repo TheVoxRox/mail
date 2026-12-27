@@ -342,7 +342,7 @@ class MessageRepositoryIT {
         AccountEntity account = newAccount("conv@example.com");
         LocalDateTime base = LocalDateTime.of(2026, 1, 1, 10, 0);
         // Thread A (INBOX): two messages, the newer one unread.
-        newConversationMessage(account, 1L, "INBOX", "TA", base.plusMinutes(1), true);
+        MessageEntity aFirst = newConversationMessage(account, 1L, "INBOX", "TA", base.plusMinutes(1), true);
         MessageEntity aLatest = newConversationMessage(account, 2L, "INBOX", "TA", base.plusMinutes(5), false);
         // Thread B (INBOX): one read message.
         MessageEntity bOnly = newConversationMessage(account, 3L, "INBOX", "TB", base.plusMinutes(3), true);
@@ -360,6 +360,11 @@ class MessageRepositoryIT {
         assertConversationRow(rows.get(0), aLatest.getId(), 2, 1);
         assertConversationRow(rows.get(1), bOnly.getId(), 1, 0);
         assertConversationRow(rows.get(2), singleton.getId(), 1, 1);
+        // The messages behind each row: this folder's own, not the archived one.
+        assertThat(((String) rows.get(0)[3]).split(",")).containsExactlyInAnyOrder(aFirst.getStableId(),
+                aLatest.getStableId());
+        assertThat(rows.get(1)[3]).isEqualTo(bOnly.getStableId());
+        assertThat(rows.get(2)[3]).isNull();
     }
 
     @Test

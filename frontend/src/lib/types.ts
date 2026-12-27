@@ -207,6 +207,11 @@ export interface ConversationSummaryResponse {
 	messageCount: number;
 	/** How many messages of the conversation IN THIS FOLDER are not yet seen. */
 	unreadCount: number;
+	/**
+	 * stableIds of the conversation's messages IN THIS FOLDER, `latest` among
+	 * them, in no particular order: what the row stood for when it was listed.
+	 */
+	folderMessageIds: string[];
 }
 
 /**

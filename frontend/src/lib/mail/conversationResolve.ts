@@ -13,6 +13,11 @@
  * - **Resolved against a freshly loaded thread.** A message ticked before a
  *   sync may be gone by the time the action runs, and acting on a stableId the
  *   thread no longer holds would report a success the folder does not show.
+ * - **Held to what was selected.** That fresh load can also bring a message the
+ *   user has not seen. A selected conversation does not take it, however it got
+ *   there: `selectedMessagesOf` knows which messages it stood for. It is read
+ *   before the first load, as the list can reload while the threads do and
+ *   change the selection.
  * - **All or nothing.** A thread whose members could not be fetched aborts the
  *   whole resolution: a failed fetch is indistinguishable from "no other
  *   members", so going on would act on the representative alone — deleting the
@@ -130,17 +135,19 @@ export async function resolveConversationMembers(
  */
 export async function resolveSelectedConversations(
 	conversations: readonly ConversationSummaryResponse[],
-	selection: Pick<ConversationSelection, 'isConversationSelected' | 'pickedMembersOf'>,
+	selection: Pick<ConversationSelection, 'selectedMessagesOf'>,
 	scope: ConversationScope
 ): Promise<ResolvedConversation[] | null> {
+	const targets = conversations.map((conversation) => ({
+		conversation,
+		selected: selection.selectedMessagesOf(conversation.latest.stableId, conversation.threadId)
+	}));
 	const resolvedAll: ResolvedConversation[] = [];
-	for (const conversation of conversations) {
-		const wholeConversation = selection.isConversationSelected(conversation.latest.stableId);
-		const picked = selection.pickedMembersOf(conversation.threadId);
-		if (!wholeConversation && picked.length === 0) continue;
+	for (const { conversation, selected } of targets) {
+		if (selected.length === 0) continue;
 		const resolved = await resolveConversationMembers(
 			conversation,
-			(stableId) => wholeConversation || picked.includes(stableId),
+			(stableId) => selected.includes(stableId),
 			scope
 		);
 		if (!resolved) return null;

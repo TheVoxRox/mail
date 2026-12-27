@@ -183,7 +183,8 @@ function readyConversations(folderName: string, rows: RowSpec[]) {
 				threadId: `t-${latest.stableId}`,
 				latest,
 				messageCount: 1,
-				unreadCount: 0
+				unreadCount: 0,
+				folderMessageIds: [latest.stableId]
 			}))
 		}
 	};

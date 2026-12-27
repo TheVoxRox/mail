@@ -959,7 +959,8 @@ export function conversationsOf(
 				messageCount: members.length,
 				// Folder-scoped on purpose, like the backend: marking read from this
 				// listing only reaches the folder's own messages.
-				unreadCount: folderMembers.filter((m) => !m.seen).length
+				unreadCount: folderMembers.filter((m) => !m.seen).length,
+				folderMessageIds: folderMembers.map((m) => m.stableId)
 			} satisfies ConversationSummaryResponse;
 		})
 		.sort((a, b) => b.latest.receivedAt.localeCompare(a.latest.receivedAt));

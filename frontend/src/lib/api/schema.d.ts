@@ -1274,6 +1274,8 @@ export interface components {
 			surname?: string;
 		};
 		ConversationSummaryResponse: {
+			/** @description stableIds of the messages of this conversation in THIS folder, the representative among them, in no particular order. Read together with the counts, so a message that comes later is in neither. */
+			folderMessageIds?: string[];
 			/** @description Newest message of the conversation in this folder — the row's representative. */
 			latest?: components['schemas']['MailSummaryResponse'];
 			/**
