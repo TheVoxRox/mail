@@ -19,6 +19,7 @@ import jakarta.mail.internet.MimeBodyPart;
 import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.MimeMultipart;
 
+import org.eclipse.angus.mail.util.DecodingException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -285,6 +286,17 @@ class MimePartExtractorLeavesNothingOutTest {
 
             assertThat(textsOf(multipart("mixed", text, text))).containsExactly("before after", "before after");
             assertThat(textsOf(parse(text))).containsExactly("before after");
+        }
+
+        @Test
+        @DisplayName("A later text in uuencode with a line past any real one does not cost the first one")
+        void overlongLineOfALaterText() throws Exception {
+            String text = "Content-Type: text/plain\nContent-Transfer-Encoding: x-uuencode\n\nbegin 644 x\n"
+                    + "#86)C".repeat(200_000);
+
+            assertThat(textsOf(multipart("mixed", "Content-Type: text/plain\n\nHello.", text)))
+                    .containsExactly("Hello.");
+            assertThatThrownBy(() -> textsOf(multipart("mixed", text))).isInstanceOf(DecodingException.class);
         }
 
         @Test
