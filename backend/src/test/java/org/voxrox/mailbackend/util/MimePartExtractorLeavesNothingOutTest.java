@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -23,6 +24,8 @@ import org.eclipse.angus.mail.util.DecodingException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.voxrox.mailbackend.feature.mail.dto.AttachmentResponse;
 import org.voxrox.mailbackend.util.MimePartExtractor.BodyText;
 
@@ -304,11 +307,87 @@ class MimePartExtractorLeavesNothingOutTest {
         void undecodableLaterText() throws Exception {
             String broken = "Content-Type: text/plain\nContent-Transfer-Encoding: x-bogus\n\nfooter";
 
-            String brokenBase64 = "Content-Type: text/plain\nContent-Transfer-Encoding: base64\n\n!!!!";
+            String brokenBase64 = "Content-Type: text/plain\nContent-Transfer-Encoding: base64\n\nAAAAA";
             String nested = "Content-Type: multipart/alternative; boundary=\"n\"\n\n--n\n" + broken + "\n--n--";
 
             assertThat(textsOf(multipart("mixed", "Content-Type: text/plain\n\nHello.", broken, brokenBase64, nested)))
                     .containsExactly("Hello.");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"base64\n\nAAAAA", "x-bogus\n\nx", "x-uuencode\n\nbegin\n"})
+        @DisplayName("HTML that cannot be decoded gives way to the plain text, before it or after it")
+        void undecodableHtml(String broken) throws Exception {
+            String html = "Content-Type: text/html\nContent-Transfer-Encoding: " + broken;
+            String plain = "Content-Type: text/plain\n\nHello.";
+            String related = "Content-Type: multipart/related; boundary=\"r\"\n\n--r\n" + html + "\n--r--";
+
+            assertThat(textsOf(multipart("alternative", plain, html))).containsExactly("Hello.");
+            assertThat(textsOf(multipart("alternative", html, plain))).containsExactly("Hello.");
+            assertThat(textsOf(multipart("alternative", plain, related))).containsExactly("Hello.");
+            assertThatThrownBy(() -> textsOf(multipart("alternative", html))).isInstanceOf(DecodingException.class);
+        }
+
+        @Test
+        @DisplayName("A plain text that cannot be decoded does not cost the HTML beside it")
+        void undecodablePlainText() throws Exception {
+            String plain = "Content-Type: text/plain\nContent-Transfer-Encoding: base64\n\nAAAAA";
+
+            assertThat(textsOf(multipart("alternative", plain, "Content-Type: text/html\n\n<p>Hello.</p>")))
+                    .containsExactly("<p>Hello.</p>");
+        }
+
+        @Test
+        @DisplayName("A plain text over the cap beside HTML that cannot be decoded is the one reported")
+        void oversizePlainTextBesideUndecodableHtml() throws Exception {
+            MimeMessage message = multipart("alternative", "Content-Type: text/plain\n\n" + "a".repeat(9 * 1024 * 1024),
+                    "Content-Type: text/html\nContent-Transfer-Encoding: base64\n\nAAAAA");
+
+            assertThat(MimePartExtractor.extractBody(message).oversize()).isTrue();
+        }
+
+        @Test
+        @DisplayName("A picture that cannot be decoded is left out, and the ones after it are not")
+        void undecodablePicture() throws Exception {
+            String picture = "Content-Type: image/png\nContent-Transfer-Encoding: ";
+            MimeMessage message = multipart("related", "Content-Type: text/html\n\n<p>Hello.</p>",
+                    picture + "base64\nContent-ID: <a@x>\n\nAAAAA", picture + "x-bogus\nContent-ID: <b@x>\n\nx",
+                    picture + "base64\nContent-ID: <c@x>\n\nAAAA");
+
+            assertThat(MimePartExtractor.collectInlineImages(message, Set.of("a@x", "b@x", "c@x")))
+                    .containsOnlyKeys("c@x");
+        }
+
+        @Test
+        @DisplayName("A connection lost on the HTML of an alternative or on a picture is not swallowed")
+        void lostConnectionBesideAText() throws Exception {
+            MimeBodyPart plain = new MimeBodyPart();
+            plain.setText("Hello.");
+            MimeBodyPart html = lost("text/html");
+            MimeBodyPart picture = lost("image/png");
+            picture.setHeader("Content-ID", "<a@x>");
+            MimeMessage message = new MimeMessage((Session) null);
+            message.setContent(new MimeMultipart("alternative", plain, html));
+            message.setHeader("Content-Type", "multipart/alternative");
+            MimeMessage pictures = new MimeMessage((Session) null);
+            pictures.setContent(new MimeMultipart("related", picture));
+            pictures.setHeader("Content-Type", "multipart/related");
+
+            assertThatThrownBy(() -> textsOf(message)).isInstanceOf(IOException.class)
+                    .isNotInstanceOf(DecodingException.class);
+            assertThatThrownBy(() -> MimePartExtractor.collectInlineImages(pictures, Set.of("a@x")))
+                    .isInstanceOf(IOException.class).isNotInstanceOf(DecodingException.class);
+        }
+
+        private static MimeBodyPart lost(String type) throws Exception {
+            MimeBodyPart part = new MimeBodyPart() {
+                @Override
+                public InputStream getInputStream() throws IOException {
+                    throw new IOException("Connection reset");
+                }
+            };
+            part.setHeader("Content-Type", type);
+            return part;
         }
 
         @Test

@@ -50,27 +50,35 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "1b5bb370f4966ccafb1479bcf50ad3ed0746a518",
-      "backend/src/main/java/org/voxrox/mailbackend/util/SoftBreakRunInputStream.java": "84eab0886815c51c9375eeff2ddf67dabf9af0bc",
-      "backend/src/main/java/org/voxrox/mailbackend/util/BoundedLineInputStream.java": "1db422591615cd95602c4aeda4a01765284feb9e"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "c7de61e9b3467a8de804067acbe898b2a18f0a24",
+      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "f2d0f8aefc651a425083bcc1118492ad65ada726"
     },
     "acknowledgements": [
       {
         "date": "2026-12-27",
-        "note": "B1-34 fixed: a line of uuencode longer than 64 KiB ends the read before Angus's decoder has kept it (BoundedLineInputStream, new under the code paths). MimePartExtractor decides whether a part is decoded as the library does, an unparsable Content-Type included, so the shape of file 2.69 left out is covered. SoftBreakRunInputStream changes in its javadoc alone. No IMAP command, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.71)."
+        "note": "B1-35 fixed: MimePartExtractor asks a part for its content only where Angus built the parts from the structure (holdsParts, moved there from AttachmentService), so a multipart or a message described without its contents is a file and is not read whole. Damaged uuencode is always a DecodingException, a picture or a form of an alternative that cannot be decoded gives way, and a failed download deletes its partial file. No IMAP command, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.73)."
       }
     ]
   },
   "docs/CONTENT_RENDERING_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "1b5bb370f4966ccafb1479bcf50ad3ed0746a518",
-      "backend/src/main/java/org/voxrox/mailbackend/util/SoftBreakRunInputStream.java": "84eab0886815c51c9375eeff2ddf67dabf9af0bc",
-      "backend/src/main/java/org/voxrox/mailbackend/util/BoundedLineInputStream.java": "1db422591615cd95602c4aeda4a01765284feb9e"
+      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "f2d0f8aefc651a425083bcc1118492ad65ada726"
     },
     "acknowledgements": [
       {
         "date": "2026-12-27",
-        "note": "A text in uuencode is refused at a line longer than 64 KiB (BoundedLineInputStream, new under the code paths) instead of being kept whole. What a real text decodes to, the caps and the sanitizer are unchanged. Every changed line was read, by the session that wrote it. Verdict unchanged (2.39)."
+        "note": "A picture or a form of a multipart/alternative that cannot be decoded is left out instead of failing the message; a lost connection still fails it. A part the server describes no contents of is a file. What is shown is sanitized as before. Every changed line was read, by the session that wrote it. Verdict unchanged (2.41)."
+      }
+    ]
+  },
+  "docs/API_SURFACE_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/AttachmentService.java": "8a6f432e930dc3609758ea796b8bbf7bb0b63715"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-27",
+        "note": "A download deletes its partial file whatever ends it, and holdsParts moved unchanged to MimePartExtractor. The endpoint, its checks and its errors do not change. Every changed line was read, by the session that wrote it. Verdict unchanged (1.68)."
       }
     ]
   }
