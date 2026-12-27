@@ -816,7 +816,8 @@ class MessageRepositoryIT {
                     newMessage(account, uid, "<fd" + uid + "@example.com>", null, "T-fd" + uid, "<fd@example.com>"));
         }
         MessageEntity elsewhere = newMessage(account, 4L, "<fd4@example.com>", null, "T-fd4", "<fd4@example.com>");
-        elsewhere.setFolderName("Archive");
+        // The name of a folder is told apart by its case.
+        elsewhere.setFolderName("Inbox");
         withAttachment(elsewhere);
         MessageEntity ofAnother = withAttachment(
                 newMessage(other, 1L, "<fd5@example.com>", null, "T-fd5", "<fd5@example.com>"));

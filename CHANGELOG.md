@@ -74,7 +74,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   #1227).
 - A message or an attached file with thousands of soft line breaks in a row opens. The mail library's decoder of
   quoted-printable text ran out of stack on them, so the message showed an error instead of its text
-  (IMAP/SMTP audit 2.69, content rendering audit 2.37, API surface audit 1.65) (#1245).
+  (IMAP/SMTP audit 2.69, content rendering audit 2.37, API surface audit 1.65) (#1245, #1246).
+- A message or an attached file in the old uuencode format can no longer stop the backend with one line of over 100 MB.
+  The mail library keeps such a line in memory whole; it is refused now, and the message or the file ends with an
+  error (B1-34, IMAP/SMTP audit 2.71) (#1246).
 - A message with a malformed address is in the list. One address that the mail library refuses, in
   the sender, the recipients or `Reply-To`, was enough for the whole message to be missing from its
   folder, and only the log said so: a domain with an underscore or two dots, or nothing after the @.
@@ -201,6 +204,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over #1244 and #1245 on `main`: IMAP/SMTP audit 2.70, content rendering audit 2.38, API
+  surface audit 1.66. Nothing blocks. The two findings it made, B1-34 (Medium, older than both) and a rare shape of
+  attached file #1245 left out (Low), are fixed in the same pull request (#1246).
 - The independent pass over #1240 and #1242 on `main`: IMAP/SMTP audit 2.67. Nothing blocks, and the audits hold for
   `main` with no acknowledged drift. Older than both and open (Low): while another program holds the database locked
   for more than about ten seconds, a folder's failed sync is not recorded on the account, and a start-up that has

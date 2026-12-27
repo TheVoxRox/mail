@@ -64,6 +64,7 @@ public final class MimePartExtractor {
     private static final Set<String> INLINE_IMAGE_SUBTYPES = Set.of("gif", "png", "jpeg", "webp", "bmp");
 
     private static final String QUOTED_PRINTABLE = "quoted-printable";
+    private static final List<String> UUENCODE = List.of("uuencode", "x-uuencode", "x-uue");
 
     /** The transfer encodings Jakarta Mail decodes. */
     private static final Set<String> KNOWN_ENCODINGS = Set.of("7bit", "8bit", "binary", QUOTED_PRINTABLE, "base64",
@@ -446,12 +447,20 @@ public final class MimePartExtractor {
     }
 
     /**
-     * The data of a part, transfer-decoded: {@link Part#getInputStream()} for a
-     * part whose sender may have written any number of soft line breaks in a row
-     * ({@link SoftBreakRunInputStream}).
+     * The data of a part, transfer-decoded: {@link Part#getInputStream()} with a
+     * guard in front of the two decoders a sender can exhaust, the one of
+     * quoted-printable by soft line breaks in a row
+     * ({@link SoftBreakRunInputStream}) and the one of uuencode by the length of a
+     * line ({@link BoundedLineInputStream}).
      */
     public static InputStream decodedStream(Part part) throws MessagingException, IOException {
-        if (!(part instanceof MimePart mimePart) || !decodesQuotedPrintable(mimePart)) {
+        if (!(part instanceof MimePart mimePart)) {
+            return part.getInputStream();
+        }
+        String encoding = mimePart.getEncoding();
+        boolean quotedPrintable = QUOTED_PRINTABLE.equalsIgnoreCase(encoding);
+        if (!(quotedPrintable || UUENCODE.stream().anyMatch(name -> name.equalsIgnoreCase(encoding)))
+                || !isDecoded(mimePart)) {
             return part.getInputStream();
         }
         InputStream encoded;
@@ -461,17 +470,32 @@ public final class MimePartExtractor {
             // As getInputStream() reports it, a lost connection above all.
             throw new IOException(e);
         }
-        return MimeUtility.decode(new SoftBreakRunInputStream(encoded), QUOTED_PRINTABLE);
+        return MimeUtility.decode(
+                quotedPrintable ? new SoftBreakRunInputStream(encoded) : new BoundedLineInputStream(encoded), encoding);
     }
 
     /**
-     * Whether {@code getInputStream()} would decode quoted-printable. It does not
-     * for a part that holds parts, whatever its header says, nor for one composed
-     * here, which has no encoded data yet.
+     * Whether {@code getInputStream()} would decode the part by its transfer
+     * encoding. It does not for a part that holds parts, whatever encoding it
+     * names, nor for one composed here, which has no encoded data yet. A type it
+     * cannot parse does not count as one that holds parts, so the question is put
+     * as Angus puts it ({@code MimeBodyPart.restrictEncoding}) and not to
+     * {@code isMimeType}, which falls back to the bare type.
      */
-    private static boolean decodesQuotedPrintable(MimePart part) throws MessagingException {
-        return QUOTED_PRINTABLE.equalsIgnoreCase(part.getEncoding()) && !part.isMimeType("multipart/*")
-                && !part.isMimeType("message/*") && part.getDataHandler().getDataSource() instanceof MimePartDataSource;
+    private static boolean isDecoded(MimePart part) throws MessagingException {
+        if (!(part.getDataHandler().getDataSource() instanceof MimePartDataSource)) {
+            return false;
+        }
+        String contentType = part.getContentType();
+        if (contentType == null) {
+            return true;
+        }
+        try {
+            ContentType type = new ContentType(contentType);
+            return !type.match("multipart/*") && !type.match("message/*");
+        } catch (ParseException e) {
+            return true;
+        }
     }
 
     private static InputStream encodedStream(MimePart part) throws MessagingException {

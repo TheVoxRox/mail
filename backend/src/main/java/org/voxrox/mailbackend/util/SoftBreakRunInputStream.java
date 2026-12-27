@@ -13,7 +13,9 @@ import java.io.InputStream;
  * itself for each that follows another, and some thousands in a row overflow
  * the stack of the thread reading the message. The sender chooses how many
  * there are. Everything else passes unchanged, a lone break and a malformed
- * {@code =} included, so what a text decodes to stays Angus's decision.
+ * {@code =} included, so what a text decodes to stays Angus's decision. The one
+ * exception is a text that ends in {@code =} and a lone CR: Angus makes a byte
+ * of its end, and from here it gets a whole line end to read.
  */
 final class SoftBreakRunInputStream extends FilterInputStream {
 
