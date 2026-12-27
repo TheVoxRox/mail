@@ -204,6 +204,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over #1246 on `main`: IMAP/SMTP audit 2.72, content rendering audit 2.40, API surface audit
+  1.67. Nothing blocks, and the audits hold for `main` with no acknowledged drift. Older than #1246 and open: a very large
+  message that its server describes in an unusual form ends the backend during a sync (B1-35, Medium), and a damaged picture keeps a
+  message with a readable text from opening (Low).
 - The independent pass over #1244 and #1245 on `main`: IMAP/SMTP audit 2.70, content rendering audit 2.38, API
   surface audit 1.66. Nothing blocks. The two findings it made, B1-34 (Medium, older than both) and a rare shape of
   attached file #1245 left out (Low), are fixed in the same pull request (#1246).
