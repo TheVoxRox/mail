@@ -47,28 +47,5 @@
     "",
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
-  ],
-  "docs/API_SURFACE_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "9a159d75add35dbf21ab640e5080d73531592050"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-27",
-        "note": "ConversationSummaryResponse answers folderMessageIds, the stable ids of the messages the row stands for in the listed folder: those the thread endpoint already answers, and those of second copies of one mail, which it leaves out. No endpoint, parameter or request field changes. Every changed line was read, by the session that wrote it. Verdict unchanged (1.63)."
-      }
-    ]
-  },
-  "docs/IMAP_SMTP_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "925dd5ed8e78ee42ae88e9d3e90ca61592e6e015",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "f98cddbc4af363973e8d81eb9480186b8f3f15c0"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-27",
-        "note": "The query behind the conversation listing also reads the stable ids of the messages each row of the page counted, with bound parameters only, and ConversationViewService answers them. No IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.63)."
-      }
-    ]
-  }
+  ]
 }
