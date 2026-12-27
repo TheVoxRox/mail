@@ -151,7 +151,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   from another folder, became part of the selection without a word, and was deleted with the rest. A
   closed conversation is no longer selected once a message comes to it; in an open one the messages you
   selected stay ticked and the new one is not. An action from a conversation's own row leaves out a
-  message the list has not shown yet, too (#1235, #1238).
+  message the list has not shown yet, too (#1235, #1238). One gap is left: when a message has just come to
+  an open conversation and is not shown in it yet, selecting the last of the shown ones selects the whole
+  conversation, that message included.
 - A closed conversation stays selected after its newest message is moved to another folder. The app could
   not tell that nothing had been added, and dropped the selection (#1238).
 - Messages ticked in an open conversation stay ticked when another one arrives in it, and the new one is
@@ -188,6 +190,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over #1238 on `main`: IMAP/SMTP audit 2.64, API surface audit 1.64. Nothing blocks, and
+  the audits hold for `main` with no acknowledged drift. One bullet above is corrected. New with #1238 and
+  open (Low): the gap that bullet names; the conversation list fails to load when a message without a thread
+  heads a page, which nothing was found to lead to; and when two selected conversations become one while
+  one of them is open, the bar can count a message of it twice (#1239).
 - `cargo audit` passes again. RUSTSEC-2026-0724 (zbus, published 2026-12-26) failed the required Rust check on
   every pull request: a D-Bus message with an unknown header field ends the connection. D-Bus is Linux-only
   and the Windows build compiles no zbus. zbus 6 moves to the fixed 6.9.0; zbus 5, which two Tauri plugins
