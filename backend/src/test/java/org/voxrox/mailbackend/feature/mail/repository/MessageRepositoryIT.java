@@ -364,7 +364,22 @@ class MessageRepositoryIT {
         assertThat(((String) rows.get(0)[3]).split(",")).containsExactlyInAnyOrder(aFirst.getStableId(),
                 aLatest.getStableId());
         assertThat(rows.get(1)[3]).isEqualTo(bOnly.getStableId());
-        assertThat(rows.get(2)[3]).isNull();
+        assertThat(rows.get(2)[3]).isEqualTo(singleton.getStableId());
+    }
+
+    @Test
+    @DisplayName("Conversation grouping: an unthreaded message heads the page and the threads below it keep their ids")
+    void unthreadedMessageHeadsThePage() {
+        AccountEntity account = newAccount("conv-head@example.com");
+        LocalDateTime base = LocalDateTime.of(2026, 1, 1, 10, 0);
+        MessageEntity threaded = newConversationMessage(account, 1L, "INBOX", "TA", base.plusMinutes(1), true);
+        MessageEntity singleton = newConversationMessage(account, 2L, "INBOX", null, base.plusMinutes(5), true);
+
+        // The type of a column is read from its first row: a null there made the
+        // ids below it a number, and the whole listing failed.
+        List<Object[]> rows = messageRepository.findConversationRepresentatives(account.getId(), "INBOX", 10, 0L);
+
+        assertThat(rows).extracting(r -> r[3]).containsExactly(singleton.getStableId(), threaded.getStableId());
     }
 
     @Test

@@ -151,7 +151,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   from another folder, became part of the selection without a word, and was deleted with the rest. A
   closed conversation is no longer selected once a message comes to it; in an open one the messages you
   selected stay ticked and the new one is not. An action from a conversation's own row leaves out a
-  message the list has not shown yet, too (#1235, #1238).
+  message the list has not shown yet, too (#1235, #1238, #1240).
 - A closed conversation stays selected after its newest message is moved to another folder. The app could
   not tell that nothing had been added, and dropped the selection (#1238).
 - Messages ticked in an open conversation stay ticked when another one arrives in it, and the new one is
@@ -188,6 +188,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- Two gaps the pass over #1238 found, both new with it, are closed. Ticking the last shown message of an open
+  conversation, while a message that had just come was not shown in it yet, selected the whole conversation,
+  that message included. The conversation list failed to load when a message without a thread headed a page;
+  nothing was found to lead to one (#1240).
 - The independent pass over #1235 on `main` and #1236 before its merge. Nothing blocks, no audit covers
   the changed code, and two bullets above are corrected. Found in #1236 and fixed there before the merge
   (Low): going back in history from an open message with the reading pane off put focus on the first message

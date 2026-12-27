@@ -61,13 +61,17 @@
   },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "925dd5ed8e78ee42ae88e9d3e90ca61592e6e015",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "f98cddbc4af363973e8d81eb9480186b8f3f15c0"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "ab7d7e6a168fccb6c867aa2f73269242fae11e02",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "3e0d1536ef404ac10a09324c68f619b347628ba7"
     },
     "acknowledgements": [
       {
         "date": "2026-12-27",
         "note": "The query behind the conversation listing also reads the stable ids of the messages each row of the page counted, with bound parameters only, and ConversationViewService answers them. No IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.63)."
+      },
+      {
+        "date": "2026-12-27",
+        "note": "The query behind the conversation listing answers a message without a thread its own id instead of null, which failed the listing when such a message headed a page, and ConversationViewService no longer reads a null. No IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.65)."
       }
     ]
   }

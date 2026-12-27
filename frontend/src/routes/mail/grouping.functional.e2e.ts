@@ -1069,6 +1069,42 @@ test.describe('Výběr jednotlivých zpráv ve vlákně', () => {
 		await expect.poll(deletes).toEqual(['arch-01', 'arch-02', 'arch-03']);
 	});
 
+	test('zaškrtnutí poslední zprávy nevybere tu, kterou otevřená konverzace ještě neukázala', async ({
+		page
+	}) => {
+		// The list has the new message, the open thread is still being fetched.
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+		await archiveRow(page, 'arch-03').locator('[data-expand-toggle]').click();
+		await archiveMember(page, 'arch-01').getByRole('checkbox').check();
+		await archiveMember(page, 'arch-02').getByRole('checkbox').check();
+		await changeThread(page, { arrived: 'oldest' });
+		await page.evaluate(() => {
+			const original = window.fetch;
+			const released = new Promise<void>((resolve) => {
+				(window as { __releaseThread?: () => void }).__releaseThread = resolve;
+			});
+			window.fetch = async (...args) => {
+				const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+				if (url.includes('/threads/')) await released;
+				return original(...args);
+			};
+		});
+		await pushSyncCompleted(page, 'ARCHIVE');
+		await expect(
+			archiveRow(page, 'arch-03').getByText('konverzace, 4 zprávy', { exact: false })
+		).toBeAttached();
+
+		await archiveMember(page, 'arch-03').getByRole('checkbox').check();
+		await expect(parentBox(page, 'arch-03')).toHaveJSProperty('indeterminate', true);
+
+		await page.evaluate(() => (window as { __releaseThread?: () => void }).__releaseThread?.());
+		await expect(archiveMember(page, 'arch-new')).toBeVisible();
+		await expect(archiveMember(page, 'arch-new').getByRole('checkbox')).not.toBeChecked();
+		const deletes = await watchDeletes(page);
+		await page.getByRole('button', { name: 'Smazat vybrané' }).click();
+		await expect.poll(deletes).toEqual(['arch-01', 'arch-02', 'arch-03']);
+	});
+
 	test('smazání konverzace z řádku nevezme zprávu, kterou seznam ještě neukázal', async ({
 		page
 	}) => {
