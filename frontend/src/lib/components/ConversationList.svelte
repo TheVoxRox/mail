@@ -57,7 +57,10 @@
 		type ConversationScope,
 		type ResolvedConversation
 	} from '#lib/mail/conversationResolve.js';
-	import { createConversationSelection } from '#lib/mail/conversationSelection.js';
+	import {
+		createConversationSelection,
+		type SelectableConversation
+	} from '#lib/mail/conversationSelection.js';
 	import { createThreadMemberCache } from '#lib/mail/threadMembers.js';
 	import {
 		focusRestoreScope,
@@ -667,7 +670,7 @@
 		conversation: ConversationSummaryResponse,
 		isSelected: boolean
 	): void {
-		selection.toggleConversation(conversation.latest.stableId, conversation.threadId, isSelected);
+		selection.toggleConversation(selectableConversation(conversation), isSelected);
 	}
 
 	/** The ids of `selectableMessagesOf` but for a deleted message whose row stays for the reload. */
@@ -680,6 +683,25 @@
 			.filter((stableId) => !isLeaving($conversationsState, stableId));
 	}
 
+	/**
+	 * The conversation with every message its row stands for: those the listing
+	 * named, and those of the thread once it is loaded, which is newer.
+	 */
+	function selectableConversation(
+		conversation: ConversationSummaryResponse
+	): SelectableConversation {
+		const { latest, threadId, folderMessageIds } = conversation;
+		const loaded = memberCache.isExpanded(threadId) ? memberCache.loaded(threadId) : undefined;
+		return {
+			repId: latest.stableId,
+			threadId,
+			messageIds: [
+				...folderMessageIds.filter((stableId) => !isLeaving($conversationsState, stableId)),
+				...(loaded ? actionableIdsOf(conversation, loaded) : [])
+			]
+		};
+	}
+
 	function toggleMember(
 		conversation: ConversationSummaryResponse,
 		message: MailSummaryResponse,
@@ -688,7 +710,7 @@
 		const threadId = conversation.threadId;
 		if (threadId == null) return;
 		selection.toggleMember({
-			repId: conversation.latest.stableId,
+			...selectableConversation(conversation),
 			threadId,
 			actionableIds: actionableIdsOf(conversation, memberCache.membersOf(threadId)),
 			memberId: message.stableId,
@@ -697,7 +719,7 @@
 	}
 
 	function handleSelectAll(checked: boolean): void {
-		if (checked) selection.selectAll(pageRepIds);
+		if (checked) selection.selectAll(pageConversations.map(selectableConversation));
 		else selection.clear();
 	}
 
@@ -748,13 +770,20 @@
 
 	/**
 	 * Every member of one conversation in the folder in view — what its row's
-	 * menu acts on, the same set the bulk bar takes for a ticked conversation.
+	 * menu acts on, the same set the bulk bar takes for a ticked conversation: the
+	 * messages the row stands for, not one that came since.
 	 */
 	async function resolveWholeConversation(
 		conversation: ConversationSummaryResponse
 	): Promise<ResolvedConversation | null> {
 		const scope = resolveScope();
-		return scope ? resolveConversationMembers(conversation, () => true, scope) : null;
+		if (!scope) return null;
+		const { messageIds } = selectableConversation(conversation);
+		return resolveConversationMembers(
+			conversation,
+			(stableId) => messageIds.includes(stableId),
+			scope
+		);
 	}
 
 	async function printSelected(): Promise<void> {
@@ -1640,10 +1669,7 @@
 				const expanded = memberCache.isExpanded(threadId);
 				const loaded = expanded ? memberCache.loaded(threadId) : undefined;
 				return {
-					repId: latest.stableId,
-					threadId,
-					latestAt: Date.parse(latest.receivedAt),
-					messageCount: conversation.messageCount,
+					...selectableConversation(conversation),
 					leaving: isLeaving($conversationsState, latest.stableId),
 					expandable: isExpandable(conversation),
 					expanded,

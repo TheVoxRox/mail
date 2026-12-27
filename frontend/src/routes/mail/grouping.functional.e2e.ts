@@ -957,12 +957,15 @@ test.describe('Výběr jednotlivých zpráv ve vlákně', () => {
 		await expect(parentBox(page, 'arch-01')).toHaveJSProperty('indeterminate', false);
 	});
 
-	/** Changes the ARCHIVE conversation in every answer from now on, as another client would. */
+	/**
+	 * Changes the ARCHIVE conversation in every answer from now on, as another
+	 * client would; with `threadOnly` the listing has not caught up yet.
+	 */
 	const changeThread = (
 		page: Page,
-		change: { gone?: string; arrived?: 'newest'; count?: number }
+		change: { gone?: string; arrived?: 'newest' | 'oldest'; threadOnly?: boolean }
 	): Promise<void> =>
-		page.evaluate(({ gone, arrived, count = 0 }) => {
+		page.evaluate(({ gone, arrived, threadOnly }) => {
 			const original = window.fetch;
 			window.fetch = async (...args) => {
 				const response = await original(...args);
@@ -972,15 +975,19 @@ test.describe('Výběr jednotlivých zpráv ve vlákně', () => {
 				const added = (message: object) => ({
 					...message,
 					stableId: 'arch-new',
-					receivedAt: '2030-01-01T10:00:00'
+					receivedAt: arrived === 'oldest' ? '2020-01-01T10:00:00' : '2030-01-01T10:00:00'
 				});
 				if (body.messages) {
 					if (arrived) body.messages.push(added(body.messages[0]));
 					body.messages = body.messages.filter((m: { stableId: string }) => m.stableId !== gone);
 				}
-				for (const row of body.content ?? []) {
-					row.messageCount += count;
-					if (arrived) row.latest = added(row.latest);
+				for (const row of threadOnly ? [] : (body.content ?? [])) {
+					if (gone && row.folderMessageIds.includes(gone)) row.messageCount -= 1;
+					row.folderMessageIds = row.folderMessageIds.filter((id: string) => id !== gone);
+					if (!arrived) continue;
+					row.messageCount += 1;
+					row.folderMessageIds.push('arch-new');
+					if (arrived === 'newest') row.latest = added(row.latest);
 				}
 				return new Response(JSON.stringify(body), {
 					status: 200,
@@ -993,13 +1000,13 @@ test.describe('Výběr jednotlivých zpráv ve vlákně', () => {
 		page
 	}) => {
 		// Put back from Trash while the list reloads: older than the deleted
-		// message, so only the count tells. "Smazat vybrané" took it too.
+		// message, so its date does not tell. "Smazat vybrané" took it too.
 		await setPrefs(page, { readingPane: 'right' });
 		await openApp(page, `/mail/${accountId}/ARCHIVE`);
 		await parentBox(page, 'arch-03').check();
 		await archiveRow(page, 'arch-03').locator('[data-cell-target][data-col="3"]').click();
 		await page.waitForURL(`**/mail/${accountId}/ARCHIVE/arch-03`);
-		await changeThread(page, { count: 1 });
+		await changeThread(page, { arrived: 'oldest' });
 
 		await page
 			.getByRole('toolbar', { name: 'Akce se zprávami' })
@@ -1015,6 +1022,66 @@ test.describe('Výběr jednotlivých zpráv ve vlákně', () => {
 		).toHaveCount(0);
 	});
 
+	test('starší zpráva, která přijde do vybrané zavřené konverzace, zruší její výběr', async ({
+		page
+	}) => {
+		// The conversation keeps its newest message, and kept its selection too:
+		// "Smazat vybrané" then took a message the user had not seen.
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+		await parentBox(page, 'arch-03').check();
+		await changeThread(page, { arrived: 'oldest' });
+
+		await pushSyncCompleted(page, 'ARCHIVE');
+
+		await expect(archiveRow(page, 'arch-03')).toBeVisible();
+		await expect(parentBox(page, 'arch-03')).not.toBeChecked();
+		await expect(page.getByRole('button', { name: 'Smazat vybrané' })).toHaveCount(0);
+	});
+
+	/** The messages the page asks the server to delete from now on. */
+	const watchDeletes = async (page: Page): Promise<() => Promise<string[]>> => {
+		await page.evaluate(() => {
+			const deleted: string[] = [];
+			(window as { __deleted?: string[] }).__deleted = deleted;
+			const original = window.fetch;
+			window.fetch = (...args) => {
+				const [input, init] = args;
+				const method = input instanceof Request ? input.method : init?.method;
+				const url = input instanceof Request ? input.url : String(input);
+				if (method === 'DELETE') deleted.push(new URL(url).pathname.split('/').at(-1) ?? '');
+				return original(...args);
+			};
+		});
+		return () =>
+			page.evaluate(() => [...((window as { __deleted?: string[] }).__deleted ?? [])].sort());
+	};
+
+	test('hromadné smazání nevezme zprávu, kterou seznam ještě neukázal', async ({ page }) => {
+		// It came after the list loaded, so only the thread fetched for the delete
+		// knows of it.
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+		await parentBox(page, 'arch-03').check();
+		await changeThread(page, { arrived: 'oldest', threadOnly: true });
+		const deletes = await watchDeletes(page);
+
+		await page.getByRole('button', { name: 'Smazat vybrané' }).click();
+
+		await expect.poll(deletes).toEqual(['arch-01', 'arch-02', 'arch-03']);
+	});
+
+	test('smazání konverzace z řádku nevezme zprávu, kterou seznam ještě neukázal', async ({
+		page
+	}) => {
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+		await expect(archiveRow(page, 'arch-03')).toBeVisible();
+		await changeThread(page, { arrived: 'oldest', threadOnly: true });
+		const deletes = await watchDeletes(page);
+
+		await archiveRow(page, 'arch-03').locator('[data-cell-target][data-col="4"]').press('Delete');
+
+		await expect.poll(deletes).toEqual(['arch-01', 'arch-02', 'arch-03']);
+	});
+
 	test('zaškrtnutí vydrží, když do konverzace přijde nová zpráva', async ({ page }) => {
 		// With all the messages left ticked, the selection was kept under the
 		// newest of them, and the next message took it away without a word.
@@ -1028,7 +1095,7 @@ test.describe('Výběr jednotlivých zpráv ve vlákně', () => {
 		const toolbar = page.getByRole('toolbar', { name: 'Hromadné akce' });
 		await expect(toolbar.getByText('1 vybraná konverzace')).toBeVisible();
 
-		await changeThread(page, { arrived: 'newest', count: 1 });
+		await changeThread(page, { arrived: 'newest' });
 		await pushSyncCompleted(page, 'ARCHIVE');
 
 		await expect(memberBox(page, 'arch-new')).toBeVisible();
@@ -1043,7 +1110,7 @@ test.describe('Výběr jednotlivých zpráv ve vlákně', () => {
 		await archiveRow(page, 'arch-03').locator('[data-expand-toggle]').click();
 		await expect(archiveMember(page, 'arch-01')).toBeVisible();
 		await parentBox(page, 'arch-03').check();
-		await changeThread(page, { gone: 'arch-01', count: -1 });
+		await changeThread(page, { gone: 'arch-01' });
 		await archiveMember(page, 'arch-03')
 			.locator('[data-cell-target][data-col="4"]')
 			.press('Delete');

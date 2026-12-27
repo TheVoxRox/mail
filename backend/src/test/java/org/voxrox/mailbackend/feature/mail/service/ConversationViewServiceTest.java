@@ -78,9 +78,10 @@ class ConversationViewServiceTest {
         @DisplayName("Maps count rows to DTOs in query order, re-attaching the unordered summaries by id")
         void mapsRowsInOrderAndReattachesSummaries() {
             when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
-            // [representativeId, messageCount, unreadCount]; A newer than B.
-            Object[] rowA = new Object[]{2L, 3, 1};
-            Object[] rowB = new Object[]{5L, 1, 0};
+            // [representativeId, messageCount, unreadCount, folderMessageIds]; A newer than
+            // B.
+            Object[] rowA = new Object[]{2L, 3, 1, "m-1,m-2,m-3"};
+            Object[] rowB = new Object[]{5L, 1, 0, "m-5"};
             when(messageRepository.findConversationRepresentatives(ACCOUNT_ID, FOLDER_INBOX, 50, 0L))
                     .thenReturn(List.of(rowA, rowB));
             when(messageRepository.countConversationsByAccountAndFolder(ACCOUNT_ID, FOLDER_INBOX)).thenReturn(2L);
@@ -100,6 +101,7 @@ class ConversationViewServiceTest {
             assertThat(first.latest()).isEqualTo(s2);
             assertThat(first.messageCount()).isEqualTo(3);
             assertThat(first.unreadCount()).isEqualTo(1);
+            assertThat(first.folderMessageIds()).containsExactly("m-1", "m-2", "m-3");
             ConversationSummaryResponse second = page.getContent().get(1);
             assertThat(second.threadId()).isEqualTo("t-B");
             assertThat(second.messageCount()).isEqualTo(1);
@@ -111,8 +113,8 @@ class ConversationViewServiceTest {
         @DisplayName("Representative deleted between the two reads -> that row is skipped, total unchanged")
         void skipsRepresentativeMissingFromSummaries() {
             when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
-            Object[] rowA = new Object[]{2L, 2, 0};
-            Object[] rowB = new Object[]{5L, 1, 0}; // representative 5 vanished concurrently
+            Object[] rowA = new Object[]{2L, 2, 0, "m-1,m-2"};
+            Object[] rowB = new Object[]{5L, 1, 0, "m-5"}; // representative 5 vanished concurrently
             when(messageRepository.findConversationRepresentatives(ACCOUNT_ID, FOLDER_INBOX, 50, 0L))
                     .thenReturn(List.of(rowA, rowB));
             when(messageRepository.countConversationsByAccountAndFolder(ACCOUNT_ID, FOLDER_INBOX)).thenReturn(2L);
@@ -154,7 +156,7 @@ class ConversationViewServiceTest {
             stubRolesResolveToNothing();
             // Folder-scoped row: 2 messages here, 1 of them unread.
             when(messageRepository.findConversationRepresentatives(ACCOUNT_ID, FOLDER_INBOX, 50, 0L))
-                    .thenReturn(List.<Object[]>of(new Object[]{2L, 2, 1}));
+                    .thenReturn(List.<Object[]>of(new Object[]{2L, 2, 1, "m-1,m-2"}));
             when(messageRepository.countConversationsByAccountAndFolder(ACCOUNT_ID, FOLDER_INBOX)).thenReturn(1L);
             MailSummaryResponse s2 = summaryWithThread(2L, "t-A");
             when(messageRepository.findSummariesByIds(List.of(2L))).thenReturn(List.of(s2));
@@ -175,15 +177,17 @@ class ConversationViewServiceTest {
         void unthreadedRepresentativeKeepsItsFolderCount() {
             when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
             when(messageRepository.findConversationRepresentatives(ACCOUNT_ID, FOLDER_INBOX, 50, 0L))
-                    .thenReturn(List.<Object[]>of(new Object[]{2L, 1, 0}));
+                    .thenReturn(List.<Object[]>of(new Object[]{2L, 1, 0, null}));
             when(messageRepository.countConversationsByAccountAndFolder(ACCOUNT_ID, FOLDER_INBOX)).thenReturn(1L);
-            when(messageRepository.findSummariesByIds(List.of(2L))).thenReturn(List.of(summaryWithThread(2L, null)));
+            MailSummaryResponse alone = summaryWithThread(2L, null);
+            when(messageRepository.findSummariesByIds(List.of(2L))).thenReturn(List.of(alone));
             when(mapper.withDisplayFallbacks(any(MailSummaryResponse.class))).thenAnswer(inv -> inv.getArgument(0));
 
             Page<ConversationSummaryResponse> page = conversationViewService.getConversations(ACCOUNT_ID, FOLDER_INBOX,
                     0, 50);
 
             assertThat(page.getContent().get(0).messageCount()).isEqualTo(1);
+            assertThat(page.getContent().get(0).folderMessageIds()).containsExactly(alone.stableId());
             verify(messageRepository, never()).countCrossFolderConversationSizes(anyLong(), any(), any());
         }
 
@@ -198,7 +202,7 @@ class ConversationViewServiceTest {
             stubRoleFolders(FolderRole.DRAFTS, FOLDER_DRAFTS);
             stubRoleFolders(FolderRole.SENT, "[Gmail]/Sent Mail");
             when(messageRepository.findConversationRepresentatives(ACCOUNT_ID, FOLDER_INBOX, 50, 0L))
-                    .thenReturn(List.<Object[]>of(new Object[]{2L, 1, 0}));
+                    .thenReturn(List.<Object[]>of(new Object[]{2L, 1, 0, "m-2"}));
             when(messageRepository.countConversationsByAccountAndFolder(ACCOUNT_ID, FOLDER_INBOX)).thenReturn(1L);
             when(messageRepository.findSummariesByIds(List.of(2L))).thenReturn(List.of(summaryWithThread(2L, "t-A")));
             when(mapper.withDisplayFallbacks(any(MailSummaryResponse.class))).thenAnswer(inv -> inv.getArgument(0));

@@ -814,6 +814,13 @@
       },
       "ConversationSummaryResponse" : {
         "properties" : {
+          "folderMessageIds" : {
+            "description" : "stableIds of the messages of this conversation in THIS folder, the representative among them, in no particular order. Read together with the counts, so a message that comes later is in neither.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "latest" : {
             "$ref" : "#/components/schemas/MailSummaryResponse",
             "description" : "Newest message of the conversation in this folder — the row's representative."

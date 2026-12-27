@@ -214,6 +214,7 @@ export async function newMailOnTopOfNextListing(page: Page, pathPart: string): P
 							...first,
 							threadId: `new-${n}`,
 							messageCount: 1,
+							folderMessageIds: [`new-${n}`],
 							latest: { ...first.latest, stableId: `new-${n}`, subject: `New ${n}` }
 						}
 					: { ...first, stableId: `new-${n}`, subject: `New ${n}` };

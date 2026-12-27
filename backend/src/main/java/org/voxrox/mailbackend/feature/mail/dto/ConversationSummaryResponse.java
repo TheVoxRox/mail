@@ -2,6 +2,8 @@ package org.voxrox.mailbackend.feature.mail.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import module java.base;
+
 /**
  * One row of the conversation-grouped folder listing (Threading Phase 2). A
  * conversation appears when it has at least one message in the requested
@@ -21,6 +23,12 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * /api/v1/messages/account/{accountId}/threads/{threadId}?folderRef=}, which
  * applies this same scope — pass the folder this row came from and the returned
  * list has exactly {@code messageCount} entries.
+ *
+ * <p>
+ * {@code folderMessageIds} says which messages the row stood for when it was
+ * listed. A client that selects the row holds an action to them, so a message
+ * that comes later is not taken with the ones the user saw; neither a count nor
+ * a date can tell it apart.
  */
 public record ConversationSummaryResponse(
         @Schema(nullable = true, description = "Conversation identifier shared by every message of the thread. "
@@ -31,5 +39,8 @@ public record ConversationSummaryResponse(
                 + "cross-folder except trash/junk/drafts/sent, counting a mail stored in several folders once; "
                 + "folder-scoped in Trash, Junk, Drafts and Sent views.") int messageCount,
         @Schema(description = "Number of messages of this conversation in THIS folder that are not yet marked "
-                + "as seen — folder-scoped in every view, unlike messageCount.") int unreadCount) {
+                + "as seen — folder-scoped in every view, unlike messageCount.") int unreadCount,
+        @Schema(description = "stableIds of the messages of this conversation in THIS folder, the representative "
+                + "among them, in no particular order. Read together with the counts, so a message that comes "
+                + "later is in neither.") List<String> folderMessageIds) {
 }

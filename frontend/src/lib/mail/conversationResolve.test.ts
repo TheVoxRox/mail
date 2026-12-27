@@ -52,7 +52,7 @@ function conversation(
 	threadId: string | null,
 	messageCount: number
 ): ConversationSummaryResponse {
-	return { threadId, latest, messageCount, unreadCount: 0 };
+	return { threadId, latest, messageCount, unreadCount: 0, folderMessageIds: [latest.stableId] };
 }
 
 const THREAD_ROW = conversation(REP, 't1', 4);
@@ -68,11 +68,11 @@ function scope(
 	};
 }
 
-/** A selection stub: whole conversations by representative id, picks by thread. */
-function selected(whole: string[], picked: Record<string, string[]> = {}) {
+/** A selection stub: the messages of whole conversations by representative id, picks by thread. */
+function selected(whole: Record<string, string[]>, picked: Record<string, string[]> = {}) {
 	return {
-		isConversationSelected: (repId: string) => whole.includes(repId),
-		pickedMembersOf: (threadId: string | null) => (threadId ? (picked[threadId] ?? []) : [])
+		selectedMessagesOf: (repId: string, threadId: string | null) =>
+			whole[repId] ?? (threadId ? picked[threadId] : undefined) ?? []
 	};
 }
 
@@ -170,10 +170,12 @@ describe('resolveSelectedConversations', () => {
 	const OTHER_MEMBER = message('o1', { receivedAt: '2026-08-26T10:00:00Z' });
 	const PAGE = [THREAD_ROW, OTHER_ROW];
 	const THREADS = { t1: THREAD, t2: [OTHER_MEMBER, OTHER_REP] };
+	const WHOLE_THREAD = { rep: ['rep', 'm1', 'm2'] };
+	const WHOLE_OTHER = { other: ['other', 'o1'] };
 
 	it('resolves only the conversations with something selected, and loads only those', async () => {
 		const loads = scope(THREADS);
-		const resolved = await resolveSelectedConversations(PAGE, selected(['other']), loads);
+		const resolved = await resolveSelectedConversations(PAGE, selected(WHOLE_OTHER), loads);
 		expect(resolved?.map((entry) => entry.memberIds)).toEqual([['other', 'o1']]);
 		expect(loads.loadMembers).toHaveBeenCalledTimes(1);
 		expect(loads.loadMembers).toHaveBeenCalledWith('t2');
@@ -182,16 +184,42 @@ describe('resolveSelectedConversations', () => {
 	it('follows the order of the page, not the order of selecting', async () => {
 		const resolved = await resolveSelectedConversations(
 			PAGE,
-			selected(['other', 'rep']),
+			selected({ ...WHOLE_OTHER, ...WHOLE_THREAD }),
 			scope(THREADS)
 		);
 		expect(resolved?.map((entry) => entry.memberIds[0])).toEqual(['rep', 'other']);
 	});
 
+	it('leaves out a message the conversation did not have when it was selected', async () => {
+		// The load is fresh, so it can bring one the list has not shown yet.
+		const came = message('came', { receivedAt: '2026-08-28T08:00:00Z' });
+		const resolved = await resolveSelectedConversations(
+			PAGE,
+			selected(WHOLE_THREAD),
+			scope({ ...THREADS, t1: [came, ...THREAD] })
+		);
+		expect(resolved?.map((entry) => entry.memberIds)).toEqual([['rep', 'm1', 'm2']]);
+	});
+
+	it('takes what was selected at the start, though the list drops it meanwhile', async () => {
+		// A sync reloads the list while the threads load, and the selection goes.
+		const whole: Record<string, string[]> = { ...WHOLE_THREAD, ...WHOLE_OTHER };
+		const loads = scope(THREADS);
+		loads.loadMembers.mockImplementation(async (threadId: keyof typeof THREADS) => {
+			for (const repId of Object.keys(whole)) delete whole[repId];
+			return THREADS[threadId];
+		});
+		const resolved = await resolveSelectedConversations(PAGE, selected(whole), loads);
+		expect(resolved?.map((entry) => entry.memberIds)).toEqual([
+			['rep', 'm1', 'm2'],
+			['other', 'o1']
+		]);
+	});
+
 	it('takes individually ticked members alone', async () => {
 		const resolved = await resolveSelectedConversations(
 			PAGE,
-			selected([], { t1: ['m1'] }),
+			selected({}, { t1: ['m1'] }),
 			scope(THREADS)
 		);
 		expect(resolved?.map((entry) => entry.memberIds)).toEqual([['m1']]);
@@ -200,7 +228,7 @@ describe('resolveSelectedConversations', () => {
 	it('resolves a ticked member the thread no longer holds to nothing', async () => {
 		const resolved = await resolveSelectedConversations(
 			PAGE,
-			selected([], { t1: ['gone'] }),
+			selected({}, { t1: ['gone'] }),
 			scope(THREADS)
 		);
 		expect(resolved?.map((entry) => entry.memberIds)).toEqual([[]]);
@@ -209,7 +237,7 @@ describe('resolveSelectedConversations', () => {
 	it('aborts the whole selection when one thread fails to load', async () => {
 		const resolved = await resolveSelectedConversations(
 			PAGE,
-			selected(['rep', 'other']),
+			selected({ ...WHOLE_THREAD, ...WHOLE_OTHER }),
 			scope({ t1: THREAD, t2: null })
 		);
 		expect(resolved).toBeNull();

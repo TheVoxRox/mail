@@ -155,8 +155,8 @@ class MailReadControllerTest {
     @DisplayName("GET conversations -> 200 with grouped rows (representative + counts)")
     void listConversationsOk() throws Exception {
         Page<ConversationSummaryResponse> page = new PageImpl<>(
-                List.of(new ConversationSummaryResponse("t-1", summary(2, "Re: Hello"), 3, 1),
-                        new ConversationSummaryResponse("t-2", summary(5, "Standalone"), 1, 0)),
+                List.of(new ConversationSummaryResponse("t-1", summary(2, "Re: Hello"), 3, 1, List.of("m-1", "m-2")),
+                        new ConversationSummaryResponse("t-2", summary(5, "Standalone"), 1, 0, List.of("m-5"))),
                 PageRequest.of(0, 50), 2);
         when(mailFacade.getConversations(7L, "INBOX", 0, 50)).thenReturn(page);
 
@@ -166,6 +166,7 @@ class MailReadControllerTest {
                 .andExpect(jsonPath("$.content[0].latest.subject").value("Re: Hello"))
                 .andExpect(jsonPath("$.content[0].messageCount").value(3))
                 .andExpect(jsonPath("$.content[0].unreadCount").value(1))
+                .andExpect(jsonPath("$.content[0].folderMessageIds[1]").value("m-2"))
                 .andExpect(jsonPath("$.content[0].latest.uid").doesNotExist())
                 .andExpect(jsonPath("$.totalElements").value(2));
     }

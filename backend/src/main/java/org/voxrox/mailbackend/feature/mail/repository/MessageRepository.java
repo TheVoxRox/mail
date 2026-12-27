@@ -125,9 +125,17 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
      * representative plus whole-partition counts, all in one pass via window
      * aggregates.
      * <p>
-     * Each row is {@code [representativeId, messageCount, unreadCount]}; SQLite
-     * sizes the boxed numerics to the value, so callers must normalize via
-     * {@link Number}. Ordered newest-conversation first (by the representative's
+     * Each row is
+     * {@code [representativeId, messageCount, unreadCount, folderMessageIds]};
+     * SQLite sizes the boxed numerics to the value, so callers must normalize via
+     * {@link Number}. The last one holds the stable ids of the conversation's
+     * messages in the folder, separated by a comma, which no stable id contains. It
+     * is null for a message without a thread, whose only id is its own. It is read
+     * in this statement, not in one of its own, so that it names exactly the
+     * messages the counts counted, and only for the rows of the page: hence the
+     * materialized CTE, which cuts the page first.
+     * <p>
+     * Ordered newest-conversation first (by the representative's
      * {@code received_at}, id as the deterministic tie-break) to match the flat
      * listing's ordering.
      * <p>
@@ -137,23 +145,31 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
      * and only replaces {@code messageCount}, via
      * {@link #countCrossFolderConversationSizes}.
      * <p>
-     * Window functions require SQLite &gt;= 3.25 (2018); the bundled driver is well
-     * past that.
+     * Window functions require SQLite &gt;= 3.25 (2018) and {@code AS MATERIALIZED}
+     * 3.35 (2021); the bundled driver is well past both.
      */
     @Query(value = """
-            SELECT id, cnt, unread FROM (
-              SELECT id, received_at,
-                     ROW_NUMBER() OVER (PARTITION BY COALESCE(thread_id, stable_id)
-                                        ORDER BY received_at DESC, id DESC) AS rn,
-                     COUNT(*) OVER (PARTITION BY COALESCE(thread_id, stable_id)) AS cnt,
-                     SUM(CASE WHEN seen = 0 THEN 1 ELSE 0 END)
-                       OVER (PARTITION BY COALESCE(thread_id, stable_id)) AS unread
-              FROM messages
-              WHERE account_id = :accId AND folder_name = :folder
+            WITH page AS MATERIALIZED (
+              SELECT id, received_at, thread_id, cnt, unread FROM (
+                SELECT id, received_at, thread_id,
+                       ROW_NUMBER() OVER (PARTITION BY COALESCE(thread_id, stable_id)
+                                          ORDER BY received_at DESC, id DESC) AS rn,
+                       COUNT(*) OVER (PARTITION BY COALESCE(thread_id, stable_id)) AS cnt,
+                       SUM(CASE WHEN seen = 0 THEN 1 ELSE 0 END)
+                         OVER (PARTITION BY COALESCE(thread_id, stable_id)) AS unread
+                FROM messages
+                WHERE account_id = :accId AND folder_name = :folder
+              )
+              WHERE rn = 1
+              ORDER BY received_at DESC, id DESC
+              LIMIT :size OFFSET :offset
             )
-            WHERE rn = 1
-            ORDER BY received_at DESC, id DESC
-            LIMIT :size OFFSET :offset
+            SELECT page.id, page.cnt, page.unread,
+                   (SELECT GROUP_CONCAT(m.stable_id, ',') FROM messages m
+                    WHERE m.account_id = :accId AND m.thread_id = page.thread_id
+                      AND m.folder_name = :folder) AS folder_message_ids
+            FROM page
+            ORDER BY page.received_at DESC, page.id DESC
             """, nativeQuery = true)
     List<Object[]> findConversationRepresentatives(@Param("accId") Long accountId, @Param("folder") String folderName,
             @Param("size") int size, @Param("offset") long offset);

@@ -146,12 +146,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   selected, once the list has loaded (#1233).
 - "Zrušit výběr" in the contacts keeps focus in the list, on the contact you left it from. Focus went to
   nothing with the button (#1233).
-- A selected conversation no longer takes in a message that came while its newest message was being
-  deleted. One put back from Trash meanwhile, or one of the same second, became part of it, and
-  "Smazat vybrané" took it too. When the app cannot tell, as after moving the newest message of a closed
-  conversation to another folder, the conversation is no longer selected. A message moved in at that
-  moment from another folder that the row already counts still joins a closed conversation, and so does,
-  at any time, a message no newer than the conversation's newest one (#1235).
+- "Smazat vybrané" and the other bulk actions take only the messages a selected conversation had when you
+  selected it. One that came later and was not the newest, such as one put back from Trash or moved in
+  from another folder, became part of the selection without a word, and was deleted with the rest. A
+  closed conversation is no longer selected once a message comes to it; in an open one the messages you
+  selected stay ticked and the new one is not. An action from a conversation's own row leaves out a
+  message the list has not shown yet, too (#1235, #1238).
+- A closed conversation stays selected after its newest message is moved to another folder. The app could
+  not tell that nothing had been added, and dropped the selection (#1238).
 - Messages ticked in an open conversation stay ticked when another one arrives in it, and the new one is
   not ticked. With all of them ticked, a newer message took the whole selection away without a word (#1235).
 - The last message left of a selected conversation is counted once. The bar could say "1 vybraná
@@ -190,9 +192,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   the changed code, and two bullets above are corrected. Found in #1236 and fixed there before the merge
   (Low): going back in history from an open message with the reading pane off put focus on the first message
   of the ungrouped list, not on the folder heading. New with #1236 (Low, open): focus can pass through
-  another row, or through nothing for a moment, before it settles. New with #1235 (Low, open): when another
-  client removes the newest message of a selected open conversation, the bar counts one message too many
-  until the conversation has loaded (#1237).
+  another row, or through nothing for a moment, before it settles. New with #1235 (Low, fixed in #1238): when
+  another client removed the newest message of a selected open conversation, the bar counted one message
+  too many until the conversation had loaded (#1237).
 - The e2e test of Ctrl+U and Ctrl+Q on the row of the open message waits for the list, not for the toolbar.
   The list drops a key until its reload has landed and focus is back, so the second one was at times lost (#1235).
 - The independent pass over #1231 and #1233 on `main`. Nothing blocks, no audit covers the changed code,
