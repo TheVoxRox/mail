@@ -13,6 +13,8 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import jakarta.mail.MessagingException;
 import jakarta.mail.Session;
@@ -338,6 +340,113 @@ class MimePartExtractorLeavesNothingOutTest {
         }
 
         @Test
+        @DisplayName("An error is reported when all that is left beside it is blank, but not over a text past the cap")
+        void undecodableFormBesideNothingToShow() throws Exception {
+            String damaged = "\nContent-Transfer-Encoding: base64\n\nAAAAA";
+
+            assertThatThrownBy(() -> textsOf(
+                    multipart("alternative", "Content-Type: text/plain\n\n \n", "Content-Type: text/html" + damaged)))
+                    .isInstanceOf(DecodingException.class);
+            assertThat(MimePartExtractor.extractBody(multipart("alternative", "Content-Type: text/plain" + damaged,
+                    "Content-Type: text/html\n\n" + "a".repeat(9 * 1024 * 1024))).oversize()).isTrue();
+        }
+
+        @Test
+        @DisplayName("Of two plain texts the last one with something to show is shown")
+        void twoPlainTexts() throws Exception {
+            String blank = "Content-Type: text/plain\n\n \n";
+            String large = "Content-Type: text/plain\n\n" + "a".repeat(9 * 1024 * 1024);
+            String one = "Content-Type: text/plain\n\none";
+            String two = "Content-Type: text/plain\n\ntwo";
+
+            assertThat(textsOf(multipart("alternative", one, blank))).containsExactly("one");
+            assertThat(textsOf(multipart("alternative", one, large))).containsExactly("one");
+            assertThat(textsOf(multipart("alternative", one, two))).containsExactly("two");
+            assertThat(textsOf(multipart("alternative", blank, two))).containsExactly("two");
+            assertThat(MimePartExtractor.extractBody(multipart("alternative", large, blank)).oversize()).isTrue();
+            assertThat(MimePartExtractor.extractBody(multipart("alternative", blank, large)).oversize()).isTrue();
+        }
+
+        @Test
+        @DisplayName("A named plain text in an alternative is a file and not the text shown")
+        void namedPlainTextInAnAlternative() throws Exception {
+            MimeMessage message = multipart("alternative", "Content-Type: text/plain\n\nHello.",
+                    "Content-Type: text/plain; name=\"log.txt\"\n\nlog");
+
+            assertThat(textsOf(message)).containsExactly("Hello.");
+            assertThat(filesOf(message)).containsExactly("log.txt");
+        }
+
+        @Test
+        @DisplayName("Forms and pictures that cannot be decoded count in what one reading fetches")
+        void undecodableBytesAreBounded() throws Exception {
+            AtomicLong bytes = new AtomicLong();
+            MimeMultipart forms = new MimeMultipart("alternative");
+            MimeMultipart pictures = new MimeMultipart("related");
+            for (int i = 0; i < 100; i++) {
+                forms.addBodyPart(damagedAfter(4 * 1024 * 1024, "text/html", bytes));
+                MimeBodyPart picture = damagedAfter(1536 * 1024, "image/png", bytes);
+                picture.setHeader("Content-ID", "<" + i + "@x>");
+                pictures.addBodyPart(picture);
+            }
+            MimeMessage message = new MimeMessage((Session) null);
+            message.setContent(forms);
+            message.setHeader("Content-Type", "multipart/alternative");
+            MimeMessage withPictures = new MimeMessage((Session) null);
+            withPictures.setContent(pictures);
+            withPictures.setHeader("Content-Type", "multipart/related");
+            Set<String> ids = IntStream.range(0, 100).mapToObj(i -> i + "@x").collect(Collectors.toSet());
+
+            MimePartExtractor.extractBody(message);
+            assertThat(bytes.getAndSet(0)).as("of the forms").isBetween(16L * 1024 * 1024, 17L * 1024 * 1024);
+            assertThat(MimePartExtractor.collectInlineImages(withPictures, ids)).isEmpty();
+            assertThat(bytes.get()).as("of the pictures").isEqualTo(64L * 1024 * 1024 + 1);
+        }
+
+        @Test
+        @DisplayName("The pictures kept for one message share a cap")
+        void picturesShareACap() throws Exception {
+            String picture = "Content-Type: image/png\nContent-ID: <%d@x>\n\n" + "x".repeat(1536 * 1024);
+            MimeMessage message = multipart("related",
+                    IntStream.range(0, 7).mapToObj(picture::formatted).toArray(String[]::new));
+            Set<String> ids = IntStream.range(0, 7).mapToObj(i -> i + "@x").collect(Collectors.toSet());
+
+            assertThat(MimePartExtractor.collectInlineImages(message, ids)).containsOnlyKeys("0@x", "1@x", "2@x", "3@x",
+                    "4@x");
+        }
+
+        /** A part whose data is damaged once so many bytes of it are read. */
+        private static MimeBodyPart damagedAfter(int length, String type, AtomicLong bytes) throws Exception {
+            MimeBodyPart part = new MimeBodyPart() {
+                @Override
+                public InputStream getInputStream() {
+                    return new InputStream() {
+                        private int left = length;
+
+                        @Override
+                        public int read() throws IOException {
+                            byte[] one = new byte[1];
+                            return read(one, 0, 1) < 0 ? -1 : one[0];
+                        }
+
+                        @Override
+                        public int read(byte[] target, int offset, int asked) throws IOException {
+                            if (left == 0) {
+                                throw new DecodingException("damaged");
+                            }
+                            int given = Math.min(asked, left);
+                            left -= given;
+                            bytes.addAndGet(given);
+                            return given;
+                        }
+                    };
+                }
+            };
+            part.setHeader("Content-Type", type);
+            return part;
+        }
+
+        @Test
         @DisplayName("A plain text over the cap beside HTML that cannot be decoded is the one reported")
         void oversizePlainTextBesideUndecodableHtml() throws Exception {
             MimeMessage message = multipart("alternative", "Content-Type: text/plain\n\n" + "a".repeat(9 * 1024 * 1024),
@@ -526,6 +635,43 @@ class MimePartExtractorLeavesNothingOutTest {
 
             assertThat(textsOf(message)).containsExactly("Inner text.");
             assertThat(filesOf(message)).containsExactly("unnamed.eml");
+        }
+
+        /*
+         * IMAP/SMTP audit B1-36. Each part used to look through all the parts beside
+         * it, so a small message of very many held the sync for minutes.
+         */
+        @Test
+        @DisplayName("The work of listing grows with the number of parts and not with its square")
+        void manyForms() throws Exception {
+            int parts = 2_000;
+            AtomicInteger asked = new AtomicInteger();
+            AtomicInteger askedOfTheMessage = new AtomicInteger();
+            MimeMultipart forms = new MimeMultipart("alternative");
+            for (int i = 0; i < parts; i++) {
+                MimeBodyPart part = new MimeBodyPart() {
+                    @Override
+                    public boolean isMimeType(String type) throws MessagingException {
+                        asked.incrementAndGet();
+                        return super.isMimeType(type);
+                    }
+                };
+                part.setHeader("Content-Type", "text/x");
+                forms.addBodyPart(part);
+            }
+            MimeMessage message = new MimeMessage((Session) null) {
+                @Override
+                public boolean isMimeType(String type) throws MessagingException {
+                    askedOfTheMessage.incrementAndGet();
+                    return super.isMimeType(type);
+                }
+            };
+            message.setContent(forms);
+            message.setHeader("Content-Type", "multipart/alternative");
+
+            assertThat(MimePartExtractor.extractAttachmentMetadata(message, "")).hasSize(parts);
+            assertThat(asked.get()).isLessThan(40 * parts);
+            assertThat(askedOfTheMessage.get()).isLessThan(40);
         }
 
         @Test

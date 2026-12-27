@@ -74,6 +74,8 @@ final class HostileImapServer implements AutoCloseable {
     private volatile List<String> authenticateResponse = List.of();
     private volatile List<String> fetchResponse = List.of();
     private volatile Map<String, List<String>> fetchResponseOf = Map.of();
+    private volatile @Nullable String refusedFetch;
+    private volatile List<String> refusedFetchResponse = List.of();
     /** What an IDLE is answered with; {@code null} while IDLE is not offered. */
     private volatile @Nullable List<String> idleResponse;
     /**
@@ -267,6 +269,16 @@ final class HostileImapServer implements AutoCloseable {
         fetchResponseOf = Collections.unmodifiableMap(answers);
     }
 
+    /**
+     * Answers every later {@code FETCH} by sequence number that names {@code item}
+     * with these untagged lines and a {@code NO}: a server that will not give one
+     * block of a part, {@code [2]<16384.} say, and goes on.
+     */
+    void refuseFetchOf(String item, String... lines) {
+        refusedFetchResponse = List.of(lines);
+        refusedFetch = item;
+    }
+
     private String capabilities(Socket socket) {
         String capabilities = startTls != null && !(socket instanceof SSLSocket)
                 ? BASE_CAPABILITIES + " STARTTLS"
@@ -419,6 +431,12 @@ final class HostileImapServer implements AutoCloseable {
             case "UID" ->
                 arguments.toUpperCase(Locale.ROOT).startsWith("FETCH") ? uidListing(tag) : List.of(tag + " OK done");
             case "FETCH" -> {
+                String refused = refusedFetch;
+                if (refused != null && arguments.toUpperCase(Locale.ROOT).contains(refused)) {
+                    List<String> lines = new ArrayList<>(refusedFetchResponse);
+                    lines.add(tag + " NO cannot give that");
+                    yield lines;
+                }
                 List<String> lines = new ArrayList<>(fetchAnswer(arguments));
                 lines.add(tag + " OK done");
                 yield lines;
