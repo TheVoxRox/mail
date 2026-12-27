@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -219,6 +221,27 @@ class MessageDownloaderTest {
             assertThat(downloaded).isEqualTo(1);
             verify(uidFolder).getMessagesByUID(951L, 1000L);
             assertThat(syncState.getLastKnownUid()).isEqualTo(1000L);
+        }
+
+        @Test
+        @DisplayName("The batch's highest UID is asked for before its transaction, which holds the write lock")
+        void highestUidIsReadOutsideTheTransaction() throws Exception {
+            syncState.setLastKnownUid(950L);
+            Message message = mock(Message.class);
+            when(uidFolder.getUIDNext()).thenReturn(1001L);
+            when(uidFolder.getMessagesByUID(951L, 1000L)).thenReturn(new Message[]{message});
+            when(uidFolder.getUID(message)).thenReturn(1000L);
+            FetchedMessage dto = fetchedMessage(1000L);
+            when(messageFetcher.fetchBatch(any(), eq(uidFolder), eq(FOLDER))).thenReturn(List.of(dto));
+            when(messageMapper.toEntity(dto, account, FOLDER, syncState.getUidValidity()))
+                    .thenReturn(new MessageEntity());
+
+            downloader.syncNewMessages(context());
+
+            InOrder order = inOrder(uidFolder, transactionTemplate);
+            order.verify(uidFolder).getUID(message);
+            order.verify(transactionTemplate).executeWithoutResult(any());
+            order.verifyNoMoreInteractions();
         }
 
         @Test

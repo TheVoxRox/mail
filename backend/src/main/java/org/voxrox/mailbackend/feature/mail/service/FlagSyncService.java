@@ -351,7 +351,10 @@ public class FlagSyncService {
                             LogCategory.SYNC, ctx.folderName(), e);
                 }
             }
-            transactionTemplate.executeWithoutResult(_ -> processFlagUpdates(ctx, batch, serverMap));
+            List<FlagChange> flags = readFlags(batch, serverMap);
+            if (!flags.isEmpty()) {
+                transactionTemplate.executeWithoutResult(_ -> applyFlagChanges(ctx, flags));
+            }
         }
     }
 
@@ -362,21 +365,26 @@ public class FlagSyncService {
         }
     }
 
-    private void processFlagUpdates(FolderSyncContext ctx, List<Long> uids, Map<Long, Message> serverMap) {
+    /**
+     * The flags the server reported for the batch, read out of the messages before
+     * the transaction that stores them. For a message the batch FETCH brought no
+     * flags for, {@code isSet} asks the server, and a transaction holds the
+     * database's write lock from its beginning (docs/CONCURRENCY.md, rule 3).
+     */
+    private static List<FlagChange> readFlags(List<Long> uids, Map<Long, Message> serverMap) {
+        List<FlagChange> flags = new ArrayList<>();
         for (Long uid : uids) {
             Message serverMsg = serverMap.get(uid);
             if (serverMsg != null) {
                 try {
-                    boolean sSeen = serverMsg.isSet(Flags.Flag.SEEN);
-                    boolean sFlagged = serverMsg.isSet(Flags.Flag.FLAGGED);
-                    boolean sAnswered = serverMsg.isSet(Flags.Flag.ANSWERED);
-                    ctx.changedMessages().addAndGet(messageRepository.updateFlagsIfChanged(ctx.getAccountId(),
-                            ctx.folderName(), uid, sSeen, sFlagged, sAnswered));
+                    flags.add(new FlagChange(uid, serverMsg.isSet(Flags.Flag.SEEN), serverMsg.isSet(Flags.Flag.FLAGGED),
+                            serverMsg.isSet(Flags.Flag.ANSWERED)));
                 } catch (MessagingException e) {
                     log.warn("{} Error reading flags for UID {}: {}", LogCategory.SYNC, uid, e.getMessage());
                 }
             }
         }
+        return flags;
     }
 
     /**

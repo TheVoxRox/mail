@@ -15,7 +15,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import jakarta.mail.FetchProfile;
 import jakarta.mail.Flags;
@@ -53,12 +55,13 @@ import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
  * one - handleUidValidity: match -> passes - handleUidValidity: mismatch ->
  * CRITICAL: clearLocalCache + reset lastKnownUid + store the new validity,
  * returns false - syncMessageFlagsBatched: empty local set -> no-op -
- * syncMessageFlagsBatched: batching by batch-size - processFlagUpdates: flag
- * change -> updateFlagsIfChanged is called - processFlagUpdates: missing server
- * msg for uid -> skip (must not throw) - processFlagUpdates: MessagingException
- * while reading flags -> log, continue - cleanupDeletedInWindow: empty local
- * set -> no-op - cleanupDeletedInWindow: deleted UIDs -> delete -
- * cleanupDeletedInWindow: everything still exists -> no delete.
+ * syncMessageFlagsBatched: batching by batch-size - the flags of a batch: flag
+ * change -> updateFlagsIfChanged is called - the flags of a batch: missing
+ * server msg for uid -> skip (must not throw) - the flags of a batch:
+ * MessagingException while reading flags -> log, continue -
+ * cleanupDeletedInWindow: empty local set -> no-op - cleanupDeletedInWindow:
+ * deleted UIDs -> delete - cleanupDeletedInWindow: everything still exists ->
+ * no delete.
  */
 @ExtendWith(MockitoExtension.class)
 class FlagSyncServiceTest {
@@ -730,6 +733,37 @@ class FlagSyncServiceTest {
             service.syncMessageFlagsBatched(ctx);
 
             verify(messageRepository).updateFlagsIfChanged(ACCOUNT_ID, FOLDER, 10L, true, false, true);
+        }
+
+        @Test
+        @DisplayName("Every flag is read before the transaction that stores them, which holds the write lock")
+        void flagsShouldBeReadOutsideTheTransaction() throws Exception {
+            AtomicBoolean inTransaction = new AtomicBoolean();
+            TransactionTemplate marking = new TransactionTemplate() {
+                @Override
+                public void executeWithoutResult(
+                        java.util.function.Consumer<org.springframework.transaction.TransactionStatus> action) {
+                    inTransaction.set(true);
+                    action.accept(null);
+                    inTransaction.set(false);
+                }
+            };
+            FlagSyncService marked = new FlagSyncService(messageRepository, syncStateService, maintenanceService,
+                    marking, propsWithBatchSize(2), enumerationSchedule);
+            List<Boolean> readInTransaction = new ArrayList<>();
+            Message m = org.mockito.Mockito.mock(Message.class);
+            when(m.isSet(any(Flags.Flag.class))).thenAnswer(_ -> {
+                readInTransaction.add(inTransaction.get());
+                return true;
+            });
+            when(messageRepository.findUidsByAccountAndFolder(ACCOUNT_ID, FOLDER)).thenReturn(List.of(10L));
+            when(uidFolder.getMessagesByUID(10L, 10L)).thenReturn(new Message[]{m});
+            when(uidFolder.getUID(m)).thenReturn(10L);
+
+            marked.syncMessageFlagsBatched(ctx);
+
+            assertThat(readInTransaction).containsExactly(false, false, false);
+            verify(messageRepository).updateFlagsIfChanged(ACCOUNT_ID, FOLDER, 10L, true, true, true);
         }
 
         @Test

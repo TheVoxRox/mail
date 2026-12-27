@@ -45,6 +45,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.transaction.support.TransactionCallback;
@@ -622,6 +623,22 @@ class MailSyncServiceTest {
             assertThat(captor.getValue().code()).isEqualTo(AccountLastErrorCode.MAIL_SYNC_FOLDER_FAILED);
             // ...and the later successful SENT cycle must not erase it.
             verify(accountRepository, never()).clearLastError(anyLong(), any(LocalDateTime.class));
+        }
+
+        @Test
+        @DisplayName("A folder whose state cannot be read for a lost database lock is recorded as failed")
+        void lostLockAtTheFirstStepIsRecordedOnTheFolder() throws Exception {
+            stubExecuteInFolderRunCallback(mock(Folder.class));
+            stubTransactionTemplateExecuteRunCallback();
+            when(syncStateService.getOrCreateState(eq(ACCOUNT_ID), any(), any()))
+                    .thenThrow(new CannotAcquireLockException("database is locked"));
+
+            assertThat(service.performFullSyncCycle(account, "INBOX")).isFalse();
+
+            ArgumentCaptor<AccountLastError> captor = ArgumentCaptor.forClass(AccountLastError.class);
+            verify(accountRepository).updateLastErrorUnlessReauth(eq(ACCOUNT_ID), captor.capture(),
+                    any(LocalDateTime.class));
+            assertThat(captor.getValue().code()).isEqualTo(AccountLastErrorCode.MAIL_SYNC_FOLDER_FAILED);
         }
 
         @Test

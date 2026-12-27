@@ -648,11 +648,6 @@ public class MailSyncService {
      */
     private FolderSyncOutcome syncFolderOnce(AccountEntity account, String folderName, FolderRole detectedRole,
             Folder folder, UIDFolder uidFolder, @Nullable List<MailEvent> resyncEvents) {
-        final FolderRole role = detectedRole;
-        FolderSyncStateEntity syncState = transactionTemplate
-                .execute(_ -> syncStateService.getOrCreateState(account.getId(), folderName, role));
-
-        FolderSyncContext ctx = new FolderSyncContext(account, folderName, folder, uidFolder, syncState);
         String maskedEmail = LogMasker.maskEmail(account.getEmail());
 
         var sample = metrics.startSync();
@@ -661,6 +656,12 @@ public class MailSyncService {
         int movedHere = 0;
         String outcome = MailMetrics.OUTCOME_SUCCESS;
         try {
+            // Inside the try: it waits for the database's write lock, and a lock it does
+            // not get is this folder's failure like any later one.
+            FolderSyncStateEntity syncState = transactionTemplate
+                    .execute(_ -> syncStateService.getOrCreateState(account.getId(), folderName, detectedRole));
+            FolderSyncContext ctx = new FolderSyncContext(account, folderName, folder, uidFolder, syncState);
+
             boolean uidValidityOk = flagSyncService.handleUidValidity(ctx);
             if (uidValidityOk) {
                 /*

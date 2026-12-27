@@ -177,7 +177,7 @@ class ConversationViewServiceTest {
         void unthreadedRepresentativeKeepsItsFolderCount() {
             when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
             when(messageRepository.findConversationRepresentatives(ACCOUNT_ID, FOLDER_INBOX, 50, 0L))
-                    .thenReturn(List.<Object[]>of(new Object[]{2L, 1, 0, null}));
+                    .thenReturn(List.<Object[]>of(new Object[]{2L, 1, 0, "m-alone"}));
             when(messageRepository.countConversationsByAccountAndFolder(ACCOUNT_ID, FOLDER_INBOX)).thenReturn(1L);
             MailSummaryResponse alone = summaryWithThread(2L, null);
             when(messageRepository.findSummariesByIds(List.of(2L))).thenReturn(List.of(alone));
@@ -187,7 +187,7 @@ class ConversationViewServiceTest {
                     0, 50);
 
             assertThat(page.getContent().get(0).messageCount()).isEqualTo(1);
-            assertThat(page.getContent().get(0).folderMessageIds()).containsExactly(alone.stableId());
+            assertThat(page.getContent().get(0).folderMessageIds()).containsExactly("m-alone");
             verify(messageRepository, never()).countCrossFolderConversationSizes(anyLong(), any(), any());
         }
 

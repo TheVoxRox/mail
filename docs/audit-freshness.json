@@ -48,31 +48,19 @@
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
   ],
-  "docs/API_SURFACE_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "9a159d75add35dbf21ab640e5080d73531592050"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-27",
-        "note": "ConversationSummaryResponse answers folderMessageIds, the stable ids of the messages the row stands for in the listed folder: those the thread endpoint already answers, and those of second copies of one mail, which it leaves out. No endpoint, parameter or request field changes. Every changed line was read, by the session that wrote it. Verdict unchanged (1.63)."
-      }
-    ]
-  },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "d1d5ef1549a832394215ed0b40d1ecf35edf0cda",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "f98cddbc4af363973e8d81eb9480186b8f3f15c0",
-      "backend/src/main/java/org/voxrox/mailbackend/core/config/RetryConfig.java": "82cc6ac6129ef4eb797cd2ce401b52dfd5f16085"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "5a8e61050c2b0f26a96003ed0f83f6f690f18161",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "3e0d1536ef404ac10a09324c68f619b347628ba7"
     },
     "acknowledgements": [
       {
         "date": "2026-12-27",
-        "note": "The query behind the conversation listing also reads the stable ids of the messages each row of the page counted, with bound parameters only, and ConversationViewService answers them. No IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.63)."
+        "note": "The query behind the conversation listing answers a message without a thread its own id instead of null, which failed the listing when such a message headed a page, and ConversationViewService no longer reads a null. No IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.65)."
       },
       {
         "date": "2026-12-27",
-        "note": "A transaction that may write takes SQLite's write lock as it begins (WriteLockFirstTransactionManager, outside the code paths), so the download batch is no longer refused when another account's sync commits between its reads and its INSERT. Under the code paths, MessageDownloader asks for the batch's highest UID before the transaction instead of inside it, so no server answer is waited for under the lock, and the comment of the write retry says what is left for it. No IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.66)."
+        "note": "A transaction that may write takes SQLite's write lock as it begins (WriteLockFirstTransactionManager, outside the code paths), so the download batch is no longer refused when another account's sync writes between its reads and its INSERT. Under the code paths, MessageDownloader asks for the batch's highest UID and FlagSyncService for each message's flags before the transaction instead of inside it, so no server answer is waited for under the lock; MailSyncService records a folder whose cycle loses the lock at its first step; and the clean-up of the local window counts before it opens a transaction. No IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.66)."
       }
     ]
   }

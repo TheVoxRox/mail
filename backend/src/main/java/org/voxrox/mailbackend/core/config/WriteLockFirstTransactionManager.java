@@ -18,15 +18,15 @@ import org.springframework.transaction.TransactionDefinition;
  * read-only.
  * <p>
  * The driver begins every transaction as a reader, and SQLite gives a reader
- * its view of the database at its first read. If another connection commits
- * before that transaction's first write, the write is refused at once with
- * {@code SQLITE_BUSY_SNAPSHOT}: {@code busy_timeout} does not apply, since
- * waiting cannot make the old view current. Most services read before they
- * write, and up to four accounts sync at once, so storing one account's
- * messages failed whenever another account's sync committed in that moment, and
- * so did saving a contact or the body of a message just opened. A transaction
- * that starts with a write waits for the lock like any other writer, and reads
- * only after it has it.
+ * its view of the database at its first read. Its first write is then refused
+ * at once, without {@code busy_timeout}, when another connection holds the
+ * write lock at that moment ({@code SQLITE_BUSY}) or has committed since that
+ * read ({@code SQLITE_BUSY_SNAPSHOT}, where waiting could not make the old view
+ * current). Most services read before they write, and up to four accounts sync
+ * at once, so storing one account's messages failed whenever another account's
+ * sync committed in that moment, and so did saving a contact or the body of a
+ * message just opened. A transaction that starts with a write waits for the
+ * lock like any other writer, and reads only after it has it.
  * <p>
  * The lock is taken by a write that matches no row, not by
  * {@code BEGIN IMMEDIATE} ({@code transaction_mode} in the driver). The driver

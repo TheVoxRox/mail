@@ -102,12 +102,12 @@ public class RetryConfig {
      * Most of that contention never reaches here: the JDBC URL sets
      * {@code busy_timeout=5000} (see {@code spring.datasource.url}), so a writer
      * blocked by another writer waits for the lock — up to 5s — instead of failing.
-     * A WAL snapshot conflict, which {@code busy_timeout} does <em>not</em> cover,
-     * does not reach here either: {@link WriteLockFirstTransactionManager} has a
-     * transaction take the write lock before it reads. What is left is the rare
-     * {@literal >}5s wait. It surfaces via
-     * {@code org.hibernate.community.dialect.SQLiteDialect} as a Hibernate
-     * {@code LockAcquisitionException}, which Spring maps to
+     * A write refused at once because its transaction had read first, which
+     * {@code busy_timeout} does <em>not</em> cover, does not reach here either:
+     * {@link WriteLockFirstTransactionManager} has a transaction take the write
+     * lock before it reads. What is left is the rare {@literal >}5s wait. It
+     * surfaces via {@code org.hibernate.community.dialect.SQLiteDialect} as a
+     * Hibernate {@code LockAcquisitionException}, which Spring maps to
      * {@link org.springframework.dao.CannotAcquireLockException} (a
      * {@link TransientDataAccessException}), and the retry gives the user's action
      * another turn instead of a 500.

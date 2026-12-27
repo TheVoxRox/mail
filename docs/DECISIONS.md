@@ -326,9 +326,10 @@ That needs its own path with a schema check, not baselining.
 
 Decided on 2026-12-27. SQLite lets one connection write at a time, and a writer
 that finds the lock taken waits up to `busy_timeout`, five seconds. That does
-not hold for a transaction that has read before it writes: if another
-connection committed in between, its write is refused at once
-(`SQLITE_BUSY_SNAPSHOT`), because it would build on a state that is gone. Most
+not hold for a transaction that has read before it writes. Its write is refused
+at once when another connection holds the lock at that moment (`SQLITE_BUSY`),
+and when one has committed since that read (`SQLITE_BUSY_SNAPSHOT`), because it
+would build on a state that is gone. Most
 services read first, so any of them could fail beside a sync. A full build
 showed it once, where one account's sync finished a move while another stored
 its first messages. The failing account reported a sync error and got its mail
@@ -352,7 +353,10 @@ Considered and not taken:
   outside a transaction (measured, the same version).
 
 The price: a transaction holds the lock while it reads, some milliseconds
-longer, and one that only reads but does not say so waits for the writers.
+longer, and one that only reads but does not say so waits for the writers, and
+fails when they take longer than `busy_timeout`. The provider catalog compared
+at every start was one of those, and would have ended a start-up beside another
+program holding the database; it is compared read-only first.
 The rule that follows for the code is in `backend/docs/CONCURRENCY.md`, rule 3.
 
 **Revisit when:** the database is no longer SQLite, or the driver can take the

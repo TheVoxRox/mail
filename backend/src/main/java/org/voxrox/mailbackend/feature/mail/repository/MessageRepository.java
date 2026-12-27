@@ -130,10 +130,12 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
      * SQLite sizes the boxed numerics to the value, so callers must normalize via
      * {@link Number}. The last one holds the stable ids of the conversation's
      * messages in the folder, separated by a comma, which no stable id contains. It
-     * is null for a message without a thread, whose only id is its own. It is read
-     * in this statement, not in one of its own, so that it names exactly the
-     * messages the counts counted, and only for the rows of the page: hence the
-     * materialized CTE, which cuts the page first.
+     * is never null, as a message without a thread answers its own id: Hibernate
+     * takes the type of a column from its first row, and a null there would make
+     * the ids of the rows below it a number. It is read in this statement, not in
+     * one of its own, so that it names exactly the messages the counts counted, and
+     * only for the rows of the page: hence the materialized CTE, which cuts the
+     * page first.
      * <p>
      * Ordered newest-conversation first (by the representative's
      * {@code received_at}, id as the deterministic tie-break) to match the flat
@@ -150,8 +152,8 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
      */
     @Query(value = """
             WITH page AS MATERIALIZED (
-              SELECT id, received_at, thread_id, cnt, unread FROM (
-                SELECT id, received_at, thread_id,
+              SELECT id, stable_id, received_at, thread_id, cnt, unread FROM (
+                SELECT id, stable_id, received_at, thread_id,
                        ROW_NUMBER() OVER (PARTITION BY COALESCE(thread_id, stable_id)
                                           ORDER BY received_at DESC, id DESC) AS rn,
                        COUNT(*) OVER (PARTITION BY COALESCE(thread_id, stable_id)) AS cnt,
@@ -165,9 +167,9 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
               LIMIT :size OFFSET :offset
             )
             SELECT page.id, page.cnt, page.unread,
-                   (SELECT GROUP_CONCAT(m.stable_id, ',') FROM messages m
-                    WHERE m.account_id = :accId AND m.thread_id = page.thread_id
-                      AND m.folder_name = :folder) AS folder_message_ids
+                   COALESCE((SELECT GROUP_CONCAT(m.stable_id, ',') FROM messages m
+                             WHERE m.account_id = :accId AND m.thread_id = page.thread_id
+                               AND m.folder_name = :folder), page.stable_id) AS folder_message_ids
             FROM page
             ORDER BY page.received_at DESC, page.id DESC
             """, nativeQuery = true)

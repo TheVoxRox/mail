@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockingDetails;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -59,10 +61,10 @@ import com.icegreen.greenmail.util.ServerSetup;
  * A transaction that reads and then writes used to begin as a reader. When
  * another connection committed between the two, SQLite refused the write at
  * once with {@code SQLITE_BUSY_SNAPSHOT}, without waiting out
- * {@code busy_timeout}. One account's sync finishing a move was enough to fail
- * another account's download, seen once in a full build. A transaction that may
- * write now takes the write lock as it begins
- * ({@code WriteLockFirstTransactionManager}).
+ * {@code busy_timeout}; so it did when that connection still held the lock. One
+ * account's sync finishing a move was enough to fail another account's
+ * download, seen once in a full build. A transaction that may write now takes
+ * the write lock as it begins ({@code WriteLockFirstTransactionManager}).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         // The only sync runs are the explicit ones below.
@@ -115,8 +117,11 @@ class ConcurrentWriteGreenMailIT {
     private AccountService accountService;
     @Autowired
     private AccountRepository accountRepository;
-    @Autowired
+    /** Real, spied for whether a call has reached it. */
+    @MockitoSpyBean
     private MessageRepository messageRepository;
+    @Autowired
+    private MailboxMaintenanceService maintenanceService;
     @Autowired
     private MailSyncService mailSyncService;
     @Autowired
@@ -197,6 +202,16 @@ class ConcurrentWriteGreenMailIT {
         try (Connection holder = holdingTheWriteLock("not committed")) {
             assertThat(CompletableFuture.supplyAsync(() -> readOnly.execute(_ -> displayName())))
                     .succeedsWithin(2, TimeUnit.SECONDS).isEqualTo("committed");
+            holder.rollback();
+        }
+    }
+
+    @Test
+    @DisplayName("The clean-up of a folder within its limit does not wait for the writer")
+    void aCleanUpWithNothingToDeleteDoesNotWait() throws Exception {
+        try (Connection holder = holdingTheWriteLock("held")) {
+            maintenanceService.enforceLocalWindowLimitAsync(account.getId(), "Never synced");
+            verify(messageRepository, timeout(2_000)).countByAccountIdAndFolderName(account.getId(), "Never synced");
             holder.rollback();
         }
     }

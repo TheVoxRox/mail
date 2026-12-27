@@ -32,8 +32,10 @@ import module java.base;
  *
  * <p>
  * The pass is <b>idempotent and write-avoiding</b>: a row is only written when
- * a catalog-managed field actually differs, so the usual boot touches the
- * single-writer SQLite not at all.
+ * a catalog-managed field actually differs. The comparison is a read-only
+ * transaction of its own, because any other takes the database's write lock as
+ * it begins ({@code WriteLockFirstTransactionManager}): the usual boot asks for
+ * no lock, so another program holding it cannot end the start-up here.
  *
  * <p>
  * <b>It never deletes.</b> A row that is no longer in the catalog stays: it may
@@ -49,12 +51,16 @@ public class MailProviderCatalogReconciler {
 
     private final MailProviderRepository providerRepository;
     private final TransactionTemplate transactionTemplate;
+    private final TransactionTemplate readOnlyTransaction;
     private final StartupTimingService startupTimingService;
 
     public MailProviderCatalogReconciler(MailProviderRepository providerRepository,
             TransactionTemplate transactionTemplate, StartupTimingService startupTimingService) {
         this.providerRepository = providerRepository;
         this.transactionTemplate = transactionTemplate;
+        this.readOnlyTransaction = new TransactionTemplate(
+                Objects.requireNonNull(transactionTemplate.getTransactionManager()));
+        this.readOnlyTransaction.setReadOnly(true);
         this.startupTimingService = startupTimingService;
     }
 
@@ -67,7 +73,8 @@ public class MailProviderCatalogReconciler {
     @PostConstruct
     void reconcileOnStartup() {
         long started = startupTimingService.start();
-        int changed = Objects.requireNonNullElse(transactionTemplate.execute(_ -> reconcile()), 0);
+        boolean upToDate = Boolean.TRUE.equals(readOnlyTransaction.execute(_ -> matchesCatalog()));
+        int changed = upToDate ? 0 : Objects.requireNonNullElse(transactionTemplate.execute(_ -> reconcile()), 0);
         startupTimingService.record("providers.catalog-reconcile", started);
 
         if (changed > 0) {
@@ -77,6 +84,16 @@ public class MailProviderCatalogReconciler {
             log.debug("{} Provider catalog already matches the {} built-in templates.", LogCategory.ACCOUNT,
                     MailProviderCatalog.SYSTEM_TEMPLATES.size());
         }
+    }
+
+    /**
+     * Whether {@link #reconcile} would write nothing. It compares by applying the
+     * template, so the two cannot disagree about the fields; in a read-only
+     * transaction what that sets on the entity is never written.
+     */
+    private boolean matchesCatalog() {
+        return MailProviderCatalog.SYSTEM_TEMPLATES.stream().allMatch(template -> providerRepository
+                .findByName(template.name()).map(entity -> !applyTemplate(template, entity)).orElse(false));
     }
 
     /**
