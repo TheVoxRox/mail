@@ -249,7 +249,9 @@
 			// The checkbox and the action buttons own their own activation.
 			if (grid.col >= COL_COMPOSE || grid.col === COL_SELECT) return;
 			event.preventDefault();
-			onEdit(contact.id);
+			// A held key stops here: its repeats come to a row that has just got focus,
+			// as from the Clear button above the list, and would open it.
+			if (!event.repeat) onEdit(contact.id);
 			return;
 		}
 		grid.navigate(event, rowIndex, page.content.length);

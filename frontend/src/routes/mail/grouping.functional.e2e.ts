@@ -6,6 +6,7 @@ import {
 	holdNextFetch,
 	messageGrid,
 	openApp,
+	pushSyncCompleted,
 	recordSeenWrites,
 	rowsFocusEntered,
 	rowsOf,
@@ -954,6 +955,107 @@ test.describe('Výběr jednotlivých zpráv ve vlákně', () => {
 		await expect(anyArchiveRow(page, 'arch-03')).toHaveCount(0);
 		await expect(parentBox(page, 'arch-01')).toBeChecked();
 		await expect(parentBox(page, 'arch-01')).toHaveJSProperty('indeterminate', false);
+	});
+
+	/** Changes the ARCHIVE conversation in every answer from now on, as another client would. */
+	const changeThread = (
+		page: Page,
+		change: { gone?: string; arrived?: 'newest'; count?: number }
+	): Promise<void> =>
+		page.evaluate(({ gone, arrived, count = 0 }) => {
+			const original = window.fetch;
+			window.fetch = async (...args) => {
+				const response = await original(...args);
+				const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+				if (!/folder\/conversations|\/threads\//.test(url)) return response;
+				const body = await response.json();
+				const added = (message: object) => ({
+					...message,
+					stableId: 'arch-new',
+					receivedAt: '2030-01-01T10:00:00'
+				});
+				if (body.messages) {
+					if (arrived) body.messages.push(added(body.messages[0]));
+					body.messages = body.messages.filter((m: { stableId: string }) => m.stableId !== gone);
+				}
+				for (const row of body.content ?? []) {
+					row.messageCount += count;
+					if (arrived) row.latest = added(row.latest);
+				}
+				return new Response(JSON.stringify(body), {
+					status: 200,
+					headers: { 'content-type': 'application/json' }
+				});
+			};
+		}, change);
+
+	test('starší zpráva, která mezitím přibyla, se do vybrané sbalené konverzace nedostane', async ({
+		page
+	}) => {
+		// Put back from Trash while the list reloads: older than the deleted
+		// message, so only the count tells. "Smazat vybrané" took it too.
+		await setPrefs(page, { readingPane: 'right' });
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+		await parentBox(page, 'arch-03').check();
+		await archiveRow(page, 'arch-03').locator('[data-cell-target][data-col="3"]').click();
+		await page.waitForURL(`**/mail/${accountId}/ARCHIVE/arch-03`);
+		await changeThread(page, { count: 1 });
+
+		await page
+			.getByRole('toolbar', { name: 'Akce se zprávami' })
+			.getByRole('button', { name: 'Smazat', exact: true })
+			.click();
+
+		await expect(archiveRow(page, 'arch-02')).toBeVisible();
+		await expect(parentBox(page, 'arch-02')).not.toBeChecked();
+		await expect(
+			page
+				.getByRole('toolbar', { name: 'Hromadné akce' })
+				.getByRole('button', { name: 'Smazat vybrané' })
+		).toHaveCount(0);
+	});
+
+	test('zaškrtnutí vydrží, když do konverzace přijde nová zpráva', async ({ page }) => {
+		// With all the messages left ticked, the selection was kept under the
+		// newest of them, and the next message took it away without a word.
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+		await archiveRow(page, 'arch-03').locator('[data-expand-toggle]').click();
+		await memberBox(page, 'arch-01').check();
+		await memberBox(page, 'arch-02').check();
+		await archiveMember(page, 'arch-03')
+			.locator('[data-cell-target][data-col="4"]')
+			.press('Delete');
+		const toolbar = page.getByRole('toolbar', { name: 'Hromadné akce' });
+		await expect(toolbar.getByText('1 vybraná konverzace')).toBeVisible();
+
+		await changeThread(page, { arrived: 'newest', count: 1 });
+		await pushSyncCompleted(page, 'ARCHIVE');
+
+		await expect(memberBox(page, 'arch-new')).toBeVisible();
+		await expect(memberBox(page, 'arch-new')).not.toBeChecked();
+		await expect(memberBox(page, 'arch-01')).toBeChecked();
+		await expect(memberBox(page, 'arch-02')).toBeChecked();
+		await expect(toolbar.getByText('2 vybrané zprávy')).toBeVisible();
+	});
+
+	test('jediná zbylá zpráva vybrané konverzace se počítá jednou', async ({ page }) => {
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+		await archiveRow(page, 'arch-03').locator('[data-expand-toggle]').click();
+		await expect(archiveMember(page, 'arch-01')).toBeVisible();
+		await parentBox(page, 'arch-03').check();
+		await changeThread(page, { gone: 'arch-01', count: -1 });
+		await archiveMember(page, 'arch-03')
+			.locator('[data-cell-target][data-col="4"]')
+			.press('Delete');
+
+		await expect(archiveMember(page, 'arch-03')).toHaveCount(0);
+		await expect(parentBox(page, 'arch-02')).toBeChecked();
+		await expect(
+			page
+				.getByRole('toolbar', { name: 'Hromadné akce' })
+				.getByRole('status')
+				.filter({ hasText: /^\s*1 vybraná konverzace\s*$/ })
+		).toBeVisible();
 	});
 
 	test('opětovné zaškrtnutí všech členů se sloučí zpět na výběr konverzace', async ({ page }) => {
@@ -1972,6 +2074,15 @@ test.describe('Otevřená zpráva po akci na řádku konverzace (#1118)', () => 
 		await expect.poll(() => writes).toEqual(['msg-05=false']);
 		await expect(toolbar.getByRole('button', { name: 'Označit jako přečtené' })).toBeVisible();
 
+		// The list drops a key until the reload after the action before has landed
+		// and focus is back, a frame later. The toolbar switches before that.
+		await expect(cell.locator('xpath=ancestor::*[@role="row"]')).toContainText('Nepřečtená.');
+		await page.evaluate(
+			() =>
+				new Promise<void>((resolve) =>
+					requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+				)
+		);
 		await cell.press('Control+q');
 		await expect.poll(() => writes).toEqual(['msg-05=false', 'msg-05=true']);
 		await expect(toolbar.getByRole('button', { name: 'Označit jako nepřečtené' })).toBeVisible();

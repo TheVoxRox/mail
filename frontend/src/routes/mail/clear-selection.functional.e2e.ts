@@ -3,7 +3,9 @@ import {
 	conversationGrid,
 	framesFocusWasOutside,
 	messageGrid,
+	newMailOnTopOfNextListing,
 	openApp,
+	pushSyncCompleted,
 	rowsOf,
 	sampleFocusEveryFrame,
 	setPrefs,
@@ -17,8 +19,20 @@ import {
  * Focus goes back to the row the user left the list from.
  */
 const VIEWS = [
-	{ name: 'plochý seznam', messageGrouping: 'flat', grid: messageGrid, subjectCol: 2 },
-	{ name: 'seskupený seznam', messageGrouping: 'grouped', grid: conversationGrid, subjectCol: 3 }
+	{
+		name: 'plochý seznam',
+		messageGrouping: 'flat',
+		grid: messageGrid,
+		subjectCol: 2,
+		listing: '/folder?'
+	},
+	{
+		name: 'seskupený seznam',
+		messageGrouping: 'grouped',
+		grid: conversationGrid,
+		subjectCol: 3,
+		listing: '/folder/conversations?'
+	}
 ] as const;
 
 const clearButton = (page: Page) =>
@@ -60,6 +74,61 @@ for (const view of VIEWS) {
 				// And the list's keys go on from there.
 				await page.keyboard.press('ArrowDown');
 				await expect(cellOf(rows.nth(5), view.subjectCol)).toBeFocused();
+			});
+		}
+
+		test('podržený Enter řádek neotevře', async ({ page }) => {
+			// The button is gone after the first press, and the repeats of the held
+			// key land on the row that got focus.
+			await setPrefs(page, {
+				locale: 'cs',
+				readingPane: 'off',
+				messageGrouping: view.messageGrouping
+			});
+			await openApp(page, '/mail/1/INBOX');
+			const row = rowsOf(view.grid(page)).nth(4);
+			await row.getByRole('checkbox').press('Space');
+			await clearButton(page).focus();
+			await waitForFocus(clearButton(page));
+
+			await page.keyboard.down('Enter');
+			const cell = cellOf(row, view.subjectCol);
+			await waitForFocus(cell);
+			await page.keyboard.down('Enter');
+			await page.keyboard.up('Enter');
+			// Nothing to wait for when nothing opens.
+			await page.waitForTimeout(700);
+			await expect(cell).toBeFocused();
+			await expect(page).toHaveURL(/\/mail\/1\/INBOX$/);
+		});
+
+		for (const readingPane of ['off', 'right'] as const) {
+			test(`najde řádek, i když ho mezitím posunula nová pošta (podokno ${readingPane})`, async ({
+				page
+			}) => {
+				await setPrefs(page, {
+					locale: 'cs',
+					readingPane,
+					messageGrouping: view.messageGrouping
+				});
+				await openApp(page, '/mail/1/INBOX');
+				const rows = rowsOf(view.grid(page));
+				if (readingPane === 'right') {
+					// The open message is another one, and the list must not go to it.
+					await cellOf(rows.nth(1), view.subjectCol).click();
+					await page.waitForURL(/\/mail\/1\/INBOX\/.+/);
+				}
+				const id = await rows.nth(4).getAttribute('data-stable-id');
+				await rows.nth(4).getByRole('checkbox').click();
+				await clearButton(page).focus();
+				await waitForFocus(clearButton(page));
+
+				await newMailOnTopOfNextListing(page, view.listing);
+				await pushSyncCompleted(page, 'INBOX');
+				await expect(rows.nth(6)).toHaveAttribute('data-stable-id', id ?? '');
+				await page.keyboard.press('Enter');
+
+				await expect(cellOf(rows.nth(6), view.subjectCol)).toBeFocused();
 			});
 		}
 

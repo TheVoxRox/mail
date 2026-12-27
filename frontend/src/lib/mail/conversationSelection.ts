@@ -43,13 +43,17 @@ export interface ShownConversation {
 	threadId: string | null;
 	/** When the representative arrived. */
 	latestAt: number;
+	/** How many messages the row says the conversation has. */
+	messageCount: number;
 	/** The representative is deleted, and its row stays only until the reload lands. */
 	leaving: boolean;
 	/** The row stands for more than one message. */
 	expandable: boolean;
+	/** The thread is open, also while its messages are being fetched again. */
+	expanded: boolean;
 	/**
 	 * The messages of an expanded thread this view can act on, as
-	 * `toggleMember` takes them; undefined while they are not on screen.
+	 * `toggleMember` takes them; undefined while they are not loaded.
 	 */
 	actionableIds: readonly string[] | undefined;
 }
@@ -81,9 +85,16 @@ export interface ConversationSelection {
 	 * A conversation whose representative was deleted stays selected with the
 	 * messages it has left: as their ticks where they are on screen, else once
 	 * the reload says which message represents it now. Not when that one is
-	 * newer: it came meanwhile, and an action must not take a message the user
-	 * has not seen. Ticks that turn out to cover the whole conversation become
-	 * the selection of it.
+	 * newer, or when the row counts as many messages as before: one came
+	 * meanwhile, and an action must not take a message the user has not seen. A
+	 * representative moved to another folder can leave the count as it was too,
+	 * and the selection then goes as well: the two cannot be told apart here.
+	 * The count spans folders, so one moved in from a folder it already counts
+	 * is not noticed.
+	 *
+	 * A selected conversation that is expanded keeps to the messages it showed: when
+	 * another one comes, or represents it now, they become ticks. Ticks that turn
+	 * out to cover the whole conversation become the selection of it.
 	 */
 	pruneToPage(shown: readonly ShownConversation[]): void;
 	/**
@@ -106,8 +117,11 @@ export interface ConversationSelection {
 export function createConversationSelection(): ConversationSelection {
 	const wholeConversations = new SvelteSet<string>();
 	const tickedMembers = new SvelteMap<string, string>();
-	// Thread id -> when the deleted representative of a selected conversation arrived.
-	const awaitingReload = new SvelteMap<string, number>();
+	// Thread id -> the row of a selected conversation whose representative was deleted.
+	const awaitingReload = new SvelteMap<string, ShownConversation>();
+	// Thread id -> the messages an expanded thread last showed, kept while they
+	// are fetched again. A plain Map: nothing renders from it.
+	const lastShownIds = new Map<string, readonly string[]>();
 
 	function pickedMembersOf(threadId: string | null): string[] {
 		if (threadId == null) return [];
@@ -144,14 +158,39 @@ export function createConversationSelection(): ConversationSelection {
 
 	/** Takes a selected conversation off a representative that is being deleted. */
 	function releaseLeaving(conversation: ShownConversation): void {
-		const { repId, threadId, latestAt, expandable, actionableIds } = conversation;
+		const { repId, threadId, expandable } = conversation;
 		wholeConversations.delete(repId);
 		if (threadId == null || !expandable) return;
-		if (!actionableIds) {
-			awaitingReload.set(threadId, latestAt);
+		const left = lastShownIds.get(threadId)?.filter((stableId) => stableId !== repId);
+		if (!left) {
+			awaitingReload.set(threadId, conversation);
 			return;
 		}
-		for (const stableId of actionableIds) tickedMembers.set(stableId, threadId);
+		for (const stableId of left) tickedMembers.set(stableId, threadId);
+	}
+
+	/** Ticks need rows to show them, so a collapsed thread has no messages to keep. */
+	function forgetCollapsed(byThreadId: ReadonlyMap<string | null, ShownConversation>): void {
+		for (const threadId of [...lastShownIds.keys()]) {
+			if (!byThreadId.get(threadId)?.expanded) lastShownIds.delete(threadId);
+		}
+	}
+
+	/**
+	 * Rewrites a selected conversation as ticks of the messages it showed, when
+	 * the open thread now holds another one or is represented by another one.
+	 */
+	function keepToShownIds(byRepId: ReadonlyMap<string, ShownConversation>): void {
+		for (const [threadId, stableIds] of lastShownIds) {
+			const repId = stableIds.find((stableId) => wholeConversations.has(stableId));
+			if (repId === undefined) continue;
+			const conversation = byRepId.get(repId);
+			const isSame =
+				conversation?.actionableIds?.every((stableId) => stableIds.includes(stableId)) ?? true;
+			if (conversation && isSame) continue;
+			wholeConversations.delete(repId);
+			for (const stableId of stableIds) tickedMembers.set(stableId, threadId);
+		}
 	}
 
 	return {
@@ -208,17 +247,22 @@ export function createConversationSelection(): ConversationSelection {
 			const byThreadId = new Map(
 				shown.map((conversation) => [conversation.threadId, conversation])
 			);
+			forgetCollapsed(byThreadId);
+			keepToShownIds(byRepId);
+			for (const { threadId, actionableIds } of shown) {
+				if (threadId != null && actionableIds) lastShownIds.set(threadId, actionableIds);
+			}
 			for (const repId of [...wholeConversations]) {
 				const conversation = byRepId.get(repId);
 				if (!conversation) wholeConversations.delete(repId);
 				else if (conversation.leaving) releaseLeaving(conversation);
 			}
-			for (const [threadId, deletedAt] of [...awaitingReload]) {
-				const conversation = byThreadId.get(threadId);
-				if (conversation?.leaving) continue;
+			for (const [threadId, before] of [...awaitingReload]) {
+				const now = byThreadId.get(threadId);
+				if (now?.leaving) continue;
 				awaitingReload.delete(threadId);
-				if (conversation && conversation.latestAt <= deletedAt) {
-					wholeConversations.add(conversation.repId);
+				if (now && now.latestAt <= before.latestAt && now.messageCount < before.messageCount) {
+					wholeConversations.add(now.repId);
 				}
 			}
 			for (const [stableId, threadId] of [...tickedMembers]) {
@@ -226,8 +270,14 @@ export function createConversationSelection(): ConversationSelection {
 			}
 			for (const { repId, threadId, leaving, expandable, actionableIds } of shown) {
 				if (leaving || !hasPickedMembers(threadId)) continue;
-				if (!expandable) collapseComplete(repId, [repId]);
-				else if (actionableIds && actionableIds.length > 1) collapseComplete(repId, actionableIds);
+				if (!expandable) {
+					// One message is left. The ticks of the others went with them, and
+					// a tick beside the selected conversation would count it twice.
+					const isTicked = tickedMembers.has(repId) || wholeConversations.has(repId);
+					for (const stableId of pickedMembersOf(threadId)) tickedMembers.delete(stableId);
+					if (isTicked) wholeConversations.add(repId);
+				} else if (actionableIds && actionableIds.length > 1)
+					collapseComplete(repId, actionableIds);
 			}
 		},
 		dropTicksOfCollapsed(isExpanded) {
