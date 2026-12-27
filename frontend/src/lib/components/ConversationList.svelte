@@ -793,6 +793,8 @@
 		if (!hasSelection || bulkAction || $conversationsState.status !== 'ready') return;
 		bulkAction = action;
 		bulkError = null;
+		const anchor = bulkFocusAnchor(action);
+		runningActionAnchor = anchor;
 		try {
 			const resolved = await resolveSelection();
 			if (!resolved) {
@@ -812,10 +814,16 @@
 				named
 			};
 			const done = await run(memberIds, ctx);
-			if (done) selection.clear();
+			if (done) {
+				// The bar's buttons go with the selection, and focus with them. When
+				// nothing was done both stay, for another try.
+				pendingRowFocus = anchor;
+				selection.clear();
+			}
 		} catch (err) {
 			bulkError = toErrorMessage(err);
 		} finally {
+			runningActionAnchor = null;
 			bulkAction = null;
 		}
 	}
@@ -862,7 +870,8 @@
 	let rowActionBusy = $state(false);
 
 	/**
-	 * Where focus goes once a row action settles, captured before it runs.
+	 * Where focus goes once a row action or a bulk one settles, captured before
+	 * it runs.
 	 *
 	 * A delete or move takes the acted-on row away, and the cell or menu trigger
 	 * focus was on goes with it — the same hole the flat list closes with
@@ -930,6 +939,9 @@
 	 * thread is left with one message and is no longer expandable. Only then the
 	 * rows around the thread. Skipping the thread for a member too sent focus
 	 * past the messages left in it, heard with NVDA in the listen of #1104.
+	 *
+	 * Every row around the thread is listed, not the nearest two alone, because a
+	 * bulk action can take those as well.
 	 */
 	function focusAnchorFor(row: VisibleRow): RowFocusAnchor {
 		const rows = visibleRows;
@@ -949,10 +961,15 @@
 				...siblings.map((sibling) => conversationRowKey(sibling.message.stableId))
 			);
 		}
-		const outsideThread = (candidate: VisibleRow): boolean => rowThreadId(candidate) !== threadId;
-		for (const neighbour of [after.find(outsideThread), before.find(outsideThread)]) {
-			if (neighbour) fallbacks.push(rowKey(neighbour));
-		}
+		// A row without a thread is on its own, so no other row goes with it.
+		const outsideThread = (candidate: VisibleRow): boolean =>
+			threadId === null || rowThreadId(candidate) !== threadId;
+		fallbacks.push(
+			...reducedThreadKeys(row),
+			...[...after, ...before]
+				.filter(outsideThread)
+				.flatMap((neighbour) => [rowKey(neighbour), ...reducedThreadKeys(neighbour)])
+		);
 		return {
 			preferred: key,
 			fallbacks,
@@ -961,6 +978,39 @@
 			page: shownPage(),
 			scope: focusRestoreScope(shownListing())
 		};
+	}
+
+	/**
+	 * The keys a conversation row can come back under when a bulk action took the
+	 * message that represented it and left others: another one represents it then.
+	 */
+	function reducedThreadKeys(row: VisibleRow): string[] {
+		if (row.kind === 'member') return [];
+		return memberCache
+			.membersOf(row.conversation.threadId)
+			.map((message) => conversationRowKey(message.stableId));
+	}
+
+	/**
+	 * Where focus goes after a bulk action. A delete or a move is anchored to the
+	 * first row it takes something from, so focus lands on the next row that
+	 * stays; a change of read state keeps the rows, and focus goes back to the
+	 * one the user left the list from. A thread collapsed with messages ticked in
+	 * it is represented by its conversation row. Always the reading anchor: the
+	 * checkbox the user ticked last says nothing about what happened.
+	 */
+	function bulkFocusAnchor(action: BulkAction): RowFocusAnchor | null {
+		const row =
+			action === 'delete' || action === 'move'
+				? visibleRows.find((candidate) =>
+						candidate.kind === 'member'
+							? selection.isMemberTicked(candidate.message.stableId)
+							: conversationChecked(candidate.conversation) ||
+								(conversationMixed(candidate.conversation) &&
+									!memberCache.isExpanded(candidate.conversation.threadId))
+					)
+				: visibleRows[grid.row];
+		return row ? { ...focusAnchorFor(row), col: readingAnchorCol(row.kind) } : null;
 	}
 
 	$effect(() => {
@@ -1010,16 +1060,21 @@
 	 * effect. The column is resolved from the row actually landed on, not from
 	 * the row that was asked for: which column is the anchor depends on the kind
 	 * of row, and a fallback can be a conversation where the lost row was a
-	 * member.
+	 * member. A row that waits for the reload to go is passed over, as it is about
+	 * to take focus with it, unless every row goes.
 	 */
 	function rowFocusTarget(
 		anchor: RowFocusAnchor,
 		rows: VisibleRow[]
 	): { index: number; col: number } {
-		let index = rows.findIndex((row) => rowKey(row) === anchor.preferred);
+		const indexOf = (key: string): number =>
+			rows.findIndex(
+				(row) => rowKey(row) === key && !isLeaving($conversationsState, rowMessage(row).stableId)
+			);
+		let index = indexOf(anchor.preferred);
 		if (index >= 0) return { index, col: anchor.col };
 		for (const fallback of anchor.fallbacks) {
-			index = rows.findIndex((row) => rowKey(row) === fallback);
+			index = indexOf(fallback);
 			if (index >= 0) break;
 		}
 		if (index < 0) {
@@ -1073,6 +1128,44 @@
 		const target = rowFocusTarget(anchor, rows);
 		anchor.placed = rowKey(rows[target.index]);
 		grid.focusNow(target.index, target.col);
+	});
+
+	/*
+	 * The same for focus on a button of the bulk bar, which goes with the
+	 * selection: at once for a delete or a move, whose rows wait for the reload.
+	 * It goes where the restore of the running action will put it, else to the row
+	 * the user left the list from.
+	 *
+	 * Only when the bar was there: a list that mounts replaces a page whose focus
+	 * goes with it too, and after a navigation focus belongs on the heading.
+	 */
+	let focusOfEmptiedBar: Element | null = null;
+	let bulkBarShown = false;
+
+	$effect.pre(() => {
+		const shown = hasSelection;
+		focusOfEmptiedBar = bulkBarShown && !shown ? document.activeElement : null;
+		bulkBarShown = shown;
+	});
+
+	$effect(() => {
+		if (hasSelection) return;
+		const lost = focusOfEmptiedBar;
+		focusOfEmptiedBar = null;
+		if (!lost || lost.isConnected || document.activeElement !== document.body) return;
+		untrack(() => {
+			const rows = visibleRows;
+			if (rows.length === 0) return;
+			const anchor = runningActionAnchor ?? pendingRowFocus;
+			if (!anchor) {
+				const row = rows[grid.row];
+				if (row) grid.focusNow(grid.row, readingAnchorCol(row.kind));
+				return;
+			}
+			const target = rowFocusTarget(anchor, rows);
+			anchor.placed = rowKey(rows[target.index]);
+			grid.focusNow(target.index, target.col);
+		});
 	});
 
 	/**

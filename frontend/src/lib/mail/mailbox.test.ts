@@ -113,6 +113,7 @@ import { conversationsState, reloadCurrentConversationsPage } from '#lib/stores/
 import { adjustFolderUnread } from '#lib/stores/folders.js';
 import {
 	requestConversationFocusRestore,
+	requestEmptyListFocus,
 	requestListFocusRestore
 } from '#lib/stores/selectedMessage.js';
 import { messageGrouping } from '#lib/stores/uiLayout.js';
@@ -194,6 +195,43 @@ function openMessage(
 ) {
 	return { stableId, detail, content: null, loading: false, error: null, notFound: false };
 }
+
+describe('deleteMessages – where focus goes after several messages', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		foldersStore.set(folderList());
+		messagesStore.set(readyMessages('INBOX', ['m1', 'm2', 'm3', 'm4', 'm5']));
+		searchStore.set({ status: 'idle' });
+		conversationsStore.set({ status: 'idle' });
+		selectedStore.set(null);
+	});
+
+	it.each([
+		{ removed: ['m2', 'm3'], lands: 'm4', where: 'the row below them' },
+		{ removed: ['m5', 'm2'], lands: 'm3', where: 'the row below the first of them' },
+		{ removed: ['m4', 'm5'], lands: 'm3', where: 'the row above when none is left below' }
+	])('asks for $where', async ({ removed, lands }) => {
+		await deleteMessages(removed);
+
+		expect(requestListFocusRestoreMock).toHaveBeenCalledExactlyOnceWith(lands, expect.anything());
+	});
+
+	it('asks for the page that takes over when every row went', async () => {
+		await deleteMessages(['m1', 'm2', 'm3', 'm4', 'm5']);
+
+		expect(requestEmptyListFocus).toHaveBeenCalledExactlyOnceWith(0, expect.anything());
+		expect(requestListFocusRestoreMock).not.toHaveBeenCalled();
+	});
+
+	it('leaves focus alone while a refused message stays selected', async () => {
+		deleteMessageMock.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('refused'));
+
+		const result = await deleteMessages(['m2', 'm3']);
+
+		expect(result.failedIds).toEqual(['m3']);
+		expect(requestListFocusRestoreMock).not.toHaveBeenCalled();
+	});
+});
 
 describe('deleteMessages – permanent-delete confirmation in trash', () => {
 	beforeEach(() => {
