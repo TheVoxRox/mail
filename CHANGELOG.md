@@ -192,6 +192,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   conversation, while a message that had just come was not shown in it yet, selected the whole conversation,
   that message included. The conversation list failed to load when a message without a thread headed a page;
   nothing was found to lead to one (#1240).
+- The independent pass over #1238 on `main`: IMAP/SMTP audit 2.64, API surface audit 1.64. Nothing blocks, and
+  the audits hold for `main` with no acknowledged drift. New with #1238 (Low): the two gaps
+  that #1240 closes; and, open, when two selected conversations become one while one of
+  them is open, the bar can count a message of it twice (#1239).
+- `cargo audit` passes again. RUSTSEC-2026-0724 (zbus, published 2026-12-26) failed the required Rust check on
+  every pull request: a D-Bus message with an unknown header field ends the connection. D-Bus is Linux-only
+  and the Windows build compiles no zbus. zbus 6 moves to the fixed 6.9.0; zbus 5, which two Tauri plugins
+  ask for, has no fix and gets a temporary exception with its removal condition (#1241).
 - The independent pass over #1235 on `main` and #1236 before its merge. Nothing blocks, no audit covers
   the changed code, and two bullets above are corrected. Found in #1236 and fixed there before the merge
   (Low): going back in history from an open message with the reading pane off put focus on the first message
