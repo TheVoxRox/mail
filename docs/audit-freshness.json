@@ -47,5 +47,16 @@
     "",
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
-  ]
+  ],
+  "docs/IMAP_SMTP_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "87478813d48e36c262b74e05b9f1cdce875a7a66"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-27",
+        "note": "The delete of a folder's rows is one statement instead of a derived delete that loaded every message with its cached body, so its memory no longer grows with the folder and the write lock is held for less time. It deletes the same rows, and what belongs to them goes by the schema's cascades and triggers. No IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.68)."
+      }
+    ]
+  }
 }

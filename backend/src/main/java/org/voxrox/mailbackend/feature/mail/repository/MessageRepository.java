@@ -315,9 +315,16 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
     List<Long> findLatestUids(@Param("accId") Long accountId, @Param("folder") String folderName,
             @Param("limit") int limit);
 
+    /**
+     * Drops a whole folder of the mirror in one statement. A derived delete would
+     * load every message first, its body included, and hold the write lock for as
+     * long as that takes. What belongs to a message goes with it by the schema:
+     * {@code ON DELETE CASCADE} for its rows, triggers for both search indexes.
+     */
     @Modifying
     @Transactional
-    void deleteByAccountIdAndFolderName(Long accountId, String folderName);
+    @Query("DELETE FROM MessageEntity m WHERE m.account.id = :accId AND m.folderName = :folder")
+    int deleteByAccountIdAndFolderName(@Param("accId") Long accountId, @Param("folder") String folderName);
 
     /** The rows of a folder the user renamed take its new name (#973). */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
