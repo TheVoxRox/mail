@@ -51,16 +51,12 @@ public class MailProviderCatalogReconciler {
 
     private final MailProviderRepository providerRepository;
     private final TransactionTemplate transactionTemplate;
-    private final TransactionTemplate readOnlyTransaction;
     private final StartupTimingService startupTimingService;
 
     public MailProviderCatalogReconciler(MailProviderRepository providerRepository,
             TransactionTemplate transactionTemplate, StartupTimingService startupTimingService) {
         this.providerRepository = providerRepository;
         this.transactionTemplate = transactionTemplate;
-        this.readOnlyTransaction = new TransactionTemplate(
-                Objects.requireNonNull(transactionTemplate.getTransactionManager()));
-        this.readOnlyTransaction.setReadOnly(true);
         this.startupTimingService = startupTimingService;
     }
 
@@ -73,7 +69,10 @@ public class MailProviderCatalogReconciler {
     @PostConstruct
     void reconcileOnStartup() {
         long started = startupTimingService.start();
-        boolean upToDate = Boolean.TRUE.equals(readOnlyTransaction.execute(_ -> matchesCatalog()));
+        TransactionTemplate readOnly = new TransactionTemplate(
+                Objects.requireNonNull(transactionTemplate.getTransactionManager()));
+        readOnly.setReadOnly(true);
+        boolean upToDate = Boolean.TRUE.equals(readOnly.execute(_ -> matchesCatalog()));
         int changed = upToDate ? 0 : Objects.requireNonNullElse(transactionTemplate.execute(_ -> reconcile()), 0);
         startupTimingService.record("providers.catalog-reconcile", started);
 

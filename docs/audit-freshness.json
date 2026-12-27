@@ -50,7 +50,7 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "5a8e61050c2b0f26a96003ed0f83f6f690f18161",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "e3eac2329f60bf195427e5dd40bd092bcb7d87ec",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "3e0d1536ef404ac10a09324c68f619b347628ba7"
     },
     "acknowledgements": [

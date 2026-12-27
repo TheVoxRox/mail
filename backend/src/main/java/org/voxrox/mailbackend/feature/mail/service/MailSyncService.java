@@ -744,7 +744,7 @@ public class MailSyncService {
             }
 
             return new FolderSyncOutcome(true, totalDownloaded - movedHere, serverCount);
-        } catch (Exception e) {
+        } catch (MessagingException | RuntimeException e) {
             outcome = MailMetrics.OUTCOME_FAILURE;
             if (TransientMailErrors.isTransient(e)) {
                 /*
