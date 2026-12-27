@@ -18,8 +18,10 @@ import org.flywaydb.core.api.output.ValidateResult;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.event.ApplicationStartedEvent;
 import org.springframework.boot.flyway.autoconfigure.FlywayMigrationStrategy;
+import org.springframework.boot.transaction.autoconfigure.TransactionManagerCustomizers;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
@@ -66,6 +68,17 @@ public class DatabaseConfig {
     public DatabaseConfig(DataSource dataSource, StartupTimingService startupTimingService) {
         this.dataSource = dataSource;
         this.startupTimingService = startupTimingService;
+    }
+
+    /**
+     * Replaces the transaction manager Spring Boot would create, keeping its
+     * customizers.
+     */
+    @Bean
+    WriteLockFirstTransactionManager transactionManager(ObjectProvider<TransactionManagerCustomizers> customizers) {
+        WriteLockFirstTransactionManager transactionManager = new WriteLockFirstTransactionManager();
+        customizers.ifAvailable(all -> all.customize(transactionManager));
+        return transactionManager;
     }
 
     /**

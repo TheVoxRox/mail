@@ -18,14 +18,13 @@ public interface DraftRecipientsRepository extends JpaRepository<DraftRecipients
 
     /**
      * Writes an entry, numbered one past the largest {@code saved_seq} in the
-     * table. A plain INSERT whose transaction begins with it: {@code save} on an
-     * assigned key is a merge, a SELECT and then the INSERT in one transaction, and
-     * SQLite refuses that read's upgrade to a write at once — {@code SQLITE_BUSY}
-     * or {@code SQLITE_BUSY_SNAPSHOT}, without waiting out {@code busy_timeout} —
-     * when another connection writes between them, which left the revision without
-     * an entry (B1-5, reopened at 1.41). Starting with the write, it waits for the
-     * lock like any other writer. The number is taken inside the same statement, so
-     * it cannot collide with a concurrent insert.
+     * table. A plain INSERT, where {@code save} on an assigned key is a merge, a
+     * SELECT and then the INSERT. SQLite refused that write at once when another
+     * connection wrote between them, which left the revision without an entry
+     * (B1-5, reopened at 1.41), until {@code WriteLockFirstTransactionManager} had
+     * every writing transaction wait for the lock before it reads. The number is
+     * taken inside the same statement, so it cannot collide with a concurrent
+     * insert.
      */
     @Transactional
     @Modifying

@@ -101,6 +101,23 @@ one of these, re-read its row first.
    in the app. Precedent: `AccountService.deleteAccount` defers
    `purgeAccount` (which waits on the connection lock, potentially minutes)
    until `afterCommit`.
+   - **Every transaction not marked `readOnly = true` holds the write lock from
+     its beginning**, not from its first write
+     (`WriteLockFirstTransactionManager`). One that read first and wrote later
+     was refused at once, without waiting out `busy_timeout`, when another
+     connection held the lock (`SQLITE_BUSY`) or had committed in between
+     (`SQLITE_BUSY_SNAPSHOT`). So mark what only reads, or it queues behind the
+     writers; and never open a second transaction (`REQUIRES_NEW`) that writes
+     from inside one not marked `readOnly`, even one that has only read: it
+     would wait for its own caller. A `readOnly` transaction does not take the
+     lock, so nothing it calls may write.
+   - **What a message says is read before the transaction**, not inside it. A
+     getter of a `jakarta.mail` message asks the server when the batch FETCH did
+     not bring the value (`getUID`, `isSet`).
+   - **A lock not obtained fails where the transaction begins**, before the first
+     line of a `@Transactional` method, so a `catch` inside that method does not
+     see it. Where the failure has to be recorded, open the transaction inside
+     the `try`.
 4. **Connection lock map entries are never removed** (per lane, so up to two
    per account). Removing a lock while another thread waits on it lets a third
    thread mint a fresh lock via `computeIfAbsent` and enter the critical section

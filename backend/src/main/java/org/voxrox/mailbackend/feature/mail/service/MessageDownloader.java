@@ -376,6 +376,9 @@ public class MessageDownloader {
          */
         Long uidValidity = Objects.requireNonNull(ctx.syncState().getUidValidity(),
                 "UIDValidity must be resolved before messages are downloaded");
+        // Before the transaction, which holds the write lock from its beginning: a
+        // UID the batch FETCH did not bring is asked of the server.
+        long highestUid = getHighestUid(messages, ctx.uidFolder());
         transactionTemplate.executeWithoutResult(_ -> {
             List<MessageEntity> entities = downloaded.stream()
                     .map(message -> messageMapper.toEntity(message, ctx.account(), ctx.folderName(), uidValidity))
@@ -424,7 +427,6 @@ public class MessageDownloader {
                 }
             }
 
-            long highestUid = getHighestUid(messages, ctx.uidFolder());
             if (highestUid > ctx.syncState().getLastKnownUid()) {
                 ctx.syncState().setLastKnownUid(highestUid);
                 /*

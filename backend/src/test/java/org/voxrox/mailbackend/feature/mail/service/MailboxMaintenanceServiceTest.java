@@ -1,5 +1,6 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -14,6 +15,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.voxrox.mailbackend.core.config.MailClientProperties;
 import org.voxrox.mailbackend.core.config.mail.SyncProperties;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
@@ -27,13 +31,19 @@ class MailboxMaintenanceServiceTest {
     @Mock
     private MailClientProperties mailProps;
 
+    @Mock
+    private TransactionTemplate transactionTemplate;
+
     @Test
     void enforceLocalWindowLimitAsyncShouldDeleteOlderMessagesWhenLimitReached() {
-        MailboxMaintenanceService service = new MailboxMaintenanceService(messageRepository, mailProps);
+        MailboxMaintenanceService service = new MailboxMaintenanceService(messageRepository, mailProps,
+                transactionTemplate);
         when(mailProps.sync()).thenReturn(syncProperties(3));
         when(messageRepository.countByAccountIdAndFolderName(7L, "INBOX")).thenReturn(4L);
         when(messageRepository.findLatestUids(7L, "INBOX", 3)).thenReturn(List.of(30L, 20L, 10L));
         when(messageRepository.deleteOlderThan(7L, "INBOX", 10L)).thenReturn(5);
+        when(transactionTemplate.execute(any()))
+                .thenAnswer(invocation -> invocation.<TransactionCallback<?>>getArgument(0).doInTransaction(null));
 
         service.enforceLocalWindowLimitAsync(7L, "INBOX");
 
@@ -48,7 +58,8 @@ class MailboxMaintenanceServiceTest {
      */
     @Test
     void enforceLocalWindowLimitAsyncShouldNotReadUidsBelowTheLimit() {
-        MailboxMaintenanceService service = new MailboxMaintenanceService(messageRepository, mailProps);
+        MailboxMaintenanceService service = new MailboxMaintenanceService(messageRepository, mailProps,
+                transactionTemplate);
         when(mailProps.sync()).thenReturn(syncProperties(3));
         when(messageRepository.countByAccountIdAndFolderName(7L, "INBOX")).thenReturn(2L);
 
@@ -65,7 +76,8 @@ class MailboxMaintenanceServiceTest {
      */
     @Test
     void enforceLocalWindowLimitAsyncShouldNotReadUidsExactlyOnTheLimit() {
-        MailboxMaintenanceService service = new MailboxMaintenanceService(messageRepository, mailProps);
+        MailboxMaintenanceService service = new MailboxMaintenanceService(messageRepository, mailProps,
+                transactionTemplate);
         when(mailProps.sync()).thenReturn(syncProperties(3));
         when(messageRepository.countByAccountIdAndFolderName(7L, "INBOX")).thenReturn(3L);
 
@@ -77,13 +89,27 @@ class MailboxMaintenanceServiceTest {
 
     @Test
     void enforceLocalWindowLimitAsyncShouldSwallowRepositoryFailure() {
-        MailboxMaintenanceService service = new MailboxMaintenanceService(messageRepository, mailProps);
+        MailboxMaintenanceService service = new MailboxMaintenanceService(messageRepository, mailProps,
+                transactionTemplate);
         when(mailProps.sync()).thenReturn(syncProperties(3));
         when(messageRepository.countByAccountIdAndFolderName(7L, "INBOX")).thenThrow(new RuntimeException("db busy"));
 
         service.enforceLocalWindowLimitAsync(7L, "INBOX");
 
         verify(messageRepository, never()).findLatestUids(eq(7L), eq("INBOX"), anyInt());
+        verify(messageRepository, never()).deleteOlderThan(eq(7L), eq("INBOX"), anyLong());
+    }
+
+    @Test
+    void enforceLocalWindowLimitAsyncShouldSwallowALostLock() {
+        MailboxMaintenanceService service = new MailboxMaintenanceService(messageRepository, mailProps,
+                transactionTemplate);
+        when(mailProps.sync()).thenReturn(syncProperties(3));
+        when(messageRepository.countByAccountIdAndFolderName(7L, "INBOX")).thenReturn(4L);
+        when(transactionTemplate.execute(any())).thenThrow(new CannotAcquireLockException("database is locked"));
+
+        service.enforceLocalWindowLimitAsync(7L, "INBOX");
+
         verify(messageRepository, never()).deleteOlderThan(eq(7L), eq("INBOX"), anyLong());
     }
 

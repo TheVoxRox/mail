@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -17,6 +20,9 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.voxrox.mailbackend.core.init.StartupTimingService;
 import org.voxrox.mailbackend.feature.account.entity.MailProviderEntity;
@@ -100,6 +106,45 @@ class MailProviderCatalogReconcilerIT {
 
         assertThat(reconciler().reconcile())
                 .as("a boot on an up-to-date catalog must not touch the single-writer SQLite").isZero();
+    }
+
+    /*
+     * A transaction not marked read-only takes the database's write lock as it
+     * begins, and a start-up that cannot get it ends
+     * (WriteLockFirstTransactionManager).
+     */
+    @Test
+    @DisplayName("a boot on an up-to-date catalog only opens a read-only transaction")
+    void upToDateBootOpensNoWritingTransaction() {
+        PlatformTransactionManager manager = Objects.requireNonNull(transactionTemplate.getTransactionManager());
+        List<Boolean> begunReadOnly = new ArrayList<>();
+        TransactionTemplate recording = new TransactionTemplate(new PlatformTransactionManager() {
+            @Override
+            public TransactionStatus getTransaction(TransactionDefinition definition) {
+                begunReadOnly.add(definition.isReadOnly());
+                return manager.getTransaction(definition);
+            }
+
+            @Override
+            public void commit(TransactionStatus status) {
+                manager.commit(status);
+            }
+
+            @Override
+            public void rollback(TransactionStatus status) {
+                manager.rollback(status);
+            }
+        });
+        MailProviderCatalogReconciler reconciler = new MailProviderCatalogReconciler(providerRepository, recording,
+                new StartupTimingService());
+
+        reconciler.reconcileOnStartup();
+        assertThat(begunReadOnly).as("an empty catalog is compared, then written").containsExactly(true, false);
+        assertThat(providerRepository.count()).isEqualTo(MailProviderCatalog.SYSTEM_TEMPLATES.size());
+
+        begunReadOnly.clear();
+        reconciler.reconcileOnStartup();
+        assertThat(begunReadOnly).as("a matching catalog is only compared").containsExactly(true);
     }
 
     @Nested

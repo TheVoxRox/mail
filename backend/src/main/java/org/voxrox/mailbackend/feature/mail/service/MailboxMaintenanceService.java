@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.voxrox.mailbackend.core.config.MailClientProperties;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.util.AuditLog;
@@ -18,10 +19,13 @@ public class MailboxMaintenanceService {
 
     private final MessageRepository messageRepository;
     private final MailClientProperties mailProps;
+    private final TransactionTemplate transactionTemplate;
 
-    public MailboxMaintenanceService(MessageRepository messageRepository, MailClientProperties mailProps) {
+    public MailboxMaintenanceService(MessageRepository messageRepository, MailClientProperties mailProps,
+            TransactionTemplate transactionTemplate) {
         this.messageRepository = messageRepository;
         this.mailProps = mailProps;
+        this.transactionTemplate = transactionTemplate;
     }
 
     /**
@@ -31,9 +35,12 @@ public class MailboxMaintenanceService {
      * is the call site (see {@code MailSyncService.performFullSyncCycle}). Running
      * it on the sync executor would deadlock the pool, because the caller already
      * holds a permit and the IMAP per-account lock.
+     * <p>
+     * Not {@code @Transactional}: a transaction holds the database's write lock
+     * from its beginning, which the usual run, a count, does not need, and a lock
+     * it does not get has to fail inside the {@code catch} below.
      */
     @Async("mailEventExecutor")
-    @Transactional
     public void enforceLocalWindowLimitAsync(Long accountId, String folderName) {
         try {
             int limit = mailProps.sync().localWindowLimit();
@@ -52,19 +59,11 @@ public class MailboxMaintenanceService {
                 return;
             }
 
-            List<Long> latestUids = messageRepository.findLatestUids(accountId, folderName, limit);
-
-            if (latestUids.size() >= limit) {
-                // Last (oldest) UID within our limit
-                long thresholdUid = latestUids.getLast();
-
-                // Everything older than this UID gets deleted
-                int deletedCount = messageRepository.deleteOlderThan(accountId, folderName, thresholdUid);
-
-                if (deletedCount > 0) {
-                    log.info("{} Folder {}: Deleted {} old messages (limit {} exceeded).", LogCategory.SYNC, folderName,
-                            deletedCount, limit);
-                }
+            int deletedCount = Objects.requireNonNullElse(
+                    transactionTemplate.execute(_ -> deleteBeyond(limit, accountId, folderName)), 0);
+            if (deletedCount > 0) {
+                log.info("{} Folder {}: Deleted {} old messages (limit {} exceeded).", LogCategory.SYNC, folderName,
+                        deletedCount, limit);
             }
         } catch (Exception e) {
             log.warn("{} Local window maintenance for folder {} account {} failed: {}", LogCategory.SYNC, folderName,
@@ -72,6 +71,16 @@ public class MailboxMaintenanceService {
             AuditLog.failure("mailbox_maintenance", "account=" + accountId,
                     "folder=" + folderName + " " + e.getClass().getSimpleName());
         }
+    }
+
+    /** Deletes every message older than the newest {@code limit}. */
+    private int deleteBeyond(int limit, Long accountId, String folderName) {
+        List<Long> latestUids = messageRepository.findLatestUids(accountId, folderName, limit);
+        if (latestUids.size() < limit) {
+            return 0;
+        }
+        // Last (oldest) UID within our limit
+        return messageRepository.deleteOlderThan(accountId, folderName, latestUids.getLast());
     }
 
     @Transactional

@@ -50,13 +50,17 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "ab7d7e6a168fccb6c867aa2f73269242fae11e02",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "e3eac2329f60bf195427e5dd40bd092bcb7d87ec",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "3e0d1536ef404ac10a09324c68f619b347628ba7"
     },
     "acknowledgements": [
       {
         "date": "2026-12-27",
         "note": "The query behind the conversation listing answers a message without a thread its own id instead of null, which failed the listing when such a message headed a page, and ConversationViewService no longer reads a null. No IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.65)."
+      },
+      {
+        "date": "2026-12-27",
+        "note": "A transaction that may write takes SQLite's write lock as it begins (WriteLockFirstTransactionManager, outside the code paths), so the download batch is no longer refused when another account's sync writes between its reads and its INSERT. Under the code paths, MessageDownloader asks for the batch's highest UID and FlagSyncService for each message's flags before the transaction instead of inside it, so no server answer is waited for under the lock; MailSyncService records a folder whose cycle loses the lock at its first step; and the clean-up of the local window counts before it opens a transaction. No IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.66)."
       }
     ]
   }

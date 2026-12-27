@@ -102,16 +102,15 @@ public class RetryConfig {
      * Most of that contention never reaches here: the JDBC URL sets
      * {@code busy_timeout=5000} (see {@code spring.datasource.url}), so a writer
      * blocked by another writer waits for the lock — up to 5s — instead of failing.
-     * What {@code busy_timeout} does <em>not</em> cover is a WAL snapshot conflict:
-     * a transaction that read first and then tries to write after another writer
-     * has moved the snapshot on is failed immediately, with no wait, because
-     * waiting cannot help. Those (and the rare {@literal >}5s wait) surface via
-     * {@code org.hibernate.community.dialect.SQLiteDialect} as a Hibernate
-     * {@code LockAcquisitionException}, which Spring maps to
+     * A write refused at once because its transaction had read first, which
+     * {@code busy_timeout} does <em>not</em> cover, does not reach here either:
+     * {@link WriteLockFirstTransactionManager} has a transaction take the write
+     * lock before it reads. What is left is the rare {@literal >}5s wait. It
+     * surfaces via {@code org.hibernate.community.dialect.SQLiteDialect} as a
+     * Hibernate {@code LockAcquisitionException}, which Spring maps to
      * {@link org.springframework.dao.CannotAcquireLockException} (a
-     * {@link TransientDataAccessException}). The contending writer commits within
-     * milliseconds, so a couple of short, jittered retries turn the failure into a
-     * successful write instead of a 500.
+     * {@link TransientDataAccessException}), and the retry gives the user's action
+     * another turn instead of a 500.
      *
      * <p>
      * The attempt cap is deliberately small: each attempt may itself have already
@@ -129,7 +128,7 @@ public class RetryConfig {
     public RetryTemplate dbWriteRetryTemplate() {
         // 3 attempts = 2 retries. Kept low because each attempt may already have
         // blocked on busy_timeout; this bounds the worst-case latency of a hammered
-        // write while still absorbing the millisecond-scale snapshot conflicts.
+        // write.
         Map<Class<? extends Throwable>, Boolean> retryable = Map.of(TransientDataAccessException.class, true);
         SimpleRetryPolicy retryPolicy = new SimpleRetryPolicy(3, retryable, /* traverseCauses */ true);
 
