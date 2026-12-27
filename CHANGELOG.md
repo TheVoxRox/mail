@@ -194,6 +194,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over #1240 and #1242 on `main`: IMAP/SMTP audit 2.67. Nothing blocks, and the audits hold for
+  `main` with no acknowledged drift. Older than both and open (Low): while another program holds the database locked
+  for more than about ten seconds, a folder's failed sync is not recorded on the account, and a start-up that has
+  a provider template to write ends with an error (#1243).
 - Two gaps the pass over #1238 found, both new with it, are closed. Ticking the last shown message of an open
   conversation, while a message that had just come was not shown in it yet, selected the whole conversation,
   that message included. The conversation list failed to load when a message without a thread headed a page;
