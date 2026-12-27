@@ -82,6 +82,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 - A damaged picture or damaged HTML no longer keeps a message from opening. The message opens without the picture, or
   with its plain text when it has one. A damaged file in the old uuencode format no longer leaves a partial copy behind
   at each attempt to download it (content rendering audit 2.41) (#1247).
+- A message or an attached file is no longer cut short without a word when the mail server refuses to give a piece of
+  it. The app took the refusal for the end, so it could keep a message without the rest of its text or without a picture
+  for good, and save a file that was not whole. It now ends with an error, and you can try again (IMAP/SMTP audit
+  2.75, content rendering audit 2.43) (#1248).
+- A message that comes with two plain texts of which the second is blank or too long shows the first one (#1248).
 - A message or an attached file in the old uuencode format can no longer stop the backend with one line of over 100 MB.
   The mail library keeps such a line in memory whole; it is refused now, and the message or the file ends with an
   error (B1-34, IMAP/SMTP audit 2.71) (#1246).
@@ -211,6 +216,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over #1247 on `main`: IMAP/SMTP audit 2.74, content rendering audit 2.42, API surface audit
+  1.69. Nothing blocks. The findings it made, all older than #1247, are fixed in the same pull request: B1-36 (Medium, in no
+  published release), a small message of very many parts that held up the sync for minutes, and two Low ones (#1248).
 - The independent pass over #1246 on `main`: IMAP/SMTP audit 2.72, content rendering audit 2.40, API surface audit
   1.67. Nothing blocks. The findings it made, all older than #1246, are fixed in the same pull request: B1-35 (Medium) and
   two Low ones (#1247).

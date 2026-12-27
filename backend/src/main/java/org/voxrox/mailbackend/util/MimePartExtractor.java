@@ -48,6 +48,12 @@ public final class MimePartExtractor {
      */
     private static final long MAX_INLINE_IMAGE_BYTES = 2L * 1024 * 1024;
     private static final long MAX_TOTAL_INLINE_BYTES = 8L * 1024 * 1024;
+    /*
+     * What the pictures of one message may fetch, the ones left out for their size
+     * or for damage included. Room for a mail of some thirty photos past the cap of
+     * one picture, each of which costs that cap.
+     */
+    private static final long MAX_INLINE_BYTES_READ = 8 * MAX_TOTAL_INLINE_BYTES;
 
     /*
      * Body budget (IMAP/SMTP audit finding B1-1). The selected text part is read
@@ -55,9 +61,9 @@ public final class MimePartExtractor {
      * declaring a multi-hundred-MB body cannot exhaust the heap: a part over the
      * cap yields ExtractedBody.oversize and the caller serves a placeholder instead
      * of the content. The texts of one body share the cap. What is read and then
-     * left out costs the server's bytes and a round trip all the same, so the whole
-     * reading of a body is bounded too, in decoded bytes and in texts
-     * (BodyReading).
+     * left out, for its size or for damage, costs the server's bytes and a round
+     * trip all the same, so the whole reading of a body is bounded too, in decoded
+     * bytes and in texts (BodyReading).
      */
     private static final long MAX_BODY_BYTES = 8L * 1024 * 1024;
     private static final long MAX_BODY_BYTES_READ = 2 * MAX_BODY_BYTES;
@@ -98,12 +104,25 @@ public final class MimePartExtractor {
         }
     }
 
+    /** What a walk may still read, whatever becomes of it. */
+    private static final class ReadBudget {
+        private long left;
+
+        private ReadBudget(long bytes) {
+            left = bytes;
+        }
+
+        private void charge(long bytes) {
+            left = Math.max(0, left - bytes);
+        }
+    }
+
     /**
      * One reading of a body, shared by every level of the walk: what it may still
-     * fetch, whatever becomes of it, and the first message found on the way.
+     * fetch and the first message found on the way.
      */
     private static final class BodyReading {
-        private long bytesLeft = MAX_BODY_BYTES_READ;
+        private final ReadBudget bytes = new ReadBudget(MAX_BODY_BYTES_READ);
         private int textsLeft = MAX_BODY_TEXTS_READ;
         private @Nullable Part message;
         private int messageDepth;
@@ -242,13 +261,14 @@ public final class MimePartExtractor {
      * Picks the body from a {@code multipart/alternative}: the richest renderable
      * part wins. A rich alternative is {@code text/html} or a nested multipart
      * (typically {@code multipart/related} = HTML plus inline images, the Apple
-     * Mail layout); {@code text/plain} is kept as the fallback. Deliberately
-     * order-agnostic: an oversized (B1-1) rich part falls back to a plain-text
-     * sibling that fits whether or not the sender emitted plain-first (RFC 2046
-     * recommends it, hostile or sloppy senders do not comply), and the oversize
-     * marker survives only when no sibling is displayable. A form that cannot be
-     * decoded gives way to the others the same way, and its error is the caller's
-     * only when there is none to show.
+     * Mail layout); {@code text/plain} is kept as the fallback, the last one with
+     * something to show if there are more. Deliberately order-agnostic: an
+     * oversized (B1-1) rich part falls back to a plain-text sibling that fits
+     * whether or not the sender emitted plain-first (RFC 2046 recommends it,
+     * hostile or sloppy senders do not comply), and the oversize marker survives
+     * only when no sibling is displayable. A form that cannot be decoded gives way
+     * to the others the same way, and its error is the caller's only when there is
+     * none to show.
      */
     private static ReadBody selectAlternative(Multipart multipart, int depth, long cap, boolean leading,
             BodyReading reading) throws MessagingException, IOException {
@@ -257,11 +277,7 @@ public final class MimePartExtractor {
         DecodingException undecodable = null;
         for (int i = 0; i < multipart.getCount(); i++) {
             Part bodyPart = multipart.getBodyPart(i);
-            if (bodyPart.isMimeType("text/plain")) {
-                if (!isBodyText(bodyPart)) {
-                    continue;
-                }
-            } else if (!isBodyText(bodyPart) && !bodyPart.isMimeType("multipart/*")) {
+            if (!isBodyText(bodyPart) && !bodyPart.isMimeType("multipart/*")) {
                 continue;
             }
             ReadBody read;
@@ -274,7 +290,10 @@ public final class MimePartExtractor {
                 continue;
             }
             if (bodyPart.isMimeType("text/plain")) {
-                textFallback = read;
+                if (textFallback == null || !read.texts().isEmpty()
+                        || (textFallback.texts().isEmpty() && read.oversize())) {
+                    textFallback = read;
+                }
             } else if (read.oversize()) {
                 oversizeRich = read;
             } else if (!read.texts().isEmpty()) {
@@ -322,11 +341,10 @@ public final class MimePartExtractor {
             return ReadBody.EMPTY;
         }
         reading.textsLeft--;
-        long cap = Math.min(keepCap, reading.bytesLeft);
-        byte[] bytes = readBounded(part, cap);
-        reading.bytesLeft = Math.max(0, reading.bytesLeft - bytes.length);
+        long cap = Math.min(keepCap, reading.bytes.left);
+        byte[] bytes = readBounded(part, cap, reading.bytes);
         if (bytes.length == 0 && part.getSize() > 0) {
-            // Angus reads a refused FETCH as an empty part.
+            // Angus reads an answer without data as an empty part.
             log.warn("{} The server sent nothing of a text it gives {} bytes.", LogCategory.SYNC, part.getSize());
         }
         if (bytes.length > cap) {
@@ -375,7 +393,7 @@ public final class MimePartExtractor {
      * images blocked. Only referenced, raster ({@link #INLINE_IMAGE_SUBTYPES})
      * parts are ever read: an unreferenced inline image never consumes an IMAP
      * fetch or the byte budget. Per-image and per-message byte caps bound how much
-     * this adds to the stored body.
+     * this adds to the stored body, and a third one what is read for it.
      */
     public static Map<String, String> collectInlineImages(Part part, Set<String> referencedCids)
             throws MessagingException, IOException {
@@ -383,48 +401,53 @@ public final class MimePartExtractor {
             return Map.of();
         }
         Map<String, String> images = new HashMap<>();
-        collectInlineImagesInternal(part, 0, images, referencedCids, new long[]{MAX_TOTAL_INLINE_BYTES});
+        collectInlineImagesInternal(part, 0, images, referencedCids, new ReadBudget(MAX_TOTAL_INLINE_BYTES),
+                new ReadBudget(MAX_INLINE_BYTES_READ));
         return images;
     }
 
     private static void collectInlineImagesInternal(Part part, int depth, Map<String, String> images,
-            Set<String> referencedCids, long[] remaining) throws MessagingException, IOException {
+            Set<String> referencedCids, ReadBudget kept, ReadBudget read) throws MessagingException, IOException {
         if (part == null || depth > MAX_DEPTH) {
             return;
         }
         if (part.isMimeType("multipart/*")) {
             if (contentOf(part) instanceof Multipart multipart) {
                 for (int i = 0; i < multipart.getCount(); i++) {
-                    collectInlineImagesInternal(multipart.getBodyPart(i), depth + 1, images, referencedCids, remaining);
+                    collectInlineImagesInternal(multipart.getBodyPart(i), depth + 1, images, referencedCids, kept,
+                            read);
                 }
             }
             return;
         }
         if (part.isMimeType("message/rfc822")) {
             if (contentOf(part) instanceof Part nested) {
-                collectInlineImagesInternal(nested, depth + 1, images, referencedCids, remaining);
+                collectInlineImagesInternal(nested, depth + 1, images, referencedCids, kept, read);
             }
             return;
         }
         if (part.isMimeType("image/*")) {
-            inlineImageIfSafe(part, images, referencedCids, remaining);
+            inlineImageIfSafe(part, images, referencedCids, kept, read);
         }
     }
 
     private static void inlineImageIfSafe(Part part, Map<String, String> images, Set<String> referencedCids,
-            long[] remaining) throws MessagingException, IOException {
+            ReadBudget kept, ReadBudget read) throws MessagingException, IOException {
+        if (kept.left == 0 || read.left == 0) {
+            return;
+        }
         String cid = contentIdKey(part);
-        if (cid == null || !referencedCids.contains(cid) || images.containsKey(cid) || remaining[0] <= 0) {
+        if (cid == null || !referencedCids.contains(cid) || images.containsKey(cid)) {
             return;
         }
         String subtype = inlineImageSubtype(part);
         if (subtype == null) {
             return;
         }
-        long perImageCap = Math.min(MAX_INLINE_IMAGE_BYTES, remaining[0]);
+        long perImageCap = Math.min(MAX_INLINE_IMAGE_BYTES, Math.min(kept.left, read.left));
         byte[] bytes;
         try {
-            bytes = readBounded(part, perImageCap);
+            bytes = readBounded(part, perImageCap, read);
         } catch (DecodingException e) {
             log.warn("{} An inline image cannot be decoded and is left out: {}", LogCategory.SYNC, e.getMessage());
             return;
@@ -433,7 +456,7 @@ public final class MimePartExtractor {
             log.debug("{} Skipped oversized inline image cid={}", LogCategory.SYNC, cid);
             return;
         }
-        remaining[0] -= bytes.length;
+        kept.charge(bytes.length);
         images.put(cid, "data:image/" + subtype + ";base64," + Base64.getEncoder().encodeToString(bytes));
     }
 
@@ -471,13 +494,17 @@ public final class MimePartExtractor {
      * guard in front of the two decoders a sender can exhaust, the one of
      * quoted-printable by soft line breaks in a row
      * ({@link SoftBreakRunInputStream}) and the one of uuencode by the length of a
-     * line ({@link BoundedLineInputStream}).
+     * line ({@link BoundedLineInputStream}), and with the errors of damaged data
+     * made ones that hold none of it ({@link DamageInputStream}).
      */
     public static InputStream decodedStream(Part part) throws MessagingException, IOException {
         if (!(part instanceof MimePart mimePart)) {
             return part.getInputStream();
         }
         String encoding = mimePart.getEncoding();
+        if ("base64".equalsIgnoreCase(encoding)) {
+            return new DamageInputStream(part.getInputStream(), "base64");
+        }
         boolean quotedPrintable = QUOTED_PRINTABLE.equalsIgnoreCase(encoding);
         if (!(quotedPrintable || UUENCODE.stream().anyMatch(name -> name.equalsIgnoreCase(encoding)))
                 || !isDecoded(mimePart)) {
@@ -492,27 +519,34 @@ public final class MimePartExtractor {
         }
         return quotedPrintable
                 ? MimeUtility.decode(new SoftBreakRunInputStream(encoded), encoding)
-                : new UncheckedErrorInputStream(MimeUtility.decode(new BoundedLineInputStream(encoded), encoding));
+                : new DamageInputStream(MimeUtility.decode(new BoundedLineInputStream(encoded), encoding), "uuencode");
     }
 
     /**
-     * Angus's decoder of uuencode, with its unchecked errors made the
-     * {@link DecodingException} it has for other damage. It takes the mode out of
-     * any line that starts with "begin" without looking at the length, which the
-     * word alone in a text before the file is enough for, and decodes a line into a
+     * One of Angus's decoders, with every error of damaged data a
+     * {@link DecodingException} that quotes nothing of the message, since it ends
+     * up in the log: the one of base64 gives the last characters it read, and the
+     * one of uuencode a part of the "begin" line.
+     * <p>
+     * The one of uuencode has unchecked errors too. It takes the mode out of any
+     * line that starts with "begin" without looking at the length, which the word
+     * alone in a text before the file is enough for, and decodes a line into a
      * buffer of the 45 bytes a real one has at most.
      */
-    private static final class UncheckedErrorInputStream extends FilterInputStream {
-        private UncheckedErrorInputStream(InputStream decoder) {
+    private static final class DamageInputStream extends FilterInputStream {
+        private final String encoding;
+
+        private DamageInputStream(InputStream decoder, String encoding) {
             super(decoder);
+            this.encoding = encoding;
         }
 
         @Override
         public int read() throws IOException {
             try {
                 return in.read();
-            } catch (IndexOutOfBoundsException e) {
-                throw damaged(e);
+            } catch (DecodingException | IndexOutOfBoundsException _) {
+                throw damaged();
             }
         }
 
@@ -521,15 +555,42 @@ public final class MimePartExtractor {
             Objects.checkFromIndexSize(offset, length, buffer.length);
             try {
                 return in.read(buffer, offset, length);
-            } catch (IndexOutOfBoundsException e) {
-                throw damaged(e);
+            } catch (DecodingException | IndexOutOfBoundsException _) {
+                throw damaged();
             }
         }
 
-        private static DecodingException damaged(IndexOutOfBoundsException e) {
-            DecodingException damaged = new DecodingException("Damaged uuencode: " + e.getMessage());
-            damaged.initCause(e);
-            return damaged;
+        private DecodingException damaged() {
+            return new DecodingException("Damaged " + encoding);
+        }
+    }
+
+    /**
+     * Counts the bytes that come through, so that a read cut short is counted too.
+     */
+    private static final class CountingInputStream extends FilterInputStream {
+        private long count;
+
+        private CountingInputStream(InputStream in) {
+            super(in);
+        }
+
+        @Override
+        public int read() throws IOException {
+            int b = in.read();
+            if (b >= 0) {
+                count++;
+            }
+            return b;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            int n = in.read(buffer, offset, length);
+            if (n > 0) {
+                count += n;
+            }
+            return n;
         }
     }
 
@@ -613,14 +674,19 @@ public final class MimePartExtractor {
 
     /**
      * Reads up to {@code cap + 1} decoded bytes so the caller can detect (and skip)
-     * a part that exceeds the cap without buffering an unbounded part into memory.
-     * Data that cannot be decoded is a {@link DecodingException}, so that a caller
-     * can tell it from a connection lost on the way.
+     * a part that exceeds the cap without buffering an unbounded part into memory,
+     * and charges what was read, also when it ends in an error. Data that cannot be
+     * decoded is a {@link DecodingException}, so that a caller can tell it from a
+     * connection lost on the way.
      */
-    private static byte[] readBounded(Part part, long cap) throws MessagingException, IOException {
-        try (InputStream in = decodedStream(part)) {
+    private static byte[] readBounded(Part part, long cap, ReadBudget budget) throws MessagingException, IOException {
+        try (CountingInputStream in = new CountingInputStream(decodedStream(part))) {
             int limit = (int) Math.min(cap, Integer.MAX_VALUE - 1);
-            return in.readNBytes(limit + 1);
+            try {
+                return in.readNBytes(limit + 1);
+            } finally {
+                budget.charge(in.count);
+            }
         } catch (IOException e) {
             if (hasUnknownEncoding(part)) {
                 // Jakarta Mail reports it as a plain IOException, like a lost connection.
@@ -751,6 +817,10 @@ public final class MimePartExtractor {
             log.warn("{} Part claims multipart but content is not; no attachments extracted.", LogCategory.SYNC);
             return;
         }
+        // Asked once for all the parts, of which a small message can have thousands
+        // (IMAP/SMTP audit B1-36).
+        boolean related = part.isMimeType("multipart/related");
+        boolean formShown = part.isMimeType("multipart/alternative") && holdsDisplayable(multipart);
         boolean read = bodyRead;
         for (int i = 0; i < multipart.getCount(); i++) {
             BodyPart bodyPart = multipart.getBodyPart(i);
@@ -760,12 +830,12 @@ public final class MimePartExtractor {
                 continue;
             }
             walk.html |= read && isBodyText(bodyPart) && bodyPart.isMimeType("text/html");
-            Listed as = listedAs(part, multipart, i, read);
+            Listed as = listedAs(bodyPart, read, isControlPart(part, i), related, formShown);
             if (as != null) {
                 walk.candidates.add(new Candidate(mapToAttachmentResponse(bodyPart, nextPath), as));
             }
             collectAttachments(bodyPart, nextPath, depth + 1, read, walk);
-            if (part.isMimeType("multipart/related") && (isBodyText(bodyPart) || isMultipart(bodyPart))) {
+            if (related && (isBodyText(bodyPart) || isMultipart(bodyPart))) {
                 // The body takes one text of a multipart/related.
                 read = false;
             }
@@ -784,25 +854,32 @@ public final class MimePartExtractor {
      * {@code Content-ID} or in a {@code multipart/related} when the message has
      * HTML to name it. A name or an attachment disposition lists even those. A
      * multipart is left out for the parts in it, so one that came without any
-     * ({@link #holdsParts}) is a file.
+     * ({@link #holdsParts}) is a file, in the place of a control part too.
+     *
+     * @param control
+     *            whether the part is in the place of one of {@link #isControlPart}
+     * @param related
+     *            whether it is in a {@code multipart/related}
+     * @param formShown
+     *            whether it is in a {@code multipart/alternative} that has a form
+     *            the app shows
      */
-    private static @Nullable Listed listedAs(Part parent, Multipart multipart, int index, boolean bodyRead)
-            throws MessagingException {
-        Part part = multipart.getBodyPart(index);
+    private static @Nullable Listed listedAs(Part part, boolean bodyRead, boolean control, boolean related,
+            boolean formShown) throws MessagingException {
         if (part.getFileName() != null || Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition())
                 || part.isMimeType("message/rfc822")) {
             return Listed.FILE;
         }
-        if (isMultipart(part) || isControlPart(parent, index)) {
+        if (isMultipart(part) || (control && !part.isMimeType("multipart/*"))) {
             return null;
         }
         if (isBodyText(part)) {
             return bodyRead ? null : Listed.FILE;
         }
-        if (part.isMimeType("image/*") && (hasContentId(part) || parent.isMimeType("multipart/related"))) {
+        if (part.isMimeType("image/*") && (related || hasContentId(part))) {
             return Listed.PICTURE;
         }
-        if (parent.isMimeType("multipart/alternative") && part.isMimeType("text/*") && holdsDisplayable(multipart)) {
+        if (formShown && part.isMimeType("text/*")) {
             return part.isMimeType("text/calendar") ? Listed.FILE : null;
         }
         return Listed.FILE;

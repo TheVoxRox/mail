@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.Locale;
 import java.util.stream.Stream;
 
 import jakarta.mail.FolderClosedException;
@@ -116,6 +117,26 @@ class MimePartExtractorDecodedStreamTest {
         assertThatThrownBy(() -> MimePartExtractor.decodedStream(part).readAllBytes())
                 .isInstanceOf(DecodingException.class);
         assertThatThrownBy(() -> MimePartExtractor.decodedStream(part).read()).isInstanceOf(DecodingException.class);
+    }
+
+    @Test
+    @DisplayName("The error of damaged data holds none of it")
+    void damageIsReportedWithoutTheData() throws Exception {
+        for (String[] damaged : new String[][]{{"base64", "c2VjcmV0A"}, {"BASE64", "c2VjcmV0=A=="},
+                {"uuencode", "begin sec x\r\n"}}) {
+            assertThatThrownBy(
+                    () -> MimePartExtractor.decodedStream(part("text/plain", damaged[0], damaged[1])).readAllBytes())
+                    .isInstanceOf(DecodingException.class).hasNoCause()
+                    .hasMessage("Damaged " + damaged[0].toLowerCase(Locale.ROOT));
+        }
+    }
+
+    @Test
+    @DisplayName("A wrong use of the stream is not taken for damaged data")
+    void wrongBounds() throws Exception {
+        try (InputStream in = MimePartExtractor.decodedStream(part("text/plain", "uuencode", "begin 644 x\r\n"))) {
+            assertThatThrownBy(() -> in.read(new byte[1], 0, 2)).isInstanceOf(IndexOutOfBoundsException.class);
+        }
     }
 
     @Test

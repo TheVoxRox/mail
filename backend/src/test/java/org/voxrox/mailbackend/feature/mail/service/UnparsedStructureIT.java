@@ -139,6 +139,15 @@ class UnparsedStructureIT {
     }
 
     @Test
+    @DisplayName("It is a file also where a part of the mail program's own is expected")
+    void isNoControlPart() throws Exception {
+        assertThat(files(message("(" + TEXT + multipart("mixed") + " \"report\")", "2", MULTIPART_DATA)))
+                .containsExactly("2 unnamed multipart/mixed");
+        assertThat(files(message("(" + multipart("mixed") + TEXT + " \"encrypted\")", "1", MULTIPART_DATA)))
+                .containsExactly("1 unnamed multipart/mixed");
+    }
+
+    @Test
     @DisplayName("A message described without an envelope is a file, and its text and pictures are not read")
     void aMessage() throws Exception {
         String nested = "(\"message\" \"rfc822\" NIL NIL NIL \"7bit\" " + MESSAGE_DATA.length() + ")";

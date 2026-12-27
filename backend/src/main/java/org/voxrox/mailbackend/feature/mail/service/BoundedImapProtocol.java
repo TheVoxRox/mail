@@ -11,6 +11,7 @@ import jakarta.mail.internet.ParameterList;
 
 import org.eclipse.angus.mail.iap.Argument;
 import org.eclipse.angus.mail.iap.ByteArray;
+import org.eclipse.angus.mail.iap.CommandFailedException;
 import org.eclipse.angus.mail.iap.ParsingException;
 import org.eclipse.angus.mail.iap.Protocol;
 import org.eclipse.angus.mail.iap.ProtocolException;
@@ -589,6 +590,26 @@ final class BoundedImapProtocol extends IMAPProtocol implements AccountMemoryBud
         } finally {
             fetchingContent = false;
         }
+    }
+
+    /**
+     * A refused fetch of content is an error. Angus returns nothing for a tagged
+     * {@code NO}, and {@code IMAPInputStream} takes nothing for the end of the
+     * part: a server that refuses one block would cut a body, which is stored once
+     * read, or a downloaded file, without a word. The responses go to the folder
+     * first, as they do for one that is answered, since an {@code EXPUNGE} among
+     * them moves its sequence numbers. An answer with less data than was asked for
+     * stays the end of the part, because a server's size of it can be wrong.
+     */
+    @Override
+    public Response[] fetch(int msg, String what) throws ProtocolException {
+        Response[] responses = super.fetch(msg, what);
+        Response end = responses[responses.length - 1];
+        if (fetchingContent && end.isNO()) {
+            notifyResponseHandlers(responses);
+            throw new CommandFailedException(end);
+        }
+        return responses;
     }
 
     /**
