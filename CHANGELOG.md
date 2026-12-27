@@ -188,6 +188,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- `cargo audit` passes again. RUSTSEC-2026-0724 (zbus, published 2026-12-26) failed the required Rust check on
+  every pull request: a D-Bus message with an unknown header field ends the connection. D-Bus is Linux-only
+  and the Windows build compiles no zbus. zbus 6 moves to the fixed 6.9.0; zbus 5, which two Tauri plugins
+  ask for, has no fix and gets a temporary exception with its removal condition (#1241).
 - The independent pass over #1235 on `main` and #1236 before its merge. Nothing blocks, no audit covers
   the changed code, and two bullets above are corrected. Found in #1236 and fixed there before the merge
   (Low): going back in history from an open message with the reading pane off put focus on the first message
