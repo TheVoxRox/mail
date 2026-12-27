@@ -1,14 +1,9 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
-import jakarta.activation.DataSource;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Multipart;
-import jakarta.mail.MultipartDataSource;
 import jakarta.mail.Part;
-import jakarta.mail.internet.MimePartDataSource;
 
-import org.eclipse.angus.mail.imap.IMAPBodyPart;
-import org.eclipse.angus.mail.imap.IMAPMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -106,6 +101,7 @@ public class AttachmentService {
         // yields null, so the nullable executor result can be required here.
         return java.util.Objects.requireNonNull(folderReader.read(entity, (_, uidFolder) -> {
             Path tempFile = null;
+            boolean complete = false;
             try {
                 jakarta.mail.Message msg = uidFolder.getMessageByUID(entity.getUid());
 
@@ -134,17 +130,10 @@ public class AttachmentService {
 
                 log.debug("{} Attachment downloaded: {} ({} bytes)", LogCategory.ATTACHMENT, tempFile.getFileName(),
                         Files.size(tempFile));
+                complete = true;
                 return tempFile;
 
             } catch (MessagingException | IOException e) {
-                if (tempFile != null) {
-                    try {
-                        Files.deleteIfExists(tempFile);
-                    } catch (IOException cleanupEx) {
-                        log.debug("{} Deleting a partial temp file failed: {}", LogCategory.ATTACHMENT,
-                                cleanupEx.getMessage());
-                    }
-                }
                 log.error("{} Failed to download attachment {}: {}", LogCategory.ATTACHMENT, stableId, e.getMessage());
                 /*
                  * MessagingException propagates to ImapFolderExecutor which translates it into
@@ -155,8 +144,21 @@ public class AttachmentService {
                     throw me;
                 }
                 throw new MailOperationException(ErrorCode.INTERNAL_ERROR, "Error while downloading the attachment", e);
+            } finally {
+                // Whatever ended the download, an unchecked error included.
+                if (!complete && tempFile != null) {
+                    deletePartial(tempFile);
+                }
             }
         }));
+    }
+
+    private static void deletePartial(Path tempFile) {
+        try {
+            Files.deleteIfExists(tempFile);
+        } catch (IOException e) {
+            log.debug("{} Deleting a partial temp file failed: {}", LogCategory.ATTACHMENT, e.getMessage());
+        }
     }
 
     /**
@@ -210,7 +212,7 @@ public class AttachmentService {
     private Part findPartByPath(Part part, String path, String fullPath) throws MessagingException, IOException {
         String[] segments = path.split("\\.", 2);
         int index = partIndex(segments[0], fullPath);
-        Object content = holdsParts(part) ? part.getContent() : null;
+        Object content = MimePartExtractor.holdsParts(part) ? part.getContent() : null;
 
         // An encapsulated message (message/rfc822) is numbered from its own body. A
         // message whose whole body is another one has that one as its part 1; its
@@ -240,41 +242,6 @@ public class AttachmentService {
             return part;
         }
         throw partNotFound(fullPath);
-    }
-
-    /**
-     * Whether the part's content is parts to descend into, and asking for it reads
-     * no body (B1-12). The declared type decides only that it may hold parts: a
-     * text part's content is its whole body as one String.
-     * <p>
-     * For a part on the server the type is not enough either. Angus 2.0.5 builds
-     * the parts from the structure it parsed — an {@code IMAPMultipartDataSource}
-     * for a structure in multipart form, an {@code IMAPNestedMessage} for a nested
-     * message with an envelope — and leaves anything else to {@code MimeMessage}'s
-     * own handler over a {@link MimePartDataSource}. That one's content is the
-     * whole part fetched and parsed in memory, and a server gets it by describing a
-     * {@code multipart/*} in single-part form, or a {@code message/rfc822} without
-     * its envelope. Such a part is a leaf here: a message is still its own part 1,
-     * streamed, and a path below it is not found.
-     * <p>
-     * {@code IMAPMultipartDataSource} is itself a {@link MimePartDataSource} — it
-     * extends it to implement {@link MultipartDataSource} — so the parts it holds
-     * are recognized by that interface first. Testing for the superclass alone made
-     * every multipart from the server a leaf, and no attachment in one could be
-     * downloaded (B1-12, regressed at 1.34).
-     * <p>
-     * A part that is not on the server has its bytes in memory already, and its
-     * content is parsed from them.
-     */
-    private static boolean holdsParts(Part part) throws MessagingException {
-        if (!part.isMimeType("multipart/*") && !part.isMimeType("message/rfc822")) {
-            return false;
-        }
-        if (!(part instanceof IMAPMessage) && !(part instanceof IMAPBodyPart)) {
-            return true;
-        }
-        DataSource source = part.getDataHandler().getDataSource();
-        return source instanceof MultipartDataSource || !(source instanceof MimePartDataSource);
     }
 
     /**

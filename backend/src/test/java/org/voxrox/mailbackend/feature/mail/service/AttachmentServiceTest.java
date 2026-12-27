@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -46,6 +48,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.voxrox.mailbackend.core.config.StorageProperties;
+import org.voxrox.mailbackend.exception.MailOperationException;
 import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.exception.ValidationException;
 import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
@@ -276,6 +279,22 @@ class AttachmentServiceTest {
             serverHas(new MimeMessage(session, new ByteArrayInputStream(raw.getBytes(StandardCharsets.US_ASCII))));
 
             assertThat(new String(download("2"), StandardCharsets.US_ASCII)).isEqualTo("a;b;c");
+        }
+
+        @Test
+        @DisplayName("A download that fails leaves no file behind, whatever ends it")
+        void aFailedDownloadLeavesNoFile() throws Exception {
+            String raw = "Content-Type: application/x-t\r\nContent-Transfer-Encoding: uuencode\r\n\r\nbegin\r\n";
+            serverHas(new MimeMessage(session, new ByteArrayInputStream(raw.getBytes(StandardCharsets.US_ASCII))));
+            assertThatThrownBy(() -> download("1")).isInstanceOf(MailOperationException.class);
+            assertThat(tmpDir).isEmptyDirectory();
+
+            MimeMessage unreadable = spy(multipart(new byte[]{1}));
+            doReturn(false).when(unreadable).isMimeType(anyString());
+            doThrow(new IllegalStateException("unchecked")).when(unreadable).getInputStream();
+            serverHas(unreadable);
+            assertThatThrownBy(() -> download("1")).isInstanceOf(IllegalStateException.class);
+            assertThat(tmpDir).isEmptyDirectory();
         }
 
         @Test

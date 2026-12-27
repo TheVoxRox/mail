@@ -75,6 +75,13 @@ Entries before 2026-09-17 predate that split and are left as written.
 - A message or an attached file with thousands of soft line breaks in a row opens. The mail library's decoder of
   quoted-printable text ran out of stack on them, so the message showed an error instead of its text
   (IMAP/SMTP audit 2.69, content rendering audit 2.37, API surface audit 1.65) (#1245, #1246).
+- A very large message can no longer stop the backend during a sync by the way its server describes it. A part the server
+  calls a multipart or a message without saying what is in it was read into memory whole, and one of some 110 MB used
+  it up. Such a part is a file in the list of attachments now, and it is read only when you download it (B1-35, IMAP/SMTP
+  audit 2.73, API surface audit 1.68) (#1247).
+- A damaged picture or damaged HTML no longer keeps a message from opening. The message opens without the picture, or
+  with its plain text when it has one. A damaged file in the old uuencode format no longer leaves a partial copy behind
+  at each attempt to download it (content rendering audit 2.41) (#1247).
 - A message or an attached file in the old uuencode format can no longer stop the backend with one line of over 100 MB.
   The mail library keeps such a line in memory whole; it is refused now, and the message or the file ends with an
   error (B1-34, IMAP/SMTP audit 2.71) (#1246).
@@ -205,9 +212,8 @@ Entries before 2026-09-17 predate that split and are left as written.
 ### Repo
 
 - The independent pass over #1246 on `main`: IMAP/SMTP audit 2.72, content rendering audit 2.40, API surface audit
-  1.67. Nothing blocks, and the audits hold for `main` with no acknowledged drift. Older than #1246 and open: a very large
-  message that its server describes in an unusual form ends the backend during a sync (B1-35, Medium), and a damaged picture keeps a
-  message with a readable text from opening (Low).
+  1.67. Nothing blocks. The findings it made, all older than #1246, are fixed in the same pull request: B1-35 (Medium) and
+  two Low ones (#1247).
 - The independent pass over #1244 and #1245 on `main`: IMAP/SMTP audit 2.70, content rendering audit 2.38, API
   surface audit 1.66. Nothing blocks. The two findings it made, B1-34 (Medium, older than both) and a rare shape of
   attached file #1245 left out (Low), are fixed in the same pull request (#1246).

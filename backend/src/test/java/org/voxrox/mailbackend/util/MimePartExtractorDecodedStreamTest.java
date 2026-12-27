@@ -104,6 +104,48 @@ class MimePartExtractorDecodedStreamTest {
     }
 
     /*
+     * Angus's decoder reads a "begin" line without looking at its length, and a
+     * line of data into a buffer of the 45 bytes a real one has at most.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"begin", "begin 64", "begin 644 x\r\n_"})
+    @DisplayName("Damaged uuencode is a decoding error, also where the library has an unchecked one")
+    void damagedUuencode(String start) throws Exception {
+        MimeBodyPart part = part("text/plain", "uuencode", start + "A".repeat(start.endsWith("_") ? 84 : 0) + "\r\n");
+
+        assertThatThrownBy(() -> MimePartExtractor.decodedStream(part).readAllBytes())
+                .isInstanceOf(DecodingException.class);
+        assertThatThrownBy(() -> MimePartExtractor.decodedStream(part).read()).isInstanceOf(DecodingException.class);
+    }
+
+    @Test
+    @DisplayName("The bound counts a line, whatever ends it, and lets one of exactly its length pass")
+    void countsByTheLine() throws Exception {
+        String file = "begin 644 x\r#86)C\r`\rend\r";
+        String line = "x".repeat(BoundedLineInputStream.MAX_LINE_BYTES);
+        for (String end : new String[]{"\r", "\n", "\r\n"}) {
+            assertThat(decoded(part("text/plain", "uuencode", (line + end).repeat(3) + file))).isEqualTo("abc");
+        }
+
+        assertThatThrownBy(() -> decoded(part("text/plain", "uuencode", line + "x\r" + file)))
+                .isInstanceOf(DecodingException.class);
+    }
+
+    @Test
+    @DisplayName("A part without any type is decoded")
+    void readsAPartWithoutAType() throws Exception {
+        MimeBodyPart part = new MimeBodyPart(headers(null, "quoted-printable"),
+                ("a" + LONG_RUN + "b").getBytes(StandardCharsets.US_ASCII)) {
+            @Override
+            public @Nullable String getContentType() {
+                return null;
+            }
+        };
+
+        assertThat(decoded(part)).isEqualTo("ab");
+    }
+
+    /*
      * Angus keeps a line of uuencode whole before it decodes any of it, so without
      * a bound neither the cap of a body nor the copy to the disk sees anything
      * until the line has ended.
