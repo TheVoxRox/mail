@@ -459,11 +459,17 @@
 	 * focus is on `<body>` reads the page and the grid again before the row
 	 * (#1104). The row is the one the restore above will ask for, which comes only
 	 * once the action is done, else the one the user left the list from.
+	 *
+	 * Only when the bar was there: a list that mounts replaces a page whose focus
+	 * goes with it too, and after a navigation focus belongs on the heading.
 	 */
 	let focusOfEmptiedBar: Element | null = null;
+	let bulkBarShown = false;
 
 	$effect.pre(() => {
-		focusOfEmptiedBar = selectedCount > 0 ? null : document.activeElement;
+		const shown = selectedCount > 0;
+		focusOfEmptiedBar = bulkBarShown && !shown ? document.activeElement : null;
+		bulkBarShown = shown;
 	});
 
 	$effect(() => {

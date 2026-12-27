@@ -145,6 +145,31 @@ for (const view of VIEWS) {
 			expect(await rowsFocusEntered(page)).toHaveLength(1);
 		});
 
+		test('návrat v historii ze zprávy nechá fokus na nadpisu složky', async ({ page }) => {
+			// The list mounts with nothing selected while the message's page, and focus
+			// with it, goes. That is no bulk bar leaving, so the list takes no focus.
+			await sampleFocusEveryFrame(page);
+			await openInbox(page);
+			await rowsOf(view.grid(page))
+				.nth(2)
+				.locator('[data-cell-target][data-col="3"]')
+				.press('Enter');
+			// Opening a message puts focus in its body, a frame after it is shown.
+			await expect(page.locator('iframe')).toBeFocused();
+			const reply = page
+				.getByRole('toolbar', { name: 'Akce se zprávami' })
+				.getByRole('button', { name: 'Odpovědět', exact: true });
+			await reply.focus();
+			await waitForFocus(reply);
+			await watchFocusWithin(page, 'main');
+
+			await page.evaluate(() => history.back());
+
+			await expect(rowsOf(view.grid(page)).first()).toBeVisible();
+			await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+			expect(await rowsFocusEntered(page)).toEqual([]);
+		});
+
 		test('přesun více řádků předá fokus řádku pod nimi', async ({ page }) => {
 			const ids = await openInbox(page);
 			await tick(view.grid(page), [1, 2]);

@@ -1135,11 +1135,17 @@
 	 * selection: at once for a delete or a move, whose rows wait for the reload.
 	 * It goes where the restore of the running action will put it, else to the row
 	 * the user left the list from.
+	 *
+	 * Only when the bar was there: a list that mounts replaces a page whose focus
+	 * goes with it too, and after a navigation focus belongs on the heading.
 	 */
 	let focusOfEmptiedBar: Element | null = null;
+	let bulkBarShown = false;
 
 	$effect.pre(() => {
-		focusOfEmptiedBar = hasSelection ? null : document.activeElement;
+		const shown = hasSelection;
+		focusOfEmptiedBar = bulkBarShown && !shown ? document.activeElement : null;
+		bulkBarShown = shown;
 	});
 
 	$effect(() => {
