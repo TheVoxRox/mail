@@ -47,46 +47,5 @@
     "",
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
-  ],
-  "docs/IMAP_SMTP_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "87478813d48e36c262b74e05b9f1cdce875a7a66",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "c1380d8a199bfe89e3475ed3d4ccde7f52128ce2",
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "a306a16a4e295046709ba7246c39c47f067323bd",
-      "backend/src/main/java/org/voxrox/mailbackend/util/SoftBreakRunInputStream.java": "bf34569be4311fcd861123986f81aeca8052eec4"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-27",
-        "note": "The delete of a folder's rows is one statement instead of a derived delete that loaded every message with its cached body, so its memory no longer grows with the folder and the write lock is held for less time. It deletes the same rows, and what belongs to them goes by the schema's cascades and triggers. No IMAP command, download, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.68)."
-      },
-      {
-        "date": "2026-12-27",
-        "note": "A run of soft line breaks is reduced to one before Angus's quoted-printable decoder reads the part (SoftBreakRunInputStream, new under the code paths), because the decoder calls itself for each and overflowed the stack. Bodies, inline pictures and attachments go through MimePartExtractor.decodedStream; AttachmentService changes in that one call. What a text decodes to is unchanged. No IMAP command, budget or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.69)."
-      }
-    ]
-  },
-  "docs/CONTENT_RENDERING_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "a306a16a4e295046709ba7246c39c47f067323bd",
-      "backend/src/main/java/org/voxrox/mailbackend/util/SoftBreakRunInputStream.java": "bf34569be4311fcd861123986f81aeca8052eec4"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-27",
-        "note": "MimePartExtractor reads a quoted-printable part through SoftBreakRunInputStream (new under the code paths), which reduces a run of soft line breaks to one before the decoder. The decoded text is unchanged, is capped as before and is sanitized as before. Every changed line was read, by the session that wrote it. Verdict unchanged (2.37)."
-      }
-    ]
-  },
-  "docs/API_SURFACE_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/AttachmentService.java": "ac76f9b4bba3608e09c5bc30058bac6a51a37386"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-27",
-        "note": "AttachmentService opens the part's data through MimePartExtractor.decodedStream, so a file with a long run of soft line breaks downloads instead of overflowing the decoder. The endpoint, its validation, the temporary file and the errors are unchanged. Every changed line was read, by the session that wrote it. Verdict unchanged (1.65)."
-      }
-    ]
-  }
+  ]
 }

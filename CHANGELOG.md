@@ -201,6 +201,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over #1244 and #1245 on `main`: IMAP/SMTP audit 2.70, content rendering audit 2.38, API
+  surface audit 1.66. Nothing blocks, and the audits hold for `main` with no acknowledged drift. Open: a message larger
+  than 100 MB, with a part in uuencode that is one long line, uses up the memory of the backend, which then stops
+  (Medium, older than both); and one rare shape of attached file with a long run of soft line breaks still does not download (Low).
 - The independent pass over #1240 and #1242 on `main`: IMAP/SMTP audit 2.67. Nothing blocks, and the audits hold for
   `main` with no acknowledged drift. Older than both and open (Low): while another program holds the database locked
   for more than about ten seconds, a folder's failed sync is not recorded on the account, and a start-up that has
