@@ -267,6 +267,18 @@ class AttachmentServiceTest {
         }
 
         @Test
+        @DisplayName("A file in quoted-printable with a long run of soft line breaks is downloaded")
+        void manySoftLineBreaksInARow() throws Exception {
+            String raw = "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nHello."
+                    + "\r\n--b\r\nContent-Type: text/csv; name=list.csv\r\n"
+                    + "Content-Transfer-Encoding: quoted-printable\r\n\r\na=3Bb" + "=\r\n".repeat(200_000)
+                    + ";c\r\n--b--\r\n";
+            serverHas(new MimeMessage(session, new ByteArrayInputStream(raw.getBytes(StandardCharsets.US_ASCII))));
+
+            assertThat(new String(download("2"), StandardCharsets.US_ASCII)).isEqualTo("a;b;c");
+        }
+
+        @Test
         @DisplayName("A message whose whole body is the attachment gives it as part 1")
         void findsTheBodyOfASinglePartMessage() throws Exception {
             // MimePartExtractor gives such an attachment the path "1"; RFC 3501
