@@ -273,6 +273,20 @@ class MimePartExtractorLeavesNothingOutTest {
             return message;
         }
 
+        /*
+         * Angus's quoted-printable decoder calls itself for each soft line break that
+         * follows another, so a long run of them used to end in a StackOverflowError.
+         */
+        @Test
+        @DisplayName("A text with a long run of soft line breaks is read, as the first text and as a later one")
+        void manySoftLineBreaksInARow() throws Exception {
+            String text = "Content-Type: text/plain\nContent-Transfer-Encoding: quoted-printable\n\nbefore "
+                    + "=\n".repeat(200_000) + "after";
+
+            assertThat(textsOf(multipart("mixed", text, text))).containsExactly("before after", "before after");
+            assertThat(textsOf(parse(text))).containsExactly("before after");
+        }
+
         @Test
         @DisplayName("A later text of an unknown transfer encoding does not cost the first one")
         void undecodableLaterText() throws Exception {

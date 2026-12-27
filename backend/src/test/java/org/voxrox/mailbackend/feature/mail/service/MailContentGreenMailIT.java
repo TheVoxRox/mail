@@ -311,6 +311,22 @@ class MailContentGreenMailIT {
         assertThat(content).contains("héllo from a strange charset");
     }
 
+    @Test
+    @DisplayName("A quoted-printable body with a long run of soft line breaks opens, over the wire")
+    void manySoftLineBreaksInARow() throws Exception {
+        String subject = "soft-line-breaks";
+        String raw = "From: sender@example.com\r\n" + "To: " + EMAIL + "\r\n" + "Subject: " + subject + "\r\n"
+                + "MIME-Version: 1.0\r\n" + "Content-Type: multipart/mixed; boundary=BB\r\n" + "\r\n" + "--BB\r\n"
+                + "Content-Type: text/plain; charset=utf-8\r\n" + "Content-Transfer-Encoding: quoted-printable\r\n"
+                + "\r\n" + "p=C5=99ed " + "=\r\n".repeat(100_000) + "a po\r\n" + "--BB--\r\n";
+        deliverAndSync(
+                new MimeMessage((Session) null, new ByteArrayInputStream(raw.getBytes(StandardCharsets.US_ASCII))));
+
+        String content = mailContentService.getOrFetchMessageContent(messageBySubject(subject).getId()).html();
+
+        assertThat(content).contains("p" + Character.toString(0x159) + "ed a po");
+    }
+
     // ---- helpers --------------------------------------------------------
 
     private MimeMessage emptyMessage(String subject) throws Exception {

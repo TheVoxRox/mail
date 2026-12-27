@@ -23,6 +23,7 @@ import org.voxrox.mailbackend.exception.ValidationException;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.util.LogCategory;
+import org.voxrox.mailbackend.util.MimePartExtractor;
 
 import module java.base;
 
@@ -118,7 +119,7 @@ public class AttachmentService {
 
                 tempFile = Files.createTempFile(privateTempDir, "attach_" + stableId + "_", ".tmp");
 
-                try (InputStream imapIs = part.getInputStream()) {
+                try (InputStream imapIs = MimePartExtractor.decodedStream(part)) {
                     long bytesCopied = Files.copy(imapIs, tempFile, StandardCopyOption.REPLACE_EXISTING);
 
                     /*
@@ -204,7 +205,7 @@ public class AttachmentService {
      * multipart or an encapsulated message the content is their structure, but for
      * anything else it is the part's data decoded whole — a text body as one
      * {@code String}, as large as the server makes it — which the download then
-     * streams a second time from {@code getInputStream()} (B1-12).
+     * streams a second time (B1-12).
      */
     private Part findPartByPath(Part part, String path, String fullPath) throws MessagingException, IOException {
         String[] segments = path.split("\\.", 2);

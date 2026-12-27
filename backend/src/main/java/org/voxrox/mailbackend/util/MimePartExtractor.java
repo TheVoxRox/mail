@@ -15,7 +15,10 @@ import java.util.Set;
 
 import jakarta.mail.*;
 import jakarta.mail.internet.ContentType;
+import jakarta.mail.internet.MimeBodyPart;
+import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.MimePart;
+import jakarta.mail.internet.MimePartDataSource;
 import jakarta.mail.internet.MimeUtility;
 import jakarta.mail.internet.ParseException;
 
@@ -60,8 +63,10 @@ public final class MimePartExtractor {
      */
     private static final Set<String> INLINE_IMAGE_SUBTYPES = Set.of("gif", "png", "jpeg", "webp", "bmp");
 
+    private static final String QUOTED_PRINTABLE = "quoted-printable";
+
     /** The transfer encodings Jakarta Mail decodes. */
-    private static final Set<String> KNOWN_ENCODINGS = Set.of("7bit", "8bit", "binary", "quoted-printable", "base64",
+    private static final Set<String> KNOWN_ENCODINGS = Set.of("7bit", "8bit", "binary", QUOTED_PRINTABLE, "base64",
             "uuencode", "x-uuencode", "x-uue");
 
     private MimePartExtractor() {
@@ -441,11 +446,48 @@ public final class MimePartExtractor {
     }
 
     /**
+     * The data of a part, transfer-decoded: {@link Part#getInputStream()} for a
+     * part whose sender may have written any number of soft line breaks in a row
+     * ({@link SoftBreakRunInputStream}).
+     */
+    public static InputStream decodedStream(Part part) throws MessagingException, IOException {
+        if (!(part instanceof MimePart mimePart) || !decodesQuotedPrintable(mimePart)) {
+            return part.getInputStream();
+        }
+        InputStream encoded;
+        try {
+            encoded = encodedStream(mimePart);
+        } catch (MessagingException e) {
+            // As getInputStream() reports it, a lost connection above all.
+            throw new IOException(e);
+        }
+        return MimeUtility.decode(new SoftBreakRunInputStream(encoded), QUOTED_PRINTABLE);
+    }
+
+    /**
+     * Whether {@code getInputStream()} would decode quoted-printable. It does not
+     * for a part that holds parts, whatever its header says, nor for one composed
+     * here, which has no encoded data yet.
+     */
+    private static boolean decodesQuotedPrintable(MimePart part) throws MessagingException {
+        return QUOTED_PRINTABLE.equalsIgnoreCase(part.getEncoding()) && !part.isMimeType("multipart/*")
+                && !part.isMimeType("message/*") && part.getDataHandler().getDataSource() instanceof MimePartDataSource;
+    }
+
+    private static InputStream encodedStream(MimePart part) throws MessagingException {
+        return switch (part) {
+            case MimeBodyPart bodyPart -> bodyPart.getRawInputStream();
+            case MimeMessage message -> message.getRawInputStream();
+            default -> throw new MessagingException("Unknown kind of part: " + part.getClass().getName());
+        };
+    }
+
+    /**
      * Reads up to {@code cap + 1} decoded bytes so the caller can detect (and skip)
      * a part that exceeds the cap without buffering an unbounded part into memory.
      */
     private static byte[] readBounded(Part part, long cap) throws MessagingException, IOException {
-        try (InputStream in = part.getInputStream()) {
+        try (InputStream in = decodedStream(part)) {
             int limit = (int) Math.min(cap, Integer.MAX_VALUE - 1);
             return in.readNBytes(limit + 1);
         }

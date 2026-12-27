@@ -72,6 +72,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   lines of preformatted text no longer run together, and a backslash followed by an n in the
   original, as in `C:\new`, no longer breaks the line (content rendering audit 2.34, F11) (#1222,
   #1227).
+- A message or an attached file with thousands of soft line breaks in a row opens. The mail library's decoder of
+  quoted-printable text ran out of stack on them, so the message showed an error instead of its text
+  (IMAP/SMTP audit 2.69, content rendering audit 2.37, API surface audit 1.65) (#1245).
 - A message with a malformed address is in the list. One address that the mail library refuses, in
   the sender, the recipients or `Reply-To`, was enough for the whole message to be missing from its
   folder, and only the log said so: a domain with an underscore or two dots, or nothing after the @.
