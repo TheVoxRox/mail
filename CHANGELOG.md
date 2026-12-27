@@ -211,6 +211,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over #1247 on `main`: IMAP/SMTP audit 2.74, content rendering audit 2.42, API surface audit
+  1.69. Nothing blocks, and the audits hold for `main` with no acknowledged drift. Open: B1-36 (Medium, in no published release),
+  a small message of very many parts that holds up the sync, and two Low ones, a picture or HTML lost from the stored message
+  when the server refuses a part of it, and damaged parts not counted in what one opening may fetch.
 - The independent pass over #1246 on `main`: IMAP/SMTP audit 2.72, content rendering audit 2.40, API surface audit
   1.67. Nothing blocks. The findings it made, all older than #1246, are fixed in the same pull request: B1-35 (Medium) and
   two Low ones (#1247).
