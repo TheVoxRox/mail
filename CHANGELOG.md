@@ -82,9 +82,17 @@ Entries before 2026-09-17 predate that split and are left as written.
 - A damaged picture or damaged HTML no longer keeps a message from opening. The message opens without the picture, or
   with its plain text when it has one. A damaged file in the old uuencode format no longer leaves a partial copy behind
   at each attempt to download it (content rendering audit 2.41) (#1247).
+- Opening a small message made to do harm can no longer stop the backend. Some HTML of a few hundred kilobytes takes hundreds of
+  megabytes of memory once it is read, and a picture the message shows very many times was copied for each of them. The
+  backend ran out of memory and started again, and so it did each time the message was opened. Such a message now says that it is too
+  large to show, and a picture shown too many times is left out of the rest of the message. The published versions
+  have this fault (IMAP/SMTP audit 2.77, content rendering audit 2.45, B1-37) (#1255).
+- A message with many small embedded pictures opens in about half the time over a slow connection, and at most 500 pictures
+  are downloaded for one message (#1255).
 - A message or an attached file is no longer cut short without a word when the mail server refuses to give a piece of
   it. The app took the refusal for the end, so it could keep a message without the rest of its text or without a picture
-  for good, and save a file that was not whole. It now ends with an error, and you can try again (IMAP/SMTP audit
+  for good, and save a file that was not whole. It now ends with an error, and you can try again. A draft
+  sent as it was could go out cut short the same way, and the whole one was then deleted; now it is not sent and stays (IMAP/SMTP audit
   2.75, content rendering audit 2.43) (#1248).
 - A message that comes with two plain texts of which the second is blank or too long shows the first one (#1248).
 - A message or an attached file in the old uuencode format can no longer stop the backend with one line of over 100 MB.
@@ -216,6 +224,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over #1248 on `main`: IMAP/SMTP audit 2.76, content rendering audit 2.44. Nothing blocks. Its findings,
+  older than #1248, are fixed in the same pull request: B1-37 (Medium, in every published release), wider than the pass
+  found it, and one Low. The tests it missed are added (#1255).
 - The independent pass over #1247 on `main`: IMAP/SMTP audit 2.74, content rendering audit 2.42, API surface audit
   1.69. Nothing blocks. The findings it made, all older than #1247, are fixed in the same pull request: B1-36 (Medium, in no
   published release), a small message of very many parts that held up the sync for minutes, and two Low ones (#1248).

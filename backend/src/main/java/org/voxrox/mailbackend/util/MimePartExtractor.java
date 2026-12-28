@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -40,10 +41,10 @@ public final class MimePartExtractor {
 
     /*
      * Inline (cid:) image budget. Embedded images are inlined as data: URIs into
-     * the stored body HTML, so these caps bound how much that adds to the SQLite
-     * content column: an image over the per-image cap — or one that would push a
-     * message past the per-message total — is simply not inlined, and its <img> is
-     * then dropped by the sanitizer. Constants for now; promote to config if a
+     * the stored body HTML. An image over the per-image cap — or one that would
+     * push a message past the per-message total — is simply not inlined, and its
+     * <img> is then dropped by the sanitizer, which also bounds what an image named
+     * many times adds to the body. Constants for now; promote to config if a
      * tunable is ever needed.
      */
     private static final long MAX_INLINE_IMAGE_BYTES = 2L * 1024 * 1024;
@@ -54,6 +55,11 @@ public final class MimePartExtractor {
      * one picture, each of which costs that cap.
      */
     private static final long MAX_INLINE_BYTES_READ = 8 * MAX_TOTAL_INLINE_BYTES;
+    /*
+     * And how many of them: each costs a round trip however small it is, while the
+     * other actions of the account wait for the connection.
+     */
+    private static final int MAX_INLINE_IMAGES_READ = 500;
 
     /*
      * Body budget (IMAP/SMTP audit finding B1-1). The selected text part is read
@@ -126,6 +132,24 @@ public final class MimePartExtractor {
         private int textsLeft = MAX_BODY_TEXTS_READ;
         private @Nullable Part message;
         private int messageDepth;
+    }
+
+    /** One reading of the embedded images, shared by every level of the walk. */
+    private static final class InlineImageReading {
+        private final Map<String, String> images = new HashMap<>();
+        /** The Content-IDs the body names and no image is kept for yet. */
+        private final Set<String> wanted;
+        private final ReadBudget kept = new ReadBudget(MAX_TOTAL_INLINE_BYTES);
+        private final ReadBudget read = new ReadBudget(MAX_INLINE_BYTES_READ);
+        private int imagesLeft = MAX_INLINE_IMAGES_READ;
+
+        private InlineImageReading(Set<String> wanted) {
+            this.wanted = new HashSet<>(wanted);
+        }
+
+        private boolean isDone() {
+            return wanted.isEmpty() || kept.left == 0 || read.left == 0 || imagesLeft == 0;
+        }
     }
 
     /** What a walk has read so far, with the bytes it took from the budget. */
@@ -393,61 +417,57 @@ public final class MimePartExtractor {
      * images blocked. Only referenced, raster ({@link #INLINE_IMAGE_SUBTYPES})
      * parts are ever read: an unreferenced inline image never consumes an IMAP
      * fetch or the byte budget. Per-image and per-message byte caps bound how much
-     * this adds to the stored body, and a third one what is read for it.
+     * is kept of them, and two more what is read for it, in bytes and in images.
      */
     public static Map<String, String> collectInlineImages(Part part, Set<String> referencedCids)
             throws MessagingException, IOException {
         if (referencedCids.isEmpty()) {
             return Map.of();
         }
-        Map<String, String> images = new HashMap<>();
-        collectInlineImagesInternal(part, 0, images, referencedCids, new ReadBudget(MAX_TOTAL_INLINE_BYTES),
-                new ReadBudget(MAX_INLINE_BYTES_READ));
-        return images;
+        InlineImageReading reading = new InlineImageReading(referencedCids);
+        collectInlineImagesInternal(part, 0, reading);
+        return reading.images;
     }
 
-    private static void collectInlineImagesInternal(Part part, int depth, Map<String, String> images,
-            Set<String> referencedCids, ReadBudget kept, ReadBudget read) throws MessagingException, IOException {
-        if (part == null || depth > MAX_DEPTH) {
+    private static void collectInlineImagesInternal(Part part, int depth, InlineImageReading reading)
+            throws MessagingException, IOException {
+        if (part == null || depth > MAX_DEPTH || reading.isDone()) {
             return;
         }
         if (part.isMimeType("multipart/*")) {
             if (contentOf(part) instanceof Multipart multipart) {
                 for (int i = 0; i < multipart.getCount(); i++) {
-                    collectInlineImagesInternal(multipart.getBodyPart(i), depth + 1, images, referencedCids, kept,
-                            read);
+                    collectInlineImagesInternal(multipart.getBodyPart(i), depth + 1, reading);
                 }
             }
             return;
         }
         if (part.isMimeType("message/rfc822")) {
             if (contentOf(part) instanceof Part nested) {
-                collectInlineImagesInternal(nested, depth + 1, images, referencedCids, kept, read);
+                collectInlineImagesInternal(nested, depth + 1, reading);
             }
             return;
         }
         if (part.isMimeType("image/*")) {
-            inlineImageIfSafe(part, images, referencedCids, kept, read);
+            inlineImageIfSafe(part, reading);
         }
     }
 
-    private static void inlineImageIfSafe(Part part, Map<String, String> images, Set<String> referencedCids,
-            ReadBudget kept, ReadBudget read) throws MessagingException, IOException {
-        if (kept.left == 0 || read.left == 0) {
-            return;
-        }
+    private static void inlineImageIfSafe(Part part, InlineImageReading reading)
+            throws MessagingException, IOException {
         String cid = contentIdKey(part);
-        if (cid == null || !referencedCids.contains(cid) || images.containsKey(cid)) {
+        if (cid == null || !reading.wanted.contains(cid)) {
             return;
         }
         String subtype = inlineImageSubtype(part);
         if (subtype == null) {
             return;
         }
-        long perImageCap = Math.min(MAX_INLINE_IMAGE_BYTES, Math.min(kept.left, read.left));
+        reading.imagesLeft--;
+        long perImageCap = Math.min(MAX_INLINE_IMAGE_BYTES, Math.min(reading.kept.left, reading.read.left));
         byte[] bytes;
         try {
-            bytes = readBounded(part, perImageCap, read);
+            bytes = readBounded(part, perImageCap, reading.read);
         } catch (DecodingException e) {
             log.warn("{} An inline image cannot be decoded and is left out: {}", LogCategory.SYNC, e.getMessage());
             return;
@@ -456,16 +476,17 @@ public final class MimePartExtractor {
             log.debug("{} Skipped oversized inline image cid={}", LogCategory.SYNC, cid);
             return;
         }
-        kept.charge(bytes.length);
-        images.put(cid, "data:image/" + subtype + ";base64," + Base64.getEncoder().encodeToString(bytes));
+        reading.kept.charge(bytes.length);
+        reading.wanted.remove(cid);
+        reading.images.put(cid, "data:image/" + subtype + ";base64," + Base64.getEncoder().encodeToString(bytes));
     }
 
     private static @Nullable String contentIdKey(Part part) throws MessagingException {
-        String[] header = part.getHeader("Content-ID");
-        if (header == null || header.length == 0 || header[0] == null) {
+        String id = contentId(part);
+        if (id == null) {
             return null;
         }
-        String id = header[0].trim();
+        id = id.trim();
         if (id.length() >= 2 && id.startsWith("<") && id.endsWith(">")) {
             id = id.substring(1, id.length() - 1);
         }
@@ -885,13 +906,17 @@ public final class MimePartExtractor {
         return Listed.FILE;
     }
 
+    private static boolean hasContentId(Part part) throws MessagingException {
+        String id = contentId(part);
+        return id != null && !id.isBlank();
+    }
+
     /**
      * Read through {@code getContentID()}, which a part on the server answers from
      * the structure; {@code getHeader} would fetch the headers of the part.
      */
-    private static boolean hasContentId(Part part) throws MessagingException {
-        String id = part instanceof MimePart mimePart ? mimePart.getContentID() : null;
-        return id != null && !id.isBlank();
+    private static @Nullable String contentId(Part part) throws MessagingException {
+        return part instanceof MimePart mimePart ? mimePart.getContentID() : null;
     }
 
     /**

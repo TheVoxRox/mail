@@ -50,24 +50,26 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "42af253bd60824d8f01bf0d57495a089a3df7006",
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "b8f1b7aef7edf05f78d2e93f981409d4dba9c29d"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "0fc64997c7ed1b00c773224bb625d970c3af2248",
+      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "6a7d611d63feb9dbb064e0d7bc4906cad14dc405"
     },
     "acknowledgements": [
       {
-        "date": "2026-12-27",
-        "note": "B1-36 fixed: the listing of a message's files asks once for each multipart, and not once for each part, whether it has a form the app shows. BoundedImapProtocol makes a tagged NO to a fetch of content an error, once the folder has handled the responses. What cannot be decoded is charged to the budget of a reading, and the pictures of a message read 64 MiB at most. The error of damaged base64 or uuencode quotes none of the data. No IMAP command or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.75)."
+        "date": "2026-12-28",
+        "note": "B1-37 fixed: MailContentService withholds a body the sanitizer finds too large, one text or all of them together, as it does one over the byte cap. MimePartExtractor takes the Content-ID of an embedded picture from the structure, stops once every named one is found and fetches 500 at most. No IMAP command is added and no timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.77)."
       }
     ]
   },
   "docs/CONTENT_RENDERING_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "b8f1b7aef7edf05f78d2e93f981409d4dba9c29d"
+      "backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java": "fd89b67002586d65062fd8c55215b56a28f5f6f9",
+      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "6a7d611d63feb9dbb064e0d7bc4906cad14dc405",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "5908cb97fb92145f3276ee65929380824926c8d8"
     },
     "acknowledgements": [
       {
-        "date": "2026-12-27",
-        "note": "What cannot be decoded is charged to the budget of a reading, and the pictures of a message have a budget of bytes read. Of two plain texts in one multipart/alternative the last with something to show is taken. A part without described contents is a file also in the place of a control part. What is shown is sanitized as before. Every changed line was read, by the session that wrote it. Verdict unchanged (2.43)."
+        "date": "2026-12-28",
+        "note": "The sanitizer bounds the elements, the characters and the pictures of one body and refuses one past them. The safelist and the three parses are the same, and 300,000 generated texts give the same HTML as before. MimePartExtractor finds the embedded pictures without a fetch of their headers. Every changed line was read, by the session that wrote it. Verdict unchanged (2.45)."
       }
     ]
   }

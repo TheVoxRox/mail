@@ -56,8 +56,6 @@ import org.jspecify.annotations.Nullable;
  */
 final class HostileImapServer implements AutoCloseable {
 
-    private static final String BASE_CAPABILITIES = "IMAP4rev1";
-
     private final ServerSocket server;
     /**
      * Upgrades a cleartext connection on STARTTLS; {@code null} when the listener
@@ -66,6 +64,7 @@ final class HostileImapServer implements AutoCloseable {
     private final @Nullable SSLSocketFactory startTls;
     private final Set<Socket> open = ConcurrentHashMap.newKeySet();
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
+    private volatile String baseCapabilities = "IMAP4rev1";
     private volatile String inboxName = "INBOX";
     private volatile List<String> openResponse = List.of();
     private volatile int uidListing;
@@ -279,10 +278,19 @@ final class HostileImapServer implements AutoCloseable {
         refusedFetch = item;
     }
 
+    /**
+     * From the next connection on, a server of IMAP4rev1 or of IMAP4 alone, which
+     * the client asks for a whole message or its text by another item, and not in
+     * blocks.
+     */
+    void speakRev1(boolean rev1) {
+        baseCapabilities = rev1 ? "IMAP4rev1" : "IMAP4";
+    }
+
     private String capabilities(Socket socket) {
         String capabilities = startTls != null && !(socket instanceof SSLSocket)
-                ? BASE_CAPABILITIES + " STARTTLS"
-                : BASE_CAPABILITIES;
+                ? baseCapabilities + " STARTTLS"
+                : baseCapabilities;
         if (idleResponse != null) {
             capabilities += " IDLE";
         }

@@ -1,12 +1,22 @@
 package org.voxrox.mailbackend.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.HashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.voxrox.mailbackend.util.HtmlSanitizer.BodyTooLargeException;
+import org.voxrox.mailbackend.util.HtmlSanitizer.InlineImages;
 
 /**
  * XSS / UI-redressing audit for {@link HtmlSanitizer}.
@@ -182,9 +192,20 @@ class HtmlSanitizerTest {
         @DisplayName("CID images are rewritten to their inlined data: URI")
         void resolvesCidImagesFromInlineMap() {
             String dataUri = "data:image/png;base64,iVBORw0KGgo=";
-            String out = HtmlSanitizer.sanitize("<img src='cid:Logo-123' alt='Logo'>", Map.of("logo-123", dataUri));
+            String out = HtmlSanitizer.sanitize("<img src='cid:Logo-123' alt='Logo'>",
+                    new InlineImages(Map.of("logo-123", dataUri)));
 
             assertThat(out).contains("<img").contains("src=\"" + dataUri + "\"").contains("alt=\"Logo\"");
+        }
+
+        @Test
+        @DisplayName("The body carries no white space around it")
+        void trimsTheBody() {
+            assertThat(HtmlSanitizer.sanitize("\n <p>x</p>\n "))
+                    .isEqualTo("<div class='mail-content-wrapper' style='all: revert;'><p>x</p></div>");
+            // An element the safelist drops leaves a blank behind the last one kept.
+            assertThat(HtmlSanitizer.sanitize("<math><col><a>x</a>"))
+                    .isEqualTo("<div class='mail-content-wrapper' style='all: revert;'><a>x</a></div>");
         }
 
         @Test
@@ -212,6 +233,90 @@ class HtmlSanitizerTest {
             assertThat(out).contains("<a>file</a>");
             assertThat(out).doesNotContain("ftp://");
         }
+    }
+
+    /** What the cap of a body's bytes does not bound (IMAP/SMTP audit B1-37). */
+    @Nested
+    @DisplayName("What a body may grow to")
+    class Limits {
+
+        private static final int MIB = 1024 * 1024;
+        private static final String PICTURE = "data:image/png;base64,";
+
+        @Test
+        @DisplayName("A picture named very many times is shown as long as the message has room for it")
+        void pictureNamedManyTimes() {
+            InlineImages images = new InlineImages(Map.of("p", PICTURE + "A".repeat(100_000)));
+
+            String out = HtmlSanitizer.sanitize("<p>Hello.</p>" + "<img src='cid:p'>".repeat(1_000), images);
+
+            assertThat(out).contains("Hello.").hasSizeBetween(12 * MIB - 200_000, 12 * MIB + 200_000);
+        }
+
+        @Test
+        @DisplayName("Every picture kept for a message is shown, and a small one each time it is named")
+        void honestPictures() {
+            // As large and as many as MimePartExtractor keeps, and a logo.
+            Map<String, String> pictures = new HashMap<>(Map.of("logo", PICTURE + "L".repeat(8_000)));
+            for (int i = 0; i < 4; i++) {
+                pictures.put("photo" + i, PICTURE + "A".repeat(2 * MIB / 3 * 4) + i);
+            }
+            String logo = "<img src='cid:logo'>";
+
+            String out = HtmlSanitizer.sanitize(
+                    logo.repeat(3) + "<img src='cid:photo0'><img src='cid:photo1'>"
+                            + "<img src='cid:photo2'><img src='cid:photo3'>" + logo.repeat(2),
+                    new InlineImages(pictures));
+
+            assertThat(out.split("<img ", -1)).hasSize(10);
+        }
+
+        @Test
+        @DisplayName("The texts of one message share the room for pictures")
+        void textsShareTheRoom() {
+            InlineImages images = new InlineImages(Map.of("p", PICTURE + "A".repeat(7 * MIB)));
+
+            assertThat(HtmlSanitizer.sanitize("<img src='cid:p'>", images)).contains("<img");
+            assertThat(HtmlSanitizer.sanitize("<img src='cid:p'>", images)).doesNotContain("<img");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("org.voxrox.mailbackend.util.HtmlSanitizerTest#tooLarge")
+        @DisplayName("HTML that would take too much memory is refused, and not blocked as unsafe")
+        void tooLarge(String shape, String html) {
+            assertThatThrownBy(() -> HtmlSanitizer.sanitize(html)).isInstanceOf(BodyTooLargeException.class);
+        }
+
+        @Test
+        @DisplayName("So is a plain text that grows too much once it is escaped or its addresses are links")
+        void plainTextTooLarge() {
+            assertThatThrownBy(() -> HtmlSanitizer.escapePlainText("&".repeat(5 * MIB)))
+                    .isInstanceOf(BodyTooLargeException.class);
+            assertThatThrownBy(() -> HtmlSanitizer.escapePlainText("http://a ".repeat(8 * MIB / 9)))
+                    .isInstanceOf(BodyTooLargeException.class);
+        }
+
+        @Test
+        @DisplayName("An ordinary text of the largest size is shown whole")
+        void largeButOrdinary() {
+            String paragraph = "<p>An ordinary sentence of some fifty letters here.</p>";
+            String html = paragraph.repeat(8 * MIB / paragraph.length());
+            String plain = "An ordinary line.\n".repeat(8 * MIB / 18);
+
+            // Without the texts in the failure, which would hold megabytes.
+            assertThat(HtmlSanitizer.sanitize(html).replace("\n", "").contains(html)).isTrue();
+            assertThat(HtmlSanitizer.escapePlainText(plain).contains(plain)).isTrue();
+        }
+    }
+
+    static Stream<Arguments> tooLarge() {
+        String formatting = "<b><i><u><s><big><code><em><font><small><strike><strong><tt>";
+        String attributes = IntStream.range(0, 400).mapToObj(i -> " a" + i).collect(Collectors.joining());
+        return Stream.of(Arguments.of("elements", "<b>x</b>".repeat(600_000)),
+                Arguments.of("comments", "<!>".repeat(600_000)),
+                Arguments.of("elements the parser adds", "<p>" + formatting + "x" + "<p>x".repeat(100_000)),
+                Arguments.of("attributes", ("<p" + attributes + ">").repeat(1_500)),
+                Arguments.of("characters", "&".repeat(5 * 1024 * 1024)));
     }
 
     @Nested
