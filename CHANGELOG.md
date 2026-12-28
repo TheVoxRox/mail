@@ -87,7 +87,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   backend ran out of memory and started again, and so it did each time the message was opened. Such a message now says that it is too
   large to show, and a picture shown too many times is left out of the rest of the message. The texts of
   a message share one limit; one that does not fit in it is left out, and HTML that does not gives way to the plain text sent with it. The published versions
-  have this fault (IMAP/SMTP audit 2.79, content rendering audit 2.47, B1-37) (#1255, #1256).
+  have this fault (IMAP/SMTP audit 2.80, content rendering audit 2.48, B1-37) (#1255, #1256, #1257).
 - The sentence that a message is too large to show no longer names 8 MB, which was not the reason each time (#1256).
 - A message with many small embedded pictures opens in about half the time over a slow connection, and at most 500 pictures
   are downloaded for one message (#1255).
@@ -226,6 +226,8 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The reserve of memory left by the limits of B1-37 is measured, and end tags count towards them (IMAP/SMTP audit 2.80, content
+  rendering audit 2.48). The separate pass over #1256 was started and not finished, so it is still to be made (#1257).
 - The independent pass over #1255 on `main`: IMAP/SMTP audit 2.78, content rendering audit 2.46. Nothing blocks. B1-37 (Medium) was
   fixed for a message of one text only. The rest of it and two of the three Low notes are fixed in the same pull request, and the tests the pass
   missed are added (#1256).

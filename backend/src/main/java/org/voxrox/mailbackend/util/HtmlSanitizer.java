@@ -360,15 +360,20 @@ public class HtmlSanitizer {
      * {@link Jsoup#parseBodyFragment(String)}, given up once the document is larger
      * than the count allows. The parser hands over each element as it finishes it,
      * so one that makes many out of little text is stopped on the way. What is not
-     * an element, a comment above all, takes markup of its own and is counted
-     * there.
+     * an element is bounded by the markup, counted before: a comment is one, and a
+     * text ends at any tag, so end tags that close nothing would make as many texts
+     * as there are of them. Two tags count as one element, as in HTML that closes
+     * what it opens.
      */
     private static Document parse(String html, ElementCount count) {
+        int openings = 0;
         int markup = 0;
         for (int i = html.indexOf('<'); i >= 0; i = html.indexOf('<', i + 1)) {
+            markup++;
             if (!html.startsWith("/", i + 1)) {
-                count.require(++markup);
+                openings++;
             }
+            count.require(Math.max(openings, markup / 2));
         }
         Document document = Document.createShell("");
         try (StreamParser parser = new StreamParser(Parser.htmlParser()).parseFragment(html, document.body(), "")) {
