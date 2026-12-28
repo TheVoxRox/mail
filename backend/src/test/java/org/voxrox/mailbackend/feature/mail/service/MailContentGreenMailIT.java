@@ -441,6 +441,24 @@ class MailContentGreenMailIT {
         }
     }
 
+    @Test
+    @DisplayName("A picture named with percent escapes, as RFC 2392 has it, is shown")
+    void escapedPictureNameIsFound() throws Exception {
+        MimeBodyPart html = new MimeBodyPart();
+        html.setContent("<p>text</p><img src=\"cid:p%40x\">", "text/html; charset=utf-8");
+        MimeBodyPart picture = new MimeBodyPart();
+        picture.setDataHandler(new DataHandler(new ByteArrayDataSource(new byte[300], "image/png")));
+        picture.setHeader("Content-ID", "<p@x>");
+        MimeMessage message = emptyMessage("escaped-picture");
+        message.setContent(new MimeMultipart("related", html, picture));
+        deliverAndSync(message);
+
+        MailContentService.ShownContent shown = mailContentService
+                .getOrFetchMessageContent(messageBySubject("escaped-picture").getId());
+        assertThat(shown.html()).contains("src=\"data:image/png;base64,");
+        assertThat(shown.bodyIncomplete()).isFalse();
+    }
+
     /** Stored without it, the body would pass for the whole one for good. */
     @Test
     @DisplayName("A body whose mark cannot be stored is not stored either")

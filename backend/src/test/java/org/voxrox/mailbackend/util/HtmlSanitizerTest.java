@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -500,6 +501,41 @@ class HtmlSanitizerTest {
             String html = "<img src=\"cid:Logo\"><img src='cid:pic@host'><img src=cid:banner>";
 
             assertThat(HtmlSanitizer.referencedCids(html)).containsExactlyInAnyOrder("logo", "pic@host", "banner");
+        }
+
+        /**
+         * RFC 2392 asks for the percent form of what a URL cannot hold, an attribute
+         * may hold character references, and neither found its picture, which was then
+         * neither shown nor told.
+         */
+        @Test
+        @DisplayName("A Content-ID written with escapes, character references or a space finds its picture")
+        void encodedReferences() {
+            for (String written : List.of("a%40x", "a%40X", "a&#64;x", "a&#x40;x", "a@x")) {
+                assertThat(shows(written, "a@x")).as(written).isTrue();
+            }
+            assertThat(shows("my%20logo@x", "my logo@x")).isTrue();
+            assertThat(shows("my logo@x", "my logo@x")).isTrue();
+            assertThat(shows("a+b@x", "a+b@x")).isTrue();
+            assertThat(shows("a+b%40x", "a+b@x")).as("a plus is not a space").isTrue();
+            assertThat(shows("%C3%A9@x", "\u00e9@x")).isTrue();
+        }
+
+        @Test
+        @DisplayName("A Content-ID that holds an escape itself is found as it is written, before its decoded form")
+        void referenceWrittenAsItIs() {
+            assertThat(shows("a%40x", "a%40x")).isTrue();
+            assertThat(shows("50%@x", "50%@x")).as("no escape at all").isTrue();
+            String both = HtmlSanitizer.sanitize("<img src='cid:a%40x'>", new MessageRoom(
+                    Map.of("a%40x", "data:image/png;base64,AAAA", "a@x", "data:image/png;base64,BBBB")));
+            assertThat(both).contains("AAAA").doesNotContain("BBBB");
+        }
+
+        /** Collected and put into the text, as one reading of a message does it. */
+        private static boolean shows(String written, String contentId) {
+            String html = "<img src=\"cid:" + written + "\">";
+            return HtmlSanitizer.referencedCids(html).contains(contentId) && HtmlSanitizer
+                    .sanitize(html, new MessageRoom(Map.of(contentId, "data:image/png;base64,AAAA"))).contains("AAAA");
         }
 
         @Test
