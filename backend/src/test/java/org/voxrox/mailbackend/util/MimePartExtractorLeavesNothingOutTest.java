@@ -68,6 +68,49 @@ class MimePartExtractorLeavesNothingOutTest {
     @DisplayName("The body holds every text shown in line")
     class Body {
 
+        private static String htmlOf(int elements) {
+            return "Content-Type: text/html\n\n" + "<b>x</b>\n".repeat(elements);
+        }
+
+        @Test
+        @DisplayName("HTML of too many elements gives way to the plain text, before it or after it")
+        void tooManyElementsBesideAPlainText() throws Exception {
+            String plain = "Content-Type: text/plain\n\nplain";
+
+            assertThat(textsOf(multipart("alternative", plain, htmlOf(310_000)))).containsExactly("plain");
+            assertThat(textsOf(multipart("alternative", htmlOf(310_000), plain))).containsExactly("plain");
+            assertThat(MimePartExtractor.extractBody(multipart("alternative", htmlOf(310_000))).oversize()).isTrue();
+        }
+
+        @Test
+        @DisplayName("The texts share the elements too: a later one that does not fit is left out, the next is kept")
+        void elementsAreShared() throws Exception {
+            MimeMessage message = multipart("mixed", htmlOf(200_000), htmlOf(200_000),
+                    "Content-Type: text/html\n\n<p>footer</p>");
+
+            List<String> texts = textsOf(message);
+
+            assertThat(texts).hasSize(2);
+            assertThat(texts.getLast()).isEqualTo("<p>footer</p>");
+        }
+
+        @Test
+        @DisplayName("What is parsed and left out is bounded as well")
+        void elementsTriedAreBounded() throws Exception {
+            MimeMessage message = multipart("mixed", "Content-Type: text/html\n\n<p>one</p>", htmlOf(310_000),
+                    htmlOf(310_000), "Content-Type: text/html\n\n<p>two</p>", "Content-Type: text/plain\n\nplain");
+
+            assertThat(textsOf(message)).containsExactly("<p>one</p>", "plain");
+        }
+
+        @Test
+        @DisplayName("HTML the parser fails on is left to the sanitizer, which blocks it, and is no error here")
+        void htmlTheParserFailsOn() throws Exception {
+            String html = "<blockquote><p/><big>".repeat(1_000);
+
+            assertThat(textsOf(multipart("mixed", "Content-Type: text/html\n\n" + html))).containsExactly(html);
+        }
+
         @Test
         @DisplayName("Apple Mail: text, picture, text")
         void textAroundPicture() throws Exception {

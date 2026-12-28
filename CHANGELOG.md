@@ -82,11 +82,13 @@ Entries before 2026-09-17 predate that split and are left as written.
 - A damaged picture or damaged HTML no longer keeps a message from opening. The message opens without the picture, or
   with its plain text when it has one. A damaged file in the old uuencode format no longer leaves a partial copy behind
   at each attempt to download it (content rendering audit 2.41) (#1247).
-- Opening a small message made to do harm no longer stops the backend in most cases. Some HTML of a few hundred kilobytes takes hundreds of
+- Opening a small message made to do harm can no longer stop the backend. Some HTML of a few hundred kilobytes takes hundreds of
   megabytes of memory once it is read, and a picture the message shows very many times was copied for each of them. The
   backend ran out of memory and started again, and so it did each time the message was opened. Such a message now says that it is too
-  large to show, and a picture shown too many times is left out of the rest of the message. A message put together from several texts can still do it. The published versions
-  have this fault (IMAP/SMTP audit 2.77 and 2.78, content rendering audit 2.45, B1-37) (#1255).
+  large to show, and a picture shown too many times is left out of the rest of the message. The texts of
+  a message share one limit; one that does not fit in it is left out, and HTML that does not gives way to the plain text sent with it. The published versions
+  have this fault (IMAP/SMTP audit 2.79, content rendering audit 2.47, B1-37) (#1255, #1256).
+- The sentence that a message is too large to show no longer names 8 MB, which was not the reason each time (#1256).
 - A message with many small embedded pictures opens in about half the time over a slow connection, and at most 500 pictures
   are downloaded for one message (#1255).
 - A message or an attached file is no longer cut short without a word when the mail server refuses to give a piece of
@@ -224,8 +226,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
-- The independent pass over #1255 on `main`: IMAP/SMTP audit 2.78, content rendering audit 2.46. Nothing blocks. B1-37 (Medium) is
-  fixed for a message of one text and reopened for one of several, and three Low notes are recorded.
+- The independent pass over #1255 on `main`: IMAP/SMTP audit 2.78, content rendering audit 2.46. Nothing blocks. B1-37 (Medium) was
+  fixed for a message of one text only. The rest of it and two of the three Low notes are fixed in the same pull request, and the tests the pass
+  missed are added (#1256).
 - The independent pass over #1248 on `main`: IMAP/SMTP audit 2.76, content rendering audit 2.44. Nothing blocks. Its findings,
   older than #1248, are fixed in the same pull request: B1-37 (Medium, in every published release), wider than the pass
   found it, and one Low. The tests it missed are added (#1255).

@@ -47,5 +47,30 @@
     "",
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
-  ]
+  ],
+  "docs/IMAP_SMTP_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "82098e397b063bb3dd85e520e1874e0ac176fca5",
+      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "68e1582ecbac62add078bd6368faa1cfd1b53410"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-28",
+        "note": "B1-37 fixed for a message of several texts: the elements and characters are bounded for all of them together, MimePartExtractor counts the elements while it chooses the texts, and MailContentService stores the body inside what the crash guard marks. No IMAP command is added and no timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.79)."
+      }
+    ]
+  },
+  "docs/CONTENT_RENDERING_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java": "e69693f366757a2c75b8335bbda237b8eeb2787c",
+      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "68e1582ecbac62add078bd6368faa1cfd1b53410",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "a83aedf5ba0c1e8b6c711f5aa2e2022a3a000af0"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-28",
+        "note": "The texts of a message share the limits of the sanitizer, HTML of too many elements gives way to its plain text, and a plain text has 100,000 links at most. The safelist and the three parses are the same, and 100,000 generated documents give the same HTML as before. Every changed line was read, by the session that wrote it. Verdict unchanged (2.47)."
+      }
+    ]
+  }
 }

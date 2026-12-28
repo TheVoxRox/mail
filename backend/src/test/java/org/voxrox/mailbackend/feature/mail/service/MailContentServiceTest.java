@@ -188,6 +188,21 @@ class MailContentServiceTest {
                         any());
                 order.verify(accountRepository).clearSyncStarted(ACCOUNT_ID);
             }
+
+            @Test
+            @DisplayName("Storing the body is part of it: a body can end the process there too")
+            void storingIsBracketedForTheCrashGuard() {
+                when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(createMessageEntity(null)));
+                when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq(FOLDER_NAME), any()))
+                        .thenReturn(new MailContentService.FetchedBody(FETCHED_CONTENT, false, MessageProtection.NONE));
+
+                service.getOrFetchMessageContent(MESSAGE_ID);
+
+                InOrder order = inOrder(accountRepository, contentPersister);
+                order.verify(accountRepository).markSyncStarted(eq(ACCOUNT_ID), any());
+                order.verify(contentPersister).updateLocalCache(MESSAGE_ID, FETCHED_CONTENT);
+                order.verify(accountRepository).clearSyncStarted(ACCOUNT_ID);
+            }
         }
 
         @Nested

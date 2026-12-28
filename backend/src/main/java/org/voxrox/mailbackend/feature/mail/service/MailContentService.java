@@ -2,6 +2,7 @@ package org.voxrox.mailbackend.feature.mail.service;
 
 import jakarta.mail.Message;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSource;
@@ -88,13 +89,14 @@ public class MailContentService {
      * failure, or an unexpected internal error. The caller (typically a controller)
      * lets it bubble up to GlobalExceptionHandler which returns ProblemDetail.</li>
      * </ul>
-     * A body over the extractor's byte cap (audit B1-1) is not an error: the method
-     * returns a localized placeholder and persists {@code bodyOversize} so later
-     * opens skip IMAP entirely. Neither is a message encrypted in S/MIME or
-     * OpenPGP, whose content the app cannot show
-     * ({@link MessageProtection#hidesContent()}): the method returns a localized
-     * sentence saying so, without IMAP once the message's protection is stored.
-     * Either sentence comes back with {@link ShownContent#bodyWithheld()} set.
+     * A body over the extractor's byte cap (audit B1-1) or the limits of what a
+     * message may grow to (B1-37) is not an error: the method returns a localized
+     * placeholder and persists {@code bodyOversize} so later opens skip IMAP
+     * entirely. Neither is a message encrypted in S/MIME or OpenPGP, whose content
+     * the app cannot show ({@link MessageProtection#hidesContent()}): the method
+     * returns a localized sentence saying so, without IMAP once the message's
+     * protection is stored. Either sentence comes back with
+     * {@link ShownContent#bodyWithheld()} set.
      */
     public ShownContent getOrFetchMessageContent(Long messageInternalId) {
         return getOrFetch(messageInternalId, true);
@@ -159,50 +161,68 @@ public class MailContentService {
          * The network operation runs outside the main transaction. MessagingException
          * is translated by ImapFolderExecutor; IOException is wrapped here because
          * ImapFolderAction does not declare it. The crash guard counts a process that
-         * ends in it as one that ended during the account's sync.
+         * ends in it, or in storing what it brought, as one that ended during the
+         * account's sync: a body that ends the process while it is stored is not
+         * stored, and opening it does the same again.
          */
-        FetchedBody fetched = crashGuard.whileFetching(accountId,
-                () -> folderReader.read(messageEntity, (_, uidFolder) -> {
-                    Message message = uidFolder.getMessageByUID(messageEntity.getUid());
-                    if (message == null) {
-                        return null; // signal to outer code: the message is no longer on the server
-                    }
-                    try {
-                        MessageProtection protection = MimePartExtractor.protectionOf(message);
-                        if (protection.hidesContent()) {
-                            return new FetchedBody("", false, protection);
-                        }
-                        MimePartExtractor.ExtractedBody body = MimePartExtractor.extractBody(message);
-                        if (body.oversize()) {
-                            return FetchedBody.OVERSIZE;
-                        }
-                        // Only walk the MIME tree for pictures when a text actually
-                        // references a cid: image — the common case (no embedded images)
-                        // stays a single extraction pass, and only referenced parts are
-                        // ever read.
-                        Set<String> referencedCids = new HashSet<>();
-                        for (MimePartExtractor.BodyText text : body.texts()) {
-                            if (text.isHtml()) {
-                                referencedCids.addAll(HtmlSanitizer.referencedCids(text.text()));
-                            }
-                        }
-                        Map<String, String> inlineImages = referencedCids.isEmpty()
-                                ? Map.of()
-                                : MimePartExtractor.collectInlineImages(message, referencedCids);
-                        return new FetchedBody(renderTexts(body.texts(), new HtmlSanitizer.InlineImages(inlineImages)),
-                                false, protection);
-                    } catch (HtmlSanitizer.BodyTooLargeException e) {
-                        log.warn("{} {} (uid={})", LogCategory.SYNC, e.getMessage(), messageEntity.getUid());
-                        return FetchedBody.OVERSIZE;
-                    } catch (IOException | RuntimeException e) {
-                        // RuntimeException too: a malformed MIME structure can throw an
-                        // unchecked JavaMail error. Wrap it so the caller gets a typed
-                        // mail error instead of a 500.
-                        throw new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR,
-                                "Error while extracting message text", e);
-                    }
-                }));
+        return crashGuard.whileFetching(accountId, () -> {
+            FetchedBody fetched = readBody(messageEntity);
+            log.debug("{} Fetched and sanitized in {} ms", LogCategory.SYNC, System.currentTimeMillis() - startTime);
+            return keep(messageEntity, stored, fetched, withPlaceholders);
+        });
+    }
 
+    /**
+     * Reads the body from the server and sanitizes it, or returns {@code null} when
+     * the message is no longer there.
+     */
+    private @Nullable FetchedBody readBody(MessageEntity messageEntity) {
+        return folderReader.read(messageEntity, (_, uidFolder) -> {
+            Message message = uidFolder.getMessageByUID(messageEntity.getUid());
+            if (message == null) {
+                return null; // signal to outer code: the message is no longer on the server
+            }
+            try {
+                MessageProtection protection = MimePartExtractor.protectionOf(message);
+                if (protection.hidesContent()) {
+                    return new FetchedBody("", false, protection);
+                }
+                MimePartExtractor.ExtractedBody body = MimePartExtractor.extractBody(message);
+                if (body.oversize()) {
+                    return FetchedBody.OVERSIZE;
+                }
+                // Only walk the MIME tree for pictures when a text actually
+                // references a cid: image — the common case (no embedded images)
+                // stays a single extraction pass, and only referenced parts are
+                // ever read.
+                Set<String> referencedCids = new HashSet<>();
+                for (MimePartExtractor.BodyText text : body.texts()) {
+                    if (text.isHtml()) {
+                        referencedCids.addAll(HtmlSanitizer.referencedCids(text.text()));
+                    }
+                }
+                Map<String, String> inlineImages = referencedCids.isEmpty()
+                        ? Map.of()
+                        : MimePartExtractor.collectInlineImages(message, referencedCids);
+                return new FetchedBody(renderTexts(body.texts(), new HtmlSanitizer.MessageRoom(inlineImages)), false,
+                        protection);
+            } catch (HtmlSanitizer.BodyTooLargeException e) {
+                log.warn("{} {} (uid={})", LogCategory.SYNC, e.getMessage(), messageEntity.getUid());
+                return FetchedBody.OVERSIZE;
+            } catch (IOException | RuntimeException e) {
+                // RuntimeException too: a malformed MIME structure can throw an
+                // unchecked JavaMail error. Wrap it so the caller gets a typed
+                // mail error instead of a 500.
+                throw new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR, "Error while extracting message text",
+                        e);
+            }
+        });
+    }
+
+    /** Stores what the reading brought, and says what to show. */
+    private ShownContent keep(MessageEntity messageEntity, MessageProtection stored, @Nullable FetchedBody fetched,
+            boolean withPlaceholders) {
+        Long messageInternalId = messageEntity.getId();
         if (fetched == null) {
             log.warn("{} Message uid={} no longer exists on the server.", LogCategory.SYNC, messageEntity.getUid());
             throw new ResourceNotFoundException(
@@ -231,8 +251,6 @@ public class MailContentService {
             return ShownContent.withheld(withPlaceholders ? protectedPlaceholder(fetched.protection()) : "");
         }
 
-        log.debug("{} Fetched and sanitized in {} ms", LogCategory.SYNC, System.currentTimeMillis() - startTime);
-
         return ShownContent.body(contentPersister.updateLocalCache(messageInternalId, fetched.html()));
     }
 
@@ -244,19 +262,15 @@ public class MailContentService {
      * bogus tags (F3).
      *
      * @throws HtmlSanitizer.BodyTooLargeException
-     *             when one text, or all of them together, would take more memory
-     *             than a message may
+     *             when all of them together would take more memory than a message
+     *             may
      */
-    private static String renderTexts(List<MimePartExtractor.BodyText> texts, HtmlSanitizer.InlineImages inlineImages) {
+    private static String renderTexts(List<MimePartExtractor.BodyText> texts, HtmlSanitizer.MessageRoom room) {
         List<String> rendered = new ArrayList<>();
-        long chars = 0;
         for (MimePartExtractor.BodyText text : texts) {
-            String html = text.isHtml()
-                    ? HtmlSanitizer.sanitize(text.text(), inlineImages)
-                    : HtmlSanitizer.escapePlainText(text.text());
-            chars += html.length();
-            HtmlSanitizer.requireFits(chars);
-            rendered.add(html);
+            rendered.add(text.isHtml()
+                    ? HtmlSanitizer.sanitize(text.text(), room)
+                    : HtmlSanitizer.escapePlainText(text.text(), room));
         }
         // One text, as most messages have, is not copied again.
         return rendered.size() == 1 ? rendered.getFirst() : String.join("<br>", rendered);

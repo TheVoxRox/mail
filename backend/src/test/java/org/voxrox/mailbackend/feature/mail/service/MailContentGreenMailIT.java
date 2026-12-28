@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Properties;
+import java.util.stream.IntStream;
 
 import jakarta.activation.DataHandler;
 import jakarta.mail.Flags;
@@ -313,6 +314,29 @@ class MailContentGreenMailIT {
     }
 
     @Test
+    @DisplayName("Several texts share what a message may grow to: what fits is stored and quoted, the rest is left out")
+    void textsThatGrowTooMuchTogether() throws Exception {
+        MimeMultipart texts = new MimeMultipart();
+        for (int i = 0; i < 4; i++) {
+            MimeBodyPart text = new MimeBodyPart();
+            text.setContent("text " + i + "<p><b><i><u><s><big><code><em><font><small><strike><strong><tt>x"
+                    + "<p>x\n".repeat(10_000), "text/html; charset=utf-8");
+            texts.addBodyPart(text);
+        }
+        MimeMessage message = emptyMessage("grows-together");
+        message.setContent(texts);
+        deliverAndSync(message);
+        MessageEntity entity = messageBySubject("grows-together");
+
+        MailContentService.ShownContent shown = mailContentService.getOrFetchMessageContent(entity.getId());
+
+        assertThat(shown.bodyWithheld()).isFalse();
+        assertThat(IntStream.range(0, 4).filter(i -> shown.html().contains("text " + i))).containsExactly(0, 1);
+        assertThat(messageRepository.findById(entity.getId()).orElseThrow().getContent().equals(shown.html())).isTrue();
+        assertThat(HtmlPlainText.of(shown.html())).startsWith("text 0").contains("text 1");
+    }
+
+    @Test
     @DisplayName("B1-37: a small body that would take too much memory opens as the placeholder, and so do texts that do so together")
     void bodyThatGrowsTooMuchServesPlaceholder() throws Exception {
         MimeBodyPart html = new MimeBodyPart();
@@ -321,7 +345,8 @@ class MailContentGreenMailIT {
         MimeMultipart texts = new MimeMultipart();
         for (int i = 0; i < 2; i++) {
             MimeBodyPart text = new MimeBodyPart();
-            text.setText(("&".repeat(900) + "\n").repeat(2_500), "utf-8");
+            text.setContent(("&".repeat(900) + "\n").repeat(2_500),
+                    i == 0 ? "text/plain; charset=utf-8" : "text/html; charset=utf-8");
             texts.addBodyPart(text);
         }
 
