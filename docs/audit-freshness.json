@@ -47,30 +47,5 @@
     "",
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
-  ],
-  "docs/IMAP_SMTP_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "0fc64997c7ed1b00c773224bb625d970c3af2248",
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "6a7d611d63feb9dbb064e0d7bc4906cad14dc405"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-28",
-        "note": "B1-37 fixed: MailContentService withholds a body the sanitizer finds too large, one text or all of them together, as it does one over the byte cap. MimePartExtractor takes the Content-ID of an embedded picture from the structure, stops once every named one is found and fetches 500 at most. No IMAP command is added and no timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.77)."
-      }
-    ]
-  },
-  "docs/CONTENT_RENDERING_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java": "fd89b67002586d65062fd8c55215b56a28f5f6f9",
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "6a7d611d63feb9dbb064e0d7bc4906cad14dc405",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "5908cb97fb92145f3276ee65929380824926c8d8"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-28",
-        "note": "The sanitizer bounds the elements, the characters and the pictures of one body and refuses one past them. The safelist and the three parses are the same, and 300,000 generated texts give the same HTML as before. MimePartExtractor finds the embedded pictures without a fetch of their headers. Every changed line was read, by the session that wrote it. Verdict unchanged (2.45)."
-      }
-    ]
-  }
+  ]
 }
