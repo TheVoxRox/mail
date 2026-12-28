@@ -181,6 +181,13 @@ const routes: ReadonlyArray<{
 		ready: (page, locale) => bodyFrame(page, locale).contentFrame().locator('body')
 	},
 	{
+		// With no link in the body, the focus indicator is the frame's own. On the
+		// message above the link's ring passes for it.
+		path: `/mail/${mailFixture.accountId}/${mailFixture.folderName}/msg-03`,
+		name: 'Detail zprávy bez odkazu',
+		ready: (page, locale) => bodyFrame(page, locale).contentFrame().locator('body')
+	},
+	{
 		// A message a part of which is missing says so above its body.
 		path: '/mail/1/INBOX/incomplete-message',
 		name: 'Detail neúplné zprávy',
