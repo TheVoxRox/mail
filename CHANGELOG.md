@@ -94,6 +94,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   this version does not say it (content rendering audit 2.53, IMAP/SMTP audit 2.84) (#1258, #1260).
 - A reply and a forward of a message a part of which is missing say so above the quoted text, where you can edit it. The person who got them would have
   taken the quote for the whole message (content rendering audit 2.53) (#1260).
+- A picture inside the text of a draft is no longer lost when you edit and save the draft. One that came without a file name was shown and was not among
+  the files, so the saved draft had none, on the server too, and nothing said so. It is now an attachment named `image001.png` or the like, and a
+  forwarded message takes it along the same way (content rendering audit 2.55) (#1261).
+- A picture whose link in the text is written in an encoded form, as `cid:a%40x`, is shown. The message opened without it and did not say so.
+  A message you opened before this version stays without it (content rendering audit 2.55) (#1261).
 - Some very large messages were withheld whole though they had a plain text, or another part that could be shown. That is
   shown now (IMAP/SMTP audit 2.82) (#1258).
 - The sentence that a message is too large to show no longer names 8 MB, which was not the reason each time (#1256).
@@ -241,7 +246,7 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 - The pass over #1260 on `main`, for correctness alone: content rendering audit 2.54, IMAP/SMTP audit 2.85, API surface audit 1.73, updater audit 1.48.
   Nothing blocks; three functional notes, Low or less, are recorded, and the claims found wrong are corrected, one of them in the threat model. It did not look for further messages
-  that exhaust the memory, and nothing was run in the installed app or heard.
+  that exhaust the memory, and nothing was run in the installed app or heard. Two of the notes are fixed in the same pull request, and the test the pass missed is added (#1261).
 - The pass over #1258 and #1259 on `main`, for correctness alone: IMAP/SMTP audit 2.83, content rendering audit 2.52, API surface audit 1.71,
   updater audit 1.46. Nothing blocks, and the migration V9 can stay as it is. Four Low notes are recorded and six claims corrected. It did not look for
   further messages that exhaust the memory. The four notes are fixed in the same pull request, with tests for five states the pass found untested (#1260).

@@ -646,6 +646,8 @@ class MimePartExtractorLeavesNothingOutTest {
             assertThat(losesPicture(html, attached)).as("among the files as an attachment").isFalse();
             assertThat(losesPicture(html, nested)).as("in a message among the files").isFalse();
             assertThat(losesPicture(html, damaged.replace("<a@x>", "<b@x>"))).as("not named by the text").isFalse();
+            assertThat(losesPicture(html, good.replace("image/png", "image/svg+xml"))).as("of a type never embedded")
+                    .isFalse();
             assertThat(losesPicture(html)).as("never sent").isFalse();
         }
 

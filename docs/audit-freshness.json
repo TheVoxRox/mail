@@ -67,5 +67,16 @@
         "note": "Two of the Low notes of the pass over #1258 fixed: a picture left out and not listed marks the body, and the quote of a reply and a forward says that a part is missing. No IMAP command is added, nothing more is fetched and no timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.84)."
       }
     ]
+  },
+  "docs/CONTENT_RENDERING_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java": "9ede32882d78be1ffed91cd43de05151e53b66ab"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-28",
+        "note": "A cid: reference written with percent escapes, character references or a space finds its picture. What the sanitizer lets through does not change: the same data: URIs, made by the app from the parts of the message, within the same limits. Every changed line was read, by the session that wrote it. Verdict unchanged (2.55)."
+      }
+    ]
   }
 }

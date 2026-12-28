@@ -3,10 +3,14 @@ package org.voxrox.mailbackend.util;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -28,9 +32,11 @@ public class HtmlSanitizer {
             .compile("^data:image/(?:gif|png|jpe?g|webp|bmp);base64,[a-z0-9+/=\\s]+$", Pattern.CASE_INSENSITIVE);
 
     /**
-     * Matches {@code cid:} references in the raw body, capturing the Content-ID.
+     * Matches {@code cid:} references in the raw body, capturing the Content-ID: up
+     * to the next quote where one opens it, since the name may hold a space there.
      */
-    private static final Pattern CID_REFERENCE = Pattern.compile("cid:([^\\s\"'<>()]+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CID_REFERENCE = Pattern.compile("(?<=[\"'])\\s*+cid:([^\"'<>]+)|cid:([^\\s\"'<>()]+)",
+            Pattern.CASE_INSENSITIVE);
 
     /**
      * Inert attribute that carries a remote {@code https} image URL through the
@@ -133,8 +139,12 @@ public class HtmlSanitizer {
             this.dataUris = Map.copyOf(dataUris);
         }
 
-        private @Nullable String take(String cid) {
-            String dataUri = dataUris.get(cid);
+        /**
+         * @param cids
+         *            the forms of one Content-ID, of which the first found is taken
+         */
+        private @Nullable String take(List<String> cids) {
+            String dataUri = cids.stream().map(dataUris::get).filter(Objects::nonNull).findFirst().orElse(null);
             if (dataUri == null || dataUri.length() > pictureCharsLeft) {
                 return null;
             }
@@ -230,7 +240,7 @@ public class HtmlSanitizer {
             for (Element image : doc.select("img")) {
                 String src = image.attr("src").trim();
                 if (src.regionMatches(true, 0, "cid:", 0, 4)) {
-                    String dataUri = room.take(normalizeCid(src.substring(4)));
+                    String dataUri = room.take(cidForms(src.substring(4)));
                     if (dataUri != null) {
                         image.attr("src", dataUri);
                         pictureChars += dataUri.length();
@@ -531,6 +541,26 @@ public class HtmlSanitizer {
     }
 
     /**
+     * The keys a {@code cid:} reference may be collected under: the Content-ID as
+     * it is written, and, where that holds percent escapes, without them. RFC 2392
+     * asks for the escapes ({@code a%40x} for {@code <a@x>}), and most programs
+     * write none, so an escape may also be a part of the name.
+     */
+    private static List<String> cidForms(String raw) {
+        String written = normalizeCid(raw);
+        if (written.indexOf('%') < 0) {
+            return List.of(written);
+        }
+        try {
+            // In a URL of this kind a plus is a plus, not a space.
+            String decoded = normalizeCid(URLDecoder.decode(written.replace("+", "%2B"), StandardCharsets.UTF_8));
+            return decoded.equals(written) ? List.of(written) : List.of(written, decoded);
+        } catch (IllegalArgumentException e) {
+            return List.of(written);
+        }
+    }
+
+    /**
      * Normalizes a {@code cid:} reference body to match a collected Content-ID key.
      */
     private static String normalizeCid(String raw) {
@@ -546,7 +576,8 @@ public class HtmlSanitizer {
      * {@code cid:}. Callers pass this to
      * {@link MimePartExtractor#collectInlineImages} so only referenced parts are
      * read and inlined — unreferenced inline images never consume the byte budget
-     * or an IMAP fetch.
+     * or an IMAP fetch. This reads the markup itself, where an attribute may hold
+     * character references.
      */
     public static Set<String> referencedCids(String rawHtml) {
         if (rawHtml == null || rawHtml.isBlank()) {
@@ -555,7 +586,8 @@ public class HtmlSanitizer {
         Set<String> cids = new HashSet<>();
         Matcher matcher = CID_REFERENCE.matcher(rawHtml);
         while (matcher.find()) {
-            cids.add(normalizeCid(matcher.group(1)));
+            String cid = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
+            cids.addAll(cidForms(Parser.unescapeEntities(cid, true)));
         }
         return cids;
     }

@@ -258,6 +258,42 @@ test.describe('Compose', () => {
 		expect(new URL(draftPosts[0]).searchParams.get('replaces')).toBe('draft-42');
 	});
 
+	/*
+	 * A picture sent without a file name is in the text and not among the files.
+	 * The composer holds plain text, so the first save replaced the draft on the
+	 * server with one that had no picture, and said nothing.
+	 */
+	test('koncept s obrázkem bez názvu ho po úpravě uloží jako přílohu', async ({ page }) => {
+		const PICTURE = 'R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+		await page.addInitScript((data) => {
+			const origFetch = window.fetch;
+			window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+				const url = input instanceof Request ? input.url : String(input);
+				const response = await origFetch(input, init);
+				if (!/\/content(\?|$)/.test(url)) return response;
+				const content = `<p>Text.</p><img src="data:image/gif;base64,${data}">`;
+				return Response.json({ ...(await response.json()), content });
+			};
+		}, PICTURE);
+		const saved = page.waitForRequest(
+			(request) =>
+				request.method() === 'POST' && request.url().includes('/api/v1/accounts/1/drafts')
+		);
+
+		await openApp(page, '/compose?draft=draft-42');
+		await expect(page.locator('#compose-body')).toHaveValue('Text.');
+		await expect(
+			page.getByRole('grid', { name: 'Přílohy' }).getByText('image001.gif')
+		).toBeVisible();
+		await page.locator('#compose-body').fill('Upravený text.');
+		await page.getByRole('button', { name: 'Uložit koncept' }).click();
+
+		expect((await saved).postDataJSON()).toMatchObject({
+			body: 'Upravený text.',
+			attachments: [{ fileName: 'image001.gif', contentType: 'image/gif', base64Data: PICTURE }]
+		});
+	});
+
 	/**
 	 * Opens draft-42, saves an edit and goes back to it, as a user does who opens
 	 * the revision again from a Drafts list that shows the newer save's row only
