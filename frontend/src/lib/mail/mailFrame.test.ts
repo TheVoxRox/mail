@@ -523,6 +523,35 @@ describe('frame focus reporting', () => {
 		expect(isMailFrameFocusMessage(postMessage.mock.calls[0][0])).toBe(true);
 	});
 
+	it.each([true, false])('reports a loaded document without the focus once, focused %s', (has) => {
+		vi.useFakeTimers();
+		try {
+			const handlers = new Map<string, Array<() => void>>();
+			const postMessage = vi.fn();
+			new Function('window', 'document', MAIL_FRAME_SCRIPT)(
+				{
+					addEventListener: (type: string, handler: () => void) =>
+						handlers.set(type, [...(handlers.get(type) ?? []), handler]),
+					parent: { postMessage }
+				},
+				{ body: null, hasFocus: () => has }
+			);
+			// Before the document has loaded, the focus may still be on its way.
+			vi.advanceTimersByTime(1000);
+			expect(postMessage).not.toHaveBeenCalled();
+
+			for (const loaded of handlers.get('DOMContentLoaded') ?? []) loaded();
+			vi.advanceTimersByTime(200);
+			expect(postMessage).not.toHaveBeenCalled();
+			vi.advanceTimersByTime(1000);
+			expect(postMessage.mock.calls).toEqual(
+				has ? [] : [[{ __voxroxMailFrameFocus: true, lost: true }, '*']]
+			);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it.each([
 		['nothing', null],
 		['no marker', {}],
@@ -624,7 +653,8 @@ describe('frame height reporting', () => {
 		const posted: Array<{ heights: number[]; loaded: boolean }> = [];
 		const waits: number[] = [];
 		const timers: Array<() => void> = [];
-		const handlers = new Map<string, () => void>();
+		const handlers = new Map<string, Array<() => void>>();
+		const fire = (type: string) => handlers.get(type)?.forEach((handler) => handler());
 		let width = '';
 		let y = scrollY;
 		const style = {
@@ -655,7 +685,8 @@ describe('frame height reporting', () => {
 				return y;
 			},
 			scrollTo: vi.fn(),
-			addEventListener: (type: string, handler: () => void) => handlers.set(type, handler),
+			addEventListener: (type: string, handler: () => void) =>
+				handlers.set(type, [...(handlers.get(type) ?? []), handler]),
 			parent: {
 				postMessage: (data: unknown) => {
 					if (isMailFrameHeightMessage(data)) {
@@ -668,11 +699,13 @@ describe('frame height reporting', () => {
 			window,
 			document,
 			(run: (...args: number[]) => void, wait: number, ...args: number[]) => {
+				// The one look at the focus after the load, which has its own test.
+				if (String(run).includes('hasFocus')) return;
 				waits.push(wait);
 				timers.push(() => run(...args));
 			}
 		);
-		handlers.get('DOMContentLoaded')?.();
+		fire('DOMContentLoaded');
 		/** Runs the oldest waiting timer; false when there is none. */
 		const tick = () => {
 			const run = timers.shift();
@@ -681,7 +714,7 @@ describe('frame height reporting', () => {
 		};
 		const load = () => {
 			document.readyState = 'complete';
-			handlers.get('load')?.();
+			fire('load');
 		};
 		return { posted, waits, tick, load, style, scrollTo: window.scrollTo };
 	}

@@ -152,6 +152,53 @@ test.describe('Prstenec kolem těla zprávy ukazuje fokus', () => {
 		await expectRing(frame);
 	});
 
+	/*
+	 * Edge at times loses the focus given to the frame while its document was
+	 * loading: the element stays active and the keys go nowhere. The document says
+	 * so once it has loaded. The engine of this suite does not lose it, so the
+	 * report is sent here by hand; what it brings about is the same.
+	 */
+	test('tělo, které po načtení fokus nemá, ho dostane znovu, a jen když ho má mít', async ({
+		page
+	}) => {
+		await openApp(page, '/mail/1/INBOX/msg-02');
+		const frame = bodyFrame(page);
+		await waitForFocus(frame);
+		await frame.evaluate((el) => {
+			for (const type of ['blur', 'focus'])
+				el.addEventListener(type, () => {
+					el.dataset.moves = `${el.dataset.moves ?? ''}${type} `;
+				});
+		});
+		const reportLost = () =>
+			frame
+				.contentFrame()
+				.locator('html')
+				.evaluate(() =>
+					window.parent.postMessage({ __voxroxMailFrameFocus: true, lost: true }, '*')
+				);
+
+		await reportLost();
+		await expect(frame).toHaveAttribute('data-moves', 'blur focus ');
+		await expect(frame).toBeFocused();
+		await expectRing(frame);
+
+		const elsewhere = page.getByRole('button', { name: 'Načíst obrázky', exact: true });
+		await elsewhere.focus();
+		await expect(frame).toHaveAttribute('data-moves', 'blur focus blur ');
+		await reportLost();
+		// The answer to a message sent after it: by then the report was handled.
+		await page.evaluate(
+			() =>
+				new Promise<void>((resolve) => {
+					window.addEventListener('message', () => resolve(), { once: true });
+					window.postMessage('after', '*');
+				})
+		);
+		await expect(elsewhere).toBeFocused();
+		await expect(frame).toHaveAttribute('data-moves', 'blur focus blur ');
+	});
+
 	test('na papír se nedostane', async ({ page }) => {
 		await openApp(page, '/mail/1/INBOX/msg-02');
 		const frame = bodyFrame(page);

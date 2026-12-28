@@ -34,7 +34,7 @@ export interface WithheldDraft {
 	withheld: true;
 	/**
 	 * The server's sentence saying why, as plain text in the app's language.
-	 * Null when only a part of the text is missing: the server then sends the rest
+	 * Null when only a part of the draft is missing: the server then sends the rest
 	 * of it, and the composer has its own sentence.
 	 */
 	reason: string | null;

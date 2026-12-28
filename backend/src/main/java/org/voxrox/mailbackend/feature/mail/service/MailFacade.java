@@ -107,16 +107,16 @@ public class MailFacade {
     public MailRequest prepareReply(String stableId, boolean replyAll) {
         MessageEntity original = messageService.getByStableId(stableId).orElseThrow(
                 () -> new ResourceNotFoundException("Message not found: " + stableId, "error.message.notFound"));
-        String content = fetchContentSafe(original);
-        return mailDraftService.createReplyDraft(original, replyToRepository.addressesOf(original.getId()), content,
-                replyAll);
+        MailContentService.ShownContent content = fetchContentSafe(original);
+        return mailDraftService.createReplyDraft(original, replyToRepository.addressesOf(original.getId()),
+                content.html(), content.bodyIncomplete(), replyAll);
     }
 
     public MailRequest prepareForward(String stableId) {
         MessageEntity original = messageService.getByStableId(stableId).orElseThrow(
                 () -> new ResourceNotFoundException("Message not found: " + stableId, "error.message.notFound"));
-        String content = fetchContentSafe(original);
-        return mailDraftService.createForwardDraft(original, content);
+        MailContentService.ShownContent content = fetchContentSafe(original);
+        return mailDraftService.createForwardDraft(original, content.html(), content.bodyIncomplete());
     }
 
     /**
@@ -525,13 +525,14 @@ public class MailFacade {
      * The failure is logged loudly with a full stack trace — this is not a "silent
      * fallback".
      */
-    private String fetchContentSafe(MessageEntity entity) {
+    private MailContentService.ShownContent fetchContentSafe(MessageEntity entity) {
         try {
             return mailContentService.getOrFetchQuotableContent(entity.getId());
         } catch (MailOperationException | ResourceNotFoundException e) {
             log.warn("{} Unable to load content for draft (message {}, {}): {}", LogCategory.SYNC, entity.getStableId(),
                     e.getCode(), e.getMessage(), e);
-            return Objects.requireNonNullElse(entity.getContent(), "");
+            return new MailContentService.ShownContent(Objects.requireNonNullElse(entity.getContent(), ""), false,
+                    false);
         }
     }
 }

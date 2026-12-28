@@ -104,7 +104,7 @@ class RefusedFetchIT {
     void ofAPicture(String start) throws Exception {
         Message message = message("related", "\"image\" \"png\" NIL \"<pic@x>\" NIL \"base64\"", start);
         // Its headers are not asked for: the server would give none here.
-        assertThat(MimePartExtractor.collectInlineImages(message, Set.of("pic@x"))).hasSize(1);
+        assertThat(MimePartExtractor.collectInlineImages(message, Set.of("pic@x")).images()).hasSize(1);
 
         SERVER.refuseFetchOf("[2]<" + BLOCK + ".");
 

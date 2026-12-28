@@ -150,9 +150,25 @@ public final class MimePartExtractor {
         }
     }
 
+    /**
+     * The embedded images of a body, by Content-ID, as {@code data:} URIs.
+     * {@code lost} says that one the body names was too large, damaged or past what
+     * is read for one message, and is not among the files either, so that nothing
+     * in the app shows it was there.
+     */
+    public record InlineImages(Map<String, String> images, boolean lost) {
+        public static final InlineImages NONE = new InlineImages(Map.of(), false);
+
+        public InlineImages {
+            images = Map.copyOf(images);
+        }
+    }
+
     /** One reading of the embedded images, shared by every level of the walk. */
     private static final class InlineImageReading {
         private final Map<String, String> images = new HashMap<>();
+        /** The Content-IDs of images left out that no list of files names. */
+        private final Set<String> lost = new HashSet<>();
         /** The Content-IDs the body names and no image is kept for yet. */
         private final Set<String> wanted;
         private final ReadBudget kept = new ReadBudget(MAX_TOTAL_INLINE_BYTES);
@@ -163,8 +179,8 @@ public final class MimePartExtractor {
             this.wanted = new HashSet<>(wanted);
         }
 
-        private boolean isDone() {
-            return wanted.isEmpty() || kept.left == 0 || read.left == 0 || imagesLeft == 0;
+        private boolean isSpent() {
+            return kept.left == 0 || read.left == 0 || imagesLeft == 0;
         }
     }
 
@@ -483,41 +499,47 @@ public final class MimePartExtractor {
      * fetch or the byte budget. Per-image and per-message byte caps bound how much
      * is kept of them, and two more what is read for it, in bytes and in images.
      */
-    public static Map<String, String> collectInlineImages(Part part, Set<String> referencedCids)
+    public static InlineImages collectInlineImages(Part part, Set<String> referencedCids)
             throws MessagingException, IOException {
         if (referencedCids.isEmpty()) {
-            return Map.of();
+            return InlineImages.NONE;
         }
         InlineImageReading reading = new InlineImageReading(referencedCids);
-        collectInlineImagesInternal(part, 0, reading);
-        return reading.images;
+        collectInlineImagesInternal(part, 0, false, reading);
+        // One found under the same name after it stands in for it.
+        reading.lost.removeAll(reading.images.keySet());
+        return new InlineImages(reading.images, !reading.lost.isEmpty());
     }
 
-    private static void collectInlineImagesInternal(Part part, int depth, InlineImageReading reading)
+    /**
+     * @param inFile
+     *            whether the part is in a message that is itself listed as a file
+     */
+    private static void collectInlineImagesInternal(Part part, int depth, boolean inFile, InlineImageReading reading)
             throws MessagingException, IOException {
-        if (part == null || depth > MAX_DEPTH || reading.isDone()) {
+        if (part == null || depth > MAX_DEPTH || reading.wanted.isEmpty()) {
             return;
         }
         if (part.isMimeType("multipart/*")) {
             if (contentOf(part) instanceof Multipart multipart) {
                 for (int i = 0; i < multipart.getCount(); i++) {
-                    collectInlineImagesInternal(multipart.getBodyPart(i), depth + 1, reading);
+                    collectInlineImagesInternal(multipart.getBodyPart(i), depth + 1, inFile, reading);
                 }
             }
             return;
         }
         if (part.isMimeType("message/rfc822")) {
             if (contentOf(part) instanceof Part nested) {
-                collectInlineImagesInternal(nested, depth + 1, reading);
+                collectInlineImagesInternal(nested, depth + 1, true, reading);
             }
             return;
         }
         if (part.isMimeType("image/*")) {
-            inlineImageIfSafe(part, reading);
+            inlineImageIfSafe(part, inFile, reading);
         }
     }
 
-    private static void inlineImageIfSafe(Part part, InlineImageReading reading)
+    private static void inlineImageIfSafe(Part part, boolean inFile, InlineImageReading reading)
             throws MessagingException, IOException {
         String cid = contentIdKey(part);
         if (cid == null || !reading.wanted.contains(cid)) {
@@ -525,6 +547,12 @@ public final class MimePartExtractor {
         }
         String subtype = inlineImageSubtype(part);
         if (subtype == null) {
+            return;
+        }
+        if (!inFile && !isListedByItself(part)) {
+            reading.lost.add(cid);
+        }
+        if (reading.isSpent()) {
             return;
         }
         reading.imagesLeft--;
@@ -951,8 +979,7 @@ public final class MimePartExtractor {
      */
     private static @Nullable Listed listedAs(Part part, boolean bodyRead, boolean control, boolean related,
             boolean formShown) throws MessagingException {
-        if (part.getFileName() != null || Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition())
-                || part.isMimeType("message/rfc822")) {
+        if (isListedByItself(part) || part.isMimeType("message/rfc822")) {
             return Listed.FILE;
         }
         if (isMultipart(part) || (control && !part.isMimeType("multipart/*"))) {
@@ -968,6 +995,11 @@ public final class MimePartExtractor {
             return part.isMimeType("text/calendar") ? Listed.FILE : null;
         }
         return Listed.FILE;
+    }
+
+    /** Whether the sender marked the part as a file, wherever it stands. */
+    private static boolean isListedByItself(Part part) throws MessagingException {
+        return part.getFileName() != null || Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition());
     }
 
     private static boolean hasContentId(Part part) throws MessagingException {

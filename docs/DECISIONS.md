@@ -1583,7 +1583,8 @@ the flag, never the text.
   over a draft must be something it has read.
 - Deleting the draft stays where it is, in the Drafts list.
 - The same holds for a draft a part of whose text the app left out as too large
-  or damaged, or shows only in its plain form (2026-12-28, #1258). The content
+  or damaged, or shows only in its plain form (2026-12-28, #1258), and for one
+  with an embedded picture left out that is not among its files (#1260). The content
   endpoint marks it `bodyIncomplete`. A body stored before that release carries
   no mark, and such a draft still opens.
 

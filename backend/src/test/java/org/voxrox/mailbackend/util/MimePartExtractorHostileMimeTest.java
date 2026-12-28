@@ -225,7 +225,8 @@ class MimePartExtractorHostileMimeTest {
                     + "Content-ID: <logo@example.com>" + CRLF + "Content-Transfer-Encoding: base64" + CRLF + CRLF
                     + PNG_BASE64 + CRLF + "--b--" + CRLF;
 
-            Map<String, String> images = MimePartExtractor.collectInlineImages(parse(raw), Set.of("logo@example.com"));
+            Map<String, String> images = MimePartExtractor.collectInlineImages(parse(raw), Set.of("logo@example.com"))
+                    .images();
 
             assertThat(images).containsOnlyKeys("logo@example.com");
             assertThat(images.get("logo@example.com")).startsWith("data:image/png;base64,");
@@ -239,7 +240,8 @@ class MimePartExtractorHostileMimeTest {
                     + "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>" + CRLF + "--b--"
                     + CRLF;
 
-            assertThat(MimePartExtractor.collectInlineImages(parse(raw), Set.of("logo@example.com"))).isEmpty();
+            assertThat(MimePartExtractor.collectInlineImages(parse(raw), Set.of("logo@example.com")).images())
+                    .isEmpty();
         }
 
         @Test
@@ -249,7 +251,8 @@ class MimePartExtractorHostileMimeTest {
                     + "Content-ID: <logo@example.com>" + CRLF + "Content-Transfer-Encoding: base64" + CRLF + CRLF
                     + PNG_BASE64 + CRLF + "--b--" + CRLF;
 
-            assertThat(MimePartExtractor.collectInlineImages(parse(raw), Set.of("other@example.com"))).isEmpty();
+            assertThat(MimePartExtractor.collectInlineImages(parse(raw), Set.of("other@example.com")).images())
+                    .isEmpty();
         }
 
         @Test

@@ -55,7 +55,7 @@ public class MailDraftService {
      * reply twice, in whatever case the headers write it.
      */
     public MailRequest createReplyDraft(MessageEntity original, @Nullable String replyTo, String content,
-            boolean replyAll) {
+            boolean contentIncomplete, boolean replyAll) {
         String myEmail = original.getAccount().getEmail();
 
         // A subject-less original still gets the "Re: " prefill — the send-side
@@ -70,7 +70,7 @@ public class MailDraftService {
             subject = "Re: " + subject;
         }
 
-        String quotedBody = buildQuotedBody(original, content, "mail.quote.originalMessage");
+        String quotedBody = buildQuotedBody(original, content, contentIncomplete, "mail.quote.originalMessage");
 
         String currentRefs = original.getReferences() != null ? original.getReferences() : "";
         String newReferences = (original.getMessageId() == null)
@@ -101,15 +101,16 @@ public class MailDraftService {
                 quotedBody, List.of(), original.getMessageId(), newReferences);
     }
 
-    public MailRequest createForwardDraft(MessageEntity original, String content) {
+    public MailRequest createForwardDraft(MessageEntity original, String content, boolean contentIncomplete) {
         String originalSubject = original.getSubject();
         String subject = originalSubject != null ? originalSubject : "";
         if (!SubjectNormalizer.startsWithForwardMarker(subject)) {
             subject = "Fwd: " + subject;
         }
 
-        return new MailRequest("", "", null, subject, buildQuotedBody(original, content, "mail.quote.forwardedMessage"),
-                List.of(), null, original.getReferences());
+        return new MailRequest("", "", null, subject,
+                buildQuotedBody(original, content, contentIncomplete, "mail.quote.forwardedMessage"), List.of(), null,
+                original.getReferences());
     }
 
     /**
@@ -126,8 +127,12 @@ public class MailDraftService {
      * ({@code app.locale}), not in the request's: a request with no
      * Accept-Language, or with a language no bundle has, gets the default bundle's
      * labels, and a date in the system's language under them would mix two.
+     *
+     * <p>
+     * A quote of a body with a part missing says so above it, in the text itself:
+     * the recipient has only that, and would take the rest for the whole message.
      */
-    private String buildQuotedBody(MessageEntity entity, String content, String headingKey) {
+    private String buildQuotedBody(MessageEntity entity, String content, boolean contentIncomplete, String headingKey) {
         Locale locale = LocaleContextHolder.getLocale();
         Locale textLocale = Locale.forLanguageTag(message("app.locale", locale));
         String sender = orFallback(entity.getSender(), "mail.message.unknownSender", locale);
@@ -137,7 +142,8 @@ public class MailDraftService {
         String plainContent = content == null ? "" : HtmlPlainText.of(content);
         return "\n\n---------- " + message(headingKey, locale) + " ----------\n"
                 + message("mail.quote.from", locale, sender) + "\n" + message("mail.quote.date", locale, date) + "\n"
-                + message("mail.quote.subject", locale, subject) + "\n\n" + plainContent;
+                + message("mail.quote.subject", locale, subject) + "\n\n"
+                + (contentIncomplete ? message("mail.quote.incomplete", locale) + "\n\n" : "") + plainContent;
     }
 
     /**

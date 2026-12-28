@@ -278,6 +278,7 @@
 				return;
 			}
 			if (isMailFrameFocusMessage(event.data)) {
+				if (event.data.lost) regainFocus();
 				markFocus();
 				return;
 			}
@@ -343,6 +344,19 @@
 				'data-holds-focus',
 				document.activeElement === node && document.hasFocus()
 			);
+		}
+
+		/*
+		 * The frame's document has loaded without the focus this element holds, so
+		 * the keys go nowhere (see MAIL_FRAME_SCRIPT). `focus` alone does nothing on
+		 * an element that is active already. `hasFocus` is not asked: in this state
+		 * it is at times false in both documents. An element that is active in a
+		 * window at the back takes nothing from the window in front.
+		 */
+		function regainFocus() {
+			if (document.activeElement !== node) return;
+			node.blur();
+			node.focus();
 		}
 		const focusEvents = ['focus', 'blur', 'focusin', 'focusout'] as const;
 

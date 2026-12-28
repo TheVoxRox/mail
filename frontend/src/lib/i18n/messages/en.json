@@ -292,7 +292,7 @@
 		"withheldDraft": {
 			"heading": "This draft cannot be edited",
 			"explanation": "The app cannot show this draft's text, so it does not open it for editing: saving would overwrite the draft on the server. It stays on the server unchanged.",
-			"incomplete": "The app can show only a part of the text, and the rest is too large or damaged. Edit the draft in the program that wrote it."
+			"incomplete": "The app can show only a part of this draft, and the rest is too large or damaged. It does not open the draft for editing, because saving would remove the missing part from the server. The draft stays on the server unchanged. Finish it in the program that wrote it."
 		},
 		"insertSignature": "Insert signature",
 		"signatureInserted": "Signature inserted",

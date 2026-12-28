@@ -645,8 +645,12 @@
 			</h1>
 		</div>
 		<div class="flex flex-col gap-3 p-4 text-sm text-foreground">
-			<p>{$_('compose.withheldDraft.explanation')}</p>
-			<p>{withheldDraft.reason ?? $_('compose.withheldDraft.incomplete')}</p>
+			{#if withheldDraft.reason === null}
+				<p>{$_('compose.withheldDraft.incomplete')}</p>
+			{:else}
+				<p>{$_('compose.withheldDraft.explanation')}</p>
+				<p>{withheldDraft.reason}</p>
+			{/if}
 		</div>
 	</div>
 {:else if opensDraft && !prefillDone}

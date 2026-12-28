@@ -503,7 +503,7 @@ class MimePartExtractorLeavesNothingOutTest {
 
             MimePartExtractor.extractBody(message);
             assertThat(bytes.getAndSet(0)).as("of the forms").isBetween(16L * 1024 * 1024, 17L * 1024 * 1024);
-            assertThat(MimePartExtractor.collectInlineImages(withPictures, ids)).isEmpty();
+            assertThat(MimePartExtractor.collectInlineImages(withPictures, ids).images()).isEmpty();
             assertThat(bytes.get()).as("of the pictures").isEqualTo(64L * 1024 * 1024 + 1);
         }
 
@@ -515,8 +515,8 @@ class MimePartExtractorLeavesNothingOutTest {
                     IntStream.range(0, 7).mapToObj(picture::formatted).toArray(String[]::new));
             Set<String> ids = IntStream.range(0, 7).mapToObj(i -> i + "@x").collect(Collectors.toSet());
 
-            assertThat(MimePartExtractor.collectInlineImages(message, ids)).containsOnlyKeys("0@x", "1@x", "2@x", "3@x",
-                    "4@x");
+            assertThat(MimePartExtractor.collectInlineImages(message, ids).images()).containsOnlyKeys("0@x", "1@x",
+                    "2@x", "3@x", "4@x");
         }
 
         @Test
@@ -529,7 +529,9 @@ class MimePartExtractorLeavesNothingOutTest {
             }
             Set<String> ids = IntStream.range(0, 600).mapToObj(i -> i + "@x").collect(Collectors.toSet());
 
-            assertThat(MimePartExtractor.collectInlineImages(messageOf(pictures), ids)).hasSize(500);
+            MimePartExtractor.InlineImages read = MimePartExtractor.collectInlineImages(messageOf(pictures), ids);
+            assertThat(read.images()).hasSize(500);
+            assertThat(read.lost()).isTrue();
             assertThat(fetched).hasValue(500);
         }
 
@@ -543,7 +545,7 @@ class MimePartExtractorLeavesNothingOutTest {
             MimeMultipart pictures = new MimeMultipart("related", damaged, countedPicture("<a@x>", fetched),
                     countedPicture("<a@x>", fetched));
 
-            assertThat(MimePartExtractor.collectInlineImages(messageOf(pictures), Set.of("a@x")))
+            assertThat(MimePartExtractor.collectInlineImages(messageOf(pictures), Set.of("a@x")).images())
                     .containsOnlyKeys("a@x");
             assertThat(fetched).hasValue(1);
         }
@@ -616,8 +618,39 @@ class MimePartExtractorLeavesNothingOutTest {
                     picture + "base64\nContent-ID: <a@x>\n\nAAAAA", picture + "x-bogus\nContent-ID: <b@x>\n\nx",
                     picture + "base64\nContent-ID: <c@x>\n\nAAAA");
 
-            assertThat(MimePartExtractor.collectInlineImages(message, Set.of("a@x", "b@x", "c@x")))
+            assertThat(MimePartExtractor.collectInlineImages(message, Set.of("a@x", "b@x", "c@x")).images())
                     .containsOnlyKeys("c@x");
+        }
+
+        /**
+         * One of them was dropped from the text and, without a name, is not among the
+         * files either, so nothing said that it came.
+         */
+        @Test
+        @DisplayName("A picture left out that is not among the files is told")
+        void lostPicture() throws Exception {
+            String html = "Content-Type: text/html\n\n<img src=cid:a@x>";
+            String good = "Content-Type: image/png\nContent-ID: <a@x>\nContent-Transfer-Encoding: base64\n\nAAAA";
+            String damaged = good.replace("AAAA", "AAAAA");
+            String large = "Content-Type: image/png\nContent-ID: <a@x>\n\n" + "x".repeat(2 * 1024 * 1024 + 1);
+            String named = damaged.replace("image/png", "image/png; name=a.png");
+            String attached = "Content-Disposition: attachment\n" + damaged;
+            String nested = "Content-Type: message/rfc822\n\nContent-Type: multipart/related; boundary=in\n\n--in\n"
+                    + damaged + "\n--in--";
+
+            assertThat(losesPicture(html, damaged)).as("damaged").isTrue();
+            assertThat(losesPicture(html, large)).as("too large").isTrue();
+            assertThat(losesPicture(html, good)).as("shown").isFalse();
+            assertThat(losesPicture(html, damaged, good)).as("shown from another part of its name").isFalse();
+            assertThat(losesPicture(html, named)).as("among the files by its name").isFalse();
+            assertThat(losesPicture(html, attached)).as("among the files as an attachment").isFalse();
+            assertThat(losesPicture(html, nested)).as("in a message among the files").isFalse();
+            assertThat(losesPicture(html, damaged.replace("<a@x>", "<b@x>"))).as("not named by the text").isFalse();
+            assertThat(losesPicture(html)).as("never sent").isFalse();
+        }
+
+        private static boolean losesPicture(String... parts) throws Exception {
+            return MimePartExtractor.collectInlineImages(multipart("related", parts), Set.of("a@x")).lost();
         }
 
         @Test
