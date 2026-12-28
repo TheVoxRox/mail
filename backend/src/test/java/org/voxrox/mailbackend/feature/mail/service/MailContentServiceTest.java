@@ -400,7 +400,7 @@ class MailContentServiceTest {
                 lenient().when(messageSource.getMessage(eq("mail.message.bodyTooLarge"), any(), any(Locale.class)))
                         .thenReturn(PLACEHOLDER_TEXT);
 
-                String result = service.getOrFetchQuotableContent(MESSAGE_ID);
+                String result = service.getOrFetchQuotableContent(MESSAGE_ID).html();
 
                 assertThat(result).isEmpty();
                 verify(folderExecutor, never()).executeReadOnly(anyLong(), any(), anyString(), any());
@@ -416,7 +416,7 @@ class MailContentServiceTest {
                 lenient().when(messageSource.getMessage(eq("mail.message.bodyTooLarge"), any(), any(Locale.class)))
                         .thenReturn(PLACEHOLDER_TEXT);
 
-                String result = service.getOrFetchQuotableContent(MESSAGE_ID);
+                String result = service.getOrFetchQuotableContent(MESSAGE_ID).html();
 
                 assertThat(result).isEmpty();
                 verify(contentPersister).markBodyOversize(MESSAGE_ID);
@@ -525,7 +525,7 @@ class MailContentServiceTest {
                         .when(messageSource.getMessage(eq("mail.message.bodyEncryptedSmime"), any(), any(Locale.class)))
                         .thenReturn(SMIME_TEXT);
 
-                assertThat(service.getOrFetchQuotableContent(MESSAGE_ID)).isEmpty();
+                assertThat(service.getOrFetchQuotableContent(MESSAGE_ID).html()).isEmpty();
                 verify(folderExecutor, never()).executeReadOnly(anyLong(), any(), anyString(), any());
             }
 
@@ -540,7 +540,7 @@ class MailContentServiceTest {
                         messageSource.getMessage(eq("mail.message.bodyEncryptedOpenpgp"), any(), any(Locale.class)))
                         .thenReturn(OPENPGP_TEXT);
 
-                assertThat(service.getOrFetchQuotableContent(MESSAGE_ID)).isEmpty();
+                assertThat(service.getOrFetchQuotableContent(MESSAGE_ID).html()).isEmpty();
                 verify(protectionRepository).upsert(MESSAGE_ID, "OPENPGP_ENCRYPTED");
             }
         }

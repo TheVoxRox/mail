@@ -38,10 +38,33 @@ test('zpráva, které chybí část, to řekne nad textem i při otevření', as
 });
 
 test('běžná zpráva nic takového neříká', async ({ page }) => {
-	await openApp(page, '/mail/1/INBOX/msg-02');
+	await openApp(page, '/mail/1/INBOX');
+	await page.locator('[role="row"][data-stable-id="msg-02"] [data-col="2"]').press('Enter');
 
-	await expect(bodyFrame(page)).toBeVisible();
+	// Focus and what is announced come in one step.
+	await waitForFocus(bodyFrame(page));
 	await expect(page.getByText(NOTICE)).toHaveCount(0);
+	await expect(page.locator('#live-region').getByText('Zpráva není zobrazená celá.')).toHaveCount(
+		0
+	);
+});
+
+test('ve výtisku více zpráv to stojí u té, které část chybí', async ({ page }) => {
+	await openApp(page, '/mail/1/INBOX');
+	// The sheet stays for as long as the print dialog is open.
+	await page.evaluate(() => {
+		window.print = () => {};
+	});
+	for (const id of ['incomplete-message', 'msg-02'])
+		await page.locator(`[role="row"][data-stable-id="${id}"] input[type="checkbox"]`).check();
+	await page.getByRole('button', { name: 'Vytisknout vybrané' }).click();
+
+	const articles = page.locator('[data-print="selection"] article');
+	await expect(articles).toHaveCount(2);
+	await expect(articles.filter({ hasText: NOTICE })).toHaveCount(1);
+	await expect(articles.filter({ hasText: NOTICE })).toContainText('Obří výpis');
+	await page.emulateMedia({ media: 'print' });
+	await expect(articles.getByText(NOTICE)).toBeVisible();
 });
 
 test('koncept, kterému chybí část, se k úpravě neotevře', async ({ page }) => {
@@ -54,9 +77,11 @@ test('koncept, kterému chybí část, se k úpravě neotevře', async ({ page }
 	).toBeFocused();
 	await expect(
 		page.getByText(
-			'Aplikace umí zobrazit jen jeho část, zbytek je příliš velký nebo poškozený. Upravte ho v programu, ve kterém vznikl.'
+			'Aplikace umí zobrazit jen část tohoto konceptu, zbytek je příliš velký nebo poškozený. K úpravě ho neotevře, protože uložení by chybějící část ze serveru smazalo. Koncept zůstává na serveru beze změny. Dokončete ho v programu, ve kterém vznikl.'
 		)
 	).toBeVisible();
+	// The explanation of a draft shown not at all says the opposite.
+	await expect(page.getByText('aplikace zobrazit neumí')).toHaveCount(0);
 	await expect(page.getByRole('textbox', { name: 'Text zprávy' })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Uložit koncept' })).toHaveCount(0);
 });

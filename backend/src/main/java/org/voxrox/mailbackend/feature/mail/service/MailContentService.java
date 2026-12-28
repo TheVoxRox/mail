@@ -118,10 +118,11 @@ public class MailContentService {
      * {@link #getOrFetchMessageContent} except a body that cannot be shown,
      * oversized (B1-1) or encrypted, quotes as an empty string — quoting the
      * placeholder would send that sentence to the recipient as if it were the
-     * original text.
+     * original text. A body with a part missing comes with
+     * {@link ShownContent#bodyIncomplete()} set, which the quote has to say.
      */
-    public String getOrFetchQuotableContent(Long messageInternalId) {
-        return getOrFetch(messageInternalId, false).html();
+    public ShownContent getOrFetchQuotableContent(Long messageInternalId) {
+        return getOrFetch(messageInternalId, false);
     }
 
     private ShownContent getOrFetch(Long messageInternalId, boolean withPlaceholders) {
@@ -243,11 +244,11 @@ public class MailContentService {
                 referencedCids.addAll(HtmlSanitizer.referencedCids(text.text()));
             }
         }
-        Map<String, String> inlineImages = referencedCids.isEmpty()
-                ? Map.of()
+        MimePartExtractor.InlineImages pictures = referencedCids.isEmpty()
+                ? MimePartExtractor.InlineImages.NONE
                 : MimePartExtractor.collectInlineImages(message, referencedCids);
-        List<String> rendered = renderTexts(body.texts(), new HtmlSanitizer.MessageRoom(inlineImages), again);
-        boolean incomplete = body.incomplete() || rendered.size() < body.texts().size();
+        List<String> rendered = renderTexts(body.texts(), new HtmlSanitizer.MessageRoom(pictures.images()), again);
+        boolean incomplete = body.incomplete() || pictures.lost() || rendered.size() < body.texts().size();
         // One text, as most messages have, is not copied again.
         String html = rendered.size() == 1 ? rendered.getFirst() : String.join("<br>", rendered);
         return new FetchedBody(html, incomplete, false, protection);

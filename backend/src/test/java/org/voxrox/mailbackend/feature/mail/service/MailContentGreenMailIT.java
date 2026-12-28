@@ -1,6 +1,7 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -32,6 +33,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ContextConfiguration;
 import org.voxrox.mailbackend.core.init.StorageContextInitializer;
 import org.voxrox.mailbackend.feature.account.dto.AccountCreateRequest;
@@ -141,6 +144,10 @@ class MailContentGreenMailIT {
     private MailContentService mailContentService;
     @Autowired
     private MessageSource messageSource;
+    @Autowired
+    private MessageContentPersister contentPersister;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private GreenMailUser user;
     private AccountEntity account;
@@ -386,6 +393,71 @@ class MailContentGreenMailIT {
         MessageEntity reloaded = messageRepository.findById(entity.getId()).orElseThrow();
         assertThat(reloaded.isBodyOversize()).isTrue();
         assertThat(reloaded.getContent()).isNull();
+    }
+
+    /** Without its pictures it fits, so the second reading chooses it again. */
+    @Test
+    @DisplayName("B1-37: a first text its pictures alone make too large is withheld, never stored empty")
+    void firstTextTooLargeForItsPicturesServesPlaceholder() throws Exception {
+        MimeBodyPart html = new MimeBodyPart();
+        html.setContent("<img src=cid:p@x>".repeat(6) + ("&".repeat(900) + "\n").repeat(2_400),
+                "text/html; charset=utf-8");
+        MimeBodyPart picture = new MimeBodyPart();
+        picture.setDataHandler(new DataHandler(new ByteArrayDataSource(new byte[1536 * 1024], "image/png")));
+        picture.setHeader("Content-ID", "<p@x>");
+        MimeMessage message = emptyMessage("grows-by-pictures");
+        message.setContent(new MimeMultipart("related", html, picture));
+        deliverAndSync(message);
+        Long id = messageBySubject("grows-by-pictures").getId();
+
+        assertThat(mailContentService.getOrFetchMessageContent(id))
+                .isEqualTo(new MailContentService.ShownContent(expectedPlaceholder(), true, false));
+        assertThat(messageRepository.findById(id).orElseThrow().getContent()).isNull();
+    }
+
+    @Test
+    @DisplayName("A picture left out for its size is told when the message opens, and not when it is among the files")
+    void lostPictureIsTold() throws Exception {
+        for (boolean named : List.of(false, true)) {
+            MimeBodyPart html = new MimeBodyPart();
+            html.setContent("<p>text</p><img src=cid:p@x>", "text/html; charset=utf-8");
+            MimeBodyPart picture = new MimeBodyPart();
+            picture.setDataHandler(
+                    new DataHandler(new ByteArrayDataSource(new byte[2 * 1024 * 1024 + 1], "image/png")));
+            picture.setHeader("Content-ID", "<p@x>");
+            if (named) {
+                picture.setFileName("p.png");
+            }
+            String subject = "lost-picture-" + named;
+            MimeMessage message = emptyMessage(subject);
+            message.setContent(new MimeMultipart("related", html, picture));
+            deliverAndSync(message);
+            Long id = messageBySubject(subject).getId();
+
+            MailContentService.ShownContent shown = mailContentService.getOrFetchMessageContent(id);
+            assertThat(shown.html()).contains("text").doesNotContain("<img");
+            assertThat(shown.bodyIncomplete()).isEqualTo(!named);
+            assertThat(mailContentService.getOrFetchMessageContent(id).bodyIncomplete()).isEqualTo(!named);
+        }
+    }
+
+    /** Stored without it, the body would pass for the whole one for good. */
+    @Test
+    @DisplayName("A body whose mark cannot be stored is not stored either")
+    void bodyAndMarkAreStoredTogether() throws Exception {
+        MimeMessage message = emptyMessage("mark-refused");
+        message.setText("x", "utf-8");
+        deliverAndSync(message);
+        Long id = messageBySubject("mark-refused").getId();
+        jdbcTemplate.execute("CREATE TRIGGER refuse_mark BEFORE INSERT ON message_incomplete_body "
+                + "BEGIN SELECT RAISE(ABORT, 'refused'); END");
+        try {
+            assertThatThrownBy(() -> contentPersister.updateLocalCache(id, "<p>part</p>", true))
+                    .isInstanceOf(DataAccessException.class);
+        } finally {
+            jdbcTemplate.execute("DROP TRIGGER refuse_mark");
+        }
+        assertThat(messageRepository.findById(id).orElseThrow().getContent()).isNull();
     }
 
     /** Each fits in the characters a message may grow to, and both do not. */

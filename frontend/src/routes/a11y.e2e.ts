@@ -143,6 +143,16 @@ const routes: ReadonlyArray<{
 		flags: { withheldDraft: true }
 	},
 	{
+		path: '/compose?draft=draft-incomplete',
+		name: 'Koncept, kterému chybí část',
+		ready: (page, locale) =>
+			page.getByRole('heading', {
+				level: 1,
+				name: say(locale, 'Koncept nejde upravit', 'This draft cannot be edited')
+			}),
+		flags: { incompleteBody: true }
+	},
+	{
 		path: '/contacts',
 		name: 'Kontakty bez účtu',
 		ready: (page, locale) => contactGrid(page, locale).getByRole('row').nth(1),

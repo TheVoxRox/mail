@@ -292,7 +292,7 @@
 		"withheldDraft": {
 			"heading": "Koncept nejde upravit",
 			"explanation": "Text tohoto konceptu aplikace zobrazit neumí, a tak ho k úpravě neotevře: uložení by koncept na serveru přepsalo. Na serveru zůstává beze změny.",
-			"incomplete": "Aplikace umí zobrazit jen jeho část, zbytek je příliš velký nebo poškozený. Upravte ho v programu, ve kterém vznikl."
+			"incomplete": "Aplikace umí zobrazit jen část tohoto konceptu, zbytek je příliš velký nebo poškozený. K úpravě ho neotevře, protože uložení by chybějící část ze serveru smazalo. Koncept zůstává na serveru beze změny. Dokončete ho v programu, ve kterém vznikl."
 		},
 		"insertSignature": "Vložit podpis",
 		"signatureInserted": "Podpis vložen",

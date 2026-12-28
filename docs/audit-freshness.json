@@ -50,8 +50,8 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "a299f776f4ba10675974e968aa97a1b5aff37ddb",
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "87d181086d1dd57ff4e9c4985cc62229629bc686"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "6b3587d49b4668a11edc502de46fe0c7b6b57bc0",
+      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "816b3fb35863e2f849122a433adba6e4389ecc0d"
     },
     "acknowledgements": [
       {
@@ -61,48 +61,36 @@
       {
         "date": "2026-12-28",
         "note": "The two Low notes of 2.81 fixed: a message whose text the sanitizer refuses is read once more with the texts chosen by what it takes, and a body with a part missing is stored and answered as one. No IMAP command is added and no timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.82)."
+      },
+      {
+        "date": "2026-12-28",
+        "note": "Two of the Low notes of the pass over #1258 fixed: a picture left out and not listed marks the body, and the quote of a reply and a forward says that a part is missing. No IMAP command is added, nothing more is fetched and no timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.84)."
       }
     ]
   },
   "docs/CONTENT_RENDERING_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java": "16e188f50416e1a44e5780b6818917b9cc3cd716",
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "87d181086d1dd57ff4e9c4985cc62229629bc686",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "481cc79a3029a0c8dab07506d6485273a01caae3",
-      "frontend/src/lib/components/message-detail": "c9a0fa4aa3e292b0642566db92cdeec0533816fe",
-      "frontend/src/lib/mail/mailFrame.ts": "92ea155492c2d21000c3852434711d0f6d39b344",
-      "frontend/src-tauri/tauri.conf.json": "5d88206c9574ec72e991ce5af248983391417f55"
+      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "816b3fb35863e2f849122a433adba6e4389ecc0d",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "7baa24baf679286805704410b98ce8a4797905da",
+      "frontend/src/lib/components/message-detail": "264853a7a5b20fa50ae598fecdeaa5e11ca25cf9",
+      "frontend/src/lib/mail/mailFrame.ts": "419514a12efc9ca4e02decb4222866259f5d5020",
+      "frontend/src-tauri/tauri.conf.json": "5e86af8d7131ea327b870aa0df59a3b6bf5d9957"
     },
     "acknowledgements": [
       {
         "date": "2026-12-28",
-        "note": "A body with a part missing says so above the text, in a sentence of the app outside the frame, and such a draft is not opened for editing. The safelist and the three parses are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.50)."
-      },
-      {
-        "date": "2026-12-28",
-        "note": "The body forwarder reports that the focus came to its document or left it, and MessageContent marks the frame for the ring from its own document.activeElement. The report carries only its marker and passes the same check of origin and source as the others. The script's hash is new in the frame's policy and in both policies of the app; the sandbox, the rest of the policies and the frame's style are the same. Every changed line was read, by the session that wrote it. Verdict unchanged (2.51)."
-      }
-    ]
-  },
-  "docs/API_SURFACE_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "877a9392ec98ec975f15721131631d0e75732f76"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-28",
-        "note": "MailContentResponse gained the required boolean bodyIncomplete, and nothing else changed under the paths. Every changed line was read, by the session that wrote it. Verdict unchanged (1.70)."
+        "note": "The four Low notes of 2.52 fixed: a picture left out and not listed marks the body, and the forwarder says when its document has loaded without the focus, which the page then gives once more to the frame that is its active element. The hash changes with the script; the sandbox, the rest of the policies and the sanitizers do not. Every changed line was read, by the session that wrote it. Verdict unchanged (2.53)."
       }
     ]
   },
   "docs/UPDATER_AUDIT.md": {
     "reviewedTrees": {
-      "frontend/src-tauri/tauri.conf.json": "5d88206c9574ec72e991ce5af248983391417f55"
+      "frontend/src-tauri/tauri.conf.json": "5e86af8d7131ea327b870aa0df59a3b6bf5d9957"
     },
     "acknowledgements": [
       {
         "date": "2026-12-28",
-        "note": "tauri.conf.json changes by one hash in script-src of csp and of devCsp, that of the message body's forwarder (content rendering audit 2.51), and by the release version. Nothing on the update path moves. Read by the session that wrote it. Verdict unchanged (1.45)."
+        "note": "One hash in script-src of csp and devCsp, that of the changed body forwarder (content rendering audit 2.53). connect-src, the endpoints, the public key and the bundle settings are untouched. Verdict unchanged (1.47)."
       }
     ]
   }

@@ -104,12 +104,19 @@ import { REMOTE_IMAGE_ATTR, sanitizeMailHtml } from './content-sanitizer.js';
  * the parent draws around the frame. The parent sees most of these moves by
  * itself, but not one between the frame and the outside of the page: Shift+Tab
  * past the start of the page lands in the body, and no event reaches the parent.
+ *
+ * And once, a moment after it has loaded, it says when it does not have the
+ * focus. An engine that runs the frame in a process of its own, as Edge does,
+ * at times loses the focus given to the frame while the document
+ * was loading: the frame stays the parent's active element, and the keys go
+ * nowhere. Only this document knows. Where the focus does arrive, it arrives
+ * within some 30 ms of the load.
  */
 export const MAIL_FRAME_SCRIPT =
-	'window.addEventListener("keydown",function(e){if(!e.isTrusted)return;if(!e.altKey&&(e.ctrlKey||e.metaKey)&&(e.shiftKey?/^[rgiw]$/i.test(e.key):/^[kpmrfquy]$/i.test(e.key)||e.ctrlKey&&!e.metaKey&&/^(KeyN|Digit[123]|Numpad[123])$/.test(e.code)))e.preventDefault();window.parent.postMessage({__voxroxMailFrameKey:true,key:e.key,code:e.code,ctrlKey:e.ctrlKey,metaKey:e.metaKey,altKey:e.altKey,shiftKey:e.shiftKey,repeat:e.repeat},"*");});window.addEventListener("click",function(e){if(!e.isTrusted)return;var a=e.target.closest?e.target.closest("a[href]"):null;if(!a)return;e.preventDefault();window.parent.postMessage({__voxroxMailFrameLink:true,href:a.href},"*");});var _h="",_l=false;function _m(w){var e=document.documentElement;e.style.width=w+"px";return Math.max(e.scrollHeight,document.body.scrollHeight);}function _r(){var b=document.body,x,y,l,n,k;if(!b||!b.offsetWidth)return;x=window.scrollX;y=window.scrollY;l=document.readyState==="complete";n=[400,640,960].map(_m);document.documentElement.style.width="";if(window.scrollX!==x||window.scrollY!==y)window.scrollTo(x,y);k=n+"|"+l;if(k===_h)return;_h=k;_l=l;window.parent.postMessage({__voxroxMailFrameHeight:true,heights:n,loaded:l},"*");}function _t(d,s){_r();if(!_l&&s<4800)setTimeout(_t,d,Math.min(d*2,320),s+d);}window.addEventListener("DOMContentLoaded",function(){_t(10,0);if(window.ResizeObserver)new ResizeObserver(_r).observe(document.documentElement);});window.addEventListener("load",function(){_t(10,0);});function _f(){window.parent.postMessage({__voxroxMailFrameFocus:true},"*");}window.addEventListener("focus",_f);window.addEventListener("blur",_f);';
+	'window.addEventListener("keydown",function(e){if(!e.isTrusted)return;if(!e.altKey&&(e.ctrlKey||e.metaKey)&&(e.shiftKey?/^[rgiw]$/i.test(e.key):/^[kpmrfquy]$/i.test(e.key)||e.ctrlKey&&!e.metaKey&&/^(KeyN|Digit[123]|Numpad[123])$/.test(e.code)))e.preventDefault();window.parent.postMessage({__voxroxMailFrameKey:true,key:e.key,code:e.code,ctrlKey:e.ctrlKey,metaKey:e.metaKey,altKey:e.altKey,shiftKey:e.shiftKey,repeat:e.repeat},"*");});window.addEventListener("click",function(e){if(!e.isTrusted)return;var a=e.target.closest?e.target.closest("a[href]"):null;if(!a)return;e.preventDefault();window.parent.postMessage({__voxroxMailFrameLink:true,href:a.href},"*");});var _h="",_l=false;function _m(w){var e=document.documentElement;e.style.width=w+"px";return Math.max(e.scrollHeight,document.body.scrollHeight);}function _r(){var b=document.body,x,y,l,n,k;if(!b||!b.offsetWidth)return;x=window.scrollX;y=window.scrollY;l=document.readyState==="complete";n=[400,640,960].map(_m);document.documentElement.style.width="";if(window.scrollX!==x||window.scrollY!==y)window.scrollTo(x,y);k=n+"|"+l;if(k===_h)return;_h=k;_l=l;window.parent.postMessage({__voxroxMailFrameHeight:true,heights:n,loaded:l},"*");}function _t(d,s){_r();if(!_l&&s<4800)setTimeout(_t,d,Math.min(d*2,320),s+d);}window.addEventListener("DOMContentLoaded",function(){_t(10,0);if(window.ResizeObserver)new ResizeObserver(_r).observe(document.documentElement);});window.addEventListener("load",function(){_t(10,0);});function _f(){window.parent.postMessage({__voxroxMailFrameFocus:true},"*");}window.addEventListener("focus",_f);window.addEventListener("blur",_f);window.addEventListener("DOMContentLoaded",function(){setTimeout(function(){if(!document.hasFocus())window.parent.postMessage({__voxroxMailFrameFocus:true,lost:true},"*");},250);});';
 
 /** Base64 SHA-256 of MAIL_FRAME_SCRIPT — asserted in mailFrame.test.ts. */
-export const MAIL_FRAME_SCRIPT_SHA256 = 'txO1lwbw1rmAnOjKRhoij+koblmSxcm6vGHiEru8NPA=';
+export const MAIL_FRAME_SCRIPT_SHA256 = 'VlYO2G9ZuZEfKeByLZl0Gmai9kMrM8ZqKcT/aSmAPGE=';
 
 /**
  * Base stylesheet for the mail body, one per text-size step. The sanitizer
@@ -313,10 +320,13 @@ export interface MailFrameHeightMessage {
 /**
  * Posted when the focus comes to the frame's document or leaves it. It does not
  * say which: the parent reads that from its own document, so all a message can
- * do is make it look again.
+ * do is make it look again. `lost` says that the document has loaded and is
+ * without the focus, which is wrong only where the frame is the parent's active
+ * element; there the parent gives it once more.
  */
 export interface MailFrameFocusMessage {
 	__voxroxMailFrameFocus: true;
+	lost?: true;
 }
 
 /** Narrowing guard for an untrusted `MessageEvent.data`. */
