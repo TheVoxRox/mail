@@ -27,6 +27,8 @@ export type StoredMailContent = Pick<MailContentResponse, 'content' | 'senderEma
 	 * `bodyWithheld`, as `MailContentService` serves an encrypted message.
 	 */
 	withheld?: Record<'cs' | 'en', string>;
+	/** A part of the message is missing from `content`: the endpoint answers `bodyIncomplete`. */
+	incomplete?: true;
 };
 
 export interface E2EFixtureState {
@@ -731,6 +733,38 @@ export function seedWithheldDraft(): E2EFixtureState {
 			en: 'This message is encrypted (S/MIME), and the app cannot open encrypted messages. Read it in a program that holds your certificate.'
 		}
 	};
+	return fixtureState;
+}
+
+/**
+ * Opt-in seed (`mail.e2e.incompleteBody`): a message in the Inbox and a draft
+ * of another client, each with a part the app left out as too large. The reader
+ * is told; the composer must not open the draft for editing.
+ */
+export function seedIncompleteBody(): E2EFixtureState {
+	for (const [id, stableId, folderName, subject] of [
+		[46, 'incomplete-message', 'INBOX', 'Obří výpis'],
+		[47, 'draft-incomplete', 'DRAFTS', 'Obří koncept']
+	] as const) {
+		const summary: MailSummaryResponse = {
+			...makeSummary(id),
+			stableId,
+			folderName,
+			subject,
+			seen: true,
+			hasAttachments: false
+		};
+		fixtureState.messagesByFolder[folderKey(1, folderName)] = [
+			summary,
+			...getFolderMessages(1, folderName)
+		];
+		fixtureState.messageDetails[stableId] = makeDetail(summary);
+		fixtureState.messageContents[stableId] = {
+			content: '<p>První část.</p><p><a href="https://example.com/">Celý výpis</a></p>',
+			senderEmail: 'tester@example.com',
+			incomplete: true
+		};
+	}
 	return fixtureState;
 }
 

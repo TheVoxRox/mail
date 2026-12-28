@@ -179,6 +179,23 @@ const routes: ReadonlyArray<{
 		path: `/mail/${mailFixture.accountId}/${mailFixture.folderName}/${mailFixture.stableId}`,
 		name: 'Detail zprávy',
 		ready: (page, locale) => bodyFrame(page, locale).contentFrame().locator('body')
+	},
+	{
+		// A message a part of which is missing says so above its body.
+		path: '/mail/1/INBOX/incomplete-message',
+		name: 'Detail neúplné zprávy',
+		ready: (page, locale) => bodyFrame(page, locale).contentFrame().locator('body'),
+		flags: { incompleteBody: true }
+	},
+	{
+		path: '/compose?draft=draft-incomplete',
+		name: 'Neúplný koncept, který nejde upravit',
+		ready: (page, locale) =>
+			page.getByRole('heading', {
+				level: 1,
+				name: say(locale, 'Koncept nejde upravit', 'This draft cannot be edited')
+			}),
+		flags: { incompleteBody: true }
 	}
 ];
 

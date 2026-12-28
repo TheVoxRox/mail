@@ -82,12 +82,18 @@ Entries before 2026-09-17 predate that split and are left as written.
 - A damaged picture or damaged HTML no longer keeps a message from opening. The message opens without the picture, or
   with its plain text when it has one. A damaged file in the old uuencode format no longer leaves a partial copy behind
   at each attempt to download it (content rendering audit 2.41) (#1247).
-- Opening a small message made to do harm can no longer stop the backend. Some HTML of a few hundred kilobytes takes hundreds of
+- Opening a small message made to do harm no longer stops the backend in the ways we know of. Some HTML of a few hundred kilobytes takes hundreds of
   megabytes of memory once it is read, and a picture the message shows very many times was copied for each of them. The
   backend ran out of memory and started again, and so it did each time the message was opened. Such a message now says that it is too
   large to show, and a picture shown too many times is left out of the rest of the message. The texts of
-  a message share one limit; one that does not fit in it is left out, and HTML that does not gives way to the plain text sent with it. The published versions
+  a message share one limit; one that does not fit in it is left out, and HTML that does not gives way, as a rule, to the plain text sent with it. The published versions
   have this fault (IMAP/SMTP audit 2.80, content rendering audit 2.48, B1-37) (#1255, #1256, #1257).
+- A message a part of which is missing says so. A part that is too large or damaged was left out, or its plain text shown in
+  its place, and only the log had it. The message now says it above the text and when you open it, and a draft like
+  that is not opened for editing: saving it would have removed the missing part from the server. A message stored before
+  this version does not say it (content rendering audit 2.50, IMAP/SMTP audit 2.82) (#1258).
+- Some very large messages were withheld whole though they had a plain text, or another part that could be shown. That is
+  shown now (IMAP/SMTP audit 2.82) (#1258).
 - The sentence that a message is too large to show no longer names 8 MB, which was not the reason each time (#1256).
 - A message with many small embedded pictures opens in about half the time over a slow connection, and at most 500 pictures
   are downloaded for one message (#1255).
@@ -226,6 +232,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The pass over #1256 and #1257 on `main`, for correctness alone: IMAP/SMTP audit 2.81, content rendering audit 2.49. Nothing blocks; two Low notes are recorded and
+  three claims corrected. It did not look for further messages that exhaust the memory, so that B1-37 is closed rests on the author's measurements.
+  Both notes are fixed in the same pull request, and the test the pass missed is added (#1258).
 - The reserve of memory left by the limits of B1-37 is measured, and end tags count towards them (IMAP/SMTP audit 2.80, content
   rendering audit 2.48). The separate pass over #1256 was started and not finished, so it is still to be made (#1257).
 - The independent pass over #1255 on `main`: IMAP/SMTP audit 2.78, content rendering audit 2.46. Nothing blocks. B1-37 (Medium) was

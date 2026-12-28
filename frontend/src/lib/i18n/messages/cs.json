@@ -242,6 +242,10 @@
 		"to": "Komu:",
 		"cc": "Kopie:",
 		"date": "Datum:",
+		"incompleteBody": {
+			"notice": "Zpráva není zobrazená celá: její část je příliš velká nebo poškozená. Celou ji otevřete přímo u svého poskytovatele pošty.",
+			"announcement": "Zpráva není zobrazená celá."
+		},
 		"signedSmime": "Zpráva je elektronicky podepsaná (S/MIME). Aplikace podpis neověřuje.",
 		"signedOpenpgp": "Zpráva je elektronicky podepsaná (OpenPGP). Aplikace podpis neověřuje.",
 		"addToContacts": "Přidat do kontaktů",
@@ -287,7 +291,8 @@
 		"pageTitle": "Pošta – Nová zpráva",
 		"withheldDraft": {
 			"heading": "Koncept nejde upravit",
-			"explanation": "Text tohoto konceptu aplikace zobrazit neumí, a tak ho k úpravě neotevře: uložení by koncept na serveru přepsalo. Na serveru zůstává beze změny."
+			"explanation": "Text tohoto konceptu aplikace zobrazit neumí, a tak ho k úpravě neotevře: uložení by koncept na serveru přepsalo. Na serveru zůstává beze změny.",
+			"incomplete": "Aplikace umí zobrazit jen jeho část, zbytek je příliš velký nebo poškozený. Upravte ho v programu, ve kterém vznikl."
 		},
 		"insertSignature": "Vložit podpis",
 		"signatureInserted": "Podpis vložen",

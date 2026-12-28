@@ -242,6 +242,10 @@
 		"to": "To:",
 		"cc": "Cc:",
 		"date": "Date:",
+		"incompleteBody": {
+			"notice": "This message is not shown whole: a part of it is too large or damaged. Open it directly at your mail provider to read all of it.",
+			"announcement": "This message is not shown whole."
+		},
 		"signedSmime": "This message is digitally signed (S/MIME). The app does not verify the signature.",
 		"signedOpenpgp": "This message is digitally signed (OpenPGP). The app does not verify the signature.",
 		"addToContacts": "Add to contacts",
@@ -287,7 +291,8 @@
 		"pageTitle": "Mail – New message",
 		"withheldDraft": {
 			"heading": "This draft cannot be edited",
-			"explanation": "The app cannot show this draft's text, so it does not open it for editing: saving would overwrite the draft on the server. It stays on the server unchanged."
+			"explanation": "The app cannot show this draft's text, so it does not open it for editing: saving would overwrite the draft on the server. It stays on the server unchanged.",
+			"incomplete": "The app can show only a part of the text, and the rest is too large or damaged. Edit the draft in the program that wrote it."
 		},
 		"insertSignature": "Insert signature",
 		"signatureInserted": "Signature inserted",

@@ -131,4 +131,18 @@ describe('loadComposePrefill for ?draft=', () => {
 		expect(isWithheldDraft(prefill)).toBe(true);
 		expect(downloadAttachmentMock).not.toHaveBeenCalled();
 	});
+
+	// The first save would replace the draft on the server without the missing part.
+	it('does not open a draft a part of whose text is missing', async () => {
+		getMessageDetailMock.mockResolvedValue({ subject: 'Long draft', attachments: [] });
+		getMessageContentMock.mockResolvedValue({
+			content: 'The first part.',
+			bodyWithheld: false,
+			bodyIncomplete: true
+		});
+
+		const prefill = await loadComposePrefill(params('draft=draft-42'), session(null));
+
+		expect(prefill).toEqual({ withheld: true, reason: null });
+	});
 });

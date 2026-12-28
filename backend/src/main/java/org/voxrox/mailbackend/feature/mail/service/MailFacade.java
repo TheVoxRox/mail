@@ -510,7 +510,8 @@ public class MailFacade {
         boolean trustOffered = !imapFolderService.isRecordedWithRole(accountId, entity.getFolderName(),
                 FolderRole.JUNK);
         boolean allowed = trustOffered && remoteImageAllowlistService.isAllowed(accountId, senderEmail);
-        return new MailContentResponse(content.html(), content.bodyWithheld(), senderEmail, allowed, trustOffered);
+        return new MailContentResponse(content.html(), content.bodyWithheld(), content.bodyIncomplete(), senderEmail,
+                allowed, trustOffered);
     }
 
     /**

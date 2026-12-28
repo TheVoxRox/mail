@@ -1,6 +1,7 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
 import jakarta.mail.Message;
+import jakarta.mail.MessagingException;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -14,6 +15,7 @@ import org.voxrox.mailbackend.exception.MailOperationException;
 import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.feature.mail.dto.MessageProtection;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
+import org.voxrox.mailbackend.feature.mail.repository.MessageIncompleteBodyRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.util.HtmlSanitizer;
@@ -32,47 +34,56 @@ public class MailContentService {
     private final MessageSource messageSource;
     private final SyncCrashGuard crashGuard;
     private final MessageProtectionRepository protectionRepository;
+    private final MessageIncompleteBodyRepository incompleteBodyRepository;
 
     public MailContentService(MessageFolderReader folderReader, MessageRepository messageRepository,
             MessageContentPersister contentPersister, MessageSource messageSource, SyncCrashGuard crashGuard,
-            MessageProtectionRepository protectionRepository) {
+            MessageProtectionRepository protectionRepository,
+            MessageIncompleteBodyRepository incompleteBodyRepository) {
         this.folderReader = folderReader;
         this.messageRepository = messageRepository;
         this.contentPersister = contentPersister;
         this.messageSource = messageSource;
         this.crashGuard = crashGuard;
         this.protectionRepository = protectionRepository;
+        this.incompleteBodyRepository = incompleteBodyRepository;
     }
 
     /**
-     * IMAP fetch result. {@code html} is the sanitized body; {@code oversize} marks
-     * a body over the extractor's byte cap (audit B1-1) or the sanitizer's limits
-     * (B1-37), in which case {@code html} is empty and the caller serves
+     * IMAP fetch result. {@code html} is the sanitized body, {@code incomplete}
+     * when a part of it is missing; {@code oversize} marks a body over the
+     * extractor's byte cap (audit B1-1) or the sanitizer's limits (B1-37), in which
+     * case {@code html} is empty and the caller serves
      * {@link #oversizePlaceholder()}. {@code protection} is how the message on the
      * server is signed or encrypted; when it
      * {@linkplain MessageProtection#hidesContent() hides the content}, {@code html}
      * is empty and the caller serves
      * {@link #protectedPlaceholder(MessageProtection)}. Package-private for tests.
      */
-    record FetchedBody(String html, boolean oversize, MessageProtection protection) {
-        private static final FetchedBody OVERSIZE = new FetchedBody("", true, MessageProtection.NONE);
+    record FetchedBody(String html, boolean incomplete, boolean oversize, MessageProtection protection) {
+        private static final FetchedBody OVERSIZE = new FetchedBody("", false, true, MessageProtection.NONE);
     }
 
     /**
      * What the content endpoint serves for a message: its sanitized body, or, when
      * {@code bodyWithheld} is set, the localized sentence that stands in for a body
-     * the app cannot show, one over the byte cap (audit B1-1) or one of an
-     * encrypted message ({@link MessageProtection#hidesContent()}). The flag lets a
-     * caller tell the two apart without reading the text: a draft reopened for
-     * editing must not take the sentence as its body (content-rendering audit, F6).
+     * the app cannot show, one too large (audit B1-1, B1-37) or one of an encrypted
+     * message ({@link MessageProtection#hidesContent()}). The flag lets a caller
+     * tell the two apart without reading the text: a draft reopened for editing
+     * must not take the sentence as its body (content-rendering audit, F6).
+     *
+     * <p>
+     * {@code bodyIncomplete} says that the body is not the whole one, since a part
+     * of it was too large or damaged. The reader is told, and such a draft is not
+     * opened for editing either: a save would write over what the app never read.
      */
-    public record ShownContent(String html, boolean bodyWithheld) {
-        private static ShownContent body(String html) {
-            return new ShownContent(html, false);
+    public record ShownContent(String html, boolean bodyWithheld, boolean bodyIncomplete) {
+        private static ShownContent body(String html, boolean incomplete) {
+            return new ShownContent(html, false, incomplete);
         }
 
         private static ShownContent withheld(String sentence) {
-            return new ShownContent(sentence, true);
+            return new ShownContent(sentence, true, false);
         }
     }
 
@@ -126,7 +137,7 @@ public class MailContentService {
 
         String content = messageEntity.getContent();
         if (content != null && !content.isBlank()) {
-            return ShownContent.body(content);
+            return ShownContent.body(content, incompleteBodyRepository.existsById(messageInternalId));
         }
 
         /*
@@ -185,27 +196,15 @@ public class MailContentService {
             try {
                 MessageProtection protection = MimePartExtractor.protectionOf(message);
                 if (protection.hidesContent()) {
-                    return new FetchedBody("", false, protection);
+                    return new FetchedBody("", false, false, protection);
                 }
-                MimePartExtractor.ExtractedBody body = MimePartExtractor.extractBody(message);
-                if (body.oversize()) {
-                    return FetchedBody.OVERSIZE;
+                try {
+                    return readTexts(message, protection, false);
+                } catch (HtmlSanitizer.BodyTooLargeException e) {
+                    log.info("{} {} (uid={}); choosing its texts again.", LogCategory.SYNC, e.getMessage(),
+                            messageEntity.getUid());
                 }
-                // Only walk the MIME tree for pictures when a text actually
-                // references a cid: image — the common case (no embedded images)
-                // stays a single extraction pass, and only referenced parts are
-                // ever read.
-                Set<String> referencedCids = new HashSet<>();
-                for (MimePartExtractor.BodyText text : body.texts()) {
-                    if (text.isHtml()) {
-                        referencedCids.addAll(HtmlSanitizer.referencedCids(text.text()));
-                    }
-                }
-                Map<String, String> inlineImages = referencedCids.isEmpty()
-                        ? Map.of()
-                        : MimePartExtractor.collectInlineImages(message, referencedCids);
-                return new FetchedBody(renderTexts(body.texts(), new HtmlSanitizer.MessageRoom(inlineImages)), false,
-                        protection);
+                return readTexts(message, protection, true);
             } catch (HtmlSanitizer.BodyTooLargeException e) {
                 log.warn("{} {} (uid={})", LogCategory.SYNC, e.getMessage(), messageEntity.getUid());
                 return FetchedBody.OVERSIZE;
@@ -217,6 +216,41 @@ public class MailContentService {
                         e);
             }
         });
+    }
+
+    /**
+     * @param again
+     *            whether the sanitizer refused a text the first reading chose. The
+     *            texts are then chosen by what it takes, so that the plain form of
+     *            that text is shown, or the others without it. What it refuses even
+     *            so, for its pictures, is left out here, unless it is the first.
+     */
+    private static FetchedBody readTexts(Message message, MessageProtection protection, boolean again)
+            throws MessagingException, IOException {
+        MimePartExtractor.ExtractedBody body = again
+                ? MimePartExtractor.extractBodySanitizing(message)
+                : MimePartExtractor.extractBody(message);
+        if (body.oversize()) {
+            return FetchedBody.OVERSIZE;
+        }
+        // Only walk the MIME tree for pictures when a text actually
+        // references a cid: image — the common case (no embedded images)
+        // stays a single extraction pass, and only referenced parts are
+        // ever read.
+        Set<String> referencedCids = new HashSet<>();
+        for (MimePartExtractor.BodyText text : body.texts()) {
+            if (text.isHtml()) {
+                referencedCids.addAll(HtmlSanitizer.referencedCids(text.text()));
+            }
+        }
+        Map<String, String> inlineImages = referencedCids.isEmpty()
+                ? Map.of()
+                : MimePartExtractor.collectInlineImages(message, referencedCids);
+        List<String> rendered = renderTexts(body.texts(), new HtmlSanitizer.MessageRoom(inlineImages), again);
+        boolean incomplete = body.incomplete() || rendered.size() < body.texts().size();
+        // One text, as most messages have, is not copied again.
+        String html = rendered.size() == 1 ? rendered.getFirst() : String.join("<br>", rendered);
+        return new FetchedBody(html, incomplete, false, protection);
     }
 
     /** Stores what the reading brought, and says what to show. */
@@ -251,29 +285,39 @@ public class MailContentService {
             return ShownContent.withheld(withPlaceholders ? protectedPlaceholder(fetched.protection()) : "");
         }
 
-        return ShownContent.body(contentPersister.updateLocalCache(messageInternalId, fetched.html()));
+        String html = contentPersister.updateLocalCache(messageInternalId, fetched.html(), fetched.incomplete());
+        return ShownContent.body(html, fetched.incomplete());
     }
 
     /**
-     * The texts of a body as one HTML. Each is sanitized by itself, so markup one
+     * The texts of a body, each as HTML. Each is sanitized by itself, so markup one
      * leaves open cannot reach into the next. A genuine text/plain text is escaped
      * and wrapped, never parsed as HTML, so literal {@code <...>} sequences (code
      * snippets, {@code a<b and c>d}) render verbatim instead of being dropped as
      * bogus tags (F3).
      *
+     * @param leaveOut
+     *            whether a text after the first that does not fit is left out
      * @throws HtmlSanitizer.BodyTooLargeException
      *             when all of them together would take more memory than a message
      *             may
      */
-    private static String renderTexts(List<MimePartExtractor.BodyText> texts, HtmlSanitizer.MessageRoom room) {
+    private static List<String> renderTexts(List<MimePartExtractor.BodyText> texts, HtmlSanitizer.MessageRoom room,
+            boolean leaveOut) {
         List<String> rendered = new ArrayList<>();
         for (MimePartExtractor.BodyText text : texts) {
-            rendered.add(text.isHtml()
-                    ? HtmlSanitizer.sanitize(text.text(), room)
-                    : HtmlSanitizer.escapePlainText(text.text(), room));
+            try {
+                rendered.add(text.isHtml()
+                        ? HtmlSanitizer.sanitize(text.text(), room)
+                        : HtmlSanitizer.escapePlainText(text.text(), room));
+            } catch (HtmlSanitizer.BodyTooLargeException e) {
+                if (!leaveOut || rendered.isEmpty()) {
+                    throw e;
+                }
+                log.warn("{} A later text is left out: {}", LogCategory.SYNC, e.getMessage());
+            }
         }
-        // One text, as most messages have, is not copied again.
-        return rendered.size() == 1 ? rendered.getFirst() : String.join("<br>", rendered);
+        return rendered;
     }
 
     /**

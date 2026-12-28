@@ -318,7 +318,11 @@ public class HtmlSanitizer {
     /**
      * How many elements, with their attributes, the parser makes of the HTML; more
      * than {@code limit} when it is given up on the way. HTML the parser fails on
-     * counts as none: {@link #sanitize} blocks it.
+     * counts as what was found until then: {@link #sanitize} blocks it.
+     *
+     * <p>
+     * This is the first of the three parses of {@link #sanitize}, and a later one
+     * can find more. {@link #countSanitized} costs all three and does not differ.
      */
     static int countElements(String html, int limit) {
         ElementCount count = new ElementCount(limit);
@@ -330,6 +334,22 @@ public class HtmlSanitizer {
             log.debug("{} HTML cannot be counted: {}", LogCategory.SECURITY, e.getClass().getSimpleName());
         }
         return count.most;
+    }
+
+    /**
+     * How many elements {@link #sanitize} takes from the room of a message for the
+     * HTML; more than {@code limit} when it refuses the HTML, for its elements or
+     * for its length. Without the pictures, which add to the length.
+     */
+    static int countSanitized(String html, int limit) {
+        MessageRoom room = new MessageRoom(Map.of());
+        room.elementsLeft = limit;
+        try {
+            sanitize(html, room);
+        } catch (BodyTooLargeException e) {
+            return limit + 1;
+        }
+        return limit - room.elementsLeft;
     }
 
     /** HTML-escapes plain body text. The wrapper markup is emitted around it. */

@@ -425,6 +425,18 @@ class HtmlSanitizerTest {
         }
 
         @Test
+        @DisplayName("What stands before, between and after the links is escaped")
+        void escapesTheTextAroundLinks() {
+            String link = "<a href=\"https://example.com/\">https://example.com/</a>";
+
+            assertThat(HtmlSanitizer
+                    .escapePlainText("<b>x</b> & https://example.com/ <i>y</i> https://example.com/ <u>z</u>"))
+                    .isEqualTo("<div class='mail-content-wrapper' style='all: revert;'><pre>"
+                            + "&lt;b&gt;x&lt;/b&gt; &amp; " + link + " &lt;i&gt;y&lt;/i&gt; " + link
+                            + " &lt;u&gt;z&lt;/u&gt;</pre></div>");
+        }
+
+        @Test
         @DisplayName("Sentence punctuation and a wrapping bracket stay outside the link")
         void keepsPunctuationOutsideTheLink() {
             String out = HtmlSanitizer.escapePlainText("Read (http://example.com/x), then stop.");
