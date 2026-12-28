@@ -88,7 +88,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   large to show, and a picture shown too many times is left out of the rest of the message. The texts of
   a message share one limit; one that does not fit in it is left out, and HTML that does not gives way, as a rule, to the plain text sent with it. The published versions
   have this fault (IMAP/SMTP audit 2.80, content rendering audit 2.48, B1-37) (#1255, #1256, #1257).
-- A message a part of which is missing says so. A part that is too large or damaged was left out, or its plain text shown in
+- A message a part of whose text is missing says so. A text that is too large or damaged was left out, or its plain text shown in
   its place, and only the log had it. The message now says it above the text and when you open it, and a draft like
   that is not opened for editing: saving it would have removed the missing part from the server. A message stored before
   this version does not say it (content rendering audit 2.50, IMAP/SMTP audit 2.82) (#1258).
@@ -231,10 +231,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   with one message (#1236).
 - The text of an open message has a ring around it while the keyboard focus is in it. Nothing on
   screen said so before when the message had no link, although opening a message puts the focus
-  there. The ring is not printed (content rendering audit 2.51) (#1259).
+  there. A message shown as plain text has a thin outline instead, and only when it is opened from the keyboard. The ring is not printed (content rendering audit 2.51) (#1259).
 
 ### Repo
 
+- The pass over #1258 and #1259 on `main`, for correctness alone: IMAP/SMTP audit 2.83, content rendering audit 2.52, API surface audit 1.71,
+  updater audit 1.46. Nothing blocks, and the migration V9 can stay as it is. Four Low notes are recorded and six claims corrected. It did not look for
+  further messages that exhaust the memory.
 - The pass over #1256 and #1257 on `main`, for correctness alone: IMAP/SMTP audit 2.81, content rendering audit 2.49. Nothing blocks; two Low notes are recorded and
   three claims corrected. It did not look for further messages that exhaust the memory, so that B1-37 is closed rests on the author's measurements.
   Both notes are fixed in the same pull request, and the test the pass missed is added (#1258).

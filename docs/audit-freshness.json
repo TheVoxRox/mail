@@ -63,47 +63,5 @@
         "note": "The two Low notes of 2.81 fixed: a message whose text the sanitizer refuses is read once more with the texts chosen by what it takes, and a body with a part missing is stored and answered as one. No IMAP command is added and no timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.82)."
       }
     ]
-  },
-  "docs/CONTENT_RENDERING_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java": "16e188f50416e1a44e5780b6818917b9cc3cd716",
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "87d181086d1dd57ff4e9c4985cc62229629bc686",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "481cc79a3029a0c8dab07506d6485273a01caae3",
-      "frontend/src/lib/components/message-detail": "c9a0fa4aa3e292b0642566db92cdeec0533816fe",
-      "frontend/src/lib/mail/mailFrame.ts": "92ea155492c2d21000c3852434711d0f6d39b344",
-      "frontend/src-tauri/tauri.conf.json": "5d88206c9574ec72e991ce5af248983391417f55"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-28",
-        "note": "A body with a part missing says so above the text, in a sentence of the app outside the frame, and such a draft is not opened for editing. The safelist and the three parses are untouched. Every changed line was read, by the session that wrote it. Verdict unchanged (2.50)."
-      },
-      {
-        "date": "2026-12-28",
-        "note": "The body forwarder reports that the focus came to its document or left it, and MessageContent marks the frame for the ring from its own document.activeElement. The report carries only its marker and passes the same check of origin and source as the others. The script's hash is new in the frame's policy and in both policies of the app; the sandbox, the rest of the policies and the frame's style are the same. Every changed line was read, by the session that wrote it. Verdict unchanged (2.51)."
-      }
-    ]
-  },
-  "docs/API_SURFACE_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "877a9392ec98ec975f15721131631d0e75732f76"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-28",
-        "note": "MailContentResponse gained the required boolean bodyIncomplete, and nothing else changed under the paths. Every changed line was read, by the session that wrote it. Verdict unchanged (1.70)."
-      }
-    ]
-  },
-  "docs/UPDATER_AUDIT.md": {
-    "reviewedTrees": {
-      "frontend/src-tauri/tauri.conf.json": "5d88206c9574ec72e991ce5af248983391417f55"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-28",
-        "note": "tauri.conf.json changes by one hash in script-src of csp and of devCsp, that of the message body's forwarder (content rendering audit 2.51), and by the release version. Nothing on the update path moves. Read by the session that wrote it. Verdict unchanged (1.45)."
-      }
-    ]
   }
 }
