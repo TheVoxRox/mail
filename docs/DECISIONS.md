@@ -1582,6 +1582,10 @@ the flag, never the text.
   wrote it is gone, and so is a text the app never read. Whatever the app writes
   over a draft must be something it has read.
 - Deleting the draft stays where it is, in the Drafts list.
+- The same holds for a draft a part of whose text the app left out as too large
+  or damaged, or shows only in its plain form (2026-12-28, #1258). The content
+  endpoint marks it `bodyIncomplete`. A body stored before that release carries
+  no mark, and such a draft still opens.
 
 **Revisit when** the app can decrypt a draft or read a body over the cap
 ("Signed mail is labelled, not verified"); a draft it can then show opens as

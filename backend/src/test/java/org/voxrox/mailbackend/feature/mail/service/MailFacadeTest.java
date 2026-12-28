@@ -753,7 +753,7 @@ class MailFacadeTest {
     class GetMessageContentOnly {
 
         private static final MailContentService.ShownContent BODY = new MailContentService.ShownContent("<p>Body</p>",
-                false);
+                false, false);
 
         @Test
         @DisplayName("Returns the message content with no fallback")
@@ -765,6 +765,20 @@ class MailFacadeTest {
 
             assertThat(result.content()).isEqualTo("<p>Body</p>");
             assertThat(result.bodyWithheld()).isFalse();
+            assertThat(result.bodyIncomplete()).isFalse();
+        }
+
+        @Test
+        @DisplayName("A body with a part missing comes out marked as incomplete")
+        void shouldMarkAnIncompleteBody() {
+            when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
+            when(mailContentService.getOrFetchMessageContent(MESSAGE_ID))
+                    .thenReturn(new MailContentService.ShownContent("<p>Body</p>", false, true));
+
+            MailContentResponse result = mailFacade.getMessageContentOnly(STABLE_ID);
+
+            assertThat(result.bodyWithheld()).isFalse();
+            assertThat(result.bodyIncomplete()).isTrue();
         }
 
         /*
@@ -777,7 +791,7 @@ class MailFacadeTest {
         void shouldMarkAWithheldBody() {
             when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
             when(mailContentService.getOrFetchMessageContent(MESSAGE_ID))
-                    .thenReturn(new MailContentService.ShownContent("<p>This message is encrypted.</p>", true));
+                    .thenReturn(new MailContentService.ShownContent("<p>This message is encrypted.</p>", true, false));
 
             MailContentResponse result = mailFacade.getMessageContentOnly(STABLE_ID);
 

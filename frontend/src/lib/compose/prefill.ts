@@ -24,15 +24,20 @@ export interface ComposePrefill extends Omit<MailRequest, 'attachments'> {
 /**
  * A draft the composer does not open for editing (content-rendering audit, F6).
  * The content endpoint answered with the app's own sentence in place of the
- * draft's text, because the draft is encrypted or its text is over the size
- * cap. Opened, the sentence became the draft's body, and the first save
+ * draft's text, because the draft is encrypted or its text is too large, or
+ * with the text less a part it could not read. Opened, the sentence became the draft's body, and the first save
  * replaced the draft on the server with it: an encrypted draft the user meant
- * to finish in the client that wrote it, or a text the app never read.
+ * to finish in the client that wrote it, or a text the app never read. A part
+ * missing from the text would be gone from the server the same way.
  */
 export interface WithheldDraft {
 	withheld: true;
-	/** The server's sentence saying why, as plain text in the app's language. */
-	reason: string;
+	/**
+	 * The server's sentence saying why, as plain text in the app's language.
+	 * Null when only a part of the text is missing: the server then sends the rest
+	 * of it, and the composer has its own sentence.
+	 */
+	reason: string | null;
 }
 
 export function isWithheldDraft(
@@ -153,6 +158,7 @@ export async function loadComposePrefill(
 		// whichever language the request asked for. Checked before the attachments
 		// are fetched, which an unopened draft does not need.
 		if (content.bodyWithheld) return { withheld: true, reason: body };
+		if (content.bodyIncomplete) return { withheld: true, reason: null };
 
 		// Pull the draft's attachments into the composer so an edited send rebuilds
 		// the MIME with them intact (an untouched draft is still sent as-is, see

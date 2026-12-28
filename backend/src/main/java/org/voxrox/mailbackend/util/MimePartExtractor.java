@@ -106,8 +106,10 @@ public final class MimePartExtractor {
      * body whose first text exceeded {@link #MAX_BODY_BYTES} once transfer-decoded
      * (audit B1-1), or as HTML the elements of a message (B1-37); {@code texts} is
      * then intentionally empty and the caller substitutes a placeholder.
+     * {@code incomplete} marks texts that are not the whole body: another was too
+     * large or damaged and is left out, or its plain form stands in for it.
      */
-    public record ExtractedBody(List<BodyText> texts, boolean oversize) {
+    public record ExtractedBody(List<BodyText> texts, boolean oversize, boolean incomplete) {
         public ExtractedBody {
             texts = List.copyOf(texts);
         }
@@ -133,11 +135,19 @@ public final class MimePartExtractor {
     private static final class BodyReading {
         private final ReadBudget bytes = new ReadBudget(MAX_BODY_BYTES_READ);
         private int textsLeft = MAX_BODY_TEXTS_READ;
-        /** What the HTML kept may still have. HTML that fits is always kept. */
+        /** What the HTML kept may still have. */
         private final ReadBudget elements = new ReadBudget(HtmlSanitizer.MAX_ELEMENTS);
         private final ReadBudget elementsRead = new ReadBudget(MAX_BODY_ELEMENTS_READ);
+        /** Whether HTML is counted as the sanitizer will take it, at its cost. */
+        private final boolean sanitizing;
+        /** Whether a text was left out, or gave way to its plain form. */
+        private boolean incomplete;
         private @Nullable Part message;
         private int messageDepth;
+
+        private BodyReading(boolean sanitizing) {
+            this.sanitizing = sanitizing;
+        }
     }
 
     /** One reading of the embedded images, shared by every level of the walk. */
@@ -171,8 +181,23 @@ public final class MimePartExtractor {
      * adds its footer the same way.
      */
     public static ExtractedBody extractBody(Part message) throws MessagingException, IOException {
-        ReadBody body = readWholeBody(message, 0, new BodyReading());
-        return new ExtractedBody(body.texts(), body.oversize());
+        return extractBody(message, new BodyReading(false));
+    }
+
+    /**
+     * {@link #extractBody} for a message whose texts the sanitizer refused. It can
+     * find more in HTML than the count that chooses the texts, so here each HTML is
+     * sanitized to count it, and one that would be refused gives way to its plain
+     * form, or is left out, as any that is too large. Reads the message from the
+     * server again.
+     */
+    public static ExtractedBody extractBodySanitizing(Part message) throws MessagingException, IOException {
+        return extractBody(message, new BodyReading(true));
+    }
+
+    private static ExtractedBody extractBody(Part message, BodyReading reading) throws MessagingException, IOException {
+        ReadBody body = readWholeBody(message, 0, reading);
+        return new ExtractedBody(body.texts(), body.oversize(), reading.incomplete);
     }
 
     /**
@@ -209,6 +234,7 @@ public final class MimePartExtractor {
         if (part == null || depth > MAX_DEPTH) {
             if (depth > MAX_DEPTH) {
                 log.warn("{} Maximum MIME recursion depth exceeded.", LogCategory.SYNC);
+                reading.incomplete = true;
             }
             return ReadBody.EMPTY;
         }
@@ -269,6 +295,7 @@ public final class MimePartExtractor {
                 }
                 log.warn("{} A later text of the body cannot be decoded and is left out: {}", LogCategory.SYNC,
                         e.getMessage());
+                reading.incomplete = true;
                 continue;
             }
             if (read.oversize()) {
@@ -276,6 +303,7 @@ public final class MimePartExtractor {
                     return ReadBody.OVERSIZE;
                 }
                 log.warn("{} A later text does not fit in the body budget and is left out.", LogCategory.SYNC);
+                reading.incomplete = true;
                 continue;
             }
             texts.addAll(read.texts());
@@ -298,13 +326,16 @@ public final class MimePartExtractor {
      * hostile or sloppy senders do not comply), and the oversize marker survives
      * only when no sibling is displayable. A form that cannot be decoded gives way
      * to the others the same way, and its error is the caller's only when there is
-     * none to show.
+     * none to show. A plain form shown in place of a rich one that was refused
+     * leaves the body incomplete: it can say less, and at times only that the
+     * message needs a program that shows HTML.
      */
     private static ReadBody selectAlternative(Multipart multipart, int depth, long cap, boolean leading,
             BodyReading reading) throws MessagingException, IOException {
         ReadBody textFallback = null;
         ReadBody oversizeRich = null;
         DecodingException undecodable = null;
+        boolean richLost = false;
         for (int i = 0; i < multipart.getCount(); i++) {
             Part bodyPart = multipart.getBodyPart(i);
             if (!isBodyText(bodyPart) && !bodyPart.isMimeType("multipart/*")) {
@@ -317,6 +348,7 @@ public final class MimePartExtractor {
                 log.warn("{} A form of the body cannot be decoded and is left out: {}", LogCategory.SYNC,
                         e.getMessage());
                 undecodable = e;
+                richLost |= !bodyPart.isMimeType("text/plain");
                 continue;
             }
             if (bodyPart.isMimeType("text/plain")) {
@@ -326,11 +358,13 @@ public final class MimePartExtractor {
                 }
             } else if (read.oversize()) {
                 oversizeRich = read;
+                richLost = true;
             } else if (!read.texts().isEmpty()) {
                 return read;
             }
         }
         if (textFallback != null && !textFallback.texts().isEmpty()) {
+            reading.incomplete |= richLost;
             return textFallback;
         }
         if (oversizeRich != null) {
@@ -370,6 +404,7 @@ public final class MimePartExtractor {
             throws MessagingException, IOException {
         if (reading.textsLeft == 0) {
             log.warn("{} More than {} texts in one body; a text is left out.", LogCategory.SYNC, MAX_BODY_TEXTS_READ);
+            reading.incomplete = true;
             return ReadBody.EMPTY;
         }
         reading.textsLeft--;
@@ -401,7 +436,9 @@ public final class MimePartExtractor {
     /** Whether the elements of the HTML fit in what is left, and takes them. */
     private static boolean takeElements(String html, BodyReading reading) {
         int left = (int) Math.min(reading.elements.left, reading.elementsRead.left);
-        int found = HtmlSanitizer.countElements(html, left);
+        int found = reading.sanitizing
+                ? HtmlSanitizer.countSanitized(html, left)
+                : HtmlSanitizer.countElements(html, left);
         reading.elementsRead.charge(found);
         if (found > left) {
             return false;

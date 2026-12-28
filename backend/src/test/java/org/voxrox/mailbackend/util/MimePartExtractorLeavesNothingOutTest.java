@@ -111,6 +111,67 @@ class MimePartExtractorLeavesNothingOutTest {
             assertThat(textsOf(multipart("mixed", "Content-Type: text/html\n\n" + html))).containsExactly(html);
         }
 
+        private static boolean isIncomplete(MimeMessage message) throws Exception {
+            return MimePartExtractor.extractBody(message).incomplete();
+        }
+
+        @Test
+        @DisplayName("A body with a text left out, or its plain form in its place, says that it is incomplete")
+        void incompleteBody() throws Exception {
+            String plain = "Content-Type: text/plain\n\nplain";
+            String damaged = "Content-Type: text/html\nContent-Transfer-Encoding: base64\n\nAAAAA";
+            String large = "Content-Type: text/plain\n\n" + "x".repeat(8 * 1024 * 1024);
+            String[] many = new String[101];
+            java.util.Arrays.fill(many, plain);
+
+            assertThat(isIncomplete(multipart("mixed", plain, large))).isTrue();
+            assertThat(isIncomplete(multipart("mixed", plain, damaged))).isTrue();
+            assertThat(isIncomplete(multipart("mixed", many))).isTrue();
+            assertThat(isIncomplete(multipart("alternative", plain, htmlOf(310_000)))).isTrue();
+            assertThat(isIncomplete(multipart("alternative", htmlOf(310_000), plain))).isTrue();
+            assertThat(isIncomplete(multipart("alternative", plain, damaged))).isTrue();
+        }
+
+        @Test
+        @DisplayName("A body whose richest form is shown is whole, whatever became of its plain one")
+        void wholeBody() throws Exception {
+            String plain = "Content-Type: text/plain\n\nplain";
+            String html = "Content-Type: text/html\n\n<p>Hello.</p>";
+            String damaged = "Content-Type: text/plain\nContent-Transfer-Encoding: base64\n\nAAAAA";
+            String large = "Content-Type: text/plain\n\n" + "x".repeat(8 * 1024 * 1024 + 1);
+
+            assertThat(isIncomplete(multipart("mixed", plain, html, plain))).isFalse();
+            assertThat(isIncomplete(multipart("alternative", plain, html))).isFalse();
+            assertThat(isIncomplete(multipart("alternative", damaged, html))).isFalse();
+            assertThat(isIncomplete(multipart("alternative", large, html))).isFalse();
+            assertThat(isIncomplete(multipart("alternative", damaged, plain))).isFalse();
+            assertThat(isIncomplete(multipart("alternative", plain, "Content-Type: text/html\n\n \n"))).isFalse();
+        }
+
+        /*
+         * A link between the cells of a table is moved out of it, and the parses after
+         * the first find more elements. The first count takes this HTML, the sanitizer
+         * does not.
+         */
+        @Test
+        @DisplayName("Counted by sanitizing, HTML that only a later parse finds too large gives way as well")
+        void countedBySanitizing() throws Exception {
+            String plain = "Content-Type: text/plain\n\nplain";
+            String late = "Content-Type: text/html\n\n"
+                    + "<table><tr><a href=x>x</a><td>1</td></tr></table>\n".repeat(50_000);
+
+            assertThat(MimePartExtractor.extractBody(multipart("alternative", plain, late)).texts())
+                    .extracting(BodyText::isHtml).containsExactly(true);
+            for (MimeMessage message : List.of(multipart("alternative", plain, late),
+                    multipart("alternative", late, plain), multipart("mixed", plain, late))) {
+                MimePartExtractor.ExtractedBody body = MimePartExtractor.extractBodySanitizing(message);
+
+                assertThat(body.texts()).extracting(BodyText::isHtml).containsExactly(false);
+                assertThat(body.incomplete()).isTrue();
+            }
+            assertThat(MimePartExtractor.extractBodySanitizing(multipart("mixed", late)).oversize()).isTrue();
+        }
+
         @Test
         @DisplayName("Apple Mail: text, picture, text")
         void textAroundPicture() throws Exception {

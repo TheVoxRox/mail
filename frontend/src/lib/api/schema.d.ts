@@ -1433,6 +1433,11 @@ export interface components {
 		};
 		MailContentResponse: {
 			/**
+			 * @description True when a part of the message is missing from content, because it is too large or damaged.
+			 * @example false
+			 */
+			bodyIncomplete?: boolean;
+			/**
 			 * @description True when content is the app's localized sentence in place of a body it cannot show (over the size cap, or encrypted), not the message's text.
 			 * @example false
 			 */

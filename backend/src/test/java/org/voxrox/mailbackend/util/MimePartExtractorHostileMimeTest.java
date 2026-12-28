@@ -208,12 +208,14 @@ class MimePartExtractorHostileMimeTest {
         @DisplayName("nesting past MAX_DEPTH does not reach the marker at the bottom")
         void depthBoundStopsTheWalk() throws Exception {
             assertThat(textOf(MimePartExtractor.extractBody(parse(nested(25))))).doesNotContain("DEEPMARKER");
+            assertThat(MimePartExtractor.extractBody(parse(nested(25))).incomplete()).isTrue();
         }
 
         @Test
         @DisplayName("nesting within MAX_DEPTH still reaches the marker")
         void withinTheBoundTheWalkCompletes() throws Exception {
             assertThat(textOf(MimePartExtractor.extractBody(parse(nested(5))))).contains("DEEPMARKER");
+            assertThat(MimePartExtractor.extractBody(parse(nested(5))).incomplete()).isFalse();
         }
 
         @Test

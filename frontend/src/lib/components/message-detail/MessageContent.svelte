@@ -33,6 +33,8 @@
 		senderEmail: string;
 		accountId: number;
 		remoteImagesAllowedForSender: boolean;
+		/** A part of the message is missing from `content`: said before it, on paper too. */
+		bodyIncomplete: boolean;
 		/** False in a Junk folder: the banner then offers this message's images only. */
 		remoteImageTrustOffered: boolean;
 		/**
@@ -57,6 +59,7 @@
 		accountId,
 		remoteImagesAllowedForSender,
 		remoteImageTrustOffered,
+		bodyIncomplete,
 		printOnly = false,
 		onPrintReady
 	}: Props = $props();
@@ -210,6 +213,9 @@
 			if (!target.isConnected) return;
 			target.focus();
 			if (announce) announcePolite(announce);
+			// The cursor has gone past this sentence as well, and what follows would
+			// pass for the whole message.
+			if (bodyIncomplete) announcePolite($_('detail.incompleteBody.announcement'));
 			/*
 			 * The reading cursor has just gone past the blocked-images banner, which
 			 * is silent, so a deliberate open says in one short sentence that the
@@ -369,6 +375,9 @@
 		<h2 id={headingId} class="sr-only">{$_('detail.bodyHeading')}</h2>
 	{:else}
 		<h3 id={headingId} class="sr-only">{$_('detail.bodyHeading')}</h3>
+	{/if}
+	{#if bodyIncomplete}
+		<p class="mb-2 max-w-3xl text-sm text-foreground">{$_('detail.incompleteBody.notice')}</p>
 	{/if}
 	{#if renderAsHtml}
 		{#if showRemoteBanner && !printOnly}
