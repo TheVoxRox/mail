@@ -415,6 +415,55 @@ class MimePartExtractorLeavesNothingOutTest {
                     "4@x");
         }
 
+        @Test
+        @DisplayName("Of very many pictures only so many are fetched, however small they are")
+        void picturesAreCounted() throws Exception {
+            AtomicInteger fetched = new AtomicInteger();
+            MimeMultipart pictures = new MimeMultipart("related");
+            for (int i = 0; i < 600; i++) {
+                pictures.addBodyPart(countedPicture("<" + i + "@x>", fetched));
+            }
+            Set<String> ids = IntStream.range(0, 600).mapToObj(i -> i + "@x").collect(Collectors.toSet());
+
+            assertThat(MimePartExtractor.collectInlineImages(messageOf(pictures), ids)).hasSize(500);
+            assertThat(fetched).hasValue(500);
+        }
+
+        @Test
+        @DisplayName("A picture of a name already found is not fetched, and one after a damaged one of its name is")
+        void picturesOfOneName() throws Exception {
+            AtomicInteger fetched = new AtomicInteger();
+            AtomicLong bytes = new AtomicLong();
+            MimeBodyPart damaged = damagedAfter(10, "image/png", bytes);
+            damaged.setHeader("Content-ID", "<a@x>");
+            MimeMultipart pictures = new MimeMultipart("related", damaged, countedPicture("<a@x>", fetched),
+                    countedPicture("<a@x>", fetched));
+
+            assertThat(MimePartExtractor.collectInlineImages(messageOf(pictures), Set.of("a@x")))
+                    .containsOnlyKeys("a@x");
+            assertThat(fetched).hasValue(1);
+        }
+
+        private static MimeMessage messageOf(MimeMultipart related) throws Exception {
+            MimeMessage message = new MimeMessage((Session) null);
+            message.setContent(related);
+            message.setHeader("Content-Type", "multipart/related");
+            return message;
+        }
+
+        private static MimeBodyPart countedPicture(String contentId, AtomicInteger fetched) throws Exception {
+            MimeBodyPart part = new MimeBodyPart() {
+                @Override
+                public InputStream getInputStream() {
+                    fetched.incrementAndGet();
+                    return new ByteArrayInputStream(new byte[]{1, 2, 3});
+                }
+            };
+            part.setHeader("Content-Type", "image/png");
+            part.setHeader("Content-ID", contentId);
+            return part;
+        }
+
         /** A part whose data is damaged once so many bytes of it are read. */
         private static MimeBodyPart damagedAfter(int length, String type, AtomicLong bytes) throws Exception {
             MimeBodyPart part = new MimeBodyPart() {

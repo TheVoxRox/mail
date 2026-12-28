@@ -45,11 +45,12 @@ public class MailContentService {
 
     /**
      * IMAP fetch result. {@code html} is the sanitized body; {@code oversize} marks
-     * a body over the extractor's byte cap (audit B1-1), in which case {@code html}
-     * is empty and the caller serves {@link #oversizePlaceholder()}.
-     * {@code protection} is how the message on the server is signed or encrypted;
-     * when it {@linkplain MessageProtection#hidesContent() hides the content},
-     * {@code html} is empty and the caller serves
+     * a body over the extractor's byte cap (audit B1-1) or the sanitizer's limits
+     * (B1-37), in which case {@code html} is empty and the caller serves
+     * {@link #oversizePlaceholder()}. {@code protection} is how the message on the
+     * server is signed or encrypted; when it
+     * {@linkplain MessageProtection#hidesContent() hides the content}, {@code html}
+     * is empty and the caller serves
      * {@link #protectedPlaceholder(MessageProtection)}. Package-private for tests.
      */
     record FetchedBody(String html, boolean oversize, MessageProtection protection) {
@@ -188,7 +189,11 @@ public class MailContentService {
                         Map<String, String> inlineImages = referencedCids.isEmpty()
                                 ? Map.of()
                                 : MimePartExtractor.collectInlineImages(message, referencedCids);
-                        return new FetchedBody(renderTexts(body.texts(), inlineImages), false, protection);
+                        return new FetchedBody(renderTexts(body.texts(), new HtmlSanitizer.InlineImages(inlineImages)),
+                                false, protection);
+                    } catch (HtmlSanitizer.BodyTooLargeException e) {
+                        log.warn("{} {} (uid={})", LogCategory.SYNC, e.getMessage(), messageEntity.getUid());
+                        return FetchedBody.OVERSIZE;
                     } catch (IOException | RuntimeException e) {
                         // RuntimeException too: a malformed MIME structure can throw an
                         // unchecked JavaMail error. Wrap it so the caller gets a typed
@@ -206,7 +211,7 @@ public class MailContentService {
         }
 
         if (fetched.oversize()) {
-            log.warn("{} Body of uid={} exceeds the byte cap; persisting the oversize flag (audit B1-1).",
+            log.warn("{} Body of uid={} is too large to show; persisting the oversize flag (audit B1-1).",
                     LogCategory.SYNC, messageEntity.getUid());
             try {
                 contentPersister.markBodyOversize(messageInternalId);
@@ -237,13 +242,24 @@ public class MailContentService {
      * and wrapped, never parsed as HTML, so literal {@code <...>} sequences (code
      * snippets, {@code a<b and c>d}) render verbatim instead of being dropped as
      * bogus tags (F3).
+     *
+     * @throws HtmlSanitizer.BodyTooLargeException
+     *             when one text, or all of them together, would take more memory
+     *             than a message may
      */
-    private static String renderTexts(List<MimePartExtractor.BodyText> texts, Map<String, String> inlineImages) {
-        return texts.stream()
-                .map(text -> text.isHtml()
-                        ? HtmlSanitizer.sanitize(text.text(), inlineImages)
-                        : HtmlSanitizer.escapePlainText(text.text()))
-                .collect(Collectors.joining("<br>"));
+    private static String renderTexts(List<MimePartExtractor.BodyText> texts, HtmlSanitizer.InlineImages inlineImages) {
+        List<String> rendered = new ArrayList<>();
+        long chars = 0;
+        for (MimePartExtractor.BodyText text : texts) {
+            String html = text.isHtml()
+                    ? HtmlSanitizer.sanitize(text.text(), inlineImages)
+                    : HtmlSanitizer.escapePlainText(text.text());
+            chars += html.length();
+            HtmlSanitizer.requireFits(chars);
+            rendered.add(html);
+        }
+        // One text, as most messages have, is not copied again.
+        return rendered.size() == 1 ? rendered.getFirst() : String.join("<br>", rendered);
     }
 
     /**

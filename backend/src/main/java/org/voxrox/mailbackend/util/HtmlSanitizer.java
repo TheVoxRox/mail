@@ -1,7 +1,10 @@
 package org.voxrox.mailbackend.util;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -11,7 +14,11 @@ import java.util.regex.Pattern;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.parser.Parser;
+import org.jsoup.parser.StreamParser;
+import org.jsoup.safety.Cleaner;
 import org.jsoup.safety.Safelist;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,6 +52,23 @@ public class HtmlSanitizer {
     private static final Pattern PLAIN_TEXT_URL = Pattern.compile("https?://[^\\s<>\"']*[\\w/=+_~%#-]",
             Pattern.CASE_INSENSITIVE);
 
+    /*
+     * What one body may grow to in memory (IMAP/SMTP audit finding B1-37). The cap
+     * of its bytes does not bound that: the parser makes a dozen elements out of
+     * the four characters of a "<p>x" while as many formatting elements are open,
+     * the escaping makes five characters out of one, and a picture is written out
+     * again for each <img> that names it. The first counts elements with their
+     * attributes, the second characters. A body past either is too large to show.
+     */
+    private static final int MAX_ELEMENTS = 300_000;
+    private static final int MAX_BODY_CHARS = 20 * 1024 * 1024;
+    /**
+     * What the pictures may add to one message: all that
+     * {@link MimePartExtractor#collectInlineImages} keeps, once each, with some
+     * room for those shown again.
+     */
+    private static final int MAX_PICTURE_CHARS = 12 * 1024 * 1024;
+
     private static final Logger log = LoggerFactory.getLogger(HtmlSanitizer.class);
 
     /**
@@ -73,44 +97,71 @@ public class HtmlSanitizer {
             .addAttributes("table", "align", "width", "bgcolor", "cellpadding", "cellspacing")
             .addAttributes("td", "align", "valign", "width", "height");
 
+    /** A body that would take more memory than a message may. */
+    public static final class BodyTooLargeException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        private BodyTooLargeException(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * The embedded images of one message, with what its texts may still add of
+     * them. An {@code <img>} past that is dropped as one with no image is.
+     */
+    public static final class InlineImages {
+        private final Map<String, String> dataUris;
+        private int charsLeft = MAX_PICTURE_CHARS;
+
+        /**
+         * @param dataUris
+         *            normalized Content-ID → {@code data:} URI, as collected by
+         *            {@link MimePartExtractor#collectInlineImages}
+         */
+        public InlineImages(Map<String, String> dataUris) {
+            this.dataUris = Map.copyOf(dataUris);
+        }
+
+        private @Nullable String take(String cid) {
+            String dataUri = dataUris.get(cid);
+            if (dataUri == null || dataUri.length() > charsLeft) {
+                return null;
+            }
+            charsLeft -= dataUri.length();
+            return dataUri;
+        }
+    }
+
     /**
      * Sanitizes with no embedded images — any {@code cid:} reference is dropped.
      */
     public static String sanitize(String rawHtml) {
-        return sanitize(rawHtml, Map.of());
+        return sanitize(rawHtml, new InlineImages(Map.of()));
     }
 
     /**
      * Sanitizes untrusted message HTML, inlining the embedded images it is given.
      *
      * @param inlineImages
-     *            normalized Content-ID → {@code data:} URI for embedded images, as
-     *            collected by {@link MimePartExtractor#collectInlineImages}. A
+     *            the embedded images, shared by the texts of one message. A
      *            {@code cid:} reference is rewritten to its data URI when present
      *            here and dropped otherwise, so no unresolved {@code cid:} ever
      *            reaches the client.
+     * @throws BodyTooLargeException
+     *             when the text would take more memory than a message may
      */
-    public static String sanitize(String rawHtml, Map<String, String> inlineImages) {
+    public static String sanitize(String rawHtml, InlineImages inlineImages) {
         if (rawHtml == null || rawHtml.isBlank()) {
             return "";
         }
 
         try {
-            Document.OutputSettings settings = new Document.OutputSettings().prettyPrint(false)
-                    .syntax(Document.OutputSettings.Syntax.html);
-
             /*
-             * Pre-pass before clean(): move each remote https <img src> into the inert
-             * REMOTE_SRC_ATTR so its URL survives (clean() strips http/https from img src)
-             * while never being a live src. clean() keeps REMOTE_SRC_ATTR (allowed
-             * attribute) and still drops any leftover live remote src
-             * (belt-and-suspenders).
+             * No step keeps the document or the text of the one before it: each can be as
+             * large as a message may be.
              */
-            String prepared = preserveRemoteImages(rawHtml);
-
-            String cleaned = Jsoup.clean(prepared, "", SAFELIST, settings);
-
-            Document doc = Jsoup.parseBodyFragment(cleaned);
+            Document doc = parse(clean(preserveRemoteImages(rawHtml)));
 
             // External links leave the app without a referrer and without window.opener.
             for (Element link : doc.select("a[href]")) {
@@ -137,12 +188,14 @@ public class HtmlSanitizer {
              * image kept inertly in REMOTE_SRC_ATTR survives with no live src (client
              * opt-in only); everything else (http, non-image data:, junk) is dropped.
              */
+            int pictureChars = 0;
             for (Element image : doc.select("img")) {
                 String src = image.attr("src").trim();
                 if (src.regionMatches(true, 0, "cid:", 0, 4)) {
-                    String dataUri = inlineImages.get(normalizeCid(src.substring(4)));
+                    String dataUri = inlineImages.take(normalizeCid(src.substring(4)));
                     if (dataUri != null) {
                         image.attr("src", dataUri);
+                        pictureChars += dataUri.length();
                     } else {
                         image.remove();
                     }
@@ -156,11 +209,14 @@ public class HtmlSanitizer {
                 }
             }
 
-            String result = "<div class='mail-content-wrapper' style='all: revert;'>" + doc.body().html() + "</div>";
-
             log.trace("{} HTML sanitized. Processed {} characters.", LogCategory.SECURITY, rawHtml.length());
-            return result;
+            BoundedText result = new BoundedText(rawHtml.length() + pictureChars);
+            result.append("<div class='mail-content-wrapper' style='all: revert;'>");
+            result.appendBodyOf(doc);
+            return result.append("</div>").toString();
 
+        } catch (BodyTooLargeException e) {
+            throw e;
         } catch (RuntimeException e) {
             /*
              * Defensive security barrier: any parser/sanitizer error must not let raw HTML
@@ -188,12 +244,16 @@ public class HtmlSanitizer {
      * the body is inert text — nothing the reader can open and nothing a screen
      * reader ever announces as a link (content-rendering audit finding F4). That
      * anchor is the only markup this method emits; everything else stays escaped.
+     *
+     * @throws BodyTooLargeException
+     *             when the text would take more memory than a message may
      */
     public static String escapePlainText(String rawText) {
         if (rawText == null || rawText.isBlank()) {
             return "";
         }
-        StringBuilder body = new StringBuilder(rawText.length() + 64);
+        BoundedText body = new BoundedText(rawText.length());
+        body.append("<div class='mail-content-wrapper' style='all: revert;'><pre>");
         Matcher url = PLAIN_TEXT_URL.matcher(rawText);
         int cursor = 0;
         while (url.find()) {
@@ -207,8 +267,7 @@ public class HtmlSanitizer {
             body.append("<a href=\"").append(href).append("\">").append(href).append("</a>");
             cursor = url.end();
         }
-        body.append(escapeText(rawText.substring(cursor)));
-        return "<div class='mail-content-wrapper' style='all: revert;'><pre>" + body + "</pre></div>";
+        return body.append(escapeText(rawText.substring(cursor))).append("</pre></div>").toString();
     }
 
     /** HTML-escapes plain body text. The wrapper markup is emitted around it. */
@@ -224,7 +283,7 @@ public class HtmlSanitizer {
      * get dropped by clean().
      */
     private static String preserveRemoteImages(String rawHtml) {
-        Document doc = Jsoup.parseBodyFragment(rawHtml);
+        Document doc = parse(rawHtml);
         for (Element image : doc.select("img[src]")) {
             String src = image.attr("src").trim();
             if (isRemoteHttpsSrc(src)) {
@@ -232,7 +291,124 @@ public class HtmlSanitizer {
                 image.attr(REMOTE_SRC_ATTR, src);
             }
         }
-        return doc.body().html();
+        return bodyOf(doc, rawHtml.length());
+    }
+
+    /**
+     * {@link Jsoup#parseBodyFragment(String)}, given up once the document is larger
+     * than a message may be. The parser hands over each element as it finishes it,
+     * so one that makes many out of little text is stopped on the way. What is not
+     * an element, a comment above all, takes markup of its own and is counted
+     * there.
+     */
+    private static Document parse(String html) {
+        int markup = 0;
+        for (int i = html.indexOf('<'); i >= 0; i = html.indexOf('<', i + 1)) {
+            if (!html.startsWith("/", i + 1) && ++markup > MAX_ELEMENTS) {
+                throw new BodyTooLargeException("HTML with too much markup");
+            }
+        }
+        Document document = Document.createShell("");
+        try (StreamParser parser = new StreamParser(Parser.htmlParser()).parseFragment(html, document.body(), "")) {
+            int found = 0;
+            for (Iterator<Element> elements = parser.iterator(); elements.hasNext();) {
+                found += 1 + elements.next().attributesSize();
+                if (found > MAX_ELEMENTS) {
+                    throw new BodyTooLargeException("HTML with too many elements");
+                }
+            }
+            // All at once: one by one, each would shift the rest.
+            document.body().appendChildren(parser.completeFragment());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return document;
+    }
+
+    /** What the safelist leaves of the HTML. */
+    private static String clean(String html) {
+        Document clean = new Cleaner(SAFELIST).clean(parse(html));
+        clean.outputSettings(
+                new Document.OutputSettings().prettyPrint(false).syntax(Document.OutputSettings.Syntax.html));
+        return bodyOf(clean, html.length());
+    }
+
+    /** The HTML inside the body of a document, as far as it fits a message. */
+    private static String bodyOf(Document document, int expectedChars) {
+        BoundedText text = new BoundedText(expectedChars);
+        text.appendBodyOf(document);
+        return text.toString();
+    }
+
+    /**
+     * Refuses a body of more characters than a message may have.
+     *
+     * @throws BodyTooLargeException
+     *             when there are too many
+     */
+    public static void requireFits(long chars) {
+        if (chars > MAX_BODY_CHARS) {
+            throw new BodyTooLargeException("Body with too many characters");
+        }
+    }
+
+    /**
+     * A text no longer than a body may be. It starts with room for what is
+     * expected, since growing holds the old text beside the new one.
+     */
+    private static final class BoundedText implements Appendable {
+        private final StringBuilder text;
+
+        private BoundedText(int expectedChars) {
+            text = new StringBuilder(expectedChars + 1024);
+        }
+
+        /**
+         * What {@link Element#html()} returns for the body, trimmed as it is there.
+         */
+        private void appendBodyOf(Document document) {
+            int start = text.length();
+            document.body().html(this);
+            if (!document.outputSettings().prettyPrint()) {
+                return;
+            }
+            int end = text.length();
+            while (end > start && text.charAt(end - 1) <= ' ') {
+                end--;
+            }
+            text.setLength(end);
+            int first = start;
+            while (first < end && text.charAt(first) <= ' ') {
+                first++;
+            }
+            text.delete(start, first);
+        }
+
+        @Override
+        public BoundedText append(CharSequence more) {
+            requireFits((long) text.length() + more.length());
+            text.append(more);
+            return this;
+        }
+
+        @Override
+        public BoundedText append(CharSequence more, int start, int end) {
+            requireFits((long) text.length() + end - start);
+            text.append(more, start, end);
+            return this;
+        }
+
+        @Override
+        public BoundedText append(char more) {
+            requireFits(text.length() + 1L);
+            text.append(more);
+            return this;
+        }
+
+        @Override
+        public String toString() {
+            return text.toString();
+        }
     }
 
     /**

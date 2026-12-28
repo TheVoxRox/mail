@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Properties;
 
 import jakarta.activation.DataHandler;
@@ -309,6 +310,34 @@ class MailContentGreenMailIT {
         String content = mailContentService.getOrFetchMessageContent(messageBySubject(subject).getId()).html();
 
         assertThat(content).contains("héllo from a strange charset");
+    }
+
+    @Test
+    @DisplayName("B1-37: a small body that would take too much memory opens as the placeholder, and so do texts that do so together")
+    void bodyThatGrowsTooMuchServesPlaceholder() throws Exception {
+        MimeBodyPart html = new MimeBodyPart();
+        html.setContent("<p><b><i><u><s><big><code><em><font><small><strike><strong><tt>x" + "<p>x\n".repeat(100_000),
+                "text/html; charset=utf-8");
+        MimeMultipart texts = new MimeMultipart();
+        for (int i = 0; i < 2; i++) {
+            MimeBodyPart text = new MimeBodyPart();
+            text.setText(("&".repeat(900) + "\n").repeat(2_500), "utf-8");
+            texts.addBodyPart(text);
+        }
+
+        for (MimeMultipart content : List.of(singlePartMixed(html), texts)) {
+            String subject = "grows-" + content.getCount();
+            MimeMessage message = emptyMessage(subject);
+            message.setContent(content);
+            deliverAndSync(message);
+            MessageEntity entity = messageBySubject(subject);
+
+            assertThat(mailContentService.getOrFetchMessageContent(entity.getId()))
+                    .isEqualTo(new MailContentService.ShownContent(expectedPlaceholder(), true));
+            MessageEntity reloaded = messageRepository.findById(entity.getId()).orElseThrow();
+            assertThat(reloaded.isBodyOversize()).isTrue();
+            assertThat(reloaded.getContent()).isNull();
+        }
     }
 
     @Test
