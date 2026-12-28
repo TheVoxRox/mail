@@ -64,7 +64,10 @@
     "reviewedTrees": {
       "backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java": "e59f0ce75e8c1876f72c620ecc67a3fb46921210",
       "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "68e1582ecbac62add078bd6368faa1cfd1b53410",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "a83aedf5ba0c1e8b6c711f5aa2e2022a3a000af0"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "a83aedf5ba0c1e8b6c711f5aa2e2022a3a000af0",
+      "frontend/src/lib/mail/mailFrame.ts": "92ea155492c2d21000c3852434711d0f6d39b344",
+      "frontend/src/lib/components/message-detail": "4c50403e56180a94918bcb5ac1fb88f5af6fe8cf",
+      "frontend/src-tauri/tauri.conf.json": "5d88206c9574ec72e991ce5af248983391417f55"
     },
     "acknowledgements": [
       {
@@ -74,6 +77,21 @@
       {
         "date": "2026-12-28",
         "note": "The sanitizer counts two tags of any kind as one element beside the elements themselves, so the texts between end tags are bounded too. The safelist and the three parses are the same, and 100,000 generated documents give the same HTML as before. Every changed line was read, by the session that wrote it. Verdict unchanged (2.48)."
+      },
+      {
+        "date": "2026-12-28",
+        "note": "The body forwarder reports that the focus came to its document or left it, and MessageContent marks the frame for the ring from its own document.activeElement. The report carries only its marker and passes the same check of origin and source as the others. The script's hash is new in the frame's policy and in both policies of the app; the sandbox, the rest of the policies and the frame's style are the same. Every changed line was read, by the session that wrote it. Verdict unchanged (2.49)."
+      }
+    ]
+  },
+  "docs/UPDATER_AUDIT.md": {
+    "reviewedTrees": {
+      "frontend/src-tauri/tauri.conf.json": "5d88206c9574ec72e991ce5af248983391417f55"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-28",
+        "note": "tauri.conf.json changes by one hash in script-src of csp and of devCsp, that of the message body's forwarder (content rendering audit 2.49), and by the release version. Nothing on the update path moves. Read by the session that wrote it. Verdict unchanged (1.45)."
       }
     ]
   }

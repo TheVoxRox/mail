@@ -5,6 +5,7 @@
 		buildMailFrameSrcdoc,
 		countRemoteImages,
 		clampMailFramePrintHeight,
+		isMailFrameFocusMessage,
 		isMailFrameHeightMessage,
 		NO_MAIL_FRAME_PRINT_HEIGHTS,
 		printHeightProperties,
@@ -19,6 +20,7 @@
 	import { publishRemoteImageOffer } from '#lib/mail/remoteImageOffer.js';
 	import { announcePolite, pushToast } from '#lib/stores/toasts.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { focusRingFrame } from '#lib/components/ui/focus-ring/index.js';
 	import { messageBodyView } from '#lib/stores/uiLayout.js';
 	import { textSize } from '#lib/stores/textSize.js';
 	import {
@@ -269,6 +271,10 @@
 				void openBodyLink(event.data.href);
 				return;
 			}
+			if (isMailFrameFocusMessage(event.data)) {
+				markFocus();
+				return;
+			}
 			if (isMailFrameHeightMessage(event.data)) {
 				// Kept with the document it describes: the element is reused when the
 				// remote images are loaded, so the srcdoc is what tells them apart.
@@ -313,11 +319,35 @@
 			printProperties = null;
 		}
 
+		/*
+		 * The ring that says the focus is in the body (focusRingFrame explains why
+		 * CSS alone cannot draw it). `document.activeElement` is the frame for as
+		 * long as the focus is anywhere in its document, on a link in the mail
+		 * too; `hasFocus` is false while another window has it, when no control
+		 * draws a ring either.
+		 *
+		 * When to look is the harder half. Entering the frame with Tab or a click
+		 * fires nothing on the element, only a `blur` on this window, and leaving
+		 * it a `focus`, so both kinds are listened to. A move between the frame and
+		 * the outside of the page fires nothing here at all, and the frame reports
+		 * that one itself (isMailFrameFocusMessage).
+		 */
+		function markFocus() {
+			node.toggleAttribute(
+				'data-holds-focus',
+				document.activeElement === node && document.hasFocus()
+			);
+		}
+		const focusEvents = ['focus', 'blur', 'focusin', 'focusout'] as const;
+
+		for (const name of focusEvents) window.addEventListener(name, markFocus);
+		markFocus();
 		window.addEventListener('message', onMessage);
 		window.addEventListener('beforeprint', onBeforePrint);
 		window.addEventListener('afterprint', onAfterPrint);
 		return {
 			destroy() {
+				for (const name of focusEvents) window.removeEventListener(name, markFocus);
 				window.removeEventListener('message', onMessage);
 				window.removeEventListener('beforeprint', onBeforePrint);
 				window.removeEventListener('afterprint', onAfterPrint);
@@ -443,7 +473,7 @@
 			sandbox="allow-scripts"
 			credentialless
 			srcdoc={buildMailFrameSrcdoc(content, { loadRemoteImages, textSize: $textSize })}
-			class="h-[65vh] min-h-96 w-full rounded-md border border-border bg-white"
+			class="h-[65vh] min-h-96 w-full rounded-md border border-border bg-white {focusRingFrame}"
 		></iframe>
 	{:else}
 		<div

@@ -179,6 +179,13 @@ const routes: ReadonlyArray<{
 		path: `/mail/${mailFixture.accountId}/${mailFixture.folderName}/${mailFixture.stableId}`,
 		name: 'Detail zprávy',
 		ready: (page, locale) => bodyFrame(page, locale).contentFrame().locator('body')
+	},
+	{
+		// With no link in the body, the focus indicator is the frame's own. On the
+		// message above the link's ring passes for it.
+		path: `/mail/${mailFixture.accountId}/${mailFixture.folderName}/msg-03`,
+		name: 'Detail zprávy bez odkazu',
+		ready: (page, locale) => bodyFrame(page, locale).contentFrame().locator('body')
 	}
 ];
 

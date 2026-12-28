@@ -223,6 +223,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   Focus goes from the button to a row at once, also while the list is still loading, and at times it
   moves once more when the list has loaded: after a whole page went, or when a conversation is left
   with one message (#1236).
+- The text of an open message has a ring around it while the keyboard focus is in it. Nothing on
+  screen said so before when the message had no link, although opening a message puts the focus
+  there. The ring is not printed (content rendering audit 2.49).
 
 ### Repo
 

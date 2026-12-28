@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
 	clampMailFramePrintHeight,
+	isMailFrameFocusMessage,
 	isMailFrameHeightMessage,
 	MAX_MAIL_FRAME_PRINT_HEIGHT,
 	MAIL_FRAME_PRINT_WIDTHS,
@@ -499,6 +500,35 @@ describe('mailFrameKeyToEvent', () => {
 		// Synthetic events are never trusted, so they cannot loop back through
 		// the frame forwarder (which only relays isTrusted keystrokes).
 		expect(event.isTrusted).toBe(false);
+	});
+});
+
+describe('frame focus reporting', () => {
+	it('posts one bare message when the focus comes and one when it leaves', () => {
+		const handlers = new Map<string, () => void>();
+		const postMessage = vi.fn();
+		new Function('window', MAIL_FRAME_SCRIPT)({
+			addEventListener: (type: string, handler: () => void) => handlers.set(type, handler),
+			parent: { postMessage }
+		});
+		expect(postMessage).not.toHaveBeenCalled();
+
+		handlers.get('focus')?.();
+		handlers.get('blur')?.();
+		// Nothing in it claims where the focus is: the parent looks for itself.
+		expect(postMessage.mock.calls).toEqual([
+			[{ __voxroxMailFrameFocus: true }, '*'],
+			[{ __voxroxMailFrameFocus: true }, '*']
+		]);
+		expect(isMailFrameFocusMessage(postMessage.mock.calls[0][0])).toBe(true);
+	});
+
+	it.each([
+		['nothing', null],
+		['no marker', {}],
+		['another marker', { __voxroxMailFrameFocus: 'yes' }]
+	])('rejects a message with %s', (_what, data) => {
+		expect(isMailFrameFocusMessage(data)).toBe(false);
 	});
 });
 

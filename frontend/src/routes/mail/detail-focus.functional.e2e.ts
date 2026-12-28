@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { bodyFrame, openApp, setPrefs, waitForFocus } from '../e2e-helpers';
 
 /*
@@ -58,5 +58,106 @@ test.describe('Fokus na tělo otevřené zprávy', () => {
 		// In split mode the subject is <h2>, so the body heading is <h3>.
 		const region = page.getByRole('region', { name: 'Text zprávy' });
 		await expect(region.getByRole('heading', { name: 'Text zprávy', level: 3 })).toHaveCount(1);
+	});
+});
+
+/*
+ * The ring around the frame (focusRingFrame). The sweep in a11y.e2e.ts measures
+ * its contrast in both themes; here is when it comes and goes. msg-02 has no
+ * link, so nothing inside the frame can show the focus in its place.
+ */
+test.describe('Prstenec kolem těla zprávy ukazuje fokus', () => {
+	const expectRing = (frame: Locator) => expect(frame).toHaveCSS('outline-style', 'solid');
+	const expectNoRing = (frame: Locator) => expect(frame).toHaveCSS('outline-style', 'none');
+
+	test('ukáže se při otevření z klávesnice a Escape vrátí fokus na řádek', async ({ page }) => {
+		await setPrefs(page, { readingPane: 'right' });
+		await openApp(page, '/mail/1/INBOX');
+		const row = page.locator('[role="row"][data-stable-id="msg-02"]');
+		await row.press('Enter');
+		await page.waitForURL('**/mail/1/INBOX/msg-02');
+
+		const frame = bodyFrame(page);
+		await waitForFocus(frame);
+		await expectRing(frame);
+
+		await page.keyboard.press('Escape');
+		await expect.poll(() => row.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+	});
+
+	test('drží se fokusu při paletě, načtení obrázků a kliknutí', async ({ page }) => {
+		await openApp(page, '/mail/1/INBOX/msg-02');
+		const frame = bodyFrame(page);
+		await waitForFocus(frame);
+		await expectRing(frame);
+
+		// Relayed from inside the frame, as every shortcut is.
+		await page.keyboard.press('Control+k');
+		await expect(page.getByRole('dialog')).toBeVisible();
+		await expectNoRing(frame);
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expectRing(frame);
+
+		const load = page.getByRole('button', { name: 'Načíst obrázky', exact: true });
+		await load.focus();
+		await expectNoRing(frame);
+		await load.click();
+		await waitForFocus(frame);
+		await expectRing(frame);
+
+		await page.getByRole('heading', { level: 1 }).click();
+		await expectNoRing(frame);
+		await frame.contentFrame().locator('p').click();
+		await expectRing(frame);
+	});
+
+	/*
+	 * The body is the last stop of the page, so Tab leaves the page from it and
+	 * Shift+Tab over the start of the page lands in it. No event reaches the page
+	 * in either case; the frame reports the move. On msg-01, whose body has links:
+	 * an engine that runs the frame in a process of its own, as Edge does, steps
+	 * over a body with nothing to focus in it.
+	 */
+	test('drží se fokusu při Tabu, i když jde ven ze stránky a zpět', async ({ page }) => {
+		// Chromium has a stop or two of its own outside the page, and the links
+		// are stops as well, so each way presses until it arrives.
+		const pressUntil = (key: string, arrived: () => Promise<boolean>) =>
+			expect
+				.poll(
+					async () => {
+						await page.keyboard.press(key);
+						return arrived();
+					},
+					{ intervals: [100] }
+				)
+				.toBe(true);
+		const pageHasFocus = () => page.evaluate(() => document.hasFocus());
+
+		await openApp(page, '/mail/1/INBOX/msg-01');
+		const frame = bodyFrame(page);
+		const inBody = () => frame.evaluate((el) => el === document.activeElement);
+		await waitForFocus(frame);
+		await expectRing(frame);
+		await pressUntil('Shift+Tab', async () => !(await inBody()));
+		await expectNoRing(frame);
+		await page.keyboard.press('Tab');
+		await waitForFocus(frame);
+		await expectRing(frame);
+
+		await pressUntil('Tab', async () => !(await pageHasFocus()));
+		await expectNoRing(frame);
+		await pressUntil('Tab', pageHasFocus);
+		await pressUntil('Shift+Tab', inBody);
+		await expectRing(frame);
+	});
+
+	test('na papír se nedostane', async ({ page }) => {
+		await openApp(page, '/mail/1/INBOX/msg-02');
+		const frame = bodyFrame(page);
+		await waitForFocus(frame);
+		await expectRing(frame);
+		await page.emulateMedia({ media: 'print' });
+		await expectNoRing(frame);
 	});
 });
