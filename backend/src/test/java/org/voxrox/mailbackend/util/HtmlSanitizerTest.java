@@ -349,6 +349,12 @@ class HtmlSanitizerTest {
         }
 
         @Test
+        @DisplayName("Elements that are closed count once, up to the limit")
+        void closedElementsUpToTheLimit() {
+            assertThat(HtmlSanitizer.sanitize("<b>x</b>".repeat(299_000)).split("<b>", -1)).hasSize(299_001);
+        }
+
+        @Test
         @DisplayName("So is a plain text that grows too much once it is escaped, and one of many addresses is shown")
         void plainTextTooLarge() {
             assertThatThrownBy(() -> HtmlSanitizer.escapePlainText("&".repeat(5 * MIB)))
@@ -374,6 +380,7 @@ class HtmlSanitizerTest {
         String attributes = IntStream.range(0, 400).mapToObj(i -> " a" + i).collect(Collectors.joining());
         return Stream.of(Arguments.of("elements", "<b>x</b>".repeat(600_000)),
                 Arguments.of("comments", "<!>".repeat(600_000)),
+                Arguments.of("texts between end tags that close nothing", "x</i>".repeat(700_000)),
                 Arguments.of("elements the parser adds", "<p>" + formatting + "x" + "<p>x".repeat(100_000)),
                 Arguments.of("attributes", ("<p" + attributes + ">").repeat(1_500)),
                 Arguments.of("characters", "&".repeat(5 * 1024 * 1024)));
