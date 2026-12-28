@@ -47,28 +47,5 @@
     "",
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
-  ],
-  "docs/IMAP_SMTP_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "42af253bd60824d8f01bf0d57495a089a3df7006",
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "b8f1b7aef7edf05f78d2e93f981409d4dba9c29d"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-27",
-        "note": "B1-36 fixed: the listing of a message's files asks once for each multipart, and not once for each part, whether it has a form the app shows. BoundedImapProtocol makes a tagged NO to a fetch of content an error, once the folder has handled the responses. What cannot be decoded is charged to the budget of a reading, and the pictures of a message read 64 MiB at most. The error of damaged base64 or uuencode quotes none of the data. No IMAP command or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.75)."
-      }
-    ]
-  },
-  "docs/CONTENT_RENDERING_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "b8f1b7aef7edf05f78d2e93f981409d4dba9c29d"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-27",
-        "note": "What cannot be decoded is charged to the budget of a reading, and the pictures of a message have a budget of bytes read. Of two plain texts in one multipart/alternative the last with something to show is taken. A part without described contents is a file also in the place of a control part. What is shown is sanitized as before. Every changed line was read, by the session that wrote it. Verdict unchanged (2.43)."
-      }
-    ]
-  }
+  ]
 }

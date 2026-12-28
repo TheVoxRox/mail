@@ -216,6 +216,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The independent pass over #1248 on `main`: IMAP/SMTP audit 2.76, content rendering audit 2.44. Nothing blocks. Found, older than
+  #1248 and open: B1-37 (Medium, in every published release), a message whose embedded pictures can end the backend when it is
+  opened, and one Low.
 - The independent pass over #1247 on `main`: IMAP/SMTP audit 2.74, content rendering audit 2.42, API surface audit
   1.69. Nothing blocks. The findings it made, all older than #1247, are fixed in the same pull request: B1-36 (Medium, in no
   published release), a small message of very many parts that held up the sync for minutes, and two Low ones (#1248).
