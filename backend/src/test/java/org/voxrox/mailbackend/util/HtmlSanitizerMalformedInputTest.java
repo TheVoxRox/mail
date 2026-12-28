@@ -234,7 +234,7 @@ class HtmlSanitizerMalformedInputTest {
             String out = HtmlSanitizer.sanitize(
                     "<p>See <a href=\"https://example.com/invoice?id=42&amp;type=pdf\">the invoice</a>.</p>"
                             + "<p><img src=\"cid:abc123@mail\" width=\"120\"></p>",
-                    new HtmlSanitizer.InlineImages(INLINE_IMAGE));
+                    new HtmlSanitizer.MessageRoom(INLINE_IMAGE));
 
             assertThat(out).isEqualTo("<div class='mail-content-wrapper' style='all: revert;'><p>See <a"
                     + " href=\"https://example.com/invoice?id=42&amp;type=pdf\" target=\"_blank\""

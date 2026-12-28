@@ -69,11 +69,14 @@ public final class MimePartExtractor {
      * of the content. The texts of one body share the cap. What is read and then
      * left out, for its size or for damage, costs the server's bytes and a round
      * trip all the same, so the whole reading of a body is bounded too, in decoded
-     * bytes and in texts (BodyReading).
+     * bytes and in texts (BodyReading). HTML has a second size, the elements the
+     * parser makes of it (B1-37), with the same two bounds: what is kept and what
+     * is tried.
      */
     private static final long MAX_BODY_BYTES = 8L * 1024 * 1024;
     private static final long MAX_BODY_BYTES_READ = 2 * MAX_BODY_BYTES;
     private static final int MAX_BODY_TEXTS_READ = 100;
+    private static final long MAX_BODY_ELEMENTS_READ = 2L * HtmlSanitizer.MAX_ELEMENTS;
 
     /**
      * Raster image subtypes safe to inline. SVG is excluded — it can carry script.
@@ -101,8 +104,8 @@ public final class MimePartExtractor {
     /**
      * The texts of the body in the order they are read. {@code oversize} marks a
      * body whose first text exceeded {@link #MAX_BODY_BYTES} once transfer-decoded
-     * (audit B1-1); {@code texts} is then intentionally empty and the caller
-     * substitutes a placeholder.
+     * (audit B1-1), or as HTML the elements of a message (B1-37); {@code texts} is
+     * then intentionally empty and the caller substitutes a placeholder.
      */
     public record ExtractedBody(List<BodyText> texts, boolean oversize) {
         public ExtractedBody {
@@ -130,6 +133,9 @@ public final class MimePartExtractor {
     private static final class BodyReading {
         private final ReadBudget bytes = new ReadBudget(MAX_BODY_BYTES_READ);
         private int textsLeft = MAX_BODY_TEXTS_READ;
+        /** What the HTML kept may still have. HTML that fits is always kept. */
+        private final ReadBudget elements = new ReadBudget(HtmlSanitizer.MAX_ELEMENTS);
+        private final ReadBudget elementsRead = new ReadBudget(MAX_BODY_ELEMENTS_READ);
         private @Nullable Part message;
         private int messageDepth;
     }
@@ -356,7 +362,9 @@ public final class MimePartExtractor {
      * {@code getContent()} would buffer the entire, attacker-sized part on the
      * heap. Charset decoding happens here for the same reason; unlike
      * {@code getContent()}, an unknown charset degrades to a UTF-8 decode with
-     * replacement characters instead of failing the message.
+     * replacement characters instead of failing the message. HTML whose elements do
+     * not fit in what the texts before it left is over the cap too (B1-37), so it
+     * gives way to a plain form of the same text.
      */
     private static ReadBody readBodyText(Part part, long keepCap, BodyReading reading)
             throws MessagingException, IOException {
@@ -378,9 +386,28 @@ public final class MimePartExtractor {
         }
         String text = new String(bytes, charsetOf(part));
         // Apple Mail puts an empty line between two pictures as a text of its own.
-        return text.isBlank()
-                ? ReadBody.EMPTY
-                : new ReadBody(List.of(new BodyText(text, part.isMimeType("text/html"))), bytes.length, false);
+        if (text.isBlank()) {
+            return ReadBody.EMPTY;
+        }
+        boolean html = part.isMimeType("text/html");
+        if (html && !takeElements(text, reading)) {
+            log.warn("{} HTML of the body has more elements than are left for it; returning the oversize marker.",
+                    LogCategory.SYNC);
+            return ReadBody.OVERSIZE;
+        }
+        return new ReadBody(List.of(new BodyText(text, html)), bytes.length, false);
+    }
+
+    /** Whether the elements of the HTML fit in what is left, and takes them. */
+    private static boolean takeElements(String html, BodyReading reading) {
+        int left = (int) Math.min(reading.elements.left, reading.elementsRead.left);
+        int found = HtmlSanitizer.countElements(html, left);
+        reading.elementsRead.charge(found);
+        if (found > left) {
+            return false;
+        }
+        reading.elements.charge(found);
+        return true;
     }
 
     private static boolean hasUnknownEncoding(Part part) throws MessagingException {

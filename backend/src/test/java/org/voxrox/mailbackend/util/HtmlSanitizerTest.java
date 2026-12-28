@@ -16,7 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.voxrox.mailbackend.util.HtmlSanitizer.BodyTooLargeException;
-import org.voxrox.mailbackend.util.HtmlSanitizer.InlineImages;
+import org.voxrox.mailbackend.util.HtmlSanitizer.MessageRoom;
 
 /**
  * XSS / UI-redressing audit for {@link HtmlSanitizer}.
@@ -193,7 +193,7 @@ class HtmlSanitizerTest {
         void resolvesCidImagesFromInlineMap() {
             String dataUri = "data:image/png;base64,iVBORw0KGgo=";
             String out = HtmlSanitizer.sanitize("<img src='cid:Logo-123' alt='Logo'>",
-                    new InlineImages(Map.of("logo-123", dataUri)));
+                    new MessageRoom(Map.of("logo-123", dataUri)));
 
             assertThat(out).contains("<img").contains("src=\"" + dataUri + "\"").contains("alt=\"Logo\"");
         }
@@ -206,6 +206,9 @@ class HtmlSanitizerTest {
             // An element the safelist drops leaves a blank behind the last one kept.
             assertThat(HtmlSanitizer.sanitize("<math><col><a>x</a>"))
                     .isEqualTo("<div class='mail-content-wrapper' style='all: revert;'><a>x</a></div>");
+            // Laid out once, at the end: twice would leave a blank before the text.
+            assertThat(HtmlSanitizer.sanitize("<svg><br>text"))
+                    .isEqualTo("<div class='mail-content-wrapper' style='all: revert;'><br>\ntext</div>");
         }
 
         @Test
@@ -246,7 +249,7 @@ class HtmlSanitizerTest {
         @Test
         @DisplayName("A picture named very many times is shown as long as the message has room for it")
         void pictureNamedManyTimes() {
-            InlineImages images = new InlineImages(Map.of("p", PICTURE + "A".repeat(100_000)));
+            MessageRoom images = new MessageRoom(Map.of("p", PICTURE + "A".repeat(100_000)));
 
             String out = HtmlSanitizer.sanitize("<p>Hello.</p>" + "<img src='cid:p'>".repeat(1_000), images);
 
@@ -266,7 +269,7 @@ class HtmlSanitizerTest {
             String out = HtmlSanitizer.sanitize(
                     logo.repeat(3) + "<img src='cid:photo0'><img src='cid:photo1'>"
                             + "<img src='cid:photo2'><img src='cid:photo3'>" + logo.repeat(2),
-                    new InlineImages(pictures));
+                    new MessageRoom(pictures));
 
             assertThat(out.split("<img ", -1)).hasSize(10);
         }
@@ -274,10 +277,68 @@ class HtmlSanitizerTest {
         @Test
         @DisplayName("The texts of one message share the room for pictures")
         void textsShareTheRoom() {
-            InlineImages images = new InlineImages(Map.of("p", PICTURE + "A".repeat(7 * MIB)));
+            MessageRoom images = new MessageRoom(Map.of("p", PICTURE + "A".repeat(7 * MIB)));
 
             assertThat(HtmlSanitizer.sanitize("<img src='cid:p'>", images)).contains("<img");
             assertThat(HtmlSanitizer.sanitize("<img src='cid:p'>", images)).doesNotContain("<img");
+        }
+
+        @Test
+        @DisplayName("They share the room for elements and the one for characters")
+        void textsShareTheRest() {
+            MessageRoom elements = new MessageRoom(Map.of());
+            String many = "<b>x</b>".repeat(140_000);
+            HtmlSanitizer.sanitize(many, elements);
+            HtmlSanitizer.sanitize(many, elements);
+            assertThatThrownBy(() -> HtmlSanitizer.sanitize(many, elements)).isInstanceOf(BodyTooLargeException.class);
+            assertThat(HtmlSanitizer.escapePlainText("No elements.", elements)).contains("No elements.");
+
+            MessageRoom characters = new MessageRoom(Map.of());
+            String plain = "&".repeat(MIB);
+            HtmlSanitizer.escapePlainText(plain, characters);
+            HtmlSanitizer.sanitize("<p>" + plain, characters);
+            HtmlSanitizer.escapePlainText(plain, characters);
+            assertThatThrownBy(() -> HtmlSanitizer.escapePlainText(plain, characters))
+                    .isInstanceOf(BodyTooLargeException.class);
+        }
+
+        @Test
+        @DisplayName("Only so many addresses of a message's plain texts are links, and the others stay as text")
+        void plainLinksAreBounded() {
+            MessageRoom room = new MessageRoom(Map.of());
+            String addresses = "http://a\n".repeat(60_000);
+
+            String first = HtmlSanitizer.escapePlainText(addresses, room);
+            String second = HtmlSanitizer.escapePlainText(addresses, room);
+
+            assertThat(first.split("<a href", -1)).hasSize(60_001);
+            assertThat(second.split("<a href", -1)).hasSize(40_001);
+            assertThat(second.endsWith("</a>\n" + "http://a\n".repeat(20_000) + "</pre></div>")).isTrue();
+        }
+
+        @Test
+        @DisplayName("A text is charged for the parse that made the most, not for what is left of it")
+        void whatIsDroppedCounts() {
+            MessageRoom room = new MessageRoom(Map.of());
+            String dropped = "<wbr>".repeat(200_000) + "x";
+
+            assertThat(HtmlSanitizer.sanitize(dropped, room)).doesNotContain("<wbr>");
+            assertThatThrownBy(() -> HtmlSanitizer.sanitize(dropped, room)).isInstanceOf(BodyTooLargeException.class);
+        }
+
+        @Test
+        @DisplayName("The largest texts and all the pictures of a message fit together")
+        void largestTextWithPictures() {
+            Map<String, String> pictures = new HashMap<>();
+            StringBuilder html = new StringBuilder(
+                    "<p>An ordinary sentence of some fifty letters here.</p>".repeat(8 * MIB / 55));
+            for (int i = 0; i < 4; i++) {
+                pictures.put("photo" + i, PICTURE + "A".repeat(2 * MIB / 3 * 4) + i);
+                html.append("<img src='cid:photo").append(i).append("'>");
+            }
+
+            assertThat(HtmlSanitizer.sanitize(html.toString(), new MessageRoom(pictures)).split("<img ", -1))
+                    .hasSize(5);
         }
 
         @ParameterizedTest(name = "{0}")
@@ -288,12 +349,11 @@ class HtmlSanitizerTest {
         }
 
         @Test
-        @DisplayName("So is a plain text that grows too much once it is escaped or its addresses are links")
+        @DisplayName("So is a plain text that grows too much once it is escaped, and one of many addresses is shown")
         void plainTextTooLarge() {
             assertThatThrownBy(() -> HtmlSanitizer.escapePlainText("&".repeat(5 * MIB)))
                     .isInstanceOf(BodyTooLargeException.class);
-            assertThatThrownBy(() -> HtmlSanitizer.escapePlainText("http://a ".repeat(8 * MIB / 9)))
-                    .isInstanceOf(BodyTooLargeException.class);
+            assertThat(HtmlSanitizer.escapePlainText("http://a ".repeat(8 * MIB / 9))).hasSizeGreaterThan(8 * MIB);
         }
 
         @Test
