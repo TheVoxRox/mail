@@ -68,8 +68,7 @@ public class StorageContextInitializer implements ApplicationContextInitializer<
         String dataDirStr = resolver.resolveRequiredPlaceholders(env.getProperty("app.data-dir", DEFAULT_DATA_DIR));
         Path dataDir = Path.of(dataDirStr).toAbsolutePath().normalize();
 
-        List<Path> dirs = List.of(dataDir, dataDir.resolve("db"), dataDir.resolve("logs"),
-                dataDir.resolve("attachments"), dataDir.resolve("tmp"));
+        List<Path> dirs = List.of(dataDir, dataDir.resolve("db"), dataDir.resolve("logs"), dataDir.resolve("tmp"));
 
         try {
             for (Path dir : dirs) {

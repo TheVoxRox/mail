@@ -2,7 +2,7 @@
 
 |                    |                                                                                                                                                                                                                                                                                                                                                                |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Version**        | 1.5                                                                                                                                                                                                                                                                                                                                                            |
+| **Version**        | 1.6                                                                                                                                                                                                                                                                                                                                                            |
 | **Date**           | 2026-12-29                                                                                                                                                                                                                                                                                                                                                     |
 | **Applies to**     | VoxRox Mail v0.2.2 (`1fae3172`), which is identical to the audited commit under `Code paths`; the named end of a start of 1.5 (§1) applies to `main` after v0.2.3                                                                                                                                                                                              |
 | **Audited commit** | `d5fa826c`, the squash commit of #1003 on `main`, its last change under `Code paths` (re-verified 2026-12-22, clearing one acknowledgement; 1.3 anchor: `dc44cd5`, re-verified 2026-11-09, clearing five; 1.1/1.2 anchor: `cad05cb`, re-verified 2026-08-08, recorded pre-squash as `5799e8b`; 1.0 baseline: `d55b753`)                                        |
@@ -120,6 +120,12 @@ and [WindowsDpapiSecretStore](../backend/src/main/java/org/voxrox/mailbackend/co
 
 ## 5. Change log
 
+- **1.6** (2026-12-29) — **the empty `attachments` folder is no longer created** (#1269),
+  by the session that wrote it (Claude Opus 5.6). Nothing was ever written there.
+  `StorageContextInitializer` creates the other folders as before and
+  `StartupInitializer` applies the same permissions to them; a folder an older
+  version left keeps the permissions it has. No STRIDE row moves. No separate
+  pass has read it. Anchor unchanged, the drift acknowledged. Verdict: **PASS**.
 - **1.5** (2026-12-29) — **an unreadable `crypto.bin` ends the start with a reason of
   its own** (#1265), by the session that wrote it (Claude Opus 5.6).
   `StorageContextInitializer.loadOrMigrate` wraps every failure to decode the

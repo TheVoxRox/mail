@@ -90,7 +90,7 @@ release-build equivalent is `tauri:smoke:release-startup`, in
 the WebView2 local storage and the backend `session.json`/`.ready` under
 `%LOCALAPPDATA%\VoxRox\Mail.dev` and then starts `tauri:dev`. Reach for it when
 the UI behaves as if it remembers something — a stale preference, a session
-pointing at a port nothing listens on. It never touches `db/`, `attachments/`,
+pointing at a port nothing listens on. It never touches `db/`,
 `crypto.bin` or `logs/`, and it works on the dev root only.
 
 `npm run tauri:smoke:csp-build` checks the packaged build's CSP, which

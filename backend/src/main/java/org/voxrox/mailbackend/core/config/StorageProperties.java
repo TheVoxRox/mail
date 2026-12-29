@@ -23,10 +23,6 @@ public record StorageProperties(@NotBlank String dataDir) {
         return getDataPath().resolve("logs");
     }
 
-    public Path getAttachmentsPath() {
-        return getDataPath().resolve("attachments");
-    }
-
     public Path getTmpPath() {
         return getDataPath().resolve("tmp");
     }

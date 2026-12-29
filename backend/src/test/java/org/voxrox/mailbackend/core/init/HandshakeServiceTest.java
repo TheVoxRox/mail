@@ -67,7 +67,7 @@ class HandshakeServiceTest {
         Files.createDirectories(tempDir.resolve("db"));
 
         StorageProperties storageProperties = new StorageProperties(tempDir.toString());
-        fileSystemService = new NoopPermissionsFileSystemService(storageProperties);
+        fileSystemService = new NoopPermissionsFileSystemService();
         // HandshakeService only calls backupService.previousAppVersion() (lists files),
         // so the DataSource is never dereferenced here — a bare instance is enough.
         SQLiteDataSource backupDataSource = new SQLiteDataSource();
@@ -198,7 +198,6 @@ class HandshakeServiceTest {
         assertThat(tempDir.resolve(".ready")).doesNotExist();
         assertThat(tempDir.resolve("db")).isDirectory();
         assertThat(tempDir.resolve("logs")).isDirectory();
-        assertThat(tempDir.resolve("attachments")).isDirectory();
         assertThat(tempDir.resolve("tmp")).isDirectory();
     }
 
@@ -253,10 +252,6 @@ class HandshakeServiceTest {
     }
 
     private static final class NoopPermissionsFileSystemService extends FileSystemService {
-        private NoopPermissionsFileSystemService(StorageProperties storageProperties) {
-            super(storageProperties);
-        }
-
         @Override
         public void applyPrivatePermissions(Path path) {
             // The ready/session contract is exercised here, not platform-specific ACLs.
