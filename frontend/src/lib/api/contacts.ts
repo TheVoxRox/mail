@@ -7,7 +7,7 @@
  * correspondence history to blend in with the (global) address book.
  */
 
-import { api, apiRaw } from './client.js';
+import { api, apiRaw, downloadFileName } from './client.js';
 import type {
 	BulkContactCreateRequest,
 	BulkContactCreateResponse,
@@ -149,9 +149,5 @@ export async function mergeContacts(
 /** Downloads the whole address book as vCard 4.0 (RFC 6350). */
 export async function exportVCard(): Promise<{ blob: Blob; filename: string }> {
 	const response = await apiRaw(`/contacts/export.vcf`);
-	const blob = await response.blob();
-	const disposition = response.headers.get('content-disposition') ?? '';
-	const match = /filename="([^"]+)"/.exec(disposition);
-	const filename = match?.[1] ?? `contacts.vcf`;
-	return { blob, filename };
+	return { blob: await response.blob(), filename: downloadFileName(response, 'contacts.vcf') };
 }

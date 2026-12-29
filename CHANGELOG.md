@@ -64,6 +64,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   first was shown instead of the message. Mail downloaded before this version keeps the list of
   attachments it was stored with, and a message already opened keeps the text it was stored with
   (content rendering audit 2.30, F10) (#1221).
+- Links in a message work also when the sender wrote their address carelessly. An address with a
+  space, a bar, a brace or a stray percent sign in it, or one beginning with `//`, was shown as plain
+  text: it could not be opened, and a screen reader did not call it a link. A link that writes a mail with
+  a `#` in its subject no longer loses the rest of the subject and the text. A picture that is not shown
+  now leaves its description in its place, so a link made of such a picture has a name. A message
+  already opened keeps the text it was stored with (content rendering audit 2.56 and 2.58, F12) (#1270, #1271).
 - A message that is nothing but another message, sent as an `.eml` file, saves as that file. The
   download gave only the text inside it, without the headers and the files it carried (#1221).
 - The original quoted in a reply or a forward has the lines it is shown with. Where a message ends
@@ -82,9 +88,32 @@ Entries before 2026-09-17 predate that split and are left as written.
 - A damaged picture or damaged HTML no longer keeps a message from opening. The message opens without the picture, or
   with its plain text when it has one. A damaged file in the old uuencode format no longer leaves a partial copy behind
   at each attempt to download it (content rendering audit 2.41) (#1247).
+- Opening a small message made to do harm no longer stops the backend in the ways we know of. Some HTML of a few hundred kilobytes takes hundreds of
+  megabytes of memory once it is read, and a picture the message shows very many times was copied for each of them. The
+  backend ran out of memory and started again, and so it did each time the message was opened. Such a message now says that it is too
+  large to show, and a picture shown too many times is left out of the rest of the message. The texts of
+  a message share one limit; one that does not fit in it is left out, and HTML that does not gives way, as a rule, to the plain text sent with it. The published versions
+  have this fault (IMAP/SMTP audit 2.80, content rendering audit 2.48, B1-37) (#1255, #1256, #1257).
+- A message a part of which is missing says so. A text that is too large or damaged was left out, or its plain text shown in
+  its place, and only the log had it. An embedded picture left out as too large or damaged left no trace either, unless it was among the files. The message now says it above the text and when you open it, and a draft like
+  that is not opened for editing: saving it would have removed the missing part from the server. A message stored before
+  this version does not say it (content rendering audit 2.53, IMAP/SMTP audit 2.84) (#1258, #1260).
+- A reply and a forward of a message a part of which is missing say so above the quoted text, where you can edit it. The person who got them would have
+  taken the quote for the whole message (content rendering audit 2.53) (#1260).
+- A picture inside the text of a draft is no longer lost when you edit and save the draft. One that came without a file name was shown and was not among
+  the files, so the saved draft had none, on the server too, and nothing said so. It is now an attachment named `image001.png` or the like, and a
+  forwarded message takes it along the same way (content rendering audit 2.55) (#1261).
+- A picture whose link in the text is written in an encoded form, as `cid:a%40x`, is shown. The message opened without it and did not say so.
+  A message you opened before this version stays without it (content rendering audit 2.55) (#1261).
+- Some very large messages were withheld whole though they had a plain text, or another part that could be shown. That is
+  shown now (IMAP/SMTP audit 2.82) (#1258).
+- The sentence that a message is too large to show no longer names 8 MB, which was not the reason each time (#1256).
+- A message with many small embedded pictures opens in about half the time over a slow connection, and at most 500 pictures
+  are downloaded for one message (#1255).
 - A message or an attached file is no longer cut short without a word when the mail server refuses to give a piece of
   it. The app took the refusal for the end, so it could keep a message without the rest of its text or without a picture
-  for good, and save a file that was not whole. It now ends with an error, and you can try again (IMAP/SMTP audit
+  for good, and save a file that was not whole. It now ends with an error, and you can try again. A draft
+  sent as it was could go out cut short the same way, and the whole one was then deleted; now it is not sent and stays (IMAP/SMTP audit
   2.75, content rendering audit 2.43) (#1248).
 - A message that comes with two plain texts of which the second is blank or too long shows the first one (#1248).
 - A message or an attached file in the old uuencode format can no longer stop the backend with one line of over 100 MB.
@@ -123,6 +152,25 @@ Entries before 2026-09-17 predate that split and are left as written.
   the server renumbered it. The app read every message of the folder first, with the text of each one that had been opened.
   A folder with thousands of opened messages could use up the memory of the backend, which then stops; the
   rest of the app waited with its own writes meanwhile. It is one statement now (IMAP/SMTP audit 2.68) (#1244).
+- Contacts sorted by "Naposledy přidané" are in the order they were added. They were in the order of their last
+  change, so correcting the name of an old contact moved it to the top (#1262).
+- A message is marked as answered once your reply to it has been sent, in the app and on the mail server, so your other mail programs show it
+  too. The list has a mark for it and a screen reader reads "Odpovězeno", but only a reply sent from another program ever set it.
+  A reply finished later from a draft counts too, and so does one sent from another of your accounts (IMAP/SMTP audit 2.86) (#1263).
+- When the key to the saved passwords is lost, the app now says what happened
+  and how to get back. It is lost when a backup is opened on another computer or
+  after Windows was reinstalled. Until now the app only said that it had failed
+  to start, and after `crypto.bin` was deleted every sync ended with an
+  unexpected error. The start now says that the mail is fine, to restart the
+  computer first, and which file to rename if that does not help, a Google or Microsoft account gets the **Znovu přihlásit** button, and
+  an account with a password says to type it again. (#1265, #1271)
+- A reply to a message you sent yourself goes to the people you sent it to. It
+  used to be addressed to you (#1266).
+- Messages received in the same second keep one order in a folder and in the
+  search. Between two pages one of them could show twice, or not at all (#1266).
+- A new installation no longer gets the folder `attachments` among the app's
+  data. Nothing was ever stored in it. An older version leaves it behind empty,
+  and it can be deleted (#1269).
 
 ### Frontend
 
@@ -213,9 +261,73 @@ Entries before 2026-09-17 predate that split and are left as written.
   Focus goes from the button to a row at once, also while the list is still loading, and at times it
   moves once more when the list has loaded: after a whole page went, or when a conversation is left
   with one message (#1236).
+- The text of an open message has a ring around it while the keyboard focus is in it. Nothing on
+  screen said so before when the message had no link, although opening a message puts the focus
+  there. A message shown as plain text has a thin outline instead, and only when it is opened from the keyboard. The ring is not printed (content rendering audit 2.51) (#1259).
+- The keys work in the text of a message a moment after it has loaded. In the engine of Edge, which the app runs in, the focus given to the text
+  while it was loading was often lost, after a reload or the loading of the images above all: PageDown did nothing until you left the text and came back (content rendering audit 2.54) (#1260).
+- A search in the contacts always shows what was typed last. When the answer to an earlier search took longer, it replaced the
+  list, so the contacts of one search stood under the words of another. The form of a contact opened for editing had the same fault (#1262).
+- Importing contacts from a vCard file keeps the names of companies. An address book writes a company with an empty personal name and a display
+  name beside it, and the contact came in without any. A semicolon that belongs to a name no longer cuts it, and the type of
+  an address, home or work, is read in the older form of the file too, and from a list in quotes (#1262).
+- The star and the read mark chosen from the menu of a message in the list are set at once. The app asked for the whole
+  message first, and when that failed, nothing changed and nothing said so. The same press on an open message that is still loading now says why it could not be done (#1263).
+- Deleting or moving an unread message opened from the search results lowers the
+  unread count of the folder the message was in. It lowered that of the folder
+  you had looked at last (#1266).
+- Closing a message that is not on the page the list shows puts focus on the
+  list. Focus was lost, and could jump to the message's row later, when you
+  turned to the page it was on (#1266).
+- The app waits a second before it reconnects to a mail service that ends the
+  connection for new-mail announcements as soon as it opens. It tried again
+  without a pause (#1266).
+- The fields for recipients tell a screen reader that they offer suggestions
+  and whether the list is open. They were announced as plain text fields
+  (#1267).
+- A screen reader is told when a draft is first saved by itself, when saving
+  stops working and when it works again. The words could be missed, as they
+  came together with the element that was to announce them (#1267).
+- The list of shortcuts calls Ctrl+Shift+G what the menu does: it stars the
+  message or removes the star. The sentence said after you select messages
+  names marking them as unread too, and the state of the connection that
+  brings new mail is no longer called "Synchronizace" in O aplikaci (#1267).
+- The English texts say synchronise, email and star throughout. They also said
+  sync, synchronization, e-mail and flag (#1267).
+- The contact list is loaded once when it opens and after a search, a filter or
+  a change of the order. It was loaded twice each time, and the counts beside
+  the labels up to three times (#1268).
+
+### Tauri / Release
+
+- The shell moves up to zip 9.10.0, which writes the log archive. Its fixes are
+  to reading archives and to extra fields and comments the app does not write.
+  The license list and the notice follow the tree (#1251).
 
 ### Repo
 
+- The author's measurements of memory for B1-37 are repeated by another session, IMAP/SMTP audit 2.92: all 37 messages of the author's own list open or are withheld, and nothing further was looked for.
+  One figure is corrected, since the messages it was measured with are read once now, not twice. The audit's anchor moves to `80a81855` and its eight acknowledgements are cleared, so changes to the mail code can land again (#1272).
+- The closing pass over #1261 to #1270 on `main`, for correctness alone: content rendering audit 2.57, IMAP/SMTP audit 2.91, API surface audit 1.77, crypto and storage audit 1.7.
+  Nothing blocks; the notes, Low or less, are recorded, and what three audits said of the published releases, and four claims on the links of #1270, are corrected. The anchor of the IMAP/SMTP audit stays, and its eight acknowledgements with it, since no other session has checked what it says about memory.
+  Nothing was run in the installed app or heard (#1271).
+- The pass over #1260 on `main`, for correctness alone: content rendering audit 2.54, IMAP/SMTP audit 2.85, API surface audit 1.73, updater audit 1.48.
+  Nothing blocks; three functional notes, Low or less, are recorded, and the claims found wrong are corrected, one of them in the threat model. It did not look for further messages
+  that exhaust the memory, and nothing was run in the installed app or heard. Two of the notes are fixed in the same pull request, and the test the pass missed is added (#1261).
+- The pass over #1258 and #1259 on `main`, for correctness alone: IMAP/SMTP audit 2.83, content rendering audit 2.52, API surface audit 1.71,
+  updater audit 1.46. Nothing blocks, and the migration V9 can stay as it is. Four Low notes are recorded and six claims corrected. It did not look for
+  further messages that exhaust the memory. The four notes are fixed in the same pull request, with tests for five states the pass found untested (#1260).
+- The pass over #1256 and #1257 on `main`, for correctness alone: IMAP/SMTP audit 2.81, content rendering audit 2.49. Nothing blocks; two Low notes are recorded and
+  three claims corrected. It did not look for further messages that exhaust the memory, so that B1-37 is closed rests on the author's measurements.
+  Both notes are fixed in the same pull request, and the test the pass missed is added (#1258).
+- The reserve of memory left by the limits of B1-37 is measured, and end tags count towards them (IMAP/SMTP audit 2.80, content
+  rendering audit 2.48). The separate pass over #1256 was started and not finished, so it is still to be made (#1257).
+- The independent pass over #1255 on `main`: IMAP/SMTP audit 2.78, content rendering audit 2.46. Nothing blocks. B1-37 (Medium) was
+  fixed for a message of one text only. The rest of it and two of the three Low notes are fixed in the same pull request, and the tests the pass
+  missed are added (#1256).
+- The independent pass over #1248 on `main`: IMAP/SMTP audit 2.76, content rendering audit 2.44. Nothing blocks. Its findings,
+  older than #1248, are fixed in the same pull request: B1-37 (Medium, in every published release), wider than the pass
+  found it, and one Low. The tests it missed are added (#1255).
 - The independent pass over #1247 on `main`: IMAP/SMTP audit 2.74, content rendering audit 2.42, API surface audit
   1.69. Nothing blocks. The findings it made, all older than #1247, are fixed in the same pull request: B1-36 (Medium, in no
   published release), a small message of very many parts that held up the sync for minutes, and two Low ones (#1248).
@@ -347,6 +459,32 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The release decision for `v0.2.3`: §3 to §8 of the 2026-12-25 candidate sheet carried
   from the beta it promotes, §9 with the signed build and its smoke linked, and the
   release notes (#1210).
+- The privacy policy, the operations runbook and the end-user guide describe the
+  app as it is: attachments are not kept on disk, `crypto.bin` is bound to the
+  Windows account and the computer, and a backup restored elsewhere opens only
+  once `crypto.bin` is deleted and the accounts are signed in again. The runbook
+  said the app marks such accounts by itself, and some of its commands did not
+  run (#1264).
+- A pooled IMAP connection was probed twice, and the comment had the two the
+  wrong way round: `isConnected()` sends the NOOP, `getDefaultFolder()` asks
+  nobody. One probe is left (IMAP/SMTP audit 2.89). The diagnostic dump names an
+  account without a provider template `custom`, not with a Czech word (API
+  surface audit 1.75). Three comments count right, and the git hooks no longer
+  suggest `--no-verify` (#1267).
+- `npm run test:e2e` builds the app once and runs the functional and the
+  accessibility suite in one run, not one build and preview for each. The Tauri
+  job drops `cargo check`, which clippy covers, and clippy reads the tests too
+  (#1268).
+- Unused code is removed: the endpoint `GET /accounts/{accountId}/drafts` and
+  the message key in each entry of `violations`, which no client read, four
+  getters and two duplicate texts. Attachments are encoded and download names
+  read in one place each, and folder roles no longer go through reflection
+  (audits: IMAP/SMTP 2.90, API surface 1.76, crypto and storage 1.6) (#1269).
+- The CodeQL workflow and the vulnerability scan move to
+  `github/codeql-action` 4.39.7, which closes GHSA-r4rr-x8p7-qv2x: registry
+  tokens given to its `init` step could reach later steps, debug artifacts or
+  the Actions cache. Neither workflow gives it any, and neither is under an
+  audit's code paths (#1254).
 
 ## [0.2.3] - 2026-12-24
 

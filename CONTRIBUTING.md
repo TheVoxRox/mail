@@ -90,7 +90,7 @@ release-build equivalent is `tauri:smoke:release-startup`, in
 the WebView2 local storage and the backend `session.json`/`.ready` under
 `%LOCALAPPDATA%\VoxRox\Mail.dev` and then starts `tauri:dev`. Reach for it when
 the UI behaves as if it remembers something — a stale preference, a session
-pointing at a port nothing listens on. It never touches `db/`, `attachments/`,
+pointing at a port nothing listens on. It never touches `db/`,
 `crypto.bin` or `logs/`, and it works on the dev root only.
 
 `npm run tauri:smoke:csp-build` checks the packaged build's CSP, which
@@ -129,7 +129,9 @@ git config core.hooksPath .githooks
 - **pre-push** (fuller): `npm run lint`, `npm run check:i18n:backend`, strict
   translations, `npm run check`, `knip`, `knip:production`, and `npm run test:unit`.
 
-Bypass once with `git commit --no-verify` / `git push --no-verify`. Backend
+A gate that fails is fixed, not bypassed, and so is a tool it cannot find on
+PATH. `--no-verify` is the maintainer's to use in an emergency; an agent never
+does ([CLAUDE.md](CLAUDE.md)). Backend
 `mvn verify`, Playwright e2e, and Tauri `cargo` checks are intentionally left to
 the manual gate / CI — too slow to force on every commit or push.
 
@@ -383,15 +385,15 @@ decide whether everything else is allowed to land.
 **Tauri Rust (`cd frontend/src-tauri`)**
 
 - `cargo fmt --check` — no rustfmt diff.
-- `cargo check` — clean compile.
-- `cargo clippy --no-deps -- -D warnings` — clean, no warnings.
+- `cargo clippy --no-deps --all-targets -- -D warnings` — compiles, tests
+  included, with no warnings.
 - `cargo test --lib` — the shell's unit tests, among them the log redactor
   against the vectors it shares with the backend.
 - `cargo audit` — no RustSec vulnerability advisory; accepted warnings live in
   `frontend/src-tauri/.cargo/audit.toml`.
 
 CI builds the crate on Linux, so it never compiles the `cfg(windows)` code or
-its tests. A change to that code needs `cargo check`, `cargo clippy` and
+its tests. A change to that code needs `cargo clippy` and
 `cargo test --lib` on Windows too.
 
 If any gate fails locally, fix it before pushing. The CI is not where to

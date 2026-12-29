@@ -213,6 +213,7 @@
 					accountId={$resolvedActiveAccountId ?? 0}
 					remoteImagesAllowedForSender={state.content.remoteImagesAllowedForSender}
 					remoteImageTrustOffered={state.content.remoteImageTrustOffered}
+					bodyIncomplete={state.content.bodyIncomplete}
 				/>
 			{/key}
 		{/if}

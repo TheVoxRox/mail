@@ -35,7 +35,14 @@ public final class StartupFailure extends IllegalStateException implements ExitC
          * The database cannot be opened or written: a full disk, missing permissions,
          * or a file another process holds ({@code EX_IOERR}).
          */
-        STORAGE_UNAVAILABLE(74);
+        STORAGE_UNAVAILABLE(74),
+        /**
+         * {@code crypto.bin} cannot be read: it belongs to another Windows user or
+         * computer, or it is damaged. The mail is fine and a restart does not help;
+         * deleting the file does, at the price of the stored sign-ins
+         * ({@code EX_NOPERM}).
+         */
+        KEY_UNREADABLE(77);
 
         private final int exitCode;
 

@@ -182,7 +182,7 @@
 			const countBefore = announcedCount;
 			announcedCount = results.length;
 			if (results.length === 0) {
-				resultsAnnouncement = $_('palette.noResultsLive');
+				resultsAnnouncement = $_('palette.noResults');
 				return;
 			}
 			const selected = selectionIn(results, chosenCommandId);

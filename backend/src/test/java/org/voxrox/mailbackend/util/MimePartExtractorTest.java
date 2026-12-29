@@ -258,8 +258,8 @@ class MimePartExtractorTest {
     void collectInlineImagesInlinesRaster() throws Exception {
         byte[] png = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
 
-        Map<String, String> images = MimePartExtractor.collectInlineImages(relatedMessage(png, "image/png", "<logo>"),
-                Set.of("logo"));
+        Map<String, String> images = MimePartExtractor
+                .collectInlineImages(relatedMessage(png, "image/png", "<logo>"), Set.of("logo")).images();
 
         assertThat(images).containsKey("logo");
         String uri = images.get("logo");
@@ -273,9 +273,8 @@ class MimePartExtractorTest {
     void collectInlineImagesRejectsSvg() throws Exception {
         byte[] svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".getBytes(StandardCharsets.UTF_8);
 
-        assertThat(
-                MimePartExtractor.collectInlineImages(relatedMessage(svg, "image/svg+xml", "<logo>"), Set.of("logo")))
-                .isEmpty();
+        assertThat(MimePartExtractor.collectInlineImages(relatedMessage(svg, "image/svg+xml", "<logo>"), Set.of("logo"))
+                .images()).isEmpty();
     }
 
     @Test
@@ -283,8 +282,8 @@ class MimePartExtractorTest {
     void collectInlineImagesSkipsOversized() throws Exception {
         byte[] tooBig = new byte[2 * 1024 * 1024 + 1]; // just over the 2 MiB per-image cap
 
-        assertThat(MimePartExtractor.collectInlineImages(relatedMessage(tooBig, "image/png", "<logo>"), Set.of("logo")))
-                .isEmpty();
+        assertThat(MimePartExtractor.collectInlineImages(relatedMessage(tooBig, "image/png", "<logo>"), Set.of("logo"))
+                .images()).isEmpty();
     }
 
     @Test
@@ -293,7 +292,7 @@ class MimePartExtractorTest {
         byte[] png = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
 
         // The part's Content-ID is <logo>, but the body references only cid:other.
-        assertThat(MimePartExtractor.collectInlineImages(relatedMessage(png, "image/png", "<logo>"), Set.of("other")))
-                .isEmpty();
+        assertThat(MimePartExtractor.collectInlineImages(relatedMessage(png, "image/png", "<logo>"), Set.of("other"))
+                .images()).isEmpty();
     }
 }

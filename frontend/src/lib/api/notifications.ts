@@ -105,7 +105,14 @@ export class SseClient {
 
 				this.options.onOpen?.();
 				this.backoff = INITIAL_BACKOFF_MS;
+				const openedAt = Date.now();
 				await this.readStream(response.body);
+				// The backend ends a stream every half an hour, and then the next one
+				// opens at once, since nothing sent in between is replayed. One that
+				// ends as soon as it opens would be opened again without a pause.
+				if (Date.now() - openedAt < INITIAL_BACKOFF_MS) {
+					await delayWithAbort(INITIAL_BACKOFF_MS, abort.signal);
+				}
 			} catch (err) {
 				if (this.closed || token !== this.loopToken) return;
 				const error = toError(err);

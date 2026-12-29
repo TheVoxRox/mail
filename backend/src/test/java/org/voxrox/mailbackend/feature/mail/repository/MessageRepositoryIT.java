@@ -161,6 +161,39 @@ class MessageRepositoryIT {
         assertThat(hits).extracting(Number::longValue).containsExactly(message.getId());
     }
 
+    /*
+     * A mailing brings many messages of one second. With the time alone to go by,
+     * nothing said which of them comes first, so two pages could share one.
+     */
+    @Test
+    @DisplayName("Messages received at the same moment are listed and found newest first, the later id ahead")
+    void sameMomentIsOrderedById() {
+        AccountEntity account = newAccount("ties@example.com");
+        LocalDateTime moment = LocalDateTime.of(2026, 12, 1, 8, 0);
+        List<Long> newestFirst = new ArrayList<>();
+        for (long uid = 1; uid <= 6; uid++) {
+            MessageEntity message = newMessage(account, uid, "<tie" + uid + "@example.com>", null, "T-tie" + uid,
+                    "<tie" + uid + "@example.com>");
+            message.setReceivedAt(moment);
+            message.setContent("stejnachvile");
+            messageRepository.saveAndFlush(message);
+            newestFirst.addFirst(message.getId());
+        }
+
+        List<Long> listed = new ArrayList<>();
+        List<Long> found = new ArrayList<>();
+        for (int page = 0; page < 3; page++) {
+            var pageable = org.springframework.data.domain.PageRequest.of(page, 2);
+            messageRepository.findSummariesByAccountAndFolder(account.getId(), "INBOX", pageable)
+                    .forEach(summary -> listed.add(summary.id()));
+            messageRepository.fullTextSearchIds("[\"stejnachvile*\"]", account.getId(), pageable)
+                    .forEach(id -> found.add(id.longValue()));
+        }
+
+        assertThat(listed).isEqualTo(newestFirst);
+        assertThat(found).isEqualTo(newestFirst);
+    }
+
     @Test
     @DisplayName("Content UPDATE re-tokenizes the FTS index — old term stops matching, new term matches")
     void contentUpdateReindexesFts() {

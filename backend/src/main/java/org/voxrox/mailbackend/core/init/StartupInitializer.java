@@ -42,8 +42,7 @@ public class StartupInitializer implements ApplicationRunner {
         log.info("{} Applying permissions to the directory structure...", LogCategory.BOOT);
 
         List<Path> dirs = List.of(storageProperties.getDataPath(), storageProperties.getDbPath(),
-                storageProperties.getLogsPath(), storageProperties.getAttachmentsPath(),
-                storageProperties.getTmpPath());
+                storageProperties.getLogsPath(), storageProperties.getTmpPath());
 
         for (Path path : dirs) {
             fileSystemService.applyPrivatePermissions(path);

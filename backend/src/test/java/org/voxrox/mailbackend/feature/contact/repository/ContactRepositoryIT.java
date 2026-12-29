@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -436,6 +437,36 @@ class ContactRepositoryIT {
                 .map(ContactRepositoryIT::primaryEmailOf).toList();
 
         assertThat(emails).containsExactly("a@x.cz", "b@x.cz", "y@x.cz", "x@x.cz");
+    }
+
+    @Test
+    @DisplayName("sort=recent — the contacts added last first; editing an old one does not move it")
+    void recentOrderIsByCreation() {
+        LocalDateTime monday = LocalDateTime.of(2026, 6, 1, 10, 0);
+        Map.of("old@x.cz", monday, "new@x.cz", monday.plusDays(2)).forEach((email, createdAt) -> {
+            ContactEntity contact = newContact(email, "Jan", "Novák");
+            contact.setCreatedAt(createdAt);
+            contactRepository.saveAndFlush(contact);
+        });
+        // Of one import: the same time, so the one stored later comes first.
+        for (String email : List.of("first@x.cz", "second@x.cz")) {
+            ContactEntity contact = newContact(email, "Jan", "Novák");
+            contact.setCreatedAt(monday.plusDays(1));
+            contactRepository.saveAndFlush(contact);
+        }
+        ContactEntity old = contactRepository.findAll().stream()
+                .filter(contact -> "old@x.cz".equals(contact.getEmails().getFirst().getEmail())).findFirst()
+                .orElseThrow();
+        old.setName("Petr");
+        contactRepository.saveAndFlush(old);
+        em.clear();
+
+        assertThat(newService().listContacts(0, 20, "recent", null).getContent())
+                .map(ContactRepositoryIT::primaryEmailOf)
+                .containsExactly("new@x.cz", "second@x.cz", "first@x.cz", "old@x.cz");
+        assertThat(newService().searchContacts("novak", 0, 20, "recent", null).getContent())
+                .map(ContactRepositoryIT::primaryEmailOf)
+                .containsExactly("new@x.cz", "second@x.cz", "first@x.cz", "old@x.cz");
     }
 
     @Nested

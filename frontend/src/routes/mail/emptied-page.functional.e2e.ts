@@ -220,6 +220,35 @@ for (const view of VIEWS) {
  * arrows go on from the deleted one. The restore then took focus back to its
  * neighbour.
  */
+/*
+ * A message can be open beside a list whose page does not hold it. Closing it
+ * asked for focus on its row, nobody answered, and the request waited: it was
+ * answered on whichever later page the row was, and took focus there.
+ */
+test('plochý seznam: zavření zprávy z jiné stránky dá fokus do seznamu a na její stránku už neskočí', async ({
+	page
+}) => {
+	await setPrefs(page, { locale: 'cs', readingPane: 'right', messageGrouping: 'flat' });
+	await setMockFlags(page, { mailPageSize: 12 });
+	await openApp(page, '/mail/1/INBOX/msg-25');
+	const rows = rowsOf(messageGrid(page));
+	await expect(rows).toHaveCount(12);
+	await expect(page.locator('[role="row"][data-stable-id="msg-25"]')).toHaveCount(0);
+	const toolbar = page.getByRole('toolbar', { name: 'Akce se zprávami' });
+	await expect(toolbar).toBeVisible();
+
+	await toolbar.getByRole('button').first().press('Escape');
+	await page.waitForURL((url) => url.pathname === '/mail/1/INBOX');
+	await expect(rows.first().locator('[data-cell-target]:focus')).toHaveCount(1);
+
+	const pager = page.getByRole('navigation', { name: 'Stránkování zpráv' });
+	await pager.getByRole('button', { name: 'Poslední »' }).click();
+	await expect(rows).toHaveCount(1);
+	// Past the frame a restore would land in.
+	await page.waitForTimeout(100);
+	await expect(rows.first().locator(':focus')).toHaveCount(0);
+});
+
 test('seskupený seznam: řádek, na který se mezitím přejde šipkami, si fokus nechá', async ({
 	page
 }) => {
