@@ -129,7 +129,9 @@ git config core.hooksPath .githooks
 - **pre-push** (fuller): `npm run lint`, `npm run check:i18n:backend`, strict
   translations, `npm run check`, `knip`, `knip:production`, and `npm run test:unit`.
 
-Bypass once with `git commit --no-verify` / `git push --no-verify`. Backend
+A gate that fails is fixed, not bypassed, and so is a tool it cannot find on
+PATH. `--no-verify` is the maintainer's to use in an emergency; an agent never
+does ([CLAUDE.md](CLAUDE.md)). Backend
 `mvn verify`, Playwright e2e, and Tauri `cargo` checks are intentionally left to
 the manual gate / CI — too slow to force on every commit or push.
 

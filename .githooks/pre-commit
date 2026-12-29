@@ -9,7 +9,6 @@
 # not here, so commits stay fast.
 #
 # Activate once per clone:  git config core.hooksPath .githooks
-# Bypass once (escape hatch):  git commit --no-verify
 #
 # The repo is a polyglot monorepo; npm scripts live in frontend/. This hook
 # runs the frontend fast gate when the commit touches frontend/, the backend
@@ -26,7 +25,7 @@ staged=$(git diff --cached --name-only)
 if [ -n "$staged" ]; then
 	if ! command -v node >/dev/null 2>&1; then
 		echo "pre-commit: node is not on PATH - cannot run the NUL byte gate." >&2
-		echo "            Fix PATH, or bypass once with: git commit --no-verify" >&2
+		echo "            Fix PATH and try again." >&2
 		exit 1
 	fi
 	if ! node frontend/scripts/check-no-nul-bytes.mjs --staged ; then
@@ -40,7 +39,7 @@ fi
 if printf '%s\n' "$staged" | grep -q '^backend/src/main/resources/messages.*\.properties$'; then
 	if ! command -v node >/dev/null 2>&1; then
 		echo "pre-commit: node is not on PATH - cannot run the backend i18n gate." >&2
-		echo "            Fix PATH, or bypass once with: git commit --no-verify" >&2
+		echo "            Fix PATH and try again." >&2
 		exit 1
 	fi
 	echo "pre-commit: backend i18n parity (cs/en messages.properties)..."
@@ -58,7 +57,7 @@ fi
 if printf '%s\n' "$staged" | grep -q '\.md$'; then
 	if ! command -v npm >/dev/null 2>&1; then
 		echo "pre-commit: npm is not on PATH - cannot run the Markdown format gate." >&2
-		echo "            Fix PATH, or bypass once with: git commit --no-verify" >&2
+		echo "            Fix PATH and try again." >&2
 		exit 1
 	fi
 	if [ ! -d frontend/node_modules ]; then
@@ -85,7 +84,7 @@ fi
 if printf '%s\n' "$staged" | grep -q '^frontend/src-tauri/.*\.rs$'; then
 	if ! command -v cargo >/dev/null 2>&1; then
 		echo "pre-commit: cargo is not on PATH - cannot run the Rust format gate." >&2
-		echo "            Fix PATH, or bypass once with: git commit --no-verify" >&2
+		echo "            Fix PATH and try again." >&2
 		exit 1
 	fi
 	echo "pre-commit: Rust formatting (cargo fmt --check)..."
@@ -99,7 +98,7 @@ fi
 if printf '%s\n' "$staged" | grep -q '^backend/.*\.java$'; then
 	if ! command -v mvn >/dev/null 2>&1; then
 		echo "pre-commit: mvn is not on PATH - cannot run the Java format gate." >&2
-		echo "            Fix PATH, or bypass once with: git commit --no-verify" >&2
+		echo "            Fix PATH and try again." >&2
 		exit 1
 	fi
 	echo "pre-commit: Java formatting (spotless:check)..."
@@ -117,7 +116,7 @@ fi
 
 if ! command -v npm >/dev/null 2>&1; then
 	echo "pre-commit: npm is not on PATH - cannot run the frontend gate." >&2
-	echo "            Fix PATH, or bypass once with: git commit --no-verify" >&2
+	echo "            Fix PATH and try again." >&2
 	exit 1
 fi
 

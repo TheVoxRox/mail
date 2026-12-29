@@ -273,6 +273,18 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The app waits a second before it reconnects to a mail service that ends the
   connection for new-mail announcements as soon as it opens. It tried again
   without a pause (#1266).
+- The fields for recipients tell a screen reader that they offer suggestions
+  and whether the list is open. They were announced as plain text fields
+  (#1267).
+- A screen reader is told when a draft is first saved by itself, when saving
+  stops working and when it works again. The words could be missed, as they
+  came together with the element that was to announce them (#1267).
+- The list of shortcuts calls Ctrl+Shift+G what the menu does: it stars the
+  message or removes the star. The sentence said after you select messages
+  names marking them as unread too, and the state of the connection that
+  brings new mail is no longer called "Synchronizace" in O aplikaci (#1267).
+- The English texts say synchronise, email and star throughout. They also said
+  sync, synchronization, e-mail and flag (#1267).
 
 ### Repo
 
@@ -430,6 +442,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   once `crypto.bin` is deleted and the accounts are signed in again. The runbook
   said the app marks such accounts by itself, and some of its commands did not
   run (#1264).
+- A pooled IMAP connection was probed twice, and the comment had the two the
+  wrong way round: `isConnected()` sends the NOOP, `getDefaultFolder()` asks
+  nobody. One probe is left (IMAP/SMTP audit 2.89). The diagnostic dump names an
+  account without a provider template `custom`, not with a Czech word (API
+  surface audit 1.75). Three comments count right, and the git hooks no longer
+  suggest `--no-verify` (#1267).
 
 ## [0.2.3] - 2026-12-24
 

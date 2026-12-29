@@ -38,7 +38,13 @@
 <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border p-4">
 	<h1 class="text-lg font-semibold">{$_('compose.heading')}</h1>
 	<div class="flex flex-wrap items-center gap-2">
-		<AutosaveStatus {autosaving} {autoSavedAt} {autosaveError} {autosaveBlocked} />
+		<AutosaveStatus
+			{autosaving}
+			{autoSavedAt}
+			{autosaveError}
+			{autosaveBlocked}
+			manualSave={busyAction === 'save'}
+		/>
 		{#if canInsertSignature}
 			<Button
 				variant="ghost"

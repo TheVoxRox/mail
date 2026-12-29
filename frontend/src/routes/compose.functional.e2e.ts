@@ -353,7 +353,7 @@ test.describe('Compose', () => {
 
 		await subject.fill('a'.repeat(501));
 		await expect(
-			page.getByText('Koncept se neukládá, předmět má víc než 500 znaků.')
+			page.getByRole('main').getByText('Koncept se neukládá, předmět má víc než 500 znaků.')
 		).toBeVisible();
 		await page.waitForTimeout(4_000);
 		expect(posts).toHaveLength(0);
@@ -1394,7 +1394,7 @@ test.describe('Compose', () => {
 		await page.locator('#compose-subject').fill('__FAIL_DRAFT__');
 		await page.locator('#compose-body').fill('Tento text spustí autosave.');
 
-		await expect(page.getByText('Koncept se nepodařilo uložit.')).toBeVisible({
+		await expect(page.getByRole('main').getByText('Koncept se nepodařilo uložit.')).toBeVisible({
 			timeout: 7000
 		});
 		await expect(page.getByRole('button', { name: 'Odeslat' })).toBeEnabled();

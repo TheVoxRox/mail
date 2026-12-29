@@ -21,7 +21,6 @@ import javax.crypto.AEADBadTagException;
 import javax.net.ssl.SSLSocketFactory;
 
 import jakarta.mail.AuthenticationFailedException;
-import jakarta.mail.Folder;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Provider;
 import jakarta.mail.Session;
@@ -163,7 +162,6 @@ class ImapConnectionManagerTest {
     private Store aliveStore() throws MessagingException {
         Store store = mock(Store.class);
         when(store.isConnected()).thenReturn(true);
-        when(store.getDefaultFolder()).thenReturn(mock(Folder.class));
         return store;
     }
 
@@ -263,9 +261,8 @@ class ImapConnectionManagerTest {
         @Test
         @DisplayName("Auth fail -> invalidate token -> retry with a freshly connected store succeeds")
         void authFailRetries() throws Exception {
-            // On the spy path, the aliveStore() stubs (isConnected/getDefaultFolder) are
-            // not used; a plain mock is enough — the spy bypasses getConnectedStore,
-            // which would otherwise rely on those stubs.
+            // A plain mock is enough here: the spy bypasses getConnectedStore, the one
+            // place that asks a pooled store whether it is alive.
             Store first = mock(Store.class);
             Store second = mock(Store.class);
 
@@ -855,7 +852,7 @@ class ImapConnectionManagerTest {
     class GetConnectedStore {
 
         @Test
-        @DisplayName("Returns the cached store if it is alive (isConnected + getDefaultFolder succeed)")
+        @DisplayName("Returns the cached store if it is alive (isConnected succeeds)")
         void returnsCached() throws Exception {
             Store store = aliveStore();
             pool().put(key(Lane.BACKGROUND), store);
@@ -864,26 +861,7 @@ class ImapConnectionManagerTest {
 
             assertThat(returned).isSameAs(store);
             verify(store).isConnected();
-            verify(store).getDefaultFolder();
             verifyNoInteractions(connectionDetailsService);
-        }
-
-        @Test
-        @DisplayName("Store isConnected=true but getDefaultFolder throws -> considered dead (liveness fail)")
-        void getDefaultFolderThrowsTriggersReconnect() throws Exception {
-            Store zombie = mock(Store.class);
-            when(zombie.isConnected()).thenReturn(true);
-            when(zombie.getDefaultFolder()).thenThrow(new MessagingException("stale tcp"));
-            pool().put(key(Lane.BACKGROUND), zombie);
-
-            when(connectionDetailsService.getImapConnectionDetails(ACCOUNT_ID))
-                    .thenThrow(new RuntimeException("reconnect attempted"));
-
-            assertThatThrownBy(() -> manager.getConnectedStore(ACCOUNT_ID, Lane.BACKGROUND))
-                    .hasMessageContaining("reconnect attempted");
-
-            // The zombie store must be closed before the reconnect attempt.
-            verify(zombie).close();
         }
 
         @Test
