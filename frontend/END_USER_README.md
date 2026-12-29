@@ -242,7 +242,15 @@ vypnutého počítače.
 Data zůstávají na vašem zařízení a VoxRox k nim nemá přístup — **za jejich
 zálohu odpovídáte vy.** Chcete-li se chránit před ztrátou nebo poškozením disku,
 zálohujte si celý adresář `%LOCALAPPDATA%\VoxRox\Mail` (bezpečný postup viz
-[OPERATIONS.md](../backend/OPERATIONS.md)). Software je poskytován „tak jak je",
+[OPERATIONS.md](../backend/OPERATIONS.md)).
+
+Hesla a přihlášení v záloze přečte jen stejný účet Windows na stejném počítači.
+Když zálohu obnovíte na jiném počítači nebo po nové instalaci Windows, smažte
+z ní před spuštěním aplikace soubor `crypto.bin`. Pošta a kontakty zůstanou,
+k účtům se ale musíte přihlásit znovu: u účtu s heslem v **Nastavení → Účty →
+Upravit**, u účtu Google nebo Microsoft přes **Přidat účet** se stejnou adresou.
+
+Software je poskytován „tak jak je",
 bez záruky (licence MIT).
 
 ## Poškozená databáze

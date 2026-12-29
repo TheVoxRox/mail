@@ -404,6 +404,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The release decision for `v0.2.3`: §3 to §8 of the 2026-12-25 candidate sheet carried
   from the beta it promotes, §9 with the signed build and its smoke linked, and the
   release notes (#1210).
+- The privacy policy, the operations runbook and the end-user guide describe the
+  app as it is: attachments are not kept on disk, `crypto.bin` is bound to the
+  Windows account and the computer, and a backup restored elsewhere opens only
+  once `crypto.bin` is deleted and the accounts are signed in again. The runbook
+  said the app marks such accounts by itself, and some of its commands did not
+  run (#1264).
 
 ## [0.2.3] - 2026-12-24
 

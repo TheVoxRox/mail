@@ -1,6 +1,6 @@
 # Privacy Policy — VoxRox Mail
 
-_Version: 2026-12-19. This version is preliminary: it has not yet been
+_Version: 2026-12-29. This version is preliminary: it has not yet been
 reviewed by a lawyer — see "Open items" at the bottom._
 
 _Česká verze: [PRIVACY.md](PRIVACY.md)._
@@ -50,11 +50,11 @@ Contents:
 | `session.json`             | Port and internal API key of the currently running backend (rewritten on every start).                                                                                                                                       |
 | `db/mail.db`               | SQLite database: accounts, contacts, message headers and bodies, sync state, the list of senders allowed to load remote images, and correspondence history (addresses from sent and received mail) for address autocomplete. |
 | `db/mail.db.backup-pre-v*` | DB snapshot taken before every schema migration (3 most recent kept).                                                                                                                                                        |
-| `attachments/`             | Local copies of attachments downloaded from the server.                                                                                                                                                                      |
+| `attachments/`             | An empty folder; the application stores nothing in it.                                                                                                                                                                       |
 | `logs/mail.log`            | Application log (rotates, max 7 files × 10 MB, total ~100 MB).                                                                                                                                                               |
 | `logs/audit.log`           | Security / audit log (retention 365 days, max ~500 MB).                                                                                                                                                                      |
 | `logs/mail-frontend.log`   | Application window log, including what its service writes to stderr and how it exits (files of at most 1 MB, two older ones kept next to the current one).                                                                   |
-| `tmp/`                     | Temporary files (cleared automatically).                                                                                                                                                                                     |
+| `tmp/`                     | Temporary files: an attachment while it is being downloaded from the server (cleared automatically).                                                                                                                         |
 
 Outside that directory the application writes a single value to the Windows
 registry, `HKEY_CURRENT_USER\Software\VoxRox\Mail\UpdateStartupCheck`: your
@@ -83,16 +83,21 @@ Windows' notification settings.
 - **IMAP/SMTP passwords** and **OAuth tokens** (Google, Microsoft) are
   encrypted with AES-GCM using a key derived from `crypto.bin`. Without the
   `crypto.bin` stored in your profile they cannot be decrypted.
-- **`crypto.bin` itself** is protected only by Windows file system
-  permissions on your user profile. Recommendation: do not back it up to
-  public cloud storage without additional encryption.
+- **`crypto.bin` itself** is encrypted with Windows data protection (DPAPI)
+  for your Windows account on this computer; it cannot be read anywhere else.
+  This does not protect it from a program running under your account.
+  Recommendation: still, do not back it up to public cloud storage without
+  additional encryption.
 
 ### What is not encrypted
 
-- E-mail headers and bodies, contacts, message subjects, senders,
+- E-mail headers and bodies, contacts, message subjects, senders, names of
   attachments, log files and synchronization metadata sit in the SQLite
-  database and on disk in plain form. If you need protection against
-  physical disk access, use full-disk encryption (BitLocker etc.).
+  database and on disk in plain form, and so do pictures embedded in the text
+  of a message. The application does not keep the attachments themselves: it
+  downloads them from the server only when you save one, forward a message
+  with it or edit a draft, and only what you save yourself stays on disk. If
+  you need protection against physical disk access, use full-disk encryption (BitLocker etc.).
 
 ## What data leaves the device
 
@@ -279,9 +284,9 @@ respective server.
   deliberately does not delete the data directory (so reinstall does not
   lose your mail). Clear any new-mail notifications Windows still holds in
   its notification centre.
-- **Data export** — contacts can be exported to vCard via Settings >
-  Contacts. Full database export is not available from the UI in the 0.x
-  releases; advanced users may copy `db/mail.db` directly and open it in
+- **Data export** — contacts can be exported to vCard under Contacts with
+  the **Export contacts (.vcf)** button. Full database export is not
+  available from the UI in the 0.x releases; advanced users may copy `db/mail.db` directly and open it in
   any SQLite browser (e.g. DB Browser for SQLite).
 - **Access to logs** — files under `logs/` are plain text readable in any
   editor.
@@ -302,6 +307,12 @@ deployed the application):
   above.
 - **`crypto.bin`** — without this file your credentials cannot be recovered.
   Do not back it up to unencrypted cloud storage.
+- **Restoring on another computer** — `crypto.bin` works only under the same
+  Windows account on the same computer. The application opens a backup
+  restored elsewhere, or after Windows was reinstalled, only once you delete
+  `crypto.bin` from it; you then have to sign in to your accounts again. The
+  mail and contacts in it stay (procedure in
+  [backend/OPERATIONS.md](backend/OPERATIONS.md)).
 
 The software is provided "AS IS", without any warranty, to the extent
 permitted by the MIT License (see [LICENSE](LICENSE)). VoxRox is not liable for
