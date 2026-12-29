@@ -2,7 +2,7 @@
 
 |                    |                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Version**        | 1.7                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Version**        | 1.8                                                                                                                                                                                                                                                                                                                                                                                                   |
 | **Date**           | 2026-12-29                                                                                                                                                                                                                                                                                                                                                                                            |
 | **Applies to**     | VoxRox Mail at the audited commit. The published `v0.2.2` (`1fae3172`) and `v0.2.3` (`e86ac769`) lack under `Code paths` only #1265 and #1269: an unreadable `crypto.bin` ends their start with exit code 1 and no advice (§1), and they create the empty folder `attachments`                                                                                                                        |
 | **Audited commit** | `d2deb0c1`, the squash commit of #1270 on `main`, whose last change under `Code paths` is #1269 (re-verified 2026-12-29, clearing two acknowledgements; 1.4–1.6 anchor: `d5fa826c`, re-verified 2026-12-22, clearing one; 1.3 anchor: `dc44cd5`, re-verified 2026-11-09, clearing five; 1.1/1.2 anchor: `cad05cb`, re-verified 2026-08-08, recorded pre-squash as `5799e8b`; 1.0 baseline: `d55b753`) |
@@ -98,8 +98,9 @@ and [WindowsDpapiSecretStore](../backend/src/main/java/org/voxrox/mailbackend/co
   DPAPI that may pass ends the start like a file of another computer, with the
   advice to delete the file. Following it costs the stored sign-ins, which can be
   entered again, and never mail or contacts; a retry of the start stays possible,
-  and the file is not touched until the user deletes it. The way up is a text that asks for a
-  restart of the computer first and to rename the file rather than to delete it.
+  and the file is not touched until the user deletes it. Since 1.8 the text asks for a
+  restart of the computer first, and then to rename the file rather than to delete
+  it, so the key can be put back. The backend still tells every failure as one.
 
 - **AR-1**: `mail.db` (bodies, contacts) is plaintext at rest — accepted for
   V0.1.0 with BitLocker as the standing mitigation and SQLCipher as the
@@ -128,6 +129,9 @@ and [WindowsDpapiSecretStore](../backend/src/main/java/org/voxrox/mailbackend/co
 
 ## 5. Change log
 
+- **1.8** (2026-12-29) — the advice for an unreadable `crypto.bin` asks for a restart
+  first and renames the file instead of deleting it (#1271), the note of 1.7. Texts
+  only, nothing under `Code paths`. No STRIDE row moves. Anchor and verdict unchanged.
 - **1.7** (2026-12-29) — **the independent pass over 1.5 and 1.6, re-verified against
   `d2deb0c1`**, the squash commit of #1270, clearing two acknowledgements, by a
   session that wrote none of it (Claude Opus 5.6). The rule was the default of [AUDIT_GUIDE.md](AUDIT_GUIDE.md) §5: a false claim or a finding that reaches confidentiality or integrity blocks, the rest is recorded.

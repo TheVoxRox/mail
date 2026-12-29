@@ -88,5 +88,16 @@
         "note": "MailFacade.listDrafts, which served an endpoint without a caller, is removed, and ImapFolderService reads the SPECIAL-USE attributes by a direct call, not by reflection. The same attributes decide the same roles. No IMAP command changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.90)."
       }
     ]
+  },
+  "docs/CONTENT_RENDERING_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java": "1dc43231e0f129300981a67a501b54f8db59de7c"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-29",
+        "note": "The # of a mailto: address after its ? is written as its percent escape, so the cleaning no longer drops the rest of the subject and the text. Addresses of the other schemes do not change, nor does the gate of the output. Every changed line was read, by the session that wrote it. Verdict unchanged (2.58)."
+      }
+    ]
   }
 }

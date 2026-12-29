@@ -616,8 +616,9 @@ public class HtmlSanitizer {
             }
             boolean kept = switch (c) {
                 case '%' -> isHexDigit(href, i + 1) && isHexDigit(href, i + 2);
-                // One fragment at most.
-                case '#' -> !inFragment;
+                // One fragment at most, and none after the subject and the text a mailto:
+                // carries: clean() would drop it with the rest of them.
+                case '#' -> !inFragment && (web || !inQuery);
                 // In a host, around an IPv6 address, and after the path, but not in it.
                 case '[', ']' -> !web || inQuery || inFragment || slashes < 3;
                 default -> c < 128
@@ -627,7 +628,7 @@ public class HtmlSanitizer {
             if (c == '/') {
                 slashes++;
             }
-            inFragment |= c == '#';
+            inFragment |= c == '#' && kept;
             inQuery |= c == '?' && !inFragment;
             if (kept) {
                 uri.appendCodePoint(c);
