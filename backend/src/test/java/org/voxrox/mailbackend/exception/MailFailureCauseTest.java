@@ -21,6 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.voxrox.mailbackend.core.security.CryptoOperationException;
 
 /**
  * The cause a failure is reported as, instead of the text it carried (API
@@ -58,6 +59,10 @@ class MailFailureCauseTest {
         assertThat(MailFailureCause
                 .classify(new MailConnectionException("probe failed", new AuthenticationFailedException("[AUTH] no"))))
                 .isEqualTo(MailFailureCause.AUTHENTICATION);
+        // Credentials that cannot be read, wrapped by whatever was reading them.
+        assertThat(MailFailureCause.classify(new RuntimeException("send failed",
+                new CredentialsUnreadableException("jan", new CryptoOperationException("x", new IOException("y"))))))
+                .isEqualTo(MailFailureCause.CREDENTIALS_UNREADABLE);
         // A refusal of BoundedImapProtocol survives only as the text of Angus's BYE.
         assertThat(MailFailureCause.classify(new MessagingException(
                 "* BYE Jakarta Mail Exception: " + MailFailureCause.REFUSED_RESPONSE_MARKER + ": EXISTS 99",

@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.voxrox.mailbackend.feature.mail.repository.MessageIncompleteBodyRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.util.LogCategory;
 
@@ -26,21 +27,29 @@ public class MessageContentPersister {
     private static final Logger log = LoggerFactory.getLogger(MessageContentPersister.class);
 
     private final MessageRepository messageRepository;
+    private final MessageIncompleteBodyRepository incompleteBodyRepository;
 
-    public MessageContentPersister(MessageRepository messageRepository) {
+    public MessageContentPersister(MessageRepository messageRepository,
+            MessageIncompleteBodyRepository incompleteBodyRepository) {
         this.messageRepository = messageRepository;
+        this.incompleteBodyRepository = incompleteBodyRepository;
     }
 
     /**
      * Persists the fetched content into the database in a separate new transaction.
      * {@code REQUIRES_NEW} guarantees the content save commits even if the outer
-     * (sync) operation later fails.
+     * (sync) operation later fails. That the content is not the whole body
+     * ({@code incomplete}) is stored with it or not at all: alone, the content
+     * would pass for the whole one at every later open.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public String updateLocalCache(Long id, String content) {
+    public String updateLocalCache(Long id, String content, boolean incomplete) {
         return messageRepository.findById(id).map(entity -> {
             entity.setContent(content);
             messageRepository.save(entity);
+            if (incomplete) {
+                incompleteBodyRepository.record(id);
+            }
             log.debug("{} Cache updated for id={}", LogCategory.SYNC, id);
             return content;
         }).orElse(content);

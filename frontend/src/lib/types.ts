@@ -290,11 +290,17 @@ export interface MailContentResponse {
 	content: string;
 	/**
 	 * True when `content` is not the message's text but the app's own sentence
-	 * in its place: the body is over the size cap, or the message is encrypted.
+	 * in its place: the body is too large, or the message is encrypted.
 	 * A reader shows it where the body would be; the composer does not open
 	 * such a draft for editing (content-rendering audit, F6).
 	 */
 	bodyWithheld: boolean;
+	/**
+	 * True when a part of the message is missing from `content`, because it is
+	 * too large or damaged. The reader is told beside the body; the composer does
+	 * not open such a draft for editing either.
+	 */
+	bodyIncomplete: boolean;
 	/** Bare sender email — the allow-list key for the remote-image opt-in. */
 	senderEmail: string;
 	/** Whether the sender is already trusted to load remote images. */

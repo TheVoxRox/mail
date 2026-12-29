@@ -94,3 +94,20 @@ export const focusRingActiveOption =
  */
 export const focusRingWithin =
 	'has-focus-visible:border-ring has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-transparent';
+
+/**
+ * For the frame that shows a message body. No focus pseudo-class can draw it:
+ * while the focus is in the frame's own document, Chromium matches neither
+ * `:focus` nor `:focus-visible` on the element, and `:focus-within` around it
+ * comes and goes with the way the focus got there. MessageContent marks the
+ * element instead, with `data-holds-focus`, whatever brought the focus there, a
+ * click too: the keys go to the body either way.
+ *
+ * An outline outside the edge, with a gap: the frame is white in both themes,
+ * and in the dark one `--ring` is under 3:1 against white, so the ring is drawn
+ * on the page, where it has its contrast. An outline rather than a box-shadow,
+ * because forced colours paint no shadow. The print rules in app.css take it
+ * off the paper.
+ */
+export const focusRingFrame =
+	'data-holds-focus:outline-2 data-holds-focus:outline-solid data-holds-focus:outline-offset-2 data-holds-focus:outline-ring';

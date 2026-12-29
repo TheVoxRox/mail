@@ -27,14 +27,13 @@ db/mail.db-wal             SQLite WAL, if the DB is active
 db/mail.db-shm             SQLite shared memory file
 logs/mail.log              main application log
 logs/audit.log                     security/audit log
-attachments/                       local attachments
-tmp/                               temporary files
+tmp/                               an attachment while it is being downloaded
 ```
 
 `app.data-dir` can be overridden with a JVM argument:
 
 ```powershell
-java -jar target\mail-backend-0.1.0.jar --app.data-dir=C:\temp\mail-smoke
+java -jar (Get-Item target\mail-backend-*.jar) --app.data-dir=C:\temp\mail-smoke
 ```
 
 ## Start and sidecar
@@ -54,7 +53,7 @@ For diagnostics, or for compatibility with a provider that requires an exact
 OAuth redirect URI, the port can be overridden temporarily:
 
 ```powershell
-java -jar target\mail-backend-0.1.0.jar --server.port=60100
+java -jar (Get-Item target\mail-backend-*.jar) --server.port=60100
 ```
 
 When an explicitly chosen port is already taken, the backend exits before the
@@ -183,12 +182,26 @@ A safe backup:
 3. To restore, put the whole directory back including `crypto.bin`; without it the credentials cannot be decrypted.
 
 Note (Windows): `crypto.bin` is protected through DPAPI in **USER scope** — only
-the same Windows user on the same machine can decrypt it. Restoring a backup
-under a different user account or on a different computer therefore will not
-unlock the credentials; on startup the accounts are marked `requiresReauth=true`
-and a fresh login is required (the same behaviour as losing `crypto.bin`). Mail,
-contacts and the rest of the data in `mail.db` stay readable — the DB itself is
-not encrypted.
+the same Windows user on the same machine can decrypt it. A backup restored
+under a different user account or on a different computer therefore does not
+start as it is: the backend exits with code 77, the application says it cannot
+read the key to the saved passwords and what to do, `mail.log` holds
+`DPAPI unprotect failed` and `audit.log` `crypto_key_unreadable`. To use it
+there:
+
+1. Quit the application and rename `crypto.bin` in the restored directory to
+   `crypto-old.bin`, or delete it. The next start creates a new one.
+2. Sign in to every account again, see "Credentials that can no longer be read"
+   below.
+
+Mail, contacts and the rest of the data in `mail.db` stay readable — the DB
+itself is not encrypted.
+
+The same code 77 on a computer where the data always was may be a refusal of
+Windows that passes: the backend cannot tell the two apart. Restart the computer
+and start the application again before the steps above. A `crypto.bin` renamed
+rather than deleted can be put back: quit the application, give the file its name
+back and start. A password entered in the meantime then has to be entered again.
 
 DB consistency after a suspicious crash:
 
@@ -197,7 +210,7 @@ PRAGMA quick_check;
 SELECT version, success FROM flyway_schema_history ORDER BY installed_rank;
 ```
 
-`quick_check` must return `ok`; Flyway V1 must have `success = 1`.
+`quick_check` must return `ok`; every migration must have `success = 1`.
 
 ### Damaged database
 
@@ -347,7 +360,7 @@ does not fit the app image):
 
 ```powershell
 .\scripts\generate-aot-cache-windows.ps1 `
-    -JarPath target\mail-backend-0.1.0.jar `
+    -JarPath (Get-Item target\mail-backend-*.jar) `
     -CachePath target\coldstart\mail.aot
 ```
 
@@ -504,8 +517,6 @@ handshake API key is generated in memory on every sidecar start and written to
 `session.json` — no persistent artifact, so rotating crypto material does not
 affect it. User credentials are separate: passwords/OAuth tokens cannot be
 recovered without the original `crypto.bin` or the original env crypto values.
-Startup marks such an account as `requiresReauth=true`, sets `last_error` and the
-application continues; the account has to be signed in or added again.
 
 A practical single-user rotation procedure:
 
@@ -517,6 +528,24 @@ A practical single-user rotation procedure:
 6. Add the accounts again.
 
 Changing `MAIL_CRYPTO_KEY`/`MAIL_CRYPTO_SALT` against an existing DB without a re-encrypt migration results in unreadable credentials.
+
+### Credentials that can no longer be read
+
+After `crypto.bin` was deleted or replaced, the application starts and the mail
+already downloaded is there, but no account can sync or send. The last error of
+each carries the cause `CREDENTIALS_UNREADABLE` and says the stored credentials
+can no longer be read. The way back keeps the account and its mail:
+
+- **An account with a password:** Nastavení → Účty → **Upravit**, type the
+  password again and save.
+- **A Google or Microsoft account:** Nastavení → Účty → **Znovu přihlásit**. The
+  first sync that meets the unreadable token sets `requires_reauth`, which shows
+  the button.
+
+Up to 0.2.3 nothing marked such an account: `last_error` said only
+`CryptoOperationException (UNEXPECTED)` and the button did not appear. There, sign
+in through **Přidat účet** with the same Google or Microsoft account; the sign-in
+finds the existing one and stores the new token in it.
 
 ## IMAP/SMTP diagnostics
 
@@ -534,8 +563,8 @@ SELECT id, email, active, requires_reauth, last_sync_at, last_error
 FROM accounts
 ORDER BY id;
 
-SELECT account_id, folder_name, last_uid, last_sync_at
-FROM folder_sync_states
+SELECT account_id, folder_name, last_known_uid, last_sync_at
+FROM folder_sync_state
 ORDER BY account_id, folder_name;
 ```
 
@@ -616,6 +645,7 @@ The exit code of the backend process says which failure it was; the client shows
 65   the database is damaged                        "Damaged database"
 70   this build's migrations do not match the DB     "Update troubleshooting"
 74   the database cannot be opened or written        disk space, permissions, another instance
+77   crypto.bin cannot be read                      the restore note in "Database and backups"
 78   the port is taken or misconfigured              another instance is running
 1    any other failed start                         read mail.log
 -1   ended from outside, e.g. by Stop-Process       not a failed start; taskkill /F leaves 1
@@ -631,7 +661,7 @@ GOOGLE_OAUTH_CLIENT_* missing      missing OAuth configuration for the dev/prod 
 MICROSOFT_OAUTH_CLIENT_* missing   missing OAuth configuration for Outlook/Exchange Online
 ```
 
-When the sidecar exits, the Tauri client restarts it up to three times within a minute and then shows what the exit code means; exits 65 and 70 skip the restarts, since a restart cannot fix them. The backend is restart-idempotent: Flyway is a no-op on a matching schema, the SQLite WAL recovers automatically, and IMAP connections are established again.
+When the sidecar exits, the Tauri client restarts it up to three times within a minute and then shows what the exit code means; exits 65, 70 and 77 skip the restarts, since a restart cannot fix them. The backend is restart-idempotent: Flyway is a no-op on a matching schema, the SQLite WAL recovers automatically, and IMAP connections are established again.
 
 What a JVM writes before its own log is open (a launcher that cannot find the runtime, a bad option, an `OutOfMemoryError` on the way out) goes to stderr, and every exit has a code. The client writes both into `logs/mail-frontend.log`, as `Sidecar stderr: …` (at most 500 lines a run) and `Sidecar exited on its own: code …` (or `Sidecar stopped as asked` for a quit or a restart), so a crash shows there even when `mail.log` stops short. With no backend there is no diagnostic dump, so the loading screen and every error screen offer **Uložit logy**, the one shown when the backend stops before it is up included (#734). 0.1.0 does not offer it on that one, a known issue of the release, so with 0.1.0 the logs folder is taken by hand there. The shell handles the ZIP alone (`src-tauri/src/logs.rs`): a ZIP named `voxrox-mail-logs-<UTC time>.zip` in the user's Downloads folder holding the logs folder as it is on disk, newest files first up to 64 MB of text, rotated `.gz` files unpacked, each line through the same safety net as the dump (`src-tauri/src/redact.rs`, a port of `DiagnosticLogRedactor`: unmasked addresses, token shapes, the key in `session.json`), stored uncompressed, and an `about.txt` with the version, the replacement counts and what was left out.
 
@@ -654,8 +684,8 @@ Expectations:
 
 ```text
 Failures: 0, Errors: 0, Skipped: 0   on both suites — surefire and failsafe
-target/mail-backend-0.1.0.jar exists as a repackaged Spring Boot JAR
-StartupSmokeTest creates crypto.bin, session.json, .ready and applies Flyway V1
+target/mail-backend-<version>.jar exists as a repackaged Spring Boot JAR
+StartupSmokeTest creates crypto.bin, session.json, .ready and applies the Flyway migrations
 ```
 
 The test count is not written here: it rotates faster than the runbook is read,

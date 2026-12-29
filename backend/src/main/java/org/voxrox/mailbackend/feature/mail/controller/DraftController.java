@@ -1,7 +1,6 @@
 package org.voxrox.mailbackend.feature.mail.controller;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -11,12 +10,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
-import org.voxrox.mailbackend.core.config.MailClientProperties;
-import org.voxrox.mailbackend.core.dto.PagedResponse;
-import org.voxrox.mailbackend.exception.ValidationException;
 import org.voxrox.mailbackend.feature.mail.dto.DraftRequest;
 import org.voxrox.mailbackend.feature.mail.dto.DraftSaveAcceptedResponse;
-import org.voxrox.mailbackend.feature.mail.dto.MailSummaryResponse;
 import org.voxrox.mailbackend.feature.mail.dto.SendAcceptedResponse;
 import org.voxrox.mailbackend.feature.mail.service.DraftPersistenceService;
 import org.voxrox.mailbackend.feature.mail.service.MailFacade;
@@ -39,6 +34,9 @@ import module java.base;
  * Updating an existing draft = {@code POST ?replaces={stableId}}: after the new
  * revision is saved, the old one is removed. PUT is deliberately not exposed
  * because each revision is a new IMAP message with a new identity.
+ *
+ * Drafts are listed as any other folder, through
+ * {@link MailReadController#getMessagesByFolder}.
  */
 @Tag(name = "Drafts", description = "Saving drafts into the Drafts folder (async, replaces semantics).")
 @RestController
@@ -51,14 +49,12 @@ public class DraftController {
     private final DraftPersistenceService draftPersistenceService;
     private final SmtpMessageService smtpService;
     private final MailFacade mailFacade;
-    private final MailClientProperties mailProps;
 
     public DraftController(DraftPersistenceService draftPersistenceService, SmtpMessageService smtpService,
-            MailFacade mailFacade, MailClientProperties mailProps) {
+            MailFacade mailFacade) {
         this.draftPersistenceService = draftPersistenceService;
         this.smtpService = smtpService;
         this.mailFacade = mailFacade;
-        this.mailProps = mailProps;
     }
 
     @Operation(summary = "Save draft (async)", description = "Asynchronously saves the draft into the Drafts folder. "
@@ -105,30 +101,4 @@ public class DraftController {
         return ResponseEntity.accepted().body(new SendAcceptedResponse(sendId));
     }
 
-    @Operation(summary = "List drafts", description = "Returns a paginated list of drafts saved in the Drafts folder for the given account.")
-    @GetMapping
-    public PagedResponse<MailSummaryResponse> listDrafts(
-            @PathVariable @Positive(message = "{validation.positive}") Long accountId,
-            @RequestParam(required = false) @Min(value = 0, message = "{validation.min}") Integer page,
-            @RequestParam(required = false) @Min(value = 1, message = "{validation.min}") Integer size) {
-
-        int finalPage = Objects.requireNonNullElse(page, 0);
-        int finalSize = Objects.requireNonNullElse(size, mailProps.sync().defaultPageSize());
-        /*
-         * Page size cap — without it the client could exhaust memory via size=1000000.
-         * Validate after applying the default so that `size=null` (= let the server
-         * pick the default) passes through.
-         */
-        int maxPageSize = mailProps.sync().apiMaxPageSize();
-        if (finalSize > maxPageSize) {
-            throw new ValidationException(
-                    "Page size exceeds the maximum of " + maxPageSize + " (requested: " + finalSize + ").",
-                    "validation.pageSizeTooLarge", maxPageSize, finalSize);
-        }
-
-        log.debug("{} Listing drafts for account {} (page {}, size {})", LogCategory.API, accountId, finalPage,
-                finalSize);
-
-        return PagedResponse.from(mailFacade.listDrafts(accountId, finalPage, finalSize));
-    }
 }

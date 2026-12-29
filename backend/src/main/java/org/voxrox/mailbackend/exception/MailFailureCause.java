@@ -43,6 +43,7 @@ import org.springframework.dao.DataAccessException;
 public enum MailFailureCause implements MessageSourceResolvable {
     // spotless:off
     REFUSED_RESPONSE("error.mail.cause.refusedResponse", "the server sent a response the app refused for safety"),
+    CREDENTIALS_UNREADABLE("error.mail.cause.credentialsUnreadable", "the stored credentials can no longer be read; in Settings, Accounts, type the password again or sign in again"),
     AUTHENTICATION("error.mail.cause.authentication", "the server rejected the sign-in"),
     SMTP_AUTH_DISABLED("error.mail.cause.smtpAuthDisabled", "the organization has turned off sending over SMTP (SMTP AUTH) for this mailbox, and only its administrator can turn it on"),
     TLS("error.mail.cause.tls", "a secure connection to the server could not be established"),
@@ -122,6 +123,9 @@ public enum MailFailureCause implements MessageSourceResolvable {
         }
         if (anyInChain(failure, MailFailureCause::isRefusedResponse)) {
             return REFUSED_RESPONSE;
+        }
+        if (anyInChain(failure, CredentialsUnreadableException.class::isInstance)) {
+            return CREDENTIALS_UNREADABLE;
         }
         if (anyInChain(failure, MailFailureCause::isSmtpAuthDisabled)) {
             return SMTP_AUTH_DISABLED;

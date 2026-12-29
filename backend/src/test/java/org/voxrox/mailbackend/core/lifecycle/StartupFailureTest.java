@@ -11,11 +11,12 @@ class StartupFailureTest {
     @Test
     @DisplayName("the exit codes are the sysexits.h values the desktop client maps")
     void reasonsCarryTheClientContract() {
-        // frontend/src/lib/backend/sidecar.ts names these three codes; changing one
+        // frontend/src/lib/backend/sidecar.ts names these codes; changing one
         // here without changing it there turns a named failure into "failed to start".
         assertThat(Reason.DATABASE_DAMAGED.exitCode()).isEqualTo(65);
         assertThat(Reason.SCHEMA_MISMATCH.exitCode()).isEqualTo(70);
         assertThat(Reason.STORAGE_UNAVAILABLE.exitCode()).isEqualTo(74);
+        assertThat(Reason.KEY_UNREADABLE.exitCode()).isEqualTo(77);
     }
 
     @Test

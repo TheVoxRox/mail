@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
+import org.voxrox.mailbackend.feature.mail.repository.MessageIncompleteBodyRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 
 /**
@@ -29,11 +31,14 @@ class MessageContentPersisterTest {
     @Mock
     private MessageRepository messageRepository;
 
+    @Mock
+    private MessageIncompleteBodyRepository incompleteBodyRepository;
+
     private MessageContentPersister persister;
 
     @BeforeEach
     void setUp() {
-        persister = new MessageContentPersister(messageRepository);
+        persister = new MessageContentPersister(messageRepository, incompleteBodyRepository);
     }
 
     @Test
@@ -42,11 +47,22 @@ class MessageContentPersisterTest {
         MessageEntity entity = new MessageEntity();
         when(messageRepository.findById(1L)).thenReturn(Optional.of(entity));
 
-        String result = persister.updateLocalCache(1L, "<p>body</p>");
+        String result = persister.updateLocalCache(1L, "<p>body</p>", false);
 
         assertThat(result).isEqualTo("<p>body</p>");
         assertThat(entity.getContent()).isEqualTo("<p>body</p>");
         verify(messageRepository).save(entity);
+        verifyNoInteractions(incompleteBodyRepository);
+    }
+
+    @Test
+    @DisplayName("Records that a part of the content is missing")
+    void recordsAnIncompleteBody() {
+        when(messageRepository.findById(1L)).thenReturn(Optional.of(new MessageEntity()));
+
+        persister.updateLocalCache(1L, "<p>body</p>", true);
+
+        verify(incompleteBodyRepository).record(1L);
     }
 
     @Test
@@ -54,9 +70,10 @@ class MessageContentPersisterTest {
     void returnsContentWithoutSavingWhenMessageMissing() {
         when(messageRepository.findById(1L)).thenReturn(Optional.empty());
 
-        String result = persister.updateLocalCache(1L, "<p>body</p>");
+        String result = persister.updateLocalCache(1L, "<p>body</p>", true);
 
         assertThat(result).isEqualTo("<p>body</p>");
         verify(messageRepository, never()).save(any());
+        verifyNoInteractions(incompleteBodyRepository);
     }
 }

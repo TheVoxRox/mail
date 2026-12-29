@@ -158,7 +158,7 @@ class UnparsedStructureIT {
         assertThat(texts(textless)).isEmpty();
 
         Message withHtml = message("(" + HTML + nested + " \"mixed\")", "2", MESSAGE_DATA);
-        assertThat(MimePartExtractor.collectInlineImages(withHtml, Set.of("pic@x"))).isEmpty();
+        assertThat(MimePartExtractor.collectInlineImages(withHtml, Set.of("pic@x")).images()).isEmpty();
     }
 
     @Test
@@ -167,7 +167,7 @@ class UnparsedStructureIT {
         String parts = MESSAGE_DATA.substring(MESSAGE_DATA.indexOf("--b"));
         Message message = message("(" + HTML + multipart("related") + " \"mixed\")", "2", parts);
 
-        assertThat(MimePartExtractor.collectInlineImages(message, Set.of("pic@x"))).isEmpty();
+        assertThat(MimePartExtractor.collectInlineImages(message, Set.of("pic@x")).images()).isEmpty();
     }
 
     @Test

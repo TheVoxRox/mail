@@ -295,7 +295,7 @@ jobs:
       # ("binaries/app", "binaries/runtime") are Windows-only artifacts produced
       # by the release packaging job; they do not exist on this Linux runner.
       # tauri-build validates their existence in the build script, so stub them
-      # before cargo check — static analysis (check/clippy/audit) validates the
+      # before clippy — static analysis (clippy/audit) validates the
       # Rust crate and never reads the stub contents. resources/NOTICE.txt is
       # committed, so it needs no stub.
       - name: Stub sidecar and resources for static checks
@@ -316,11 +316,10 @@ jobs:
           restore-keys: |
             cargo-${{ runner.os }}-
 
-      - name: cargo check
-        run: cargo check
-
+      # Clippy compiles what `cargo check` would and reports its errors, so there
+      # is no check of its own. --all-targets takes the tests in as well.
       - name: cargo clippy
-        run: cargo clippy --no-deps -- -D warnings
+        run: cargo clippy --no-deps --all-targets -- -D warnings
 
       # Every Rust unit test but those of `cfg(windows)` code, which this Linux
       # runner does not compile: the tests of the registry value behind the update
@@ -331,7 +330,7 @@ jobs:
       #   DiagnosticLogRedactor writes. Both run the vectors in
       #   backend/src/test/resources/diagnostic/redaction-vectors.json, the Java half
       #   in Backend quality (docs/API_SURFACE_AUDIT.md, A4).
-      # Building the crate for test costs more than cargo check on a cold cache; the
+      # Building the crate for test costs more than clippy on a cold cache; the
       # cache above keeps it once a Cargo.lock change has saved a cache with it. The
       # tests themselves take well under a second.
       - name: cargo test

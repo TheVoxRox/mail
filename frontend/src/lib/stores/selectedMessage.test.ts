@@ -382,6 +382,7 @@ describe('forgetContentFromSender', () => {
 	const from = (senderEmail: string, allowed: boolean): MailContentResponse => ({
 		content: '<p>body</p>',
 		bodyWithheld: false,
+		bodyIncomplete: false,
 		senderEmail,
 		remoteImagesAllowedForSender: allowed,
 		remoteImageTrustOffered: true
