@@ -178,16 +178,15 @@ public class ImapConnectionManager {
      * <p>
      * On {@link AuthenticationFailedException} the pool entry and the cached OAuth
      * access token are invalidated once and the whole action is retried with a
-     * fresh connection. Reason: a cached store is technically alive
-     * (NOOP/getDefaultFolder succeeds), but Gmail rejects only a follow-up IMAP
-     * command such as {@code SELECT} when the token expires. Without the retry the
-     * current sync iteration would fail and the user would see a 401 even when a
-     * background token refresh would suffice. The retry is strictly single-shot —
-     * if auth still fails with a fresh token, the problem is persistent (revoked
-     * refresh token, wrong scopes) and propagates outwards. The provider's
-     * "authenticated but not connected" answer takes the same exception type and
-     * none of this path: it is a connection failure (see
-     * {@code sessionNotConnected}).
+     * fresh connection. Reason: a cached store is technically alive (the NOOP
+     * succeeds), but Gmail rejects only a follow-up IMAP command such as
+     * {@code SELECT} when the token expires. Without the retry the current sync
+     * iteration would fail and the user would see a 401 even when a background
+     * token refresh would suffice. The retry is strictly single-shot — if auth
+     * still fails with a fresh token, the problem is persistent (revoked refresh
+     * token, wrong scopes) and propagates outwards. The provider's "authenticated
+     * but not connected" answer takes the same exception type and none of this
+     * path: it is a connection failure (see {@code sessionNotConnected}).
      */
     public <R> @Nullable R executeWithLock(Long accountId, Lane lane, StoreAction<R> action) {
         requireUsableAccount(accountId);
@@ -575,10 +574,9 @@ public class ImapConnectionManager {
      * Returns a live IMAP connection from the pool (or establishes a new one).
      *
      * <p>
-     * {@code Store.isConnected()} returns {@code true} even for dead TCP
-     * connections until the keep-alive timeout — without an active NOOP test a
-     * subsequent {@code folder.open()} would throw and the application would not
-     * recover without a restart.
+     * {@code isConnected()} of an IMAP store is the liveness probe: it sends a NOOP
+     * and waits for the answer, so a connection that died without a word is found
+     * here and replaced, not by the {@code folder.open()} that would throw on it.
      *
      * <p>
      * <b>Concurrency contract:</b> the fast path returns a pooled {@link Store} and
@@ -592,7 +590,7 @@ public class ImapConnectionManager {
         ConnectionKey key = new ConnectionKey(accountId, lane);
         Store store = connectionPool.get(key);
 
-        if (store != null && isStoreAlive(store)) {
+        if (store != null && store.isConnected()) {
             return store;
         }
 
@@ -600,7 +598,7 @@ public class ImapConnectionManager {
         lock.lock();
         try {
             store = connectionPool.get(key);
-            if (store == null || !isStoreAlive(store)) {
+            if (store == null || !store.isConnected()) {
                 if (store != null) {
                     try {
                         store.close();
@@ -616,32 +614,6 @@ public class ImapConnectionManager {
             return store;
         } finally {
             lock.unlock();
-        }
-    }
-
-    /**
-     * Checks whether the store is actually alive — first via the cheap
-     * isConnected() check, then via an active NOOP-like command when the store is
-     * "connected" according to JavaMail.
-     *
-     * NOOP sends an empty command to the server and waits for a response — this
-     * detects dead TCP connections that isConnected() misses.
-     */
-    private boolean isStoreAlive(Store store) {
-        if (!store.isConnected()) {
-            return false;
-        }
-        try {
-            /*
-             * Use getDefaultFolder() — it does not create a named Folder object and is the
-             * cheapest operation that verifies the liveness of the TCP connection.
-             */
-            store.getDefaultFolder();
-            return true;
-        } catch (Exception e) {
-            log.warn("{} Store failed the liveness check, it will be reconnected: {}", LogCategory.IMAP,
-                    e.getMessage());
-            return false;
         }
     }
 

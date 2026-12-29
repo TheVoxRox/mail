@@ -32,7 +32,7 @@ import org.voxrox.mailbackend.util.SubjectNormalizer;
  * but before the transaction commits.
  *
  * <p>
- * The algorithm has four steps:
+ * The algorithm has five steps:
  *
  * <ol>
  * <li><b>Direct parent</b> via {@code In-Reply-To} — if the message points at a

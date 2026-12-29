@@ -264,7 +264,7 @@ class MailReadControllerTest {
                 .andExpect(status().isConflict()).andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.errorCode").value("MAIL_ACCOUNT_SYNC_PAUSED"))
                 .andExpect(jsonPath("$.detail").value(
-                        "The message text is not downloaded while sync of this account is paused. Choose Synchronise to start it again."));
+                        "The message text is not downloaded while synchronisation of this account is paused. Choose Synchronise to start it again."));
     }
 
     /**

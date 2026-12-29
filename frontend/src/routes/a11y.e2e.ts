@@ -107,7 +107,7 @@ const routes: ReadonlyArray<{
 	{
 		path: '/settings/accounts/new',
 		name: 'Nový účet',
-		ready: (page) => page.getByRole('textbox', { name: 'E-mail' })
+		ready: (page) => page.getByRole('textbox', { name: /^E-?mail/ })
 	},
 	{
 		path: '/settings/accounts/1',
@@ -1584,9 +1584,7 @@ test.describe('Přístupnost', () => {
 
 		await toInput.fill('autosave-a11y@example.com');
 		await page.locator('#compose-body').fill('Text pro ověření autosave stavu.');
-		await expect(
-			page.getByRole('status').filter({ hasText: /Koncept uložen|Ukládám/ })
-		).toBeVisible({ timeout: 8000 });
+		await expect(page.locator('#live-region')).toContainText('Koncept uložen', { timeout: 8000 });
 
 		await page.locator('#compose-body').fill('Rozepsaná změna pro dialog.');
 		await page.getByRole('link', { name: 'Kontakty (Ctrl+2)' }).click();
@@ -2121,6 +2119,8 @@ test.describe('Přístupnost', () => {
 
 		const listbox = page.locator('#compose-to-suggestions');
 		await expect(listbox).toBeVisible();
+		await expect(toInput).toHaveRole('combobox');
+		await expect(toInput).toHaveAttribute('aria-expanded', 'true');
 		await expect(listbox).toHaveAttribute('role', 'listbox');
 
 		const activeId = await toInput.getAttribute('aria-activedescendant');
@@ -2133,6 +2133,10 @@ test.describe('Přístupnost', () => {
 		await expect(activeOption).toHaveAttribute('aria-selected', 'true');
 
 		await expect(toInput).toBeFocused();
+
+		await toInput.press('Escape');
+		await expect(listbox).toHaveCount(0);
+		await expect(toInput).toHaveAttribute('aria-expanded', 'false');
 	});
 
 	test('command palette dialog nemá a11y porušení', async ({ page }) => {

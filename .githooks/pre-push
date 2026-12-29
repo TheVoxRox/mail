@@ -10,11 +10,10 @@
 #   - Tauri `cargo check` / `cargo clippy`
 #
 # Activate once per clone:  git config core.hooksPath .githooks
-# Bypass once (escape hatch):  git push --no-verify
 
 if ! command -v npm >/dev/null 2>&1; then
 	echo "pre-push: npm is not on PATH - cannot run the frontend gate." >&2
-	echo "          Fix PATH, or bypass once with: git push --no-verify" >&2
+	echo "          Fix PATH and try again." >&2
 	exit 1
 fi
 
@@ -32,7 +31,6 @@ run() {
 	if ! npm run --silent "$@" ; then
 		echo "" >&2
 		echo "pre-push: '$*' failed (see above). Push aborted." >&2
-		echo "          Bypass once with: git push --no-verify" >&2
 		exit 1
 	fi
 }

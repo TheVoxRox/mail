@@ -85,7 +85,6 @@ public class MailConnectionProbe {
             } else {
                 store.connect(details.host(), details.port(), details.username(), details.passwordOrSecret());
             }
-            store.getDefaultFolder();
         } catch (AuthenticationFailedException e) {
             throw rejectedLogin(e);
         } catch (MessagingException | RuntimeException e) {
