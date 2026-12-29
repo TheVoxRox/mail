@@ -10,12 +10,15 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.voxrox.mailbackend.util.HtmlSanitizer.BodyTooLargeException;
 import org.voxrox.mailbackend.util.HtmlSanitizer.MessageRoom;
 
@@ -140,6 +143,114 @@ class HtmlSanitizerTest {
             String out = HtmlSanitizer.sanitize("<a href='https://example.com' rel='opener'>click</a>");
             assertThat(out).contains("rel=\"nofollow noopener noreferrer\"");
             assertThat(out).doesNotContain("rel=\"opener\"");
+        }
+    }
+
+    /**
+     * Mail is full of addresses that are no URI and that every browser opens. A
+     * link that lost its address is dead text, and a screen reader does not call it
+     * a link.
+     */
+    @Nested
+    @DisplayName("Addresses of links that are no valid URI")
+    class LinkAddresses {
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiterString = " -> ", textBlock = """
+                https://example.com/a?b=1&c=2#d -> https://example.com/a?b=1&c=2#d
+                https://example.com/a file.pdf -> https://example.com/a%20file.pdf
+                https://example.com/?ids=1|2|3 -> https://example.com/?ids=1%7C2%7C3
+                https://example.com/{{name}}?q={x} -> https://example.com/%7B%7Bname%7D%7D?q=%7Bx%7D
+                https://example.com/100% -> https://example.com/100%25
+                https://example.com/100%/a%20b -> https://example.com/100%25/a%20b
+                https://example.com/a^b`c -> https://example.com/a%5Eb%60c
+                https://example.com/a[1]?b[]=2 -> https://example.com/a%5B1%5D?b[]=2
+                https://example.com/#a#b -> https://example.com/#a%23b
+                https://[::1]/a -> https://[::1]/a
+                https:\\\\example.com\\a?b=\\c -> https://example.com/a?b=%5Cc
+                //example.com/a -> https://example.com/a
+                HTTPS://Example.com/A -> https://Example.com/A
+                mailto:jan@example.com?subject=Two words -> mailto:jan@example.com?subject=Two%20words
+                tel:+420 123 456 -> tel:+420%20123%20456
+                """)
+        @DisplayName("What a URI cannot hold is escaped, and the link stays a link")
+        void repaired(String written, String expected) {
+            assertThat(hrefOf(written)).isEqualTo(expected);
+        }
+
+        @Test
+        @DisplayName("Blanks around an address and line breaks inside it go away, as in a browser")
+        void lineBreaks() {
+            assertThat(hrefOf(" \n https://example.com/a\r\n\tb \n")).isEqualTo("https://example.com/ab");
+        }
+
+        @Test
+        @DisplayName("Letters outside ASCII stay, and a blank outside it is escaped")
+        void beyondAscii() {
+            assertThat(hrefOf("https://example.com/\u00e9\ud83d\ude00"))
+                    .isEqualTo("https://example.com/\u00e9\ud83d\ude00");
+            assertThat(hrefOf("https://example.com/a\u00a0b")).isEqualTo("https://example.com/a%C2%A0b");
+        }
+
+        @Test
+        @DisplayName("A quote or an angle bracket never gets to the program that opens the link")
+        void quotes() {
+            assertThat(hrefOf("mailto:jan@example.com&quot; &lt;x&gt; &quot;"))
+                    .isEqualTo("mailto:jan@example.com%22%20%3Cx%3E%20%22");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"javascript:alert(1)", "java\nscript:alert(1)", " \u0001javascript:alert(1)//http://x",
+                "vbscript:x", "file:///c:/x", "data:text/html,x", "ftp://example.com/a b", "ms-word:ofe|u|https://x",
+                "httpsx://example.com", "\\\\server\\share", "/a b", "#a", "a b", "www.example.com", "https://",
+                "{{unsubscribe}}", ""})
+        @DisplayName("An address of another scheme, or of none, still makes no link")
+        void refused(String written) {
+            assertThat(HtmlSanitizer.sanitize("<a href=\"" + written + "\">x</a>")).contains("<a>x</a>")
+                    .doesNotContain("href");
+        }
+
+        private static String hrefOf(String written) {
+            return Jsoup.parseBodyFragment(HtmlSanitizer.sanitize("<a href=\"" + written + "\">x</a>")).select("a")
+                    .attr("href");
+        }
+    }
+
+    /** What stands where a picture is not shown. */
+    @Nested
+    @DisplayName("Texts of pictures that are not shown")
+    class PictureTexts {
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"http://example.com/a.png", "cid:missing", "data:text/html;base64,PHA+", "a.png",
+                "data:image/svg+xml;base64,PHN2Zz4="})
+        @DisplayName("The text of the picture takes its place, so a link made of the picture has a name")
+        void textTakesItsPlace(String src) {
+            assertThat(HtmlSanitizer
+                    .sanitize("<a href='https://example.com/'><img src='" + src + "' alt=' My &lt;order&gt; '></a>"))
+                    .contains(">My &lt;order&gt;</a>").doesNotContain("<img");
+        }
+
+        @Test
+        @DisplayName("A picture with no text, or an empty one, only goes away")
+        void withoutText() {
+            assertThat(HtmlSanitizer.sanitize("<p>a<img src='cid:x'>b<img src='cid:x' alt=' '>c</p>"))
+                    .contains("<p>abc</p>");
+        }
+
+        @Test
+        @DisplayName("Texts of pictures side by side stay apart, and other text is left as it is")
+        void sideBySide() {
+            assertThat(HtmlSanitizer.sanitize(
+                    "<p>(<img src='cid:x' alt='One'><img src='cid:x'><img src='cid:x' alt='Two'>)<img src='cid:x' alt='Three'></p>"))
+                    .contains("<p>(One Two)Three</p>");
+        }
+
+        @Test
+        @DisplayName("A picture that waits for the reader to load it keeps its text on itself")
+        void remotePictureKeepsIt() {
+            assertThat(HtmlSanitizer.sanitize("<img src='https://example.com/a.png' alt='Shop'>"))
+                    .contains("alt=\"Shop\"").doesNotContain(">Shop");
         }
     }
 

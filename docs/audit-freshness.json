@@ -91,12 +91,17 @@
   },
   "docs/CONTENT_RENDERING_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java": "9ede32882d78be1ffed91cd43de05151e53b66ab"
+      "backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java": "914db96c9f9c1b5428f73752ed9780bcb607a52a",
+      "frontend/src/lib/mail/content-sanitizer.ts": "3a3ba1589dfb31a4adde2cd4f6dbd79f1dc1604e"
     },
     "acknowledgements": [
       {
         "date": "2026-12-28",
         "note": "A cid: reference written with percent escapes, character references or a space finds its picture. What the sanitizer lets through does not change: the same data: URIs, made by the app from the parts of the message, within the same limits. Every changed line was read, by the session that wrote it. Verdict unchanged (2.55)."
+      },
+      {
+        "date": "2026-12-29",
+        "note": "F12 fixed: the address of a link is made a valid URI before the safelist sees it, and a picture that is not shown leaves its text in both sanitizers. No scheme is added, the gate of the output is the same, and the text is escaped as any other. Every changed line was read, by the session that wrote it. Verdict unchanged (2.56)."
       }
     ]
   },

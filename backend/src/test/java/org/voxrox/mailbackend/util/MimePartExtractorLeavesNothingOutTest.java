@@ -158,7 +158,7 @@ class MimePartExtractorLeavesNothingOutTest {
         void countedBySanitizing() throws Exception {
             String plain = "Content-Type: text/plain\n\nplain";
             String late = "Content-Type: text/html\n\n"
-                    + "<table><tr><a href=x>x</a><td>1</td></tr></table>\n".repeat(50_000);
+                    + "<table><tr><a href=tel:1>x</a><td>1</td></tr></table>\n".repeat(50_000);
 
             assertThat(MimePartExtractor.extractBody(multipart("alternative", plain, late)).texts())
                     .extracting(BodyText::isHtml).containsExactly(true);
