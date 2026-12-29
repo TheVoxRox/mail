@@ -148,6 +148,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   rest of the app waited with its own writes meanwhile. It is one statement now (IMAP/SMTP audit 2.68) (#1244).
 - Contacts sorted by "Naposledy přidané" are in the order they were added. They were in the order of their last
   change, so correcting the name of an old contact moved it to the top (#1262).
+- A message is marked as answered once your reply to it has been sent, in the app and on the mail server, so your other mail programs show it
+  too. The list has a mark for it and a screen reader reads "Odpovězeno", but only a reply sent from another program ever set it.
+  A reply finished later from a draft counts too, and so does one sent from another of your accounts (IMAP/SMTP audit 2.86) (#1263).
 
 ### Frontend
 
@@ -248,6 +251,8 @@ Entries before 2026-09-17 predate that split and are left as written.
 - Importing contacts from a vCard file keeps the names of companies. An address book writes a company with an empty personal name and a display
   name beside it, and the contact came in without any. A semicolon that belongs to a name no longer cuts it, and the type of
   an address, home or work, is read in the older form of the file too, and from a list in quotes (#1262).
+- The star and the read mark chosen from the menu of a message in the list are set at once. The app asked for the whole
+  message first, and when that failed, nothing changed and nothing said so. The same press on an open message that is still loading now says why it could not be done (#1263).
 
 ### Repo
 

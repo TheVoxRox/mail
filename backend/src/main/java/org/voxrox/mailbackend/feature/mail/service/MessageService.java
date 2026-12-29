@@ -10,6 +10,7 @@ import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.feature.mail.dto.MailSummaryResponse;
 import org.voxrox.mailbackend.feature.mail.dto.MessageFlag;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
+import org.voxrox.mailbackend.feature.mail.repository.MessageCopyRow;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.feature.mail.repository.PendingFlagWriteRepository;
 import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
@@ -56,6 +57,34 @@ public class MessageService {
                 pendingFlagWriteRepository.markAnswered(stableId);
             }
         }
+    }
+
+    /**
+     * Marks the message the user has just answered: every copy of it in the account
+     * the reply went from, since Gmail keeps one message in several folders. Only
+     * when that account holds none, the copies in the user's other accounts: the
+     * sender can be changed in the composer, and the message answered is then in
+     * the account it came to.
+     *
+     * <p>
+     * Each copy is written as the user's own change ({@link #updateFlagByUser}), so
+     * the server gets it even when it cannot be reached now. A copy already
+     * answered is left alone.
+     *
+     * @param messageId
+     *            the reply's {@code In-Reply-To}. All that a draft finished later
+     *            still knows about the message it answers.
+     * @return the copies marked, whose folders are to be written to the server
+     */
+    @Transactional
+    public List<MessageCopyRow> markAnsweredByUser(Long sendingAccountId, String messageId) {
+        List<MessageCopyRow> copies = messageRepository.findCopies(messageId);
+        List<MessageCopyRow> own = copies.stream().filter(copy -> copy.accountId().equals(sendingAccountId)).toList();
+        List<MessageCopyRow> marked = (own.isEmpty() ? copies : own).stream().filter(copy -> !copy.answered()).toList();
+        for (MessageCopyRow copy : marked) {
+            updateFlagByUser(copy.stableId(), MessageFlag.ANSWERED, true);
+        }
+        return marked;
     }
 
     /**

@@ -5,9 +5,9 @@
 	import { forwardMessage, replyToMessage } from '#lib/mail/actions.js';
 	import {
 		deleteMessages,
-		moveMessages,
-		toggleMessageFlag,
-		toggleMessageSeen
+		markMessagesFlagged,
+		markMessagesSeen,
+		moveMessages
 	} from '#lib/mail/mailbox.js';
 	import { printMessages } from '#lib/mail/printMessages.js';
 	import { folders } from '#lib/stores/folders.js';
@@ -114,8 +114,11 @@
 		actions ?? {
 			reply: (all) => run((id) => replyToMessage(id, all)),
 			forward: () => run(forwardMessage),
-			toggleFlag: () => run(toggleMessageFlag, { refresh: true }),
-			toggleSeen: () => run(toggleMessageSeen, { refresh: true }),
+			// What the item says, from the row. Asking the backend for the message
+			// first cost a request, and one that failed left the choice without an
+			// effect and without a word.
+			toggleFlag: () => run((id) => markMessagesFlagged([id], !isFlagged), { refresh: true }),
+			toggleSeen: () => run((id) => markMessagesSeen([id], !isSeen), { refresh: true }),
 			print: () => run((id) => printMessages([id])),
 			moveTo: (folderRef) => run((id) => moveMessages([id], folderRef), { refresh: true }),
 			remove: () => run((id) => deleteMessages([id]), { refresh: true })

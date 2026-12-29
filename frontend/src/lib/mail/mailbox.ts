@@ -46,6 +46,7 @@ import { focusRestoreScope, type FocusRestoreScope } from '#lib/mail/focusOrigin
 import { folderLabel } from '#lib/mail/folderLabel.js';
 import { overruleAutoMarkSeen } from '#lib/mail/message-seen.js';
 import { announcePolite, pushToast } from '#lib/stores/toasts.js';
+import type { MailDetailResponse } from '#lib/types.js';
 
 interface BulkResult {
 	succeeded: number;
@@ -250,12 +251,23 @@ function requestFocusTarget(target: ListFocusTarget | null, scope: FocusRestoreS
 	else requestEmptyListFocus(target.fromPage, scope);
 }
 
-async function ensureMessageDetail(stableId: string) {
+/**
+ * The open message's detail, asked for only while it is still loading. Null
+ * when it cannot be had, and the user has been told: the actions that read it
+ * change nothing then, and a key that does nothing and says nothing looks like
+ * one that never arrived.
+ */
+async function openMessageDetail(stableId: string): Promise<MailDetailResponse | null> {
 	const current = get(selectedMessage);
 	if (current?.stableId === stableId && current.detail) {
 		return current.detail;
 	}
-	return getMessageDetail(stableId);
+	try {
+		return await getMessageDetail(stableId);
+	} catch (err) {
+		pushErrorToast(err);
+		return null;
+	}
 }
 
 async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<BulkResult> {
@@ -427,7 +439,10 @@ export async function markMessagesSeen(
 	return result;
 }
 
-async function flagMessages(stableIds: readonly string[], flagged: boolean): Promise<BulkResult> {
+export async function markMessagesFlagged(
+	stableIds: readonly string[],
+	flagged: boolean
+): Promise<BulkResult> {
 	const result = await executeBulkMessageAction({
 		ids: stableIds,
 		perItem: async (id) => {
@@ -634,12 +649,17 @@ export async function archiveMessage(
 	return moveMessages([stableId], target);
 }
 
+/*
+ * For the open message: its toolbar, shortcut and palette command. A row of a
+ * list knows its own state and sets the opposite itself
+ * (MessageRowActionsMenu.svelte).
+ */
 export async function toggleMessageSeen(stableId: string): Promise<void> {
-	const detail = await ensureMessageDetail(stableId);
-	await markMessagesSeen([stableId], !detail.seen);
+	const detail = await openMessageDetail(stableId);
+	if (detail) await markMessagesSeen([stableId], !detail.seen);
 }
 
 export async function toggleMessageFlag(stableId: string): Promise<void> {
-	const detail = await ensureMessageDetail(stableId);
-	await flagMessages([stableId], !detail.flagged);
+	const detail = await openMessageDetail(stableId);
+	if (detail) await markMessagesFlagged([stableId], !detail.flagged);
 }
