@@ -300,6 +300,8 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The author's measurements of memory for B1-37 are repeated by another session, IMAP/SMTP audit 2.92: all 37 messages of the author's own list open or are withheld, and nothing further was looked for.
+  One figure is corrected, since the messages it was measured with are read once now, not twice. The audit's anchor moves to `80a81855` and its eight acknowledgements are cleared, so changes to the mail code can land again (#1272).
 - The closing pass over #1261 to #1270 on `main`, for correctness alone: content rendering audit 2.57, IMAP/SMTP audit 2.91, API surface audit 1.77, crypto and storage audit 1.7.
   Nothing blocks; the notes, Low or less, are recorded, and what three audits said of the published releases, and four claims on the links of #1270, are corrected. The anchor of the IMAP/SMTP audit stays, and its eight acknowledgements with it, since no other session has checked what it says about memory.
   Nothing was run in the installed app or heard (#1271).
