@@ -297,6 +297,12 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The contact list is loaded once when it opens and after a search, a filter or
   a change of the order. It was loaded twice each time, and the counts beside
   the labels up to three times (#1268).
+- Interface libraries move up: bits-ui 2.24.3 and tw-animate-css 1.5.0. In the
+  command palette the option a screen reader is told about now follows the
+  selected option itself, also when the results change around it, and a menu
+  stays placed by its button when that button is drawn later than the menu. The
+  animation classes are not used in the app. The license list and the notice
+  follow the tree (#1249).
 
 ### Tauri / Release
 
