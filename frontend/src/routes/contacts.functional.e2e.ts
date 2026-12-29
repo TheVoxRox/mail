@@ -41,6 +41,38 @@ async function bulkCreateContacts(page: Page, contacts: ContactSeed[]) {
 }
 
 test.describe('Contacts', () => {
+	/*
+	 * The effect that loads the list wrote state it also read, so it ran twice for
+	 * every list it was asked for, and the counts were asked for once more beside
+	 * it. Every request leaves before the first one is answered, so once the list
+	 * is on screen there is nothing left to wait for.
+	 */
+	test('seznam kontaktů i počty se načtou jednou, i když se otevře rovnou formulář', async ({
+		page
+	}) => {
+		let lists = 0;
+		let counts = 0;
+		page.on('request', (request) => {
+			const path = new URL(request.url()).pathname;
+			if (path.endsWith('/api/v1/contacts')) lists += 1;
+			if (path.endsWith('/contacts/counts')) counts += 1;
+		});
+
+		await openApp(page, '/contacts');
+		await expect(contactGrid(page)).toBeVisible();
+		expect({ lists, counts }).toEqual({ lists: 1, counts: 1 });
+
+		await page.getByRole('combobox', { name: 'Řadit podle' }).selectOption('recent');
+		await page.getByRole('button', { name: 'Použít filtr' }).click();
+		await expect.poll(() => lists).toBeGreaterThan(1);
+		await expect(contactGrid(page)).toBeVisible();
+		expect({ lists, counts }).toEqual({ lists: 2, counts: 2 });
+
+		await openApp(page, '/contacts?create=1');
+		await expect(page.getByRole('main').getByRole('checkbox').first()).toBeVisible();
+		expect({ lists, counts }).toEqual({ lists: 2, counts: 3 });
+	});
+
 	test('sidebar používá tlačítko Nový kontakt a Ctrl+N otevře vytvoření kontaktu', async ({
 		page
 	}) => {

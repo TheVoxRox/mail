@@ -285,6 +285,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   brings new mail is no longer called "Synchronizace" in O aplikaci (#1267).
 - The English texts say synchronise, email and star throughout. They also said
   sync, synchronization, e-mail and flag (#1267).
+- The contact list is loaded once when it opens and after a search, a filter or
+  a change of the order. It was loaded twice each time, and the counts beside
+  the labels up to three times (#1268).
 
 ### Repo
 
@@ -448,6 +451,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   account without a provider template `custom`, not with a Czech word (API
   surface audit 1.75). Three comments count right, and the git hooks no longer
   suggest `--no-verify` (#1267).
+- `npm run test:e2e` builds the app once and runs the functional and the
+  accessibility suite in one run, not one build and preview for each. The Tauri
+  job drops `cargo check`, which clippy covers, and clippy reads the tests too
+  (#1268).
 
 ## [0.2.3] - 2026-12-24
 

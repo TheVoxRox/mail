@@ -243,14 +243,14 @@ unreadable, and judge by the three categories above, not by the number alone.
 
 ## Tauri (Rust)
 
-| Tool                                    | When                                         | Gate                                    |
-| --------------------------------------- | -------------------------------------------- | --------------------------------------- |
-| `cargo fmt --check`                     | CI `tauri` job, pre-commit on a `.rs` change | any diff fails the build, or the commit |
-| `cargo check`                           | CI `tauri` job / pre-release                 | clean compile                           |
-| `cargo clippy --no-deps -- -D warnings` | CI `tauri` job / pre-release                 | any warning fails the build             |
-| `cargo audit` (RustSec)                 | CI `tauri` job + `vuln-scan.yml`             | advisory hit fails the job              |
+| Tool                                                  | When                                         | Gate                                    |
+| ----------------------------------------------------- | -------------------------------------------- | --------------------------------------- |
+| `cargo fmt --check`                                   | CI `tauri` job, pre-commit on a `.rs` change | any diff fails the build, or the commit |
+| `cargo clippy --no-deps --all-targets -- -D warnings` | CI `tauri` job / pre-release                 | any error or warning fails the build    |
+| `cargo audit` (RustSec)                               | CI `tauri` job + `vuln-scan.yml`             | advisory hit fails the job              |
 
-`--no-deps` keeps clippy on our own crate: the Tauri dependency tree is large
+Clippy compiles what `cargo check` would, and with `--all-targets` the tests
+too, so the two are one step. `--no-deps` keeps clippy on our own crate: the Tauri dependency tree is large
 and we do not own its lints. cargo-audit is pinned (`0.22.2`) and cached, so a
 new advisory changes the result but a new tool version never does on its own.
 
