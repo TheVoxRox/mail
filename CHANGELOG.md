@@ -162,6 +162,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   used to be addressed to you (#1266).
 - Messages received in the same second keep one order in a folder and in the
   search. Between two pages one of them could show twice, or not at all (#1266).
+- A new installation no longer gets the folder `attachments` among the app's
+  data. Nothing was ever stored in it. An older version leaves it behind empty,
+  and it can be deleted (#1269).
 
 ### Frontend
 
@@ -455,6 +458,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   accessibility suite in one run, not one build and preview for each. The Tauri
   job drops `cargo check`, which clippy covers, and clippy reads the tests too
   (#1268).
+- Unused code is removed: the endpoint `GET /accounts/{accountId}/drafts` and
+  the message key in each entry of `violations`, which no client read, four
+  getters and two duplicate texts. Attachments are encoded and download names
+  read in one place each, and folder roles no longer go through reflection
+  (audits: IMAP/SMTP 2.90, API surface 1.76, crypto and storage 1.6) (#1269).
 
 ## [0.2.3] - 2026-12-24
 

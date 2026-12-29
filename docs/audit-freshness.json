@@ -50,7 +50,7 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "87263d9c177729e2b867a0a79accb4897dd972d0",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "d49b8905dee5936397efdd392fa45a41dd14ffdb",
       "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "816b3fb35863e2f849122a433adba6e4389ecc0d",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "5e9f80f27ca35b22d616f4adbb65eabd94a26b8b"
     },
@@ -82,6 +82,10 @@
       {
         "date": "2026-12-29",
         "note": "The second probe of a pooled connection, which asked the server nothing, is removed, and the same call after a successful connect in the connection test. The commands sent are unchanged. Two comments of other services in the folder count right. Every changed line was read, by the session that wrote it. Verdict unchanged (2.89)."
+      },
+      {
+        "date": "2026-12-29",
+        "note": "MailFacade.listDrafts, which served an endpoint without a caller, is removed, and ImapFolderService reads the SPECIAL-USE attributes by a direct call, not by reflection. The same attributes decide the same roles. No IMAP command changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.90)."
       }
     ]
   },
@@ -98,19 +102,24 @@
   },
   "docs/CRYPTO_STORAGE_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/core/init": "0e3f5306b7734774eb3eb4d3b8bc3f691d2f8505"
+      "backend/src/main/java/org/voxrox/mailbackend/core/init": "d27c0a7159b086894f4b035b0089d9f03208dcef"
     },
     "acknowledgements": [
       {
         "date": "2026-12-29",
         "note": "StorageContextInitializer wraps a crypto.bin it cannot decode into StartupFailure KEY_UNREADABLE, exit code 77. The boot still fail-stops, the file stays as it is and no key is made in its place. Every changed line was read, by the session that wrote it. Verdict unchanged (1.5)."
+      },
+      {
+        "date": "2026-12-29",
+        "note": "The empty attachments folder is no longer created nor given permissions at startup. The other folders are as before. Every changed line was read, by the session that wrote it. Verdict unchanged (1.6)."
       }
     ]
   },
   "docs/API_SURFACE_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/exception": "189344269ab5a46cd545be89eb33a0a09725c157",
-      "backend/src/main/java/org/voxrox/mailbackend/core/diagnostic": "e13c72266ed528fbdfcd3e7dd0cd678793ef16f3"
+      "backend/src/main/java/org/voxrox/mailbackend/exception": "3140cbbfc87fc53cd8a377385f37802778914f2b",
+      "backend/src/main/java/org/voxrox/mailbackend/core/diagnostic": "e13c72266ed528fbdfcd3e7dd0cd678793ef16f3",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/controller": "25698b00a8c430ed35f2f1a941106436aae77aa3"
     },
     "acknowledgements": [
       {
@@ -120,6 +129,10 @@
       {
         "date": "2026-12-29",
         "note": "The diagnostic dump writes custom, not a Czech word, for an account without a provider template. It holds nothing it did not. The changed line was read, by the session that wrote it. Verdict unchanged (1.75)."
+      },
+      {
+        "date": "2026-12-29",
+        "note": "GET /accounts/{accountId}/drafts, without a caller, is removed, and an entry of violations no longer carries a message key. Nothing is added to the surface. Every changed line was read, by the session that wrote it. Verdict unchanged (1.76)."
       }
     ]
   }

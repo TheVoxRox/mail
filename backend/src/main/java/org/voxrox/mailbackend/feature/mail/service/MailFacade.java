@@ -210,15 +210,6 @@ public class MailFacade {
         return entity;
     }
 
-    /**
-     * Lists drafts for the given account — internally resolves the IMAP Drafts
-     * folder (by role) and delegates to the standard paginated load.
-     */
-    public Page<MailSummaryResponse> listDrafts(Long accountId, int page, int size) {
-        String draftsFolder = imapFolderService.findFolderNameByRoleOrThrow(accountId, FolderRole.DRAFTS);
-        return getEmails(accountId, draftsFolder, page, size);
-    }
-
     public Page<MailSummaryResponse> getEmails(Long accountId, String folderName, int page, int size) {
         AccountEntity account = accountService.getAccountOrThrow(accountId);
 

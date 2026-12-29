@@ -63,7 +63,6 @@ class StorageContextInitializerTest {
         assertThat(dataDir).isDirectory();
         assertThat(dataDir.resolve("db")).isDirectory();
         assertThat(dataDir.resolve("logs")).isDirectory();
-        assertThat(dataDir.resolve("attachments")).isDirectory();
         assertThat(dataDir.resolve("tmp")).isDirectory();
         assertThat(dataDir.resolve("crypto.bin")).isRegularFile();
         assertThat(dataDir.resolve("crypto.fingerprint")).isRegularFile();

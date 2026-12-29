@@ -27,7 +27,6 @@ db/mail.db-wal             SQLite WAL, if the DB is active
 db/mail.db-shm             SQLite shared memory file
 logs/mail.log              main application log
 logs/audit.log                     security/audit log
-attachments/                       empty: created at startup, nothing is written there
 tmp/                               an attachment while it is being downloaded
 ```
 

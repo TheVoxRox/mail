@@ -15,7 +15,6 @@
  *
  * DO NOT DELETE (user data):
  *   - db/ (SQLite — accounts, messages, drafts)
- *   - attachments/
  *   - crypto.bin (deterministic key)
  *   - logs/
  */

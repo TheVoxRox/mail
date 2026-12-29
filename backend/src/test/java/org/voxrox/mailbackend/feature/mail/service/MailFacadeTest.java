@@ -876,42 +876,6 @@ class MailFacadeTest {
     }
 
     @Nested
-    @DisplayName("listDrafts")
-    class ListDrafts {
-
-        @Test
-        @DisplayName("Resolves the Drafts folder by role and delegates to getEmails")
-        void shouldFindDraftsFolderAndDelegateToGetEmails() {
-            when(imapFolderService.findFolderNameByRoleOrThrow(ACCOUNT_ID, FolderRole.DRAFTS))
-                    .thenReturn(FOLDER_DRAFTS);
-            when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
-            Page<MailSummaryResponse> localPage = new PageImpl<>(List.of());
-            when(messageRepository.findSummariesByAccountAndFolder(eq(ACCOUNT_ID), eq(FOLDER_DRAFTS),
-                    any(Pageable.class))).thenReturn(localPage);
-            when(folderCountCache.get(ACCOUNT_ID, FOLDER_DRAFTS)).thenReturn(OptionalLong.empty());
-            when(mailSyncService.fetchServerCountAndEnsurePageLocally(account, FOLDER_DRAFTS, 0, 20))
-                    .thenReturn(OptionalLong.of(7L));
-
-            Page<MailSummaryResponse> result = mailFacade.listDrafts(ACCOUNT_ID, 0, 20);
-
-            assertThat(result.getContent()).isEmpty();
-            assertThat(result.getTotalElements()).isEqualTo(7L);
-            verify(imapFolderService).findFolderNameByRoleOrThrow(ACCOUNT_ID, FolderRole.DRAFTS);
-        }
-
-        @Test
-        @DisplayName("Throws MailOperationException when the Drafts folder is missing")
-        void shouldThrowWhenDraftsFolderNotFound() {
-            when(imapFolderService.findFolderNameByRoleOrThrow(ACCOUNT_ID, FolderRole.DRAFTS)).thenThrow(
-                    new MailOperationException(ErrorCode.FOLDER_ROLE_NOT_FOUND, "No DRAFTS folder for account"));
-
-            assertThatThrownBy(() -> mailFacade.listDrafts(ACCOUNT_ID, 0, 20))
-                    .isInstanceOf(MailOperationException.class).extracting(e -> ((MailOperationException) e).getCode())
-                    .isEqualTo(ErrorCode.FOLDER_ROLE_NOT_FOUND);
-        }
-    }
-
-    @Nested
     @DisplayName("verifyDraftForSend")
     class VerifyDraftForSend {
 
