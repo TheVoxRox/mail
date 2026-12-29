@@ -146,6 +146,8 @@ Entries before 2026-09-17 predate that split and are left as written.
   the server renumbered it. The app read every message of the folder first, with the text of each one that had been opened.
   A folder with thousands of opened messages could use up the memory of the backend, which then stops; the
   rest of the app waited with its own writes meanwhile. It is one statement now (IMAP/SMTP audit 2.68) (#1244).
+- Contacts sorted by "Naposledy přidané" are in the order they were added. They were in the order of their last
+  change, so correcting the name of an old contact moved it to the top (#1262).
 
 ### Frontend
 
@@ -241,6 +243,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   there. A message shown as plain text has a thin outline instead, and only when it is opened from the keyboard. The ring is not printed (content rendering audit 2.51) (#1259).
 - The keys work in the text of a message a moment after it has loaded. In the engine of Edge, which the app runs in, the focus given to the text
   while it was loading was often lost, after a reload or the loading of the images above all: PageDown did nothing until you left the text and came back (content rendering audit 2.54) (#1260).
+- A search in the contacts always shows what was typed last. When the answer to an earlier search took longer, it replaced the
+  list, so the contacts of one search stood under the words of another. The form of a contact opened for editing had the same fault (#1262).
+- Importing contacts from a vCard file keeps the names of companies. An address book writes a company with an empty personal name and a display
+  name beside it, and the contact came in without any. A semicolon that belongs to a name no longer cuts it, and the type of
+  an address, home or work, is read in the older form of the file too, and from a list in quotes (#1262).
 
 ### Repo
 

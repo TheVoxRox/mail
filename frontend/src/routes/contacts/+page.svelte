@@ -101,6 +101,13 @@
 			.catch(() => undefined);
 	});
 
+	/*
+	 * Which load is the newest. An older one that answers later is dropped, its
+	 * failure too: the list showed the rows of the previous search under the
+	 * query of the new one. As in createPagedListStore, which holds the mail lists.
+	 */
+	let loadToken = 0;
+
 	async function load(
 		query: string,
 		page: number,
@@ -108,6 +115,7 @@
 		labelId: number | null,
 		preserveCurrent = false
 	) {
+		const current = ++loadToken;
 		if (!preserveCurrent) listState = { status: 'loading' };
 		// Every list reload — mutation callbacks (create/edit/delete/merge/import
 		// all funnel into onChanged → load), filters, pagination — also refreshes
@@ -125,6 +133,7 @@
 					labelId: labelId ?? undefined
 				});
 			let result = await fetchPage(page);
+			if (current !== loadToken) return;
 			/*
 			 * A removal that took the last rows of the last page reloads a page that
 			 * no longer exists. Shown as it came, it said the address book was empty
@@ -133,6 +142,7 @@
 			 */
 			for (let back = lastPageIfPastEnd(result); back !== null; back = lastPageIfPastEnd(result)) {
 				result = await fetchPage(back);
+				if (current !== loadToken) return;
 			}
 			pageNumber = result.page;
 			listState = { status: 'ready', page: result };
@@ -154,6 +164,7 @@
 				);
 			}
 		} catch (err) {
+			if (current !== loadToken) return;
 			listState = { status: 'error', error: toError(err) };
 		}
 	}
@@ -219,8 +230,11 @@
 		editState = { status: 'loading' };
 		try {
 			const contact = await getContact(contactId);
+			// Another contact was opened, or none is, while this one was on its way.
+			if (loadedEditId !== contactId) return;
 			editState = { status: 'ready', contact };
 		} catch (err) {
+			if (loadedEditId !== contactId) return;
 			editState = { status: 'error', error: toError(err) };
 		}
 	}

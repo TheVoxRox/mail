@@ -66,7 +66,13 @@ public class ContactService {
             Sort.Order.asc("surnameFold").nullsLast(), Sort.Order.asc("name"), Sort.Order.asc("surname"),
             Sort.Order.asc("id"));
 
-    private static final Sort SORT_BY_RECENT = Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.asc("id"));
+    /**
+     * The contacts added last come first. Not by {@code updatedAt}: correcting the
+     * name of an old contact moved it to the top of what the list calls recently
+     * added. Contacts of one import can share the time, and the id tells them
+     * apart.
+     */
+    private static final Sort SORT_BY_RECENT = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
 
     private static Sort resolveSort(String sortKey) {
         if (sortKey == null || sortKey.isBlank()) {
