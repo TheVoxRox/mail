@@ -1,6 +1,7 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -459,7 +460,7 @@ public class ThreadingService {
             log.debug("{} Subject fallback found {} parentless reply thread(s) for late-arriving parent id {} "
                     + "of account {}.", LogCategory.SYNC, qualifying.size(), msg.getId(), account.getId());
         }
-        return qualifying;
+        return Collections.unmodifiableSet(qualifying);
     }
 
     /**

@@ -157,7 +157,7 @@ public class ContactAutocompleteService {
             AutocompleteRow row = ranked.get(i);
             rows.add(new AutocompleteRow(row.rank(), CONTACT_FIRST, i, row.response()));
         }
-        return rows;
+        return Collections.unmodifiableList(rows);
     }
 
     /**

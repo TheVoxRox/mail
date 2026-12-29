@@ -302,7 +302,7 @@ public class SmtpMessageService {
             log.warn("{} Marking the answered message failed for account {} after a successful send: {}",
                     LogCategory.SMTP, accountId, e.getMessage());
         }
-        return folders;
+        return Collections.unmodifiableSet(folders);
     }
 
     /**

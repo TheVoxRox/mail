@@ -323,6 +323,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- Error Prone goes from 2.53.0 to 2.54.0, whose wider check of returned collections found ten methods that gave back
+  a read-only collection on one path and a changeable one on another. Nine now always return a read-only one; the list of
+  database backups stays changeable, since its caller sorts it. Error Prone does not ship, and nothing changes for the user (#1274).
 - The author's measurements of memory for B1-37 are repeated by another session, IMAP/SMTP audit 2.92: all 37 messages of the author's own list open or are withheld, and nothing further was looked for.
   One figure is corrected, since the messages it was measured with are read once now, not twice. The audit's anchor moves to `80a81855` and its eight acknowledgements are cleared, so changes to the mail code can land again (#1272).
 - The closing pass over #1261 to #1270 on `main`, for correctness alone: content rendering audit 2.57, IMAP/SMTP audit 2.91, API surface audit 1.77, crypto and storage audit 1.7.

@@ -50,12 +50,49 @@
   ],
   "docs/CONTENT_RENDERING_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java": "1dc43231e0f129300981a67a501b54f8db59de7c"
+      "backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java": "cd5ff73552f1f10069f98db829e3365fdaa0d00c"
     },
     "acknowledgements": [
       {
         "date": "2026-12-29",
         "note": "The # of a mailto: address after its ? is written as its percent escape, so the cleaning no longer drops the rest of the subject and the text. Addresses of the other schemes do not change, nor does the gate of the output. Every changed line was read, by the session that wrote it. Verdict unchanged (2.58)."
+      },
+      {
+        "date": "2026-12-29",
+        "note": "The set of Content-IDs a body refers to is returned read-only (Error Prone 2.54.0). Its one caller copies it into a set of its own; which references are found and what the cleaning lets through do not change. Every changed line was read, by the session that wrote it. Verdict unchanged (2.58)."
+      }
+    ]
+  },
+  "docs/API_SURFACE_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/core/diagnostic": "f19f799f6e54a290eb57b7b4598da07e6008d104"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-29",
+        "note": "The list of log files for the diagnostic bundle is returned read-only (Error Prone 2.54.0). Its one caller iterates over it; the files, their order and what is redacted do not change. Every changed line was read, by the session that wrote it. Verdict unchanged (1.77)."
+      }
+    ]
+  },
+  "docs/CRYPTO_STORAGE_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/core/backup": "06992a4b73a4b9f69afbf2db93ff3b2265630c91"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-29",
+        "note": "The list of backups is changeable also when the folder is missing, as it already was otherwise, because the pruning sorts it (Error Prone 2.54.0). An empty list ends the pruning before the sort, as before; which backups are written, kept and deleted does not change. Every changed line was read, by the session that wrote it. Verdict unchanged (1.8)."
+      }
+    ]
+  },
+  "docs/IMAP_SMTP_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "89319fcd825e398d800a9d1e4a06c448af29540e"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-29",
+        "note": "Four private methods return their collection read-only (Error Prone 2.54.0): the conversation sizes and the excluded folders of ConversationViewService, the folders of an answered message in SmtpMessageService and the threads to absorb in ThreadingService. No caller changes what it gets; the contents and the order stay, and nothing is copied. Every changed line was read, by the session that wrote it. Verdict unchanged (2.92)."
       }
     ]
   }
