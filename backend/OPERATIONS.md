@@ -185,8 +185,10 @@ A safe backup:
 Note (Windows): `crypto.bin` is protected through DPAPI in **USER scope** — only
 the same Windows user on the same machine can decrypt it. A backup restored
 under a different user account or on a different computer therefore does not
-start as it is: the backend exits with code 1 and `mail.log` holds
-`DPAPI unprotect failed`. To use it there:
+start as it is: the backend exits with code 77, the application says it cannot
+read the key to the saved passwords and what to do, `mail.log` holds
+`DPAPI unprotect failed` and `audit.log` `crypto_key_unreadable`. To use it
+there:
 
 1. Quit the application and delete `crypto.bin` from the restored directory. The
    next start creates a new one.
@@ -525,16 +527,20 @@ Changing `MAIL_CRYPTO_KEY`/`MAIL_CRYPTO_SALT` against an existing DB without a r
 ### Credentials that can no longer be read
 
 After `crypto.bin` was deleted or replaced, the application starts and the mail
-already downloaded is there, but no account can sync or send. Nothing marks such
-an account: `requires_reauth` stays 0, so the **Znovu přihlásit** button does not
-appear, and `last_error` says only `Account sync failed: CryptoOperationException
-(UNEXPECTED)`. The way back keeps the account and its mail:
+already downloaded is there, but no account can sync or send. The last error of
+each carries the cause `CREDENTIALS_UNREADABLE` and says the stored credentials
+can no longer be read. The way back keeps the account and its mail:
 
 - **An account with a password:** Nastavení → Účty → **Upravit**, type the
   password again and save.
-- **A Google or Microsoft account:** Nastavení → Účty → **Přidat účet** and sign
-  in with the same account. The sign-in finds the existing account by its
-  identity at the provider and stores the new token in it.
+- **A Google or Microsoft account:** Nastavení → Účty → **Znovu přihlásit**. The
+  first sync that meets the unreadable token sets `requires_reauth`, which shows
+  the button.
+
+Up to 0.2.3 nothing marked such an account: `last_error` said only
+`CryptoOperationException (UNEXPECTED)` and the button did not appear. There, sign
+in through **Přidat účet** with the same Google or Microsoft account; the sign-in
+finds the existing one and stores the new token in it.
 
 ## IMAP/SMTP diagnostics
 
@@ -634,6 +640,7 @@ The exit code of the backend process says which failure it was; the client shows
 65   the database is damaged                        "Damaged database"
 70   this build's migrations do not match the DB     "Update troubleshooting"
 74   the database cannot be opened or written        disk space, permissions, another instance
+77   crypto.bin cannot be read                      the restore note in "Database and backups"
 78   the port is taken or misconfigured              another instance is running
 1    any other failed start                         read mail.log
 -1   ended from outside, e.g. by Stop-Process       not a failed start; taskkill /F leaves 1
@@ -649,7 +656,7 @@ GOOGLE_OAUTH_CLIENT_* missing      missing OAuth configuration for the dev/prod 
 MICROSOFT_OAUTH_CLIENT_* missing   missing OAuth configuration for Outlook/Exchange Online
 ```
 
-When the sidecar exits, the Tauri client restarts it up to three times within a minute and then shows what the exit code means; exits 65 and 70 skip the restarts, since a restart cannot fix them. The backend is restart-idempotent: Flyway is a no-op on a matching schema, the SQLite WAL recovers automatically, and IMAP connections are established again.
+When the sidecar exits, the Tauri client restarts it up to three times within a minute and then shows what the exit code means; exits 65, 70 and 77 skip the restarts, since a restart cannot fix them. The backend is restart-idempotent: Flyway is a no-op on a matching schema, the SQLite WAL recovers automatically, and IMAP connections are established again.
 
 What a JVM writes before its own log is open (a launcher that cannot find the runtime, a bad option, an `OutOfMemoryError` on the way out) goes to stderr, and every exit has a code. The client writes both into `logs/mail-frontend.log`, as `Sidecar stderr: …` (at most 500 lines a run) and `Sidecar exited on its own: code …` (or `Sidecar stopped as asked` for a quit or a restart), so a crash shows there even when `mail.log` stops short. With no backend there is no diagnostic dump, so the loading screen and every error screen offer **Uložit logy**, the one shown when the backend stops before it is up included (#734). 0.1.0 does not offer it on that one, a known issue of the release, so with 0.1.0 the logs folder is taken by hand there. The shell handles the ZIP alone (`src-tauri/src/logs.rs`): a ZIP named `voxrox-mail-logs-<UTC time>.zip` in the user's Downloads folder holding the logs folder as it is on disk, newest files first up to 64 MB of text, rotated `.gz` files unpacked, each line through the same safety net as the dump (`src-tauri/src/redact.rs`, a port of `DiagnosticLogRedactor`: unmasked addresses, token shapes, the key in `session.json`), stored uncompressed, and an `about.txt` with the version, the replacement counts and what was left out.
 

@@ -418,6 +418,22 @@ test.describe('MSW bootstrap', () => {
 		).toBeVisible();
 	});
 
+	test('nečitelný klíč k heslům řekne, co se stalo a co s tím', async ({ page }) => {
+		await setMockFlags(page, { e2e: true, sidecarFailure: 'exit:77' });
+
+		await page.goto('/');
+
+		// The path whole: a backslash the message syntax ate would send the user
+		// to a folder that does not exist.
+		await expect(
+			page.getByText(
+				'Ve složce %LOCALAPPDATA%\\VoxRox\\Mail smažte soubor crypto.bin, spusťte aplikaci znovu',
+				{ exact: false }
+			)
+		).toBeVisible();
+		await expect(page.getByText('exit 77')).toHaveCount(0);
+	});
+
 	test('client error reporter pošle bezpečný payload na interní endpoint', async ({ page }) => {
 		await setMockFlags(page, { e2e: true });
 

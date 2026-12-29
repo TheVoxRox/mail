@@ -8,6 +8,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.PropertySourcesPropertyResolver;
+import org.voxrox.mailbackend.core.lifecycle.StartupFailure;
 import org.voxrox.mailbackend.core.security.secret.SecretStore;
 import org.voxrox.mailbackend.util.AuditLog;
 import org.voxrox.mailbackend.util.LogCategory;
@@ -162,10 +163,22 @@ public class StorageContextInitializer implements ApplicationContextInitializer<
      * Reads the bootstrap and, if the file is still in the legacy plaintext format,
      * rewrites it through {@link #secretStore} (in-place migration to the protected
      * format). Used by the desktop bootstrap path.
+     * <p>
+     * A file that cannot be decoded ends the start with a reason the client can
+     * name. It is never replaced by a new key on its own: that would throw away
+     * every stored sign-in, and the failure may be one the user can undo.
      */
     private CryptoBootstrap loadOrMigrate(Path cryptoFile) throws IOException {
-        String raw = Files.readString(cryptoFile, StandardCharsets.UTF_8);
-        CryptoBootstrap bootstrap = parseBootstrap(decodeBootstrap(raw), cryptoFile);
+        String raw;
+        CryptoBootstrap bootstrap;
+        try {
+            raw = Files.readString(cryptoFile, StandardCharsets.UTF_8);
+            bootstrap = parseBootstrap(decodeBootstrap(raw), cryptoFile);
+        } catch (CharacterCodingException | RuntimeException e) {
+            AuditLog.failure("crypto_key_unreadable", "system", e.getClass().getSimpleName());
+            throw new StartupFailure(StartupFailure.Reason.KEY_UNREADABLE,
+                    "The key of the stored credentials, " + cryptoFile + ", cannot be read: " + e.getMessage(), e);
+        }
         if (!isProtectedFormat(raw)) {
             writeProtectedBootstrap(cryptoFile, toBootstrapContent(bootstrap));
             log.info("{} Migrated {} to the protected secret-store format.", LogCategory.SECURITY, cryptoFile);

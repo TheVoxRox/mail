@@ -435,7 +435,8 @@ describe('handleUnexpectedExit — exit code → user-readable error message', (
 
 	it.each([
 		[65, 'app.backendExit.databaseDamaged'],
-		[70, 'app.backendExit.schemaMismatch']
+		[70, 'app.backendExit.schemaMismatch'],
+		[77, 'app.backendExit.keyUnreadable']
 	])(
 		'code %i is permanent: the error shows at once, with no restart spent on it',
 		async (code, messageKey) => {
@@ -667,9 +668,9 @@ describe('the previous exit handed to the next backend', () => {
 		expect(envOf(1)).not.toHaveProperty('MAIL_SIDECAR_PREVIOUS_EXIT');
 	});
 
-	// 65 and 70 are the two a restart cannot fix, so only a Retry reaches the
-	// next backend after them.
-	it.each([65, 70])(
+	// 65, 70 and 77 are the ones a restart cannot fix, so only a Retry reaches
+	// the next backend after them.
+	it.each([65, 70, 77])(
 		'a start refused with %i passes on the exit it was handed, for the Retry after it',
 		async (code) => {
 			vi.useFakeTimers();
@@ -693,7 +694,7 @@ describe('the previous exit handed to the next backend', () => {
 		}
 	);
 
-	// 74 and 78 are restarted automatically, unlike 65 and 70, but are decided
+	// 74 and 78 are restarted automatically, unlike 65, 70 and 77, but are decided
 	// before the crash guard runs all the same (B1-23).
 	it.each([74, 78])(
 		'a start refused with %i passes on the exit it was handed, not its own',

@@ -17,6 +17,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
+import javax.crypto.AEADBadTagException;
 import javax.net.ssl.SSLSocketFactory;
 
 import jakarta.mail.AuthenticationFailedException;
@@ -43,6 +44,8 @@ import org.voxrox.mailbackend.core.config.MailClientProperties;
 import org.voxrox.mailbackend.core.config.mail.ImapIdleProperties;
 import org.voxrox.mailbackend.core.config.mail.ImapProperties;
 import org.voxrox.mailbackend.core.metrics.MailMetrics;
+import org.voxrox.mailbackend.core.security.CryptoOperationException;
+import org.voxrox.mailbackend.exception.CredentialsUnreadableException;
 import org.voxrox.mailbackend.exception.ErrorCode;
 import org.voxrox.mailbackend.exception.MailAuthenticationException;
 import org.voxrox.mailbackend.exception.MailConnectionException;
@@ -51,6 +54,7 @@ import org.voxrox.mailbackend.exception.MailOperationException;
 import org.voxrox.mailbackend.feature.account.AccountLastError;
 import org.voxrox.mailbackend.feature.account.AccountLastErrorCode;
 import org.voxrox.mailbackend.feature.account.dto.AccountConnectionDetails;
+import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.account.event.AccountRequiresReauthEvent;
 import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
 import org.voxrox.mailbackend.feature.account.service.AccountConnectionDetailsService;
@@ -199,6 +203,61 @@ class ImapConnectionManagerTest {
                             new Object[]{"user@example.com"});
 
             verifyNoInteractions(connectionDetailsService, oauth2TokenServiceRegistry);
+        }
+
+        @Test
+        @DisplayName("A token sealed with another key -> the OAuth2 account is flagged for a new sign-in")
+        void unreadableTokenFlagsTheAccount() {
+            CredentialsUnreadableException unreadable = unreadable(new AEADBadTagException("tag mismatch"));
+            when(connectionDetailsService.getImapConnectionDetails(ACCOUNT_ID)).thenThrow(unreadable);
+            AccountEntity account = new AccountEntity();
+            account.setOauth2Provider(GoogleTokenService.PROVIDER_NAME);
+            when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
+
+            assertThatThrownBy(() -> manager.executeWithLock(ACCOUNT_ID, Lane.BACKGROUND, _ -> "unreachable"))
+                    .isSameAs(unreadable);
+
+            verify(accountRepository).updateRequiresReauth(ACCOUNT_ID, true);
+            verify(accountRepository).updateLastError(eq(ACCOUNT_ID),
+                    argThat((AccountLastError err) -> "CREDENTIALS_UNREADABLE"
+                            .equals(err.args().get(AccountLastErrorCode.CAUSE))),
+                    any());
+            verify(eventPublisher).publishEvent(new AccountRequiresReauthEvent(ACCOUNT_ID));
+        }
+
+        @Test
+        @DisplayName("A password sealed with another key is told, and the account is not flagged: nothing would lower it")
+        void unreadablePasswordDoesNotFlagTheAccount() {
+            CredentialsUnreadableException unreadable = unreadable(new AEADBadTagException("tag mismatch"));
+            when(connectionDetailsService.getImapConnectionDetails(ACCOUNT_ID)).thenThrow(unreadable);
+            when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(new AccountEntity()));
+
+            assertThatThrownBy(() -> manager.executeWithLock(ACCOUNT_ID, Lane.BACKGROUND, _ -> "unreachable"))
+                    .isSameAs(unreadable);
+
+            verify(accountRepository, never()).updateRequiresReauth(any(), anyBoolean());
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        @DisplayName("Any other failure to decrypt may pass, so it flags nothing")
+        void otherDecryptFailureFlagsNothing() {
+            CredentialsUnreadableException unreadable = unreadable(new IllegalStateException("provider"));
+            when(connectionDetailsService.getImapConnectionDetails(ACCOUNT_ID)).thenThrow(unreadable);
+            AccountEntity account = new AccountEntity();
+            account.setOauth2Provider(GoogleTokenService.PROVIDER_NAME);
+            // Lenient: the account is not even looked up, and would be flagged if it were.
+            lenient().when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
+
+            assertThatThrownBy(() -> manager.executeWithLock(ACCOUNT_ID, Lane.BACKGROUND, _ -> "unreachable"))
+                    .isSameAs(unreadable);
+
+            verify(accountRepository, never()).updateRequiresReauth(any(), anyBoolean());
+            verifyNoInteractions(eventPublisher);
+        }
+
+        private CredentialsUnreadableException unreadable(Exception cause) {
+            return new CredentialsUnreadableException("user@example.com", new CryptoOperationException("no", cause));
         }
 
         @Test

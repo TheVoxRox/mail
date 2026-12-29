@@ -248,7 +248,8 @@ Hesla a přihlášení v záloze přečte jen stejný účet Windows na stejném
 Když zálohu obnovíte na jiném počítači nebo po nové instalaci Windows, smažte
 z ní před spuštěním aplikace soubor `crypto.bin`. Pošta a kontakty zůstanou,
 k účtům se ale musíte přihlásit znovu: u účtu s heslem v **Nastavení → Účty →
-Upravit**, u účtu Google nebo Microsoft přes **Přidat účet** se stejnou adresou.
+Upravit**, u účtu Google nebo Microsoft tlačítkem **Znovu přihlásit** v
+**Nastavení → Účty**.
 
 Software je poskytován „tak jak je",
 bez záruky (licence MIT).
