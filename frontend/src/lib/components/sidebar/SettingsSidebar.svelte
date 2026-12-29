@@ -102,7 +102,7 @@
 			<SidebarSection id={`settings-group-${group.id}`} label={$_(group.labelKey)}>
 				<ul role="list" class="space-y-1">
 					{#each group.items as item (item.id)}
-						{@const active = isActive(item)}
+						{const active = $derived(isActive(item))}
 						<li>
 							<SidebarNavItem href={item.href} {active}>
 								{#snippet icon()}

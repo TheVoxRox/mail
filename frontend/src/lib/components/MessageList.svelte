@@ -628,10 +628,10 @@
 					<span role="columnheader" aria-colindex={6}>{$_('messages.columnHeaderActions')}</span>
 				</div>
 				{#each pageData.content as message, rowIndex (message.stableId)}
-					{@const selected = $selectedMessage?.stableId === message.stableId}
-					{@const unread = !message.seen}
-					{@const multiSelected = $selectedMessageIdSet.has(message.stableId)}
-					{@const leaving = isLeaving($messagesState, message.stableId)}
+					{const selected = $derived($selectedMessage?.stableId === message.stableId)}
+					{const unread = $derived(!message.seen)}
+					{const multiSelected = $derived($selectedMessageIdSet.has(message.stableId))}
+					{const leaving = $derived(isLeaving($messagesState, message.stableId))}
 					<MailRow
 						{rowIndex}
 						stableId={message.stableId}

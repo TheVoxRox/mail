@@ -261,6 +261,10 @@
 	 * opened in the OS browser (the sandbox has no allow-popups, so the frame
 	 * cannot navigate them itself). Synthetic events are `isTrusted === false`,
 	 * so the frame forwarder never re-forwards them.
+	 *
+	 * An attachment runs in an effect, so it runs again when state it read while
+	 * setting up changes. This one reads none there, only in its listeners, and it
+	 * should stay that way: one run for each frame element.
 	 */
 	function mailFrame(node: HTMLIFrameElement) {
 		function onMessage(event: MessageEvent) {
@@ -365,14 +369,12 @@
 		window.addEventListener('message', onMessage);
 		window.addEventListener('beforeprint', onBeforePrint);
 		window.addEventListener('afterprint', onAfterPrint);
-		return {
-			destroy() {
-				for (const name of focusEvents) window.removeEventListener(name, markFocus);
-				window.removeEventListener('message', onMessage);
-				window.removeEventListener('beforeprint', onBeforePrint);
-				window.removeEventListener('afterprint', onAfterPrint);
-				onAfterPrint();
-			}
+		return () => {
+			for (const name of focusEvents) window.removeEventListener(name, markFocus);
+			window.removeEventListener('message', onMessage);
+			window.removeEventListener('beforeprint', onBeforePrint);
+			window.removeEventListener('afterprint', onAfterPrint);
+			onAfterPrint();
 		};
 	}
 
@@ -491,7 +493,7 @@
 		-->
 		<iframe
 			bind:this={frameElement}
-			use:mailFrame
+			{@attach mailFrame}
 			title={$_('detail.iframeTitle')}
 			sandbox="allow-scripts"
 			credentialless

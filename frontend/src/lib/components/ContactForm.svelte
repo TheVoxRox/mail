@@ -533,7 +533,7 @@
 			{:else}
 				<div class="flex flex-wrap gap-1.5">
 					{#each availableLabels as label (label.id)}
-						{@const inputId = `contact-label-${label.id}`}
+						{const inputId = $derived(`contact-label-${label.id}`)}
 						<label
 							for={inputId}
 							class="min-w-0 cursor-pointer rounded-md border border-border bg-background px-3 py-1.5 text-sm hover:bg-muted/40 has-[:checked]:border-primary has-[:checked]:bg-primary/10"

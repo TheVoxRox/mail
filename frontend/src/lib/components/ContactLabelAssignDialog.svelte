@@ -149,8 +149,8 @@
 		<fieldset class="mt-4 space-y-1.5">
 			<legend class="sr-only">{$_('contacts.assignDialogTitle')}</legend>
 			{#each labels as label (label.id)}
-				{@const inputId = `contact-label-assign-${label.id}`}
-				{@const partial = isIndeterminate(label.id)}
+				{const inputId = $derived(`contact-label-assign-${label.id}`)}
+				{const partial = $derived(isIndeterminate(label.id))}
 				<label
 					for={inputId}
 					class="flex cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm hover:bg-muted/40 has-[:checked]:border-primary has-[:checked]:bg-primary/10"

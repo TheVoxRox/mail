@@ -1776,14 +1776,21 @@
 					<span role="columnheader" aria-colindex={7}>{$_('messages.columnHeaderActions')}</span>
 				</div>
 				{#each visibleRows as row, rowIndex (rowKey(row))}
-					{@const isConversation = row.kind === 'conversation'}
-					{@const message = isConversation ? row.conversation.latest : row.message}
-					{@const displaySubject = message.subject || $_('messages.noSubject')}
-					{@const expandable = isConversation && isExpandable(row.conversation)}
-					{@const threadId = isConversation ? row.conversation.threadId : row.threadId}
-					{@const isOpen = memberCache.isExpanded(threadId)}
-					{@const isExpanding = threadId != null && expanding.has(threadId)}
-					{@const unread = isConversation ? row.conversation.unreadCount > 0 : !row.message.seen}
+					{const message = $derived(
+						row.kind === 'conversation' ? row.conversation.latest : row.message
+					)}
+					{const displaySubject = $derived(message.subject || $_('messages.noSubject'))}
+					{const expandable = $derived(
+						row.kind === 'conversation' && isExpandable(row.conversation)
+					)}
+					{const threadId = $derived(
+						row.kind === 'conversation' ? row.conversation.threadId : row.threadId
+					)}
+					{const isOpen = $derived(memberCache.isExpanded(threadId))}
+					{const isExpanding = $derived(threadId != null && expanding.has(threadId))}
+					{const unread = $derived(
+						row.kind === 'conversation' ? row.conversation.unreadCount > 0 : !row.message.seen
+					)}
 					<!--
 						An expanded conversation row is a header, not a message. Sender and
 						date describe the newest message, which is now listed underneath as
@@ -1798,9 +1805,9 @@
 						is why the named empty cells further down are named only where a
 						control was expected and is missing.
 					-->
-					{@const conversationHeader = isConversation && isOpen}
-					{@const statusLabel = messageStatusLabel(message, $_)}
-					{@const leaving = isLeaving($conversationsState, message.stableId)}
+					{const conversationHeader = $derived(row.kind === 'conversation' && isOpen)}
+					{const statusLabel = $derived(messageStatusLabel(message, $_))}
+					{const leaving = $derived(isLeaving($conversationsState, message.stableId))}
 					<!--
 						A member row carries the clock as well: inside one thread the list
 						format collapses a day's replies to a single string (a weekday name, a
@@ -1808,16 +1815,18 @@
 						them apart. Parent rows keep the compact list format the flat list
 						uses.
 					-->
-					{@const formattedDate = isConversation
-						? formatMessageListDate(message.receivedAt, $appLocale ?? 'cs')
-						: formatThreadMemberDate(message.receivedAt, $appLocale ?? 'cs')}
+					{const formattedDate = $derived(
+						row.kind === 'conversation'
+							? formatMessageListDate(message.receivedAt, $appLocale ?? 'cs')
+							: formatThreadMemberDate(message.receivedAt, $appLocale ?? 'cs')
+					)}
 					<!--
 						Resolved once per row: the counterpart below and the actions trigger
 						further down both need it, and each call formats the timestamp through
 						`Intl`. Conversation rows never read it, so the branch keeps the work
 						off them entirely.
 					-->
-					{@const identity = isConversation ? null : memberIdentity(message)}
+					{const identity = $derived(row.kind === 'conversation' ? null : memberIdentity(message))}
 					<!--
 						Columns come from the list (see the `subgrid` note above); only the two
 						row tracks are the row's own. The second of them still needs a floor:
@@ -1833,23 +1842,25 @@
 						data-row-index={rowIndex}
 						data-row-key={rowKey(row)}
 						data-stable-id={message.stableId}
-						data-row-kind={isConversation ? 'conversation' : 'member'}
-						aria-level={isConversation ? 1 : 2}
+						data-row-kind={row.kind}
+						aria-level={row.kind === 'conversation' ? 1 : 2}
 						aria-rowindex={rowIndex + 2}
 						aria-expanded={expandable ? (isOpen ? 'true' : 'false') : undefined}
 						aria-busy={isExpanding ? 'true' : undefined}
 						aria-disabled={leaving ? 'true' : undefined}
 						class={cn(
 							'col-span-full grid cursor-pointer grid-cols-subgrid grid-rows-[auto_auto] border-b border-border/80 transition-colors hover:bg-muted/40 focus-within:relative focus-within:z-10',
-							!isConversation && 'bg-muted/20',
-							isConversation && conversationChecked(row.conversation) && 'bg-primary/10',
+							row.kind === 'member' && 'bg-muted/20',
+							row.kind === 'conversation' &&
+								conversationChecked(row.conversation) &&
+								'bg-primary/10',
 							unread && 'font-semibold'
 						)}
 						onclick={(e) => handleRowClick(e, row)}
 						onkeydown={(e) => handleKeydown(e, row, rowIndex)}
 					>
-						{#if isConversation}
-							{@const mixed = conversationMixed(row.conversation)}
+						{#if row.kind === 'conversation'}
+							{const mixed = $derived(conversationMixed(row.conversation))}
 							<!-- svelte-ignore a11y_click_events_have_key_events (the handler only keeps a click in this cell from reaching the row, which opens the message; the control inside the cell takes the keys) -->
 							<div
 								role="gridcell"
@@ -1883,7 +1894,7 @@
 								</label>
 							</div>
 						{:else if isRowActionableHere(row)}
-							{@const parentConversation = conversationByThread.get(row.threadId)!}
+							{const parentConversation = $derived(conversationByThread.get(row.threadId)!)}
 							<!-- svelte-ignore a11y_click_events_have_key_events (the handler only keeps a click in this cell from reaching the row, which opens the message; the control inside the cell takes the keys) -->
 							<div
 								role="gridcell"
@@ -1929,7 +1940,7 @@
 								class={cn('row-span-2 rounded-sm', focusRingInset)}
 							></div>
 						{/if}
-						{#if expandable}
+						{#if row.kind === 'conversation' && expandable}
 							<!-- svelte-ignore a11y_click_events_have_key_events (the handler only keeps a click in this cell from reaching the row, which opens the message; the control inside the cell takes the keys) -->
 							<div
 								role="gridcell"
@@ -2021,13 +2032,13 @@
 							{...grid.cell(rowIndex, COL_SUBJECT)}
 							class={cn(
 								'col-start-4 min-w-0 rounded-sm pr-2',
-								isConversation
+								row.kind === 'conversation'
 									? 'row-start-1 pt-3 pl-2'
 									: 'pointer-events-none row-span-2 row-start-1 pl-7',
 								focusRingInset
 							)}
 						>
-							{#if isConversation}
+							{#if row.kind === 'conversation'}
 								<!--
 									A real link, like the flat list: browse mode never delivers Enter
 									to the treegrid, and a link is the one thing every screen reader
@@ -2078,12 +2089,12 @@
 							{...grid.cell(rowIndex, COL_SENDER)}
 							class={cn(
 								'col-start-4 row-start-2 min-h-8 truncate rounded-sm pr-2 pb-3 text-sm',
-								isConversation ? 'pl-2' : 'pl-7',
+								row.kind === 'conversation' ? 'pl-2' : 'pl-7',
 								unread ? 'text-foreground' : 'text-muted-foreground',
 								focusRingInset
 							)}
 						>
-							{#if isConversation}
+							{#if row.kind === 'conversation'}
 								{#if !conversationHeader}
 									{showRecipientsFor(message) ? (message.recipientsTo ?? '') : message.sender}
 								{/if}
@@ -2130,10 +2141,8 @@
 									-->
 									<span class="sr-only">, {identity?.values.date}</span>
 									{#if row.message.folderName !== currentFolderName}
-										{@const memberFolderName = folderLabelByRef(
-											$folders,
-											row.message.folderName,
-											$_
+										{const memberFolderName = $derived(
+											folderLabelByRef($folders, row.message.folderName, $_)
 										)}
 										<!-- Cross-folder member (e.g. an archived reply inside the inbox
 									     conversation): tag it with its home folder so the row is
@@ -2197,7 +2206,7 @@
 									actions={rowActions(row)}
 									{leaving}
 									seen={rowSeen(row)}
-									triggerLabel={isConversation
+									triggerLabel={row.kind === 'conversation'
 										? isThread(row.conversation)
 											? $_('messages.rowActions.conversationTrigger', {
 													values: { subject: displaySubject }

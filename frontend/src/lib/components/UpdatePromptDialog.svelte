@@ -4,6 +4,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { DialogDescription, DialogShell, DialogTitle } from '#lib/components/ui/dialog/index.js';
 	import { announcePolite } from '#lib/stores/toasts.js';
+	import { cn } from '#lib/utils.js';
 	import {
 		installPromptedUpdate,
 		postponePromptedUpdate,
@@ -117,8 +118,10 @@
 				class="h-2 w-full overflow-hidden rounded-full bg-muted"
 			>
 				<div
-					class="h-full rounded-full bg-primary transition-[width] duration-200 motion-reduce:transition-none motion-reduce:animate-none"
-					class:animate-pulse={percent === null}
+					class={cn(
+						'h-full rounded-full bg-primary transition-[width] duration-200 motion-reduce:transition-none motion-reduce:animate-none',
+						percent === null && 'animate-pulse'
+					)}
 					style:width={percent === null ? '100%' : `${percent}%`}
 				></div>
 			</Progress.Root>

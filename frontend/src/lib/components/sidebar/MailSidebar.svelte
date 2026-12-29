@@ -88,7 +88,7 @@
 -->
 {#snippet folderItems(nodes: FolderNode[])}
 	{#each nodes as { folder, subfolders } (folder.folderRef)}
-		{@const active = isActive(folder)}
+		{const active = $derived(isActive(folder))}
 		<li>
 			<!-- Folders are navigation targets, so render real links (href),
 			     consistent with the app rail — not buttons inside a <nav>. -->

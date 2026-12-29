@@ -144,8 +144,8 @@
 <svelte:window onkeydown={handleWindowKeydown} />
 
 {#if $selectedMessage}
-	{@const state = $selectedMessage}
-	{@const detail = state.detail}
+	{const state = $derived($selectedMessage)}
+	{const detail = $derived(state.detail)}
 	<!--
 		scroll-pt-14 keeps the sticky toolbar out of the area the browser scrolls a
 		focused element into (WCAG 2.4.11). Without it, Shift+Tab from the body of

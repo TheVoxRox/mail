@@ -321,7 +321,7 @@
 				<p class="max-w-prose">{$_('search.scope')}</p>
 			</div>
 		{:else if $searchState.status === 'ready'}
-			{@const pageData = $searchState.page}
+			{const pageData = $derived($searchState.page)}
 			<!--
 				Plain text above the grid, not its description: an aria-describedby
 				would repeat it every time focus enters the grid. The arrival

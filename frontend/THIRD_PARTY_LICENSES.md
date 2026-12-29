@@ -81,7 +81,7 @@ Counts: 120 packages total. 90 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2
 - **sade** 1.8.1 — [https://github.com/lukeed/sade](https://github.com/lukeed/sade)
 - **sirv** 3.0.2 — [https://github.com/lukeed/sirv](https://github.com/lukeed/sirv)
 - **style-to-object** 1.0.14 — [https://github.com/remarkablemark/style-to-object](https://github.com/remarkablemark/style-to-object)
-- **svelte** 5.61.0 — [https://github.com/sveltejs/svelte](https://github.com/sveltejs/svelte)
+- **svelte** 5.63.0 — [https://github.com/sveltejs/svelte](https://github.com/sveltejs/svelte)
 - **svelte-i18n** 4.0.1 — [https://github.com/kaisermann/svelte-i18n](https://github.com/kaisermann/svelte-i18n)
 - **tabbable** 6.5.1 — [https://github.com/focus-trap/tabbable](https://github.com/focus-trap/tabbable)
 - **tailwind-merge** 3.7.3 — [https://github.com/dcastil/tailwind-merge](https://github.com/dcastil/tailwind-merge)

@@ -296,7 +296,7 @@
 		<span role="columnheader" aria-colindex={6}>{$_('messages.columnHeaderActions')}</span>
 	</div>
 	{#each results.content as message, rowIndex (message.stableId)}
-		{@const unread = !message.seen}
+		{const unread = $derived(!message.seen)}
 		<MailRow
 			{rowIndex}
 			stableId={message.stableId}

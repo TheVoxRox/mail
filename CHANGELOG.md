@@ -314,6 +314,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   svelte-check, knip, globals and msw, whose committed service worker is
   brought up to the library again. Svelte stays at 5.61.0: 5.63.0 deprecates
   syntax the components still use (#1273).
+- Svelte moves up to 5.63.0, which #1273 held back, and the components no longer
+  use the syntax it deprecates: values declared in a template, the listeners of the
+  message body and the pulse of the update's progress bar are written the new way.
+  Nothing is expected to change on screen or for a screen reader. The license list
+  and the notice follow the tree (#1274).
 
 ### Tauri / Release
 

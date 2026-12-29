@@ -442,13 +442,15 @@ describe('check-design', () => {
 		});
 
 		/* The shape UpdatePromptDialog has: the answer and the loop on two lines. */
-		it('reads a class: directive with the class attribute of its element', () => {
+		it('reads a loop added on a condition with the other classes of its element', () => {
 			repo.write(
 				'frontend/src/lib/A.svelte',
 				[
 					'<div',
-					'\tclass="h-full motion-reduce:animate-none"',
-					'\tclass:animate-pulse={percent === null}',
+					'\tclass={cn(',
+					"\t\t'h-full motion-reduce:animate-none',",
+					"\t\tpercent === null && 'animate-pulse'",
+					'\t)}',
 					'></div>',
 					''
 				].join('\n')

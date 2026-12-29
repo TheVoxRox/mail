@@ -274,7 +274,9 @@
 			<dt class="text-muted-foreground">{$_('settings.about.connection.lastSync')}</dt>
 			<dd>
 				{#if $lastSync}
-					{@const lastSyncFolder = $folders.find((f) => f.folderRef === $lastSync.folderName)}
+					{const lastSyncFolder = $derived(
+						$folders.find((f) => f.folderRef === $lastSync.folderName)
+					)}
 					{$_('settings.about.connection.lastSyncValue', {
 						values: {
 							folder: lastSyncFolder ? folderLabel(lastSyncFolder, $_) : $lastSync.folderName,
@@ -346,7 +348,7 @@
 					{:else if $sessionState.status === 'loading'}
 						{$_('app.sessionLoading')}
 					{:else if $sessionState.status === 'error'}
-						{@const sessionError = diagnosticErrorText($sessionState.error)}
+						{const sessionError = $derived(diagnosticErrorText($sessionState.error))}
 						<span class="text-destructive-foreground" lang={sessionError.lang}>
 							{sessionError.text}
 						</span>
@@ -355,7 +357,7 @@
 					{/if}
 				</dd>
 				{#if $sessionState.status === 'ready'}
-					{@const s = $sessionState.session}
+					{const s = $derived($sessionState.session)}
 					<dt class="text-muted-foreground">{$_('settings.about.session.apiVersion')}</dt>
 					<dd>{s.apiVersion}</dd>
 					<dt class="text-muted-foreground">{$_('settings.about.session.minClientVersion')}</dt>

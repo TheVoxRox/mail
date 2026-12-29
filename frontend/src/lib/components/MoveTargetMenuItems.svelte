@@ -38,7 +38,7 @@
 {#snippet rows(level: MoveMenuEntry[])}
 	{#each level as entry (`${entry.kind}:${entry.kind === 'item' ? entry.folder.folderRef : entry.parent.folderRef}`)}
 		{#if entry.kind === 'item'}
-			{@const label = folderLabel(entry.folder, $_)}
+			{const label = $derived(folderLabel(entry.folder, $_))}
 			<DropdownMenu.Item
 				class={menuItemVariants()}
 				title={label}
