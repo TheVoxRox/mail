@@ -118,7 +118,7 @@ Components and their copyright notices:
       LongYinan
       git+https://github.com/napi-rs/napi-rs.git#wasm-runtime
 
-  * @oxc-project/types 0.161.0  [npm]
+  * @oxc-project/types 0.163.0  [npm]
       Boshen and oxc contributors
       git+https://github.com/oxc-project/oxc.git#npm/oxc-types
 
@@ -126,7 +126,7 @@ Components and their copyright notices:
       Luke Edwards
       git+https://github.com/lukeed/polka.git
 
-  * @rolldown/binding-win32-x64-msvc 1.4.0  [npm]
+  * @rolldown/binding-win32-x64-msvc 1.5.1  [npm]
       (no author in package.json — see git+https://github.com/rolldown/rolldown.git#packages/rolldown)
       git+https://github.com/rolldown/rolldown.git#packages/rolldown
 
@@ -142,11 +142,11 @@ Components and their copyright notices:
       tyrealhu and the Svelte team
       git+https://github.com/sveltejs/acorn-typescript.git
 
-  * @sveltejs/kit 3.5.3  [npm]
+  * @sveltejs/kit 3.6.0  [npm]
       (no author in package.json — see git+https://github.com/sveltejs/kit.git#packages/kit)
       git+https://github.com/sveltejs/kit.git#packages/kit
 
-  * @sveltejs/vite-plugin-svelte 7.3.3  [npm]
+  * @sveltejs/vite-plugin-svelte 7.4.0  [npm]
       (no author in package.json — see git+https://github.com/sveltejs/vite-plugin-svelte.git#packages/vite-plugin-svelte)
       git+https://github.com/sveltejs/vite-plugin-svelte.git#packages/vite-plugin-svelte
 
@@ -182,7 +182,7 @@ Components and their copyright notices:
       Microsoft TypeScript
       git+https://github.com/DefinitelyTyped/DefinitelyTyped.git#types/node
 
-  * @typescript-eslint/types 8.75.0  [npm]
+  * @typescript-eslint/types 8.77.0  [npm]
       (no author in package.json — see git+https://github.com/typescript-eslint/typescript-eslint.git#packages/types)
       git+https://github.com/typescript-eslint/typescript-eslint.git#packages/types
 
@@ -450,7 +450,7 @@ Components and their copyright notices:
       (copyright not declared)
       https://github.com/tafia/quick-xml
 
-  * rolldown 1.4.0  [npm]
+  * rolldown 1.5.1  [npm]
       (no author in package.json — see git+https://github.com/rolldown/rolldown.git#packages/rolldown)
       git+https://github.com/rolldown/rolldown.git#packages/rolldown
 
@@ -598,7 +598,7 @@ Components and their copyright notices:
       the Deno authors, crowlKats <crowlkats@toaxl.com>
       https://github.com/denoland/rust-urlpattern
 
-  * vite 8.4.3  [npm]
+  * vite 8.4.5  [npm]
       Evan You
       git+https://github.com/vitejs/vite.git#packages/vite
 
