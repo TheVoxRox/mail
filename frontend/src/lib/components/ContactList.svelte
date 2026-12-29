@@ -615,8 +615,8 @@
 			</thead>
 			<tbody bind:this={tableBodyElement} class="divide-y divide-border">
 				{#each page.content as contact, rowIndex (contact.id)}
-					{@const label = contactLabel(contact)}
-					{@const composeTarget = primaryEmail(contact)}
+					{const label = $derived(contactLabel(contact))}
+					{const composeTarget = $derived(primaryEmail(contact))}
 					<tr
 						data-row-index={rowIndex}
 						data-contact-id={contact.id}

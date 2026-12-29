@@ -412,7 +412,7 @@
 			</div>
 
 			{#if step.preset.backendName == null && isValidEmailAddress(step.email)}
-				{@const orgEmail = step.email}
+				{const orgEmail = $derived(step.email)}
 				<Surface
 					variant="subtle"
 					padding="sm"

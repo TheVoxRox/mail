@@ -63,7 +63,7 @@
 			title for the name and leave the title to be read as the description.
 		-->
 		{#each items as item (item.mode)}
-			{@const active = currentWorkspaceMode() === item.mode}
+			{const active = $derived(currentWorkspaceMode() === item.mode)}
 			<a
 				href={workspaceHref(item.mode)}
 				class={railItemClass(active)}

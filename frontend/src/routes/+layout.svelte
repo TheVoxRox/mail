@@ -591,7 +591,7 @@
 
 	<div class="flex flex-1 overflow-hidden bg-muted/30">
 		{#if $backendSidecarState.status === 'error'}
-			{@const sidecarError = sidecarErrorText($backendSidecarState.error)}
+			{const sidecarError = $derived(sidecarErrorText($backendSidecarState.error))}
 			<BootErrorView
 				errorMessage={sidecarError.message}
 				errorDetail={sidecarError.detail}
@@ -648,7 +648,7 @@
 				-->
 					<div class={SIDEBAR_PANE_FRAME} aria-hidden="true"></div>
 				{:then sidebarMod}
-					{@const Sidebar = sidebarMod.default}
+					{const Sidebar = $derived(sidebarMod.default)}
 					<Sidebar />
 				{:catch}
 					<!--
@@ -675,7 +675,7 @@
 				{@render children()}
 			</main>
 		{:else if $bootState.phase === 'failed' || $sessionState.status === 'error' || $accountsState.status === 'error'}
-			{@const bootError = bootErrorText()}
+			{const bootError = $derived(bootErrorText())}
 			<BootErrorView
 				errorMessage={bootError.message}
 				errorDetail={bootError.detail}

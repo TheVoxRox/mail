@@ -143,7 +143,7 @@
 				{$_('contacts.mergeTargetLegend')}
 			</legend>
 			{#each contacts as c (c.id)}
-				{@const inputId = `contact-merge-target-${c.id}`}
+				{const inputId = $derived(`contact-merge-target-${c.id}`)}
 				<label for={inputId} class={cn(nativeChoiceClass, 'text-sm')}>
 					<input
 						id={inputId}
