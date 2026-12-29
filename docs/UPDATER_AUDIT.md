@@ -1105,7 +1105,7 @@ the `<span>` inside the description that 1.27 described at its anchor).
 
 ## 8. Change log
 
-- **1.49** (2026-12-29) — **syntax Svelte 5.63 deprecates, replaced** (#1274), by the
+- **1.49** (2026-12-29) — **syntax Svelte 5.63 deprecates, replaced** (#1275), by the
   session that wrote it (Claude Opus 5.6). In `UpdatePromptDialog.svelte` the class that
   makes the progress bar pulse is given through `cn`, on the same condition, and in
   `AboutSettings.svelte` three values of the template are declared the new way. What the

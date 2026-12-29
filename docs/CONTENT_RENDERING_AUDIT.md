@@ -1659,7 +1659,7 @@ bridge restores working links without changing the sandbox.
 ## 7. Change log
 
 - **2.59** (2026-12-29) — **the listeners of the body frame are attached in Svelte's new
-  way** (#1274), by the session that wrote it (Claude Opus 5.6). Svelte 5.62 deprecates
+  way** (#1275), by the session that wrote it (Claude Opus 5.6). Svelte 5.62 deprecates
   `use:mailFrame`, so `MessageContent.svelte` says `{@attach mailFrame}`. The listeners,
   the checks of the sender of a message (origin `null` and the frame's own window) and
   their removal are the same lines. An attachment can run again when state it read while

@@ -318,7 +318,7 @@ Entries before 2026-09-17 predate that split and are left as written.
   use the syntax it deprecates: values declared in a template, the listeners of the
   message body and the pulse of the update's progress bar are written the new way.
   Nothing is expected to change on screen or for a screen reader. The license list
-  and the notice follow the tree (#1274).
+  and the notice follow the tree (#1275).
 
 ### Tauri / Release
 
