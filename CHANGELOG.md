@@ -158,6 +158,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   unexpected error. The start now says that the mail is fine and which file to
   delete, a Google or Microsoft account gets the **Znovu přihlásit** button, and
   an account with a password says to type it again. (#1265)
+- A reply to a message you sent yourself goes to the people you sent it to. It
+  used to be addressed to you (#1266).
+- Messages received in the same second keep one order in a folder and in the
+  search. Between two pages one of them could show twice, or not at all (#1266).
 
 ### Frontend
 
@@ -260,6 +264,15 @@ Entries before 2026-09-17 predate that split and are left as written.
   an address, home or work, is read in the older form of the file too, and from a list in quotes (#1262).
 - The star and the read mark chosen from the menu of a message in the list are set at once. The app asked for the whole
   message first, and when that failed, nothing changed and nothing said so. The same press on an open message that is still loading now says why it could not be done (#1263).
+- Deleting or moving an unread message opened from the search results lowers the
+  unread count of the folder the message was in. It lowered that of the folder
+  you had looked at last (#1266).
+- Closing a message that is not on the page the list shows puts focus on the
+  list. Focus was lost, and could jump to the message's row later, when you
+  turned to the page it was on (#1266).
+- The app waits a second before it reconnects to a mail service that ends the
+  connection for new-mail announcements as soon as it opens. It tried again
+  without a pause (#1266).
 
 ### Repo
 

@@ -182,6 +182,11 @@ every author when the message names several in `From`.
 - It holds for a message the user's own address sent. Web forms often send in
   the name of the mailbox they write to and put the customer in `Reply-To`; a
   reply would otherwise go back to the user.
+- Without a `Reply-To`, a reply to a message the user sent goes on to the
+  addresses in its `To`, as in Gmail and Thunderbird, and to the user only when
+  it names nobody else (added 2026-12-29, #1266). It used to go to the user. No
+  "Odpověď na:" line says so: the header shows those recipients already, and
+  the line would stand on everything the user sent.
 - The sync stores the addresses only when they differ from the sender, in
   `message_reply_to` (V8), without the names. A table rather than a column, for
   the reason `message_protection` is one.

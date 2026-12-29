@@ -419,7 +419,23 @@
 			restore.kind === 'emptied'
 				? rowAfterEmptiedPage($messagesState.page, restore.fromPage)
 				: $messagesState.page.content.findIndex((m) => m.stableId === restore.stableId);
-		if (idx < 0) return;
+		/*
+		 * The row is not on the page: a sync has moved it on, say. Dropped, or the
+		 * request would answer itself on whichever later page holds the row and
+		 * take focus from what the user is doing by then. Focus that is nowhere
+		 * goes to the row the grid is on. In a frame, so that a reload about to
+		 * start still gets its say.
+		 */
+		if (idx < 0) {
+			const lastRow = $messagesState.page.content.length - 1;
+			const frame = requestAnimationFrame(() => {
+				if (document.activeElement === document.body && lastRow >= 0) {
+					grid.moveTo(Math.min(grid.row, lastRow), COL_SUBJECT);
+				}
+				clearListFocusRestore();
+			});
+			return () => cancelAnimationFrame(frame);
+		}
 
 		const frame = requestAnimationFrame(() => {
 			/*

@@ -51,6 +51,43 @@ describe('SseClient reconnect lifecycle', () => {
 		client.close();
 	});
 
+	/** A stream that opens and ends without an error after `ms`. */
+	const streamEndingAfter = (ms: number) => () =>
+		Promise.resolve(
+			new Response(
+				new ReadableStream<Uint8Array>({
+					start: (controller) => {
+						setTimeout(() => controller.close(), ms);
+					}
+				})
+			)
+		);
+
+	it('a stream that ends as soon as it opens is not opened again without a pause', async () => {
+		httpFetchMock.mockImplementation(streamEndingAfter(0));
+		const onError = vi.fn();
+		const client = new SseClient({ onError });
+		client.start();
+		await vi.advanceTimersByTimeAsync(900);
+		expect(httpFetchMock).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(4_100);
+		expect(httpFetchMock.mock.calls.length).toBeGreaterThan(2);
+		expect(httpFetchMock.mock.calls.length).toBeLessThanOrEqual(6);
+		expect(onError).not.toHaveBeenCalled();
+
+		client.close();
+	});
+
+	it('a stream the backend ends after its time is opened again at once', async () => {
+		httpFetchMock.mockImplementation(streamEndingAfter(30 * 60_000));
+		const client = new SseClient();
+		client.start();
+		await vi.advanceTimersByTimeAsync(30 * 60_000 + 1);
+		expect(httpFetchMock).toHaveBeenCalledTimes(2);
+
+		client.close();
+	});
+
 	it('close() stops reconnect attempts for good', async () => {
 		const client = new SseClient();
 		client.start();

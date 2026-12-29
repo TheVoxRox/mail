@@ -51,8 +51,10 @@ public class MailDraftService {
      * goes to the message's Reply-To"). It used to go to the sender always, so an
      * answer to a web form or a helpdesk went to an address nobody reads. A message
      * the user's own address sent follows its {@code Reply-To} too: a web form
-     * often sends in the name of the mailbox it writes to. No address stands in the
-     * reply twice, in whatever case the headers write it.
+     * often sends in the name of the mailbox it writes to. Without one, a reply to
+     * a message the user sent goes on to those it was sent to, and to the user only
+     * when it names nobody else. No address stands in the reply twice, in whatever
+     * case the headers write it.
      */
     public MailRequest createReplyDraft(MessageEntity original, @Nullable String replyTo, String content,
             boolean contentIncomplete, boolean replyAll) {
@@ -87,6 +89,9 @@ public class MailDraftService {
         String senderEmail = original.getFromEmailOnly();
         if (toAddresses.isEmpty() && !senderEmail.isBlank() && !senderEmail.equalsIgnoreCase(myEmail)) {
             addUntaken(List.of(asOneRecipient(senderEmail)), taken, toAddresses);
+        }
+        if (toAddresses.isEmpty() && senderEmail.equalsIgnoreCase(myEmail)) {
+            addUntaken(extractEmails(original.getRecipientsTo(), myEmail), taken, toAddresses);
         }
 
         if (replyAll) {

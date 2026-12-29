@@ -162,6 +162,38 @@ function wasUnread(stableId: string): boolean {
 }
 
 /**
+ * The folders whose badge counts these messages as unread, with how many it
+ * would lose if each of them went.
+ *
+ * A message counts in the folder it is in, not in the one being listed: opened
+ * from the search results it is often in another, and deleting it there took
+ * one off the badge of the folder last looked at.
+ */
+function unreadByFolder(
+	stableIds: readonly string[]
+): { accountId: number; folderName: string; ids: Set<string> }[] {
+	const listing = currentListingContext();
+	const open = get(selectedMessage);
+	const search = get(searchState);
+	const found = new Map<string, { accountId: number; folderName: string; ids: Set<string> }>();
+	for (const id of stableIds) {
+		if (!wasUnread(id)) continue;
+		const openFolder = open?.stableId === id ? open.detail?.folderName : undefined;
+		const fromSearch =
+			search.status === 'ready' && search.page.content.some((row) => row.stableId === id);
+		// The results can be of an account whose folders were never listed.
+		const accountId = fromSearch ? search.context.accountId : listing?.accountId;
+		const folderName = openFolder || listing?.folderName;
+		if (accountId === undefined || !folderName) continue;
+		const key = `${accountId}/${folderName}`;
+		const entry = found.get(key) ?? { accountId, folderName, ids: new Set<string>() };
+		entry.ids.add(id);
+		found.set(key, entry);
+	}
+	return [...found.values()];
+}
+
+/**
  * The row focus goes to when the rows `goes` picks leave a list: the next one
  * that stays after the first of them, which is `rows[first]`, else the one
  * before it.
@@ -285,19 +317,7 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 
 	// Snapshot which ids were unread and where — before the mutation, while the
 	// rows are still in the list — for the optimistic folder-unread adjustment.
-	// The folder comes from whichever listing is on screen, so the badge follows
-	// a delete in the grouped view as it does in the flat one.
-	let unreadBefore: { accountId: number; folderName: string; ids: Set<string> } | null = null;
-	if (options.adjustSourceFolderUnread) {
-		const listing = currentListingContext();
-		if (listing) {
-			unreadBefore = {
-				accountId: listing.accountId,
-				folderName: listing.folderName,
-				ids: new Set(ids.filter((id) => wasUnread(id)))
-			};
-		}
-	}
+	const unreadBefore = options.adjustSourceFolderUnread ? unreadByFolder(ids) : [];
 
 	const settled = await Promise.allSettled(ids.map((id) => options.perItem(id)));
 	const succeededIds = ids.filter((_, i) => settled[i]?.status === 'fulfilled');
@@ -370,13 +390,12 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 		}
 	}
 
-	if (unreadBefore && result.succeeded > 0) {
-		const ctx = unreadBefore;
-		const removedUnread = succeededIds.filter((id) => ctx.ids.has(id)).length;
+	for (const { accountId, folderName, ids: unread } of unreadBefore) {
+		const removedUnread = succeededIds.filter((id) => unread.has(id)).length;
 		// Nothing unread went: a zero adjustment writes the folder list back
 		// unchanged, which redraws the sidebar for no news. Same guard the
 		// grouped view's own pipeline keeps.
-		if (removedUnread > 0) adjustFolderUnread(ctx.accountId, ctx.folderName, -removedUnread);
+		if (removedUnread > 0) adjustFolderUnread(accountId, folderName, -removedUnread);
 	}
 
 	if (options.toastKey) {
