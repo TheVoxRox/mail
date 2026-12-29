@@ -2,7 +2,9 @@ package org.voxrox.mailbackend.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -248,6 +250,46 @@ class HtmlSanitizerTest {
             assertThat(HtmlSanitizer.sanitize(
                     "<p>(<img src='cid:x' alt='One'><img src='cid:x'><img src='cid:x' alt='Two'>)<img src='cid:x' alt='Three'></p>"))
                     .contains("<p>(One Two)Three</p>");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', textBlock = """
+                Visit<img src='cid:x' alt='Logo'>Shop | Visit Logo Shop
+                Visit <img src='cid:x' alt='Logo'> Shop | Visit Logo Shop
+                <b>Visit</b><i><img src='cid:x' alt='Logo'></i><b>Shop</b> | <b>Visit</b><i> Logo </i><b>Shop</b>
+                (<img src='cid:x' alt='Logo'>), Shop | (Logo), Shop
+                <img src='cid:x' alt='One.'><img src='cid:x' alt='Two'> | One. Two
+                <img src='cid:x' alt='One'><img src='cid:x'>two | One two
+                <a><img src='cid:x' alt='One'></a><a><img src='cid:x' alt='Two'></a> | <a>One </a><a>Two</a>
+                """)
+        @DisplayName("The text of a picture does not run into the word beside it")
+        void apartFromTheWordBeside(String html, String expected) {
+            assertThat(HtmlSanitizer.sanitize("<p>" + html + "</p>")).contains("<p>" + expected + "</p>");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', textBlock = """
+                <a><img src='cid:x' alt='Facebook'> facebook</a> | <a> facebook</a>
+                <a><span>Facebook</span> <img src='cid:x' alt='Facebook'></a> | <a><span>Facebook</span> </a>
+                <img src='cid:x' alt='Facebook'>Facebook | Facebook
+                <a><img src='cid:x' alt='Facebook'></a> Facebook | <a>Facebook</a> Facebook
+                <a><img src='cid:x' alt='Shop'></a><a>Shop</a> | <a>Shop </a><a>Shop</a>
+                <img src='cid:x' alt='*'><img src='cid:x' alt='*'><img src='cid:x' alt='*'> | * * *
+                """)
+        @DisplayName("A text that only repeats the words beside it goes, unless a link would lose its name")
+        void saidOnce(String html, String expected) {
+            assertThat(HtmlSanitizer.sanitize("<p>" + html + "</p>")).contains("<p>" + expected + "</p>");
+        }
+
+        @Test
+        @DisplayName("Very many pictures, side by side or nested deep, are dealt with in time")
+        void veryManyPictures() {
+            String sideBySide = "<p>" + "<img src='cid:x' alt='a'>a ".repeat(50_000) + "</p>";
+            String nested = ("<b>".repeat(100) + "<img src='cid:x' alt='a'>" + "</b>".repeat(100)).repeat(1_000);
+            assertTimeoutPreemptively(Duration.ofSeconds(60), () -> {
+                HtmlSanitizer.sanitize(sideBySide);
+                HtmlSanitizer.sanitize(nested);
+            });
         }
 
         @Test

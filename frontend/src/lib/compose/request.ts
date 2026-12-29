@@ -2,12 +2,15 @@ import { strip, stripToNull } from '#lib/storedText.js';
 import type { AttachmentRequest, DraftRequest, MailRequest } from '#lib/types.js';
 
 /**
- * The most attachments a draft save or a send accepts: `@Size(max = 50)` on
+ * The most attachments a draft save or a send accepts: `@Size(max = 500)` on
  * the attachment list of both MailRequest and DraftRequest. It is not in the
  * client config, so it is written down here; request.test.ts holds it to the
- * `maxItems` the OpenAPI snapshot records for both.
+ * `maxItems` the OpenAPI snapshot records for both. As many as the pictures the
+ * app reads out of one message (`MimePartExtractor`): a forward and an opened
+ * draft carry those as files, and a long thread of picture signatures went past
+ * the 50 it was.
  */
-export const MAX_ATTACHMENTS = 50;
+export const MAX_ATTACHMENTS = 500;
 
 /**
  * The longest subject a send or a draft save accepts: `@Size(max = 500)` on

@@ -68,8 +68,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   space, a bar, a brace or a stray percent sign in it, or one beginning with `//`, was shown as plain
   text: it could not be opened, and a screen reader did not call it a link. A link that writes a mail with
   a `#` in its subject no longer loses the rest of the subject and the text. A picture that is not shown
-  now leaves its description in its place, so a link made of such a picture has a name. A message
-  already opened keeps the text it was stored with (content rendering audit 2.56 and 2.58, F12) (#1270, #1271).
+  now leaves its description in its place, so a link made of such a picture has a name. The description does not run
+  into the word beside it, and is left out where that word says the same. A message
+  already opened keeps the text it was stored with (content rendering audit 2.56, 2.58 and 2.60, F12) (#1270, #1271, #1276).
 - A message that is nothing but another message, sent as an `.eml` file, saves as that file. The
   download gave only the text inside it, without the headers and the files it carried (#1221).
 - The original quoted in a reply or a forward has the lines it is shown with. Where a message ends
@@ -157,6 +158,13 @@ Entries before 2026-09-17 predate that split and are left as written.
 - A message is marked as answered once your reply to it has been sent, in the app and on the mail server, so your other mail programs show it
   too. The list has a mark for it and a screen reader reads "Odpovězeno", but only a reply sent from another program ever set it.
   A reply finished later from a draft counts too, and so does one sent from another of your accounts (IMAP/SMTP audit 2.86) (#1263).
+  A message you moved or deleted before the reply went out is marked too, as soon as it shows in its new folder
+  (IMAP/SMTP audit 2.93) (#1276).
+- A message can have 500 attachments, where 50 was the most. A forward or a draft takes along the pictures in its text as
+  files now, and a long conversation with pictures in the signatures could not be sent (API surface audit 1.78) (#1276).
+- The app starts also when another program holds its database while a new version updates the list of mail
+  providers; the list is then updated at the next start. A sync that cannot record why it failed, for the same
+  reason, ends as a failed one instead of with an unexpected error (#1276).
 - When the key to the saved passwords is lost, the app now says what happened
   and how to get back. It is lost when a backup is opened on another computer or
   after Windows was reinstalled. Until now the app only said that it had failed
@@ -328,6 +336,8 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The browser test of new mail in an empty conversation list no longer fails now and then: it sends Delete again when the
+  app dropped the key, which it does on purpose until the action before has ended (#1276).
 - Error Prone goes from 2.53.0 to 2.54.0, whose wider check of returned collections found ten methods that gave back
   a read-only collection on one path and a changeable one on another. Nine now always return a read-only one; the list of
   database backups stays changeable, since its caller sorts it. Error Prone does not ship, and nothing changes for the user (#1274).

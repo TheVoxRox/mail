@@ -901,7 +901,7 @@
             "items" : {
               "$ref" : "#/components/schemas/AttachmentRequest"
             },
-            "maxItems" : 50,
+            "maxItems" : 500,
             "minItems" : 0,
             "type" : "array"
           },
@@ -1222,7 +1222,7 @@
             "items" : {
               "$ref" : "#/components/schemas/AttachmentRequest"
             },
-            "maxItems" : 50,
+            "maxItems" : 500,
             "minItems" : 0,
             "type" : "array"
           },

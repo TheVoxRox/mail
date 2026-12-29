@@ -564,6 +564,22 @@ class MailSyncServiceTest {
         }
 
         @Test
+        @DisplayName("A failure that cannot be recorded either is still the cycle's answer, not an exception")
+        void aHeldWriteLockEndsTheCycleWithAnAnswer() throws Exception {
+            // Another program keeps the write lock: the cycle's first step does not get
+            // it, and the record of that failure does not either.
+            stubExecuteInFolderRunCallback(mock(Folder.class));
+            when(transactionTemplate.execute(any())).thenThrow(new CannotAcquireLockException("locked"));
+            doThrow(new CannotAcquireLockException("locked")).when(accountRepository)
+                    .updateLastErrorUnlessReauth(eq(ACCOUNT_ID), any(AccountLastError.class), any(LocalDateTime.class));
+
+            assertThat(service.performFullSyncCycle(account, "INBOX")).isFalse();
+
+            verify(accountRepository).updateLastErrorUnlessReauth(eq(ACCOUNT_ID), any(AccountLastError.class),
+                    any(LocalDateTime.class));
+        }
+
+        @Test
         @DisplayName("A rejected sign-in is classified even when it arrives wrapped")
         void classifiesAuthenticationFailureThroughTheCauseChain() {
             // The connection manager wraps, so the interesting case is not the top type.

@@ -1,6 +1,8 @@
 package org.voxrox.mailbackend.feature.account.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -145,6 +148,46 @@ class MailProviderCatalogReconcilerIT {
         begunReadOnly.clear();
         reconciler.reconcileOnStartup();
         assertThat(begunReadOnly).as("a matching catalog is only compared").containsExactly(true);
+    }
+
+    @Test
+    @DisplayName("a held write lock leaves the catalog for the next start, and ends the start only without one")
+    void heldWriteLock() {
+        PlatformTransactionManager manager = Objects.requireNonNull(transactionTemplate.getTransactionManager());
+        TransactionTemplate locked = new TransactionTemplate(new PlatformTransactionManager() {
+            @Override
+            public TransactionStatus getTransaction(TransactionDefinition definition) {
+                if (!definition.isReadOnly()) {
+                    throw new CannotAcquireLockException("locked");
+                }
+                return manager.getTransaction(definition);
+            }
+
+            @Override
+            public void commit(TransactionStatus status) {
+                manager.commit(status);
+            }
+
+            @Override
+            public void rollback(TransactionStatus status) {
+                manager.rollback(status);
+            }
+        });
+        MailProviderCatalogReconciler reconciler = new MailProviderCatalogReconciler(providerRepository, locked,
+                new StartupTimingService());
+
+        assertThatThrownBy(reconciler::reconcileOnStartup).as("no provider to offer at all")
+                .isInstanceOf(CannotAcquireLockException.class);
+
+        reconciler().reconcile();
+        String name = MailProviderCatalog.SYSTEM_TEMPLATES.getFirst().name();
+        MailProviderEntity older = providerRepository.findByName(name).orElseThrow();
+        older.setDomains(",older.example,");
+        providerRepository.saveAndFlush(older);
+        entityManager.clear();
+
+        assertThatCode(reconciler::reconcileOnStartup).doesNotThrowAnyException();
+        assertThat(providerRepository.count()).isEqualTo(MailProviderCatalog.SYSTEM_TEMPLATES.size());
     }
 
     @Nested

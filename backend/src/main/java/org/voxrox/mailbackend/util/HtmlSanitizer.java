@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -20,6 +21,7 @@ import java.util.regex.Pattern;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
 import org.jsoup.nodes.TextNode;
 import org.jsoup.parser.Parser;
 import org.jsoup.parser.StreamParser;
@@ -83,6 +85,13 @@ public class HtmlSanitizer {
      * room for those shown again.
      */
     private static final int MAX_PICTURE_CHARS = 12 * 1024 * 1024;
+
+    /**
+     * How far around a picture the words beside it are looked for, in steps from
+     * one node to the next: a message can nest its elements deep around each of
+     * many pictures.
+     */
+    private static final int MAX_STEPS_BESIDE = 16;
 
     /** The scheme of an address, as far as the colon. */
     private static final Pattern LINK_SCHEME = Pattern.compile("^([a-z][a-z0-9+.-]*):", Pattern.CASE_INSENSITIVE);
@@ -247,7 +256,7 @@ public class HtmlSanitizer {
              * link made of a picture alone would have no name otherwise.
              */
             int pictureChars = 0;
-            TextNode lastText = null;
+            List<PictureText> pictureTexts = new ArrayList<>();
             for (Element image : doc.select("img")) {
                 String src = image.attr("src").trim();
                 if (src.regionMatches(true, 0, "cid:", 0, 4)) {
@@ -256,7 +265,7 @@ public class HtmlSanitizer {
                         image.attr("src", dataUri);
                         pictureChars += dataUri.length();
                     } else {
-                        lastText = replaceWithItsText(image, lastText);
+                        replaceWithItsText(image, pictureTexts);
                     }
                 } else if (isSafeImageSrc(src)) {
                     // inline data:image — kept as-is: neither rewritten nor removed
@@ -264,9 +273,10 @@ public class HtmlSanitizer {
                     // inert remote https placeholder — keep the element, never a live src
                     image.removeAttr("src");
                 } else {
-                    lastText = replaceWithItsText(image, lastText);
+                    replaceWithItsText(image, pictureTexts);
                 }
             }
+            pictureTexts.forEach(HtmlSanitizer::keepApart);
 
             log.trace("{} HTML sanitized. Processed {} characters.", LogCategory.SECURITY, rawHtml.length());
             BoundedText result = new BoundedText(rawHtml.length() + pictureChars);
@@ -382,21 +392,129 @@ public class HtmlSanitizer {
      * Puts the text of a picture that is not shown in its place; a picture without
      * one only goes away.
      *
-     * @param lastText
-     *            what stands for the picture before this one. Where the two were
-     *            side by side a blank keeps their words apart.
-     * @return the text that now stands for the last picture that had one
+     * @param pictureTexts
+     *            takes the text, for {@link #keepApart} once every picture has been
+     *            dealt with
      */
-    private static @Nullable TextNode replaceWithItsText(Element image, @Nullable TextNode lastText) {
+    private static void replaceWithItsText(Element image, List<PictureText> pictureTexts) {
         String text = image.attr("alt").trim();
         if (text.isEmpty()) {
             image.remove();
-            return lastText;
+            return;
         }
-        boolean beside = lastText != null && lastText.equals(image.previousSibling());
-        TextNode replacement = new TextNode(beside ? " " + text : text);
+        PictureText replacement = new PictureText(text);
         image.replaceWith(replacement);
-        return replacement;
+        pictureTexts.add(replacement);
+    }
+
+    /** What stands in the place of a picture that is not shown. */
+    private static final class PictureText extends TextNode {
+
+        private PictureText(String text) {
+            super(text);
+        }
+    }
+
+    /**
+     * Keeps the text of a picture apart from the words it now stands beside. The
+     * picture had edges of its own, and without them "Shop" beside a logo reads as
+     * "LogoShop", on the screen, in a screen reader and in a search. A text that
+     * only repeats the words beside it goes away, since a picture and the name
+     * after it would be read as the same word twice.
+     */
+    private static void keepApart(PictureText picture) {
+        String text = picture.getWholeText();
+        if (repeats(picture, textBeside(picture, false, true)) || repeats(picture, textBeside(picture, true, true))) {
+            // Emptied rather than removed: a removal has the parser number every node
+            // beside it again, once for each of many pictures.
+            picture.text("");
+            return;
+        }
+        TextNode before = textBeside(picture, false, false);
+        TextNode after = textBeside(picture, true, false);
+        boolean blankBefore = before != null && runTogether(before, picture);
+        boolean blankAfter = after != null && runTogether(picture, after);
+        if (blankBefore || blankAfter) {
+            picture.text((blankBefore ? " " : "") + text + (blankAfter ? " " : ""));
+        }
+    }
+
+    /**
+     * Whether a word of the second text would go on from the first, or two pictures
+     * would read as one.
+     */
+    private static boolean runTogether(TextNode first, TextNode second) {
+        String one = first.getWholeText();
+        String other = second.getWholeText();
+        int last = one.codePointBefore(one.length());
+        int next = other.codePointAt(0);
+        if (first instanceof PictureText && second instanceof PictureText) {
+            return !Character.isWhitespace(last) && !Character.isWhitespace(next);
+        }
+        return (Character.isLetterOrDigit(last) || ".,:;!?".indexOf(last) >= 0) && Character.isLetterOrDigit(next);
+    }
+
+    /**
+     * Whether the words beside a picture say the same as its text. Not when only
+     * one of them is in a link, or each is in its own: a link must keep its name.
+     * Nor when the other is a picture's text too: five stars are not one.
+     */
+    private static boolean repeats(PictureText picture, @Nullable TextNode beside) {
+        return beside != null && !(beside instanceof PictureText)
+                && beside.getWholeText().strip().equalsIgnoreCase(picture.getWholeText())
+                && Objects.equals(linkAround(beside), linkAround(picture));
+    }
+
+    /** The link the node is in, as far as {@link #textBeside} can have come. */
+    private static @Nullable Node linkAround(Node node) {
+        Node around = node.parent();
+        for (int step = 0; step < MAX_STEPS_BESIDE && around != null; step++) {
+            if (around.nameIs("a")) {
+                return around;
+            }
+            around = around.parent();
+        }
+        return null;
+    }
+
+    /**
+     * The text next to a picture's on the same line, through the inline elements
+     * around and between them; {@code null} at the edge of a block, at a line
+     * break, at a picture that is shown, and past {@link #MAX_STEPS_BESIDE}.
+     *
+     * @param overBlanks
+     *            whether a text of blanks alone is passed over
+     */
+    private static @Nullable TextNode textBeside(PictureText picture, boolean after, boolean overBlanks) {
+        Node node = picture;
+        boolean passed = true;
+        for (int step = 0; step < MAX_STEPS_BESIDE; step++) {
+            if (!passed && node instanceof TextNode text) {
+                if (!(overBlanks ? text.isBlank() : text.getWholeText().isEmpty())) {
+                    return text;
+                }
+            } else if (!passed && node instanceof Element element) {
+                if (element.isBlock() || element.nameIs("br") || element.nameIs("img")) {
+                    return null;
+                }
+                if (element.childNodeSize() > 0) {
+                    node = element.childNode(after ? 0 : element.childNodeSize() - 1);
+                    continue;
+                }
+            }
+            Node sibling = after ? node.nextSibling() : node.previousSibling();
+            if (sibling != null) {
+                node = sibling;
+                passed = false;
+                continue;
+            }
+            if (!(node.parent() instanceof Element parent) || parent.isBlock()) {
+                return null;
+            }
+            node = parent;
+            passed = true;
+        }
+        return null;
     }
 
     /**

@@ -197,9 +197,9 @@ class MailWriteControllerTest {
     }
 
     @Test
-    @DisplayName("POST send — more than 50 attachments -> 400 (attachment-count bound)")
+    @DisplayName("POST send — more than 500 attachments -> 400 (attachment-count bound)")
     void sendTooManyAttachments() throws Exception {
-        List<MailRequest.AttachmentRequest> many = java.util.stream.IntStream.rangeClosed(1, 51)
+        List<MailRequest.AttachmentRequest> many = java.util.stream.IntStream.rangeClosed(1, 501)
                 .mapToObj(i -> new MailRequest.AttachmentRequest("f" + i + ".txt", "text/plain", "ZGF0YQ==")).toList();
         MailRequest bad = new MailRequest("to@x.cz", null, null, "subj", "body", many, null, null);
 

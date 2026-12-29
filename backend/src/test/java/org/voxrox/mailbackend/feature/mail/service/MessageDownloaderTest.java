@@ -83,6 +83,8 @@ class MessageDownloaderTest {
     @Mock
     private MessageReplyToRepository replyTos;
     @Mock
+    private AwaitedAnswers awaitedAnswers;
+    @Mock
     private Folder folder;
     @Mock
     private UIDFolder uidFolder;
@@ -98,7 +100,7 @@ class MessageDownloaderTest {
         refusedMoves = new RefusedMoves(pendingMoves);
         downloader = new MessageDownloader(messageRepository, messageFetcher, syncStateService, transactionTemplate,
                 mailProps, messageMapper, threadingService, correspondentService, pendingMoves, protections, replyTos,
-                emptyingGuard, refusedMoves);
+                emptyingGuard, refusedMoves, awaitedAnswers);
 
         account = new AccountEntity();
         account.setId(ACCOUNT_ID);

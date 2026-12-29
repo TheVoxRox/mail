@@ -203,7 +203,13 @@ test.describe('Sync notifications', () => {
 			for (let left = await rows.count(); left > 0; left--) {
 				await expect(rows).toHaveCount(left);
 				const cell = rows.first().locator(`[data-cell-target][data-col="${view.subjectCol}"]`);
-				await cell.press('Delete');
+				// The app drops a key until the action before has ended and focus is back
+				// (#1104), and nothing on the page says when that is. So the key is sent
+				// again while the row stands; one the app took drops the others.
+				await expect(async () => {
+					if ((await rows.count()) === left) await cell.press('Delete');
+					await expect(rows).toHaveCount(left - 1, { timeout: 1000 });
+				}).toPass();
 			}
 			const empty = page.getByRole('status').filter({ hasText: 'Tato složka je prázdná' });
 			await waitForFocus(empty);
