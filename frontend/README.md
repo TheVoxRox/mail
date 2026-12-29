@@ -268,8 +268,8 @@ The workflow is split into 9 jobs; five of them are this module's:
 - `test-a11y`: `npm run test:a11y`
 
 The rest cover the other modules and the release artifacts: `backend`
-(`mvn verify`, translation + i18n lints), `tauri` (`cargo check`, `cargo
-clippy -D warnings`, `cargo audit`), `backend-build` and `frontend-build`.
+(`mvn verify`, translation + i18n lints), `tauri` (`cargo clippy
+-D warnings`, `cargo test`, `cargo audit`), `backend-build` and `frontend-build`.
 
 <!-- The job count and every id above are checked against ci.yml by check:docs. -->
 

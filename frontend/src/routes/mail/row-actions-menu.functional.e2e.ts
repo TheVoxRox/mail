@@ -464,3 +464,38 @@ test.describe('Řádkové menu Akce – viditelnost položky pod fokusem', () =>
 		expect([...new Set(others)]).toEqual(['0px']);
 	});
 });
+
+test.describe('Řádkové menu Akce – hvězdička a přečtení', () => {
+	/*
+	 * The menu asked the backend for the message before it changed anything,
+	 * though the row shows what the message is. When that request failed the
+	 * item did nothing and nothing was said.
+	 */
+	test('hvězdička a přečtení z řádkového menu nečekají na načtení zprávy', async ({ page }) => {
+		await openApp(page, `/mail/${fixture.accountId}/${encodeURIComponent(fixture.folderName)}`);
+		const row = page.locator(`[role="row"][data-stable-id="${fixture.stableId}"]`);
+		await expect(row).toBeVisible();
+		await page.evaluate((stableId) => {
+			const original = window.fetch;
+			window.fetch = async (input, init) => {
+				const url = String(input instanceof Request ? input.url : input);
+				if (url.endsWith(`/messages/${stableId}`)) return new Response(null, { status: 503 });
+				return original(input, init);
+			};
+		}, fixture.stableId);
+
+		const choose = async (name: string) => {
+			await row.getByRole('button', { name: `Akce pro zprávu ${fixture.subject}` }).click();
+			await page.getByRole('menuitem', { name, exact: true }).click();
+			await expect(page.getByRole('menu')).toHaveCount(0);
+		};
+
+		await choose('Označit hvězdičkou');
+		await expect(page.getByText('Označeno hvězdičkou.', { exact: true })).toBeAttached();
+		await choose('Zrušit hvězdičku');
+		await expect(page.getByText('Hvězdička zrušena.', { exact: true })).toBeAttached();
+
+		await choose('Označit jako nepřečtené');
+		await expect(page.getByText('Označeno jako nepřečtené.', { exact: true })).toBeAttached();
+	});
+});

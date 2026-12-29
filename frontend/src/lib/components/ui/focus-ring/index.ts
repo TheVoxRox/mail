@@ -1,6 +1,7 @@
 export {
 	focusRing,
 	focusRingActiveOption,
+	focusRingFrame,
 	focusRingInset,
 	focusRingMenuItem,
 	focusRingScrollArea,

@@ -151,40 +151,59 @@ class MailFacadeTest {
         void shouldReturnReplyDraftWhenMessageExists() {
             // Setup: message found, content fetched from IMAP
             when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
-            when(mailContentService.getOrFetchQuotableContent(MESSAGE_ID)).thenReturn("<p>Hello</p>");
+            when(mailContentService.getOrFetchQuotableContent(MESSAGE_ID))
+                    .thenReturn(new MailContentService.ShownContent("<p>Hello</p>", false, false));
             MailRequest expectedDraft = dummyMailRequest("Re: Test subject");
-            when(mailDraftService.createReplyDraft(entity, null, "<p>Hello</p>", false)).thenReturn(expectedDraft);
+            when(mailDraftService.createReplyDraft(entity, null, "<p>Hello</p>", false, false))
+                    .thenReturn(expectedDraft);
 
             MailRequest result = mailFacade.prepareReply(STABLE_ID, false);
 
             assertThat(result).isSameAs(expectedDraft);
-            verify(mailDraftService).createReplyDraft(entity, null, "<p>Hello</p>", false);
+            verify(mailDraftService).createReplyDraft(entity, null, "<p>Hello</p>", false, false);
         }
 
         @Test
         @DisplayName("Hands the stored Reply-To of the message to createReplyDraft")
         void shouldPassTheStoredReplyTo() {
             when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
-            when(mailContentService.getOrFetchQuotableContent(MESSAGE_ID)).thenReturn("content");
+            when(mailContentService.getOrFetchQuotableContent(MESSAGE_ID))
+                    .thenReturn(new MailContentService.ShownContent("content", false, false));
             when(replyToRepository.addressesOf(MESSAGE_ID)).thenReturn("desk@example.com");
             MailRequest expectedDraft = dummyMailRequest("Re: Test subject");
-            when(mailDraftService.createReplyDraft(entity, "desk@example.com", "content", false))
+            when(mailDraftService.createReplyDraft(entity, "desk@example.com", "content", false, false))
                     .thenReturn(expectedDraft);
 
             assertThat(mailFacade.prepareReply(STABLE_ID, false)).isSameAs(expectedDraft);
         }
 
         @Test
+        @DisplayName("A reply and a forward of a body with a part missing are told so")
+        void shouldPassThatAPartIsMissing() {
+            when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
+            when(mailContentService.getOrFetchQuotableContent(MESSAGE_ID))
+                    .thenReturn(new MailContentService.ShownContent("part", false, true));
+            MailRequest reply = dummyMailRequest("Re: Test subject");
+            MailRequest forward = dummyMailRequest("Fwd: Test subject");
+            when(mailDraftService.createReplyDraft(entity, null, "part", true, false)).thenReturn(reply);
+            when(mailDraftService.createForwardDraft(entity, "part", true)).thenReturn(forward);
+
+            assertThat(mailFacade.prepareReply(STABLE_ID, false)).isSameAs(reply);
+            assertThat(mailFacade.prepareForward(STABLE_ID)).isSameAs(forward);
+        }
+
+        @Test
         @DisplayName("replyAll=true is forwarded into createReplyDraft")
         void shouldPassReplyAllFlag() {
             when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
-            when(mailContentService.getOrFetchQuotableContent(MESSAGE_ID)).thenReturn("content");
+            when(mailContentService.getOrFetchQuotableContent(MESSAGE_ID))
+                    .thenReturn(new MailContentService.ShownContent("content", false, false));
             MailRequest expectedDraft = dummyMailRequest("Re: Test subject");
-            when(mailDraftService.createReplyDraft(entity, null, "content", true)).thenReturn(expectedDraft);
+            when(mailDraftService.createReplyDraft(entity, null, "content", false, true)).thenReturn(expectedDraft);
 
             mailFacade.prepareReply(STABLE_ID, true);
 
-            verify(mailDraftService).createReplyDraft(entity, null, "content", true);
+            verify(mailDraftService).createReplyDraft(entity, null, "content", false, true);
         }
 
         @Test
@@ -203,13 +222,14 @@ class MailFacadeTest {
             when(mailContentService.getOrFetchQuotableContent(MESSAGE_ID))
                     .thenThrow(new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR, "IMAP down"));
             MailRequest expectedDraft = dummyMailRequest("Re: Test subject");
-            when(mailDraftService.createReplyDraft(entity, null, "Cached content", false)).thenReturn(expectedDraft);
+            when(mailDraftService.createReplyDraft(entity, null, "Cached content", false, false))
+                    .thenReturn(expectedDraft);
 
             MailRequest result = mailFacade.prepareReply(STABLE_ID, false);
 
             assertThat(result).isSameAs(expectedDraft);
             // Uses cached content from the entity.
-            verify(mailDraftService).createReplyDraft(entity, null, "Cached content", false);
+            verify(mailDraftService).createReplyDraft(entity, null, "Cached content", false, false);
         }
 
         @Test
@@ -220,12 +240,12 @@ class MailFacadeTest {
             when(mailContentService.getOrFetchQuotableContent(MESSAGE_ID))
                     .thenThrow(new ResourceNotFoundException("Content not found", "error.message.notFound"));
             MailRequest expectedDraft = dummyMailRequest("Re: Test subject");
-            when(mailDraftService.createReplyDraft(entity, null, "", false)).thenReturn(expectedDraft);
+            when(mailDraftService.createReplyDraft(entity, null, "", false, false)).thenReturn(expectedDraft);
 
             MailRequest result = mailFacade.prepareReply(STABLE_ID, false);
 
             assertThat(result).isSameAs(expectedDraft);
-            verify(mailDraftService).createReplyDraft(entity, null, "", false);
+            verify(mailDraftService).createReplyDraft(entity, null, "", false, false);
         }
     }
 
@@ -237,14 +257,15 @@ class MailFacadeTest {
         @DisplayName("Returns a forward draft when the message exists")
         void shouldReturnForwardDraftWhenMessageExists() {
             when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
-            when(mailContentService.getOrFetchQuotableContent(MESSAGE_ID)).thenReturn("<p>Original</p>");
+            when(mailContentService.getOrFetchQuotableContent(MESSAGE_ID))
+                    .thenReturn(new MailContentService.ShownContent("<p>Original</p>", false, false));
             MailRequest expectedDraft = dummyMailRequest("Fwd: Test subject");
-            when(mailDraftService.createForwardDraft(entity, "<p>Original</p>")).thenReturn(expectedDraft);
+            when(mailDraftService.createForwardDraft(entity, "<p>Original</p>", false)).thenReturn(expectedDraft);
 
             MailRequest result = mailFacade.prepareForward(STABLE_ID);
 
             assertThat(result).isSameAs(expectedDraft);
-            verify(mailDraftService).createForwardDraft(entity, "<p>Original</p>");
+            verify(mailDraftService).createForwardDraft(entity, "<p>Original</p>", false);
         }
 
         @Test
@@ -263,7 +284,7 @@ class MailFacadeTest {
             when(mailContentService.getOrFetchQuotableContent(MESSAGE_ID))
                     .thenThrow(new MailOperationException(ErrorCode.MAIL_CONNECTION_ERROR, "timeout"));
             MailRequest expectedDraft = dummyMailRequest("Fwd: Test subject");
-            when(mailDraftService.createForwardDraft(entity, "Cached content")).thenReturn(expectedDraft);
+            when(mailDraftService.createForwardDraft(entity, "Cached content", false)).thenReturn(expectedDraft);
 
             MailRequest result = mailFacade.prepareForward(STABLE_ID);
 
@@ -753,7 +774,7 @@ class MailFacadeTest {
     class GetMessageContentOnly {
 
         private static final MailContentService.ShownContent BODY = new MailContentService.ShownContent("<p>Body</p>",
-                false);
+                false, false);
 
         @Test
         @DisplayName("Returns the message content with no fallback")
@@ -765,6 +786,20 @@ class MailFacadeTest {
 
             assertThat(result.content()).isEqualTo("<p>Body</p>");
             assertThat(result.bodyWithheld()).isFalse();
+            assertThat(result.bodyIncomplete()).isFalse();
+        }
+
+        @Test
+        @DisplayName("A body with a part missing comes out marked as incomplete")
+        void shouldMarkAnIncompleteBody() {
+            when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
+            when(mailContentService.getOrFetchMessageContent(MESSAGE_ID))
+                    .thenReturn(new MailContentService.ShownContent("<p>Body</p>", false, true));
+
+            MailContentResponse result = mailFacade.getMessageContentOnly(STABLE_ID);
+
+            assertThat(result.bodyWithheld()).isFalse();
+            assertThat(result.bodyIncomplete()).isTrue();
         }
 
         /*
@@ -777,7 +812,7 @@ class MailFacadeTest {
         void shouldMarkAWithheldBody() {
             when(messageService.getByStableId(STABLE_ID)).thenReturn(Optional.of(entity));
             when(mailContentService.getOrFetchMessageContent(MESSAGE_ID))
-                    .thenReturn(new MailContentService.ShownContent("<p>This message is encrypted.</p>", true));
+                    .thenReturn(new MailContentService.ShownContent("<p>This message is encrypted.</p>", true, false));
 
             MailContentResponse result = mailFacade.getMessageContentOnly(STABLE_ID);
 
@@ -837,42 +872,6 @@ class MailFacadeTest {
 
             assertThat(result.remoteImagesAllowedForSender()).isFalse();
             assertThat(result.remoteImageTrustOffered()).isFalse();
-        }
-    }
-
-    @Nested
-    @DisplayName("listDrafts")
-    class ListDrafts {
-
-        @Test
-        @DisplayName("Resolves the Drafts folder by role and delegates to getEmails")
-        void shouldFindDraftsFolderAndDelegateToGetEmails() {
-            when(imapFolderService.findFolderNameByRoleOrThrow(ACCOUNT_ID, FolderRole.DRAFTS))
-                    .thenReturn(FOLDER_DRAFTS);
-            when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
-            Page<MailSummaryResponse> localPage = new PageImpl<>(List.of());
-            when(messageRepository.findSummariesByAccountAndFolder(eq(ACCOUNT_ID), eq(FOLDER_DRAFTS),
-                    any(Pageable.class))).thenReturn(localPage);
-            when(folderCountCache.get(ACCOUNT_ID, FOLDER_DRAFTS)).thenReturn(OptionalLong.empty());
-            when(mailSyncService.fetchServerCountAndEnsurePageLocally(account, FOLDER_DRAFTS, 0, 20))
-                    .thenReturn(OptionalLong.of(7L));
-
-            Page<MailSummaryResponse> result = mailFacade.listDrafts(ACCOUNT_ID, 0, 20);
-
-            assertThat(result.getContent()).isEmpty();
-            assertThat(result.getTotalElements()).isEqualTo(7L);
-            verify(imapFolderService).findFolderNameByRoleOrThrow(ACCOUNT_ID, FolderRole.DRAFTS);
-        }
-
-        @Test
-        @DisplayName("Throws MailOperationException when the Drafts folder is missing")
-        void shouldThrowWhenDraftsFolderNotFound() {
-            when(imapFolderService.findFolderNameByRoleOrThrow(ACCOUNT_ID, FolderRole.DRAFTS)).thenThrow(
-                    new MailOperationException(ErrorCode.FOLDER_ROLE_NOT_FOUND, "No DRAFTS folder for account"));
-
-            assertThatThrownBy(() -> mailFacade.listDrafts(ACCOUNT_ID, 0, 20))
-                    .isInstanceOf(MailOperationException.class).extracting(e -> ((MailOperationException) e).getCode())
-                    .isEqualTo(ErrorCode.FOLDER_ROLE_NOT_FOUND);
         }
     }
 

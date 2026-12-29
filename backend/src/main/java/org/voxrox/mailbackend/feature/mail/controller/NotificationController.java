@@ -20,7 +20,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 /**
  * SSE endpoint for real-time notifications. The desktop client subscribes via a
  * streaming HTTP read (under Tauri) or an {@code EventSource} (browser dev) and
- * receives one of seven event types:
+ * receives one of six event types:
  *
  * <ul>
  * <li>{@code sync_completed} — emitted after a folder sync that changed the

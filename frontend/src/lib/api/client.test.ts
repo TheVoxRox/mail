@@ -21,7 +21,7 @@ vi.mock('svelte/store', async () => {
 });
 vi.mock('#lib/i18n/index.js', () => ({ appLocale: { subscribe: vi.fn() } }));
 
-import { ApiError, api, apiRaw, buildApiUrl } from './client.js';
+import { ApiError, api, apiRaw, buildApiUrl, downloadFileName } from './client.js';
 
 const SESSION = {
 	apiKey: 'test-key',
@@ -214,5 +214,20 @@ describe('buildApiUrl', () => {
 		const { url, apiKey } = await buildApiUrl('/notifications', { since: '0' });
 		expect(url).toBe('http://localhost:8080/api/v1/notifications?since=0');
 		expect(apiKey).toBe('test-key');
+	});
+});
+
+describe('downloadFileName', () => {
+	it('is the name the server gave the download', () => {
+		const response = new Response('', {
+			headers: { 'content-disposition': 'attachment; filename="contacts-2026.vcf"' }
+		});
+		expect(downloadFileName(response, 'contacts.vcf')).toBe('contacts-2026.vcf');
+	});
+
+	it('is the fallback when the header is missing or names nothing', () => {
+		expect(downloadFileName(new Response(''), 'contacts.vcf')).toBe('contacts.vcf');
+		const unnamed = new Response('', { headers: { 'content-disposition': 'attachment' } });
+		expect(downloadFileName(unnamed, 'contacts.vcf')).toBe('contacts.vcf');
 	});
 });

@@ -367,7 +367,7 @@ describe('vCard import outcome — addresses left out as invalid', () => {
 			'en',
 			'contacts.vcardImportDoneSkipped',
 			{ created: 3, duplicates: 0, failed: 0, invalid: 1, skipped: 1 },
-			'Imported: 3. Invalid addresses left out: 1. Skipped without a valid e-mail: 1.'
+			'Imported: 3. Invalid addresses left out: 1. Skipped without a valid email: 1.'
 		]
 	];
 

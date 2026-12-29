@@ -205,6 +205,12 @@ export const api = {
 	}
 };
 
+/** The name the server gave a download, or `fallback` when it gave none. */
+export function downloadFileName(response: Response, fallback: string): string {
+	const disposition = response.headers.get('content-disposition') ?? '';
+	return /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallback;
+}
+
 /**
  * Returns the raw Response from an API endpoint (for binary data / streams).
  * The 401 retry behaves the same as for the JSON client.

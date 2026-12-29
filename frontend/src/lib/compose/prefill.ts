@@ -24,15 +24,20 @@ export interface ComposePrefill extends Omit<MailRequest, 'attachments'> {
 /**
  * A draft the composer does not open for editing (content-rendering audit, F6).
  * The content endpoint answered with the app's own sentence in place of the
- * draft's text, because the draft is encrypted or its text is over the size
- * cap. Opened, the sentence became the draft's body, and the first save
+ * draft's text, because the draft is encrypted or its text is too large, or
+ * with the text less a part it could not read. Opened, the sentence became the draft's body, and the first save
  * replaced the draft on the server with it: an encrypted draft the user meant
- * to finish in the client that wrote it, or a text the app never read.
+ * to finish in the client that wrote it, or a text the app never read. A part
+ * missing from the text would be gone from the server the same way.
  */
 export interface WithheldDraft {
 	withheld: true;
-	/** The server's sentence saying why, as plain text in the app's language. */
-	reason: string;
+	/**
+	 * The server's sentence saying why, as plain text in the app's language.
+	 * Null when only a part of the draft is missing: the server then sends the rest
+	 * of it, and the composer has its own sentence.
+	 */
+	reason: string | null;
 }
 
 export function isWithheldDraft(
@@ -88,6 +93,51 @@ async function loadAttachments(
 }
 
 /**
+ * The pictures inside the text of a body that are not among its attachments.
+ * One sent without a name is in the text alone, since the list of files leaves
+ * it out, and the composer holds plain text: a draft lost it from the server
+ * with the first save, and a forward left it behind. A named one is in both, so
+ * they are told apart by their data.
+ */
+function embeddedPictures(html: string, attachments: ComposeAttachment[]): ComposeAttachment[] {
+	if (!/data:image\//i.test(html)) return [];
+	const data = new Set(attachments.map((att) => att.base64Data));
+	const names = new Set(attachments.map((att) => att.fileName.toLowerCase()));
+	const pictures: ComposeAttachment[] = [];
+	let number = 0;
+	// A parsed document that is not shown loads nothing.
+	for (const img of new DOMParser().parseFromString(html, 'text/html').images) {
+		const match = /^data:image\/(\w+);base64,(.*)$/is.exec(img.getAttribute('src') ?? '');
+		if (!match) continue;
+		let bytes: string;
+		try {
+			bytes = atob(match[2]);
+		} catch {
+			// The webview decodes the data by the same rules and shows no picture.
+			continue;
+		}
+		// Written anew, so that it reads as the data of a downloaded file does.
+		const base64Data = btoa(bytes);
+		if (!bytes || data.has(base64Data)) continue;
+		data.add(base64Data);
+		const type = match[1].toLowerCase().replace('jpg', 'jpeg');
+		// The name mail programs give such a picture; the search leaves it out (V6).
+		let fileName: string;
+		do {
+			fileName = `image${String(++number).padStart(3, '0')}.${type.replace('jpeg', 'jpg')}`;
+		} while (names.has(fileName));
+		pictures.push({
+			localId: crypto.randomUUID(),
+			fileName,
+			contentType: `image/${type}`,
+			base64Data,
+			size: bytes.length
+		});
+	}
+	return pictures;
+}
+
+/**
  * What the composer opens with for its URL. A `?draft=` that the compose
  * session's saves have already replaced opens that session's newest save
  * instead (IMAP/SMTP audit B1-26): the Drafts list shows the revision until
@@ -113,13 +163,20 @@ export async function loadComposePrefill(
 		// The forward carries the original's attachments as its reading pane
 		// lists them; the backend's prefill holds only the quoted body. Without
 		// this a forward left every attachment behind.
-		const { getMessageDetail } = await import('#lib/api/mailRead.js');
+		const { getMessageDetail, getMessageContent } = await import('#lib/api/mailRead.js');
 		const [request, detail] = await Promise.all([
 			prepareForward(forwardId),
 			getMessageDetail(forwardId)
 		]);
+		const attachments = await loadAttachments(forwardId, detail.attachments ?? []);
+		// Asked after the quote, which stored the body. Where the body cannot be had,
+		// the backend quotes nothing, and that is a forward the user can still write.
+		const html = await getMessageContent(forwardId).then(
+			(content) => content.content ?? '',
+			() => ''
+		);
 		return fromMailRequest(request, {
-			attachments: await loadAttachments(forwardId, detail.attachments ?? [])
+			attachments: [...attachments, ...embeddedPictures(html, attachments)]
 		});
 	}
 
@@ -153,6 +210,7 @@ export async function loadComposePrefill(
 		// whichever language the request asked for. Checked before the attachments
 		// are fetched, which an unopened draft does not need.
 		if (content.bodyWithheld) return { withheld: true, reason: body };
+		if (content.bodyIncomplete) return { withheld: true, reason: null };
 
 		// Pull the draft's attachments into the composer so an edited send rebuilds
 		// the MIME with them intact (an untouched draft is still sent as-is, see
@@ -168,7 +226,7 @@ export async function loadComposePrefill(
 			inReplyTo: detail.inReplyTo || null,
 			references: detail.references || null,
 			replacesDraftId: draftId,
-			attachments,
+			attachments: [...attachments, ...embeddedPictures(rawBody, attachments)],
 			fromNewestSave: false,
 			accountId: null
 		};

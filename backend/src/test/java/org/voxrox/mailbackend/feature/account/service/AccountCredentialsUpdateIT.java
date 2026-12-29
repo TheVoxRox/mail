@@ -24,6 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.voxrox.mailbackend.core.init.StartupTimingService;
 import org.voxrox.mailbackend.core.security.CryptoProperties;
 import org.voxrox.mailbackend.core.security.CryptoService;
+import org.voxrox.mailbackend.exception.CredentialsUnreadableException;
 import org.voxrox.mailbackend.exception.ValidationException;
 import org.voxrox.mailbackend.feature.account.dto.AccountCreateRequest;
 import org.voxrox.mailbackend.feature.account.dto.AccountResponse;
@@ -100,8 +101,11 @@ class AccountCredentialsUpdateIT {
 
     @BeforeEach
     void setUp() {
-        CryptoService crypto = new CryptoService(
-                new CryptoProperties("it-only-master-key-at-least-32-chars", "it-only-salt", 10),
+        wireServices("it-only-master-key-at-least-32-chars");
+    }
+
+    private void wireServices(String masterKey) {
+        CryptoService crypto = new CryptoService(new CryptoProperties(masterKey, "it-only-salt", 10),
                 new StartupTimingService());
         crypto.init();
         credentialService = new AccountCredentialService(credentialRepository, crypto);
@@ -168,6 +172,30 @@ class AccountCredentialsUpdateIT {
         assertThat(stored.username()).isEqualTo(EMAIL);
         assertThat(stored.authType()).isEqualTo(AuthType.OAUTH2);
         assertThat(credentialService.getDecryptedSecret(id)).isEqualTo(REFRESH_TOKEN);
+    }
+
+    /*
+     * What a deleted crypto.bin leaves behind: the next start makes a new key and
+     * every stored secret was sealed with the old one.
+     */
+    @Test
+    @DisplayName("A secret sealed with another key says so, and the password typed again is readable")
+    void secretOfAnotherKeyIsNamedAndReplaceable() {
+        Long id = passwordAccount();
+        wireServices("another-it-master-key-at-least-32-chars");
+
+        assertThatThrownBy(() -> credentialService.getDecryptedSecret(id))
+                .isInstanceOfSatisfying(CredentialsUnreadableException.class, e -> {
+                    assertThat(e.isSealedWithAnotherKey()).isTrue();
+                    assertThat(e.getMessageKey()).isEqualTo("error.mail.credentialsUnreadable");
+                    assertThat(e.getMessageArgs()).containsExactly(EMAIL);
+                });
+
+        accountService.updateAccount(id,
+                new AccountUpdateRequest("Work", EMAIL, null, null, true, null, IMAP, SMTP, EMAIL, PASSWORD, true));
+
+        startNewPersistenceContext();
+        assertThat(credentialService.getDecryptedSecret(id)).isEqualTo(PASSWORD);
     }
 
     private Long passwordAccount() {

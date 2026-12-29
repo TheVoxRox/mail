@@ -117,6 +117,7 @@
 					accountId={$resolvedActiveAccountId ?? 0}
 					remoteImagesAllowedForSender={item.content.remoteImagesAllowedForSender}
 					remoteImageTrustOffered={item.content.remoteImageTrustOffered}
+					bodyIncomplete={item.content.bodyIncomplete}
 					onPrintReady={markReady}
 				/>
 			</article>

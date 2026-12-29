@@ -12,6 +12,11 @@ package org.voxrox.mailbackend.core.security;
  * instead of a bare {@link RuntimeException} makes the failure greppable and
  * unit-testable while keeping the same runtime behavior (callers that catch
  * {@link RuntimeException} still catch it).
+ * <p>
+ * The one failure a user can act on, a stored credential that cannot be read,
+ * is told by
+ * {@link org.voxrox.mailbackend.exception.CredentialsUnreadableException},
+ * which keeps this one as its cause and out of the answer.
  */
 public class CryptoOperationException extends RuntimeException {
 

@@ -5,7 +5,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.voxrox.mailbackend.core.security.CryptoOperationException;
 import org.voxrox.mailbackend.core.security.CryptoService;
+import org.voxrox.mailbackend.exception.CredentialsUnreadableException;
 import org.voxrox.mailbackend.feature.account.entity.AccountCredentialEntity;
 import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.account.repository.AccountCredentialRepository;
@@ -135,12 +137,26 @@ public class AccountCredentialService {
 
     /**
      * Returns the decrypted secret (password or refresh token).
+     *
+     * @throws CredentialsUnreadableException
+     *             when it is stored and cannot be decrypted, which every caller
+     *             hands on: the user has to enter it again
      */
     @Transactional(readOnly = true)
     public @Nullable String getDecryptedSecret(Long accountId) {
-        return credentialRepository.findById(accountId).map(creds -> creds.getEncryptedPassword())
-                .filter(pwd -> pwd != null && !pwd.isBlank()).map(pwd -> cryptoService.decrypt(pwd, accountId))
-                .orElse(null);
+        AccountCredentialEntity credentials = credentialRepository.findById(accountId).orElse(null);
+        if (credentials == null) {
+            return null;
+        }
+        String encrypted = credentials.getEncryptedPassword();
+        if (encrypted == null || encrypted.isBlank()) {
+            return null;
+        }
+        try {
+            return cryptoService.decrypt(encrypted, accountId);
+        } catch (CryptoOperationException e) {
+            throw new CredentialsUnreadableException(credentials.getUsername(), e);
+        }
     }
 
     @Transactional(readOnly = true)

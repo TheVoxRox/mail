@@ -129,14 +129,15 @@ function sanitizeElement(element: Element, origin: string): void {
 		}
 	}
 
-	// Drop an <img> that ended up with neither a usable inline src nor a preserved
-	// remote reference (e.g. a dropped remote/cid src) — it would render broken.
+	// An <img> that ended up with neither a usable inline src nor a preserved
+	// remote reference (e.g. a dropped remote/cid src) would render broken: its
+	// text stands in its place, as the backend leaves it.
 	if (
 		tagName === 'img' &&
 		!element.hasAttribute('src') &&
 		!element.hasAttribute(REMOTE_IMAGE_ATTR)
 	) {
-		element.replaceWith(document.createTextNode(''));
+		element.replaceWith(document.createTextNode(element.getAttribute('alt') ?? ''));
 	}
 }
 
