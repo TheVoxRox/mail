@@ -8,6 +8,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
@@ -30,6 +31,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.voxrox.mailbackend.exception.ResourceNotFoundException;
 import org.voxrox.mailbackend.feature.mail.dto.MailSummaryResponse;
+import org.voxrox.mailbackend.feature.mail.repository.MessageCopyRow;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.feature.mail.repository.PendingServerMoveRepository;
 
@@ -57,6 +59,9 @@ class MessageServiceTest {
     @Mock
     private ExpectedArrivals expectedArrivals;
 
+    @Mock
+    private AwaitedAnswers awaitedAnswers;
+
     @InjectMocks
     private MessageService service;
 
@@ -68,6 +73,20 @@ class MessageServiceTest {
     /** The terms argument of {@code fullTextSearchIds} for these words. */
     private static String terms(String... words) {
         return Arrays.stream(words).map(word -> "\"\\\"" + word + "\\\"*\"").collect(Collectors.joining(",", "[", "]"));
+    }
+
+    @Test
+    @DisplayName("An answer to a message no folder holds is noted for when it is back, and to one stored here it is not")
+    void notesAnAnswerOnlyWhileNoFolderHoldsTheMessage() {
+        when(messageRepository.findCopies("<moved@example.com>")).thenReturn(List.of());
+        when(messageRepository.findCopies("<here@example.com>"))
+                .thenReturn(List.of(new MessageCopyRow("here", ACCOUNT_ID, "INBOX", true)));
+
+        assertThat(service.markAnsweredByUser(ACCOUNT_ID, "<moved@example.com>")).isEmpty();
+        assertThat(service.markAnsweredByUser(ACCOUNT_ID, "<here@example.com>")).isEmpty();
+
+        verify(awaitedAnswers).await(ACCOUNT_ID, "<moved@example.com>");
+        verifyNoMoreInteractions(awaitedAnswers);
     }
 
     @Nested

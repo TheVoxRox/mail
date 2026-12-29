@@ -17,7 +17,7 @@ import org.voxrox.mailbackend.util.StoredText;
 public record DraftRequest(@Nullable String to, @Nullable String cc, @Nullable String bcc,
         @Size(max = 500, message = "{validation.mail.subjectTooLong}") @Nullable String subject,
         @Size(max = 10 * 1024 * 1024, message = "{validation.mail.bodyTooLong}") @Nullable String body,
-        @Size(max = 50, message = "{validation.mail.tooManyAttachments}") @Nullable List<@Valid AttachmentRequest> attachments,
+        @Size(max = 500, message = "{validation.mail.tooManyAttachments}") @Nullable List<@Valid AttachmentRequest> attachments,
         @Nullable String inReplyTo, @Nullable String references) {
 
     /**

@@ -128,9 +128,9 @@ class DraftControllerTest {
     }
 
     @Test
-    @DisplayName("POST draft — more than 50 attachments -> 400 (attachment-count bound, audit B3 A1)")
+    @DisplayName("POST draft — more than 500 attachments -> 400 (attachment-count bound, audit B3 A1)")
     void saveDraftTooManyAttachments() throws Exception {
-        List<MailRequest.AttachmentRequest> many = java.util.stream.IntStream.rangeClosed(1, 51)
+        List<MailRequest.AttachmentRequest> many = java.util.stream.IntStream.rangeClosed(1, 501)
                 .mapToObj(i -> new MailRequest.AttachmentRequest("f" + i + ".txt", "text/plain", "ZGF0YQ==")).toList();
         DraftRequest bad = new DraftRequest(null, null, null, null, null, many, null, null);
 

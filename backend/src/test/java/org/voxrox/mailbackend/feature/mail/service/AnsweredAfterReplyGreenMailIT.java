@@ -39,6 +39,7 @@ import org.voxrox.mailbackend.feature.account.service.AccountService;
 import org.voxrox.mailbackend.feature.mail.dto.DraftRequest;
 import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
 import org.voxrox.mailbackend.feature.mail.dto.MailRequest;
+import org.voxrox.mailbackend.feature.mail.repository.AwaitedAnswerRepository;
 import org.voxrox.mailbackend.feature.mail.repository.MessageCopyRow;
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 
@@ -117,6 +118,10 @@ class AnsweredAfterReplyGreenMailIT {
     private MailSyncService mailSyncService;
     @Autowired
     private MessageRepository messageRepository;
+    @Autowired
+    private MailFacade mailFacade;
+    @Autowired
+    private AwaitedAnswerRepository awaitedAnswers;
 
     private AccountEntity first;
     private AccountEntity second;
@@ -187,6 +192,58 @@ class AnsweredAfterReplyGreenMailIT {
 
         awaitAnsweredOnServer(FIRST, INBOX, original);
         assertThat(answeredHere(original)).containsExactly(true);
+    }
+
+    @Test
+    @DisplayName("A message moved before its reply goes out is marked once it is back, here and on the server")
+    void movedBeforeTheReply() throws Exception {
+        String original = arrives(first, INBOX);
+        String other = arrives(first, INBOX);
+        move(original, "Archive");
+        move(other, "Archive");
+        assertThat(messageRepository.findCopies(original)).as("on its way").isEmpty();
+
+        smtpMessageService.sendEmailAsync(first.getId(), reply(original), "send-moved", null);
+        await(() -> awaitedAnswers.findAwaited(List.of(original)).isEmpty() ? Optional.empty() : Optional.of(true));
+
+        await(() -> {
+            mailSyncService.performFullSyncCycle(first, "Archive", FolderRole.ARCHIVE);
+            return answeredHere(original).isEmpty() || answeredHere(other).isEmpty()
+                    ? Optional.empty()
+                    : Optional.of(true);
+        });
+        assertThat(answeredHere(original)).containsExactly(true);
+        assertThat(answeredHere(other)).containsExactly(false);
+        assertThat(awaitedAnswers.findAwaited(List.of(original))).as("met").isEmpty();
+
+        // The next pass stores it on the server, as any mark that waits.
+        assertThat(mailSyncService.performFullSyncCycle(first, "Archive", FolderRole.ARCHIVE)).isTrue();
+        awaitAnsweredOnServer(FIRST, "Archive", original);
+        assertThat(answeredHere(original)).containsExactly(true);
+        assertThat(answeredOnServer(FIRST, "Archive", other)).isFalse();
+    }
+
+    @Test
+    @DisplayName("The note of a message that never comes back goes with a later answer, and with its account")
+    void noteOfAMessageGoneForGood() {
+        long old = System.currentTimeMillis() - AwaitedAnswers.KEPT_FOR.toMillis() - 1_000;
+        awaitedAnswers.record("<old@example.com>", first.getId(), old);
+        awaitedAnswers.record("<again@example.com>", first.getId(), old);
+
+        assertThat(messageService.markAnsweredByUser(first.getId(), "<gone@example.com>")).isEmpty();
+        assertThat(
+                awaitedAnswers.findAwaited(List.of("<old@example.com>", "<again@example.com>", "<gone@example.com>")))
+                .containsExactly("<gone@example.com>");
+
+        assertThat(messageService.markAnsweredByUser(second.getId(), "<gone@example.com>")).as("answered twice")
+                .isEmpty();
+        accountRepository.deleteById(first.getId());
+        assertThat(awaitedAnswers.findAwaited(List.of("<gone@example.com>"))).isEmpty();
+    }
+
+    private void move(String messageId, String folder) {
+        String stableId = messageRepository.findCopies(messageId).getFirst().stableId();
+        mailFacade.moveToFolder(stableId, folder);
     }
 
     private static MailRequest reply(String original) {

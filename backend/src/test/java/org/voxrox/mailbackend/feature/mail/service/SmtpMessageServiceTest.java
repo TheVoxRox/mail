@@ -40,8 +40,12 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.retry.support.RetryTemplate;
+import org.voxrox.mailbackend.core.config.RetryConfig;
 import org.voxrox.mailbackend.core.metrics.MailMetrics;
 import org.voxrox.mailbackend.exception.AccountNotFoundException;
 import org.voxrox.mailbackend.feature.account.AccountLastError;
@@ -124,6 +128,11 @@ class SmtpMessageServiceTest {
     private static final AccountConnectionDetails CONNECTION_DETAILS = new AccountConnectionDetails(
             "sender@example.com", "smtp.example.com", 587, false, "sender@example.com", "secret", AuthType.PASSWORD,
             null);
+
+    /** The shipped policy, handed to the service by its type. */
+    @Spy
+    @SuppressWarnings("UnusedVariable")
+    private RetryTemplate dbWriteRetryTemplate = new RetryConfig().dbWriteRetryTemplate();
 
     @InjectMocks
     private SmtpMessageService service;
@@ -503,6 +512,18 @@ class SmtpMessageServiceTest {
             send(" ");
 
             verifyNoInteractions(messageService, imapActionService);
+        }
+
+        @Test
+        @DisplayName("Marking that meets a held write lock is tried again")
+        void aHeldLockIsAskedAgain() throws Exception {
+            when(messageService.markAnsweredByUser(ACCOUNT_ID, ORIGINAL))
+                    .thenThrow(new CannotAcquireLockException("locked"))
+                    .thenReturn(List.of(new MessageCopyRow("a", ACCOUNT_ID, "INBOX", false)));
+
+            send(ORIGINAL);
+
+            verify(imapActionService).replayPendingFlags(ACCOUNT_ID, "INBOX");
         }
 
         @Test

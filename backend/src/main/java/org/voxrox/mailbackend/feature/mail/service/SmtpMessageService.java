@@ -6,6 +6,8 @@ import jakarta.mail.internet.*;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.retry.support.RetryTemplate;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.voxrox.mailbackend.core.metrics.MailMetrics;
@@ -46,12 +48,14 @@ public class SmtpMessageService {
     private final SmtpTransportFactory transportFactory;
     private final SseNotificationService sseNotificationService;
     private final DraftPersistenceService draftPersistenceService;
+    private final RetryTemplate dbWriteRetryTemplate;
 
     public SmtpMessageService(AccountService accountService, AccountConnectionDetailsService connectionDetailsService,
             AccountRepository accountRepository, MessageService messageService, ImapActionService imapActionService,
             ImapAppendService appendService, MailMetrics metrics, MimeMessageBuilder mimeMessageBuilder,
             SmtpTransportFactory transportFactory, SseNotificationService sseNotificationService,
-            DraftPersistenceService draftPersistenceService) {
+            DraftPersistenceService draftPersistenceService,
+            @Qualifier("dbWriteRetryTemplate") RetryTemplate dbWriteRetryTemplate) {
         this.accountService = accountService;
         this.connectionDetailsService = connectionDetailsService;
         this.accountRepository = accountRepository;
@@ -63,6 +67,7 @@ public class SmtpMessageService {
         this.transportFactory = transportFactory;
         this.sseNotificationService = sseNotificationService;
         this.draftPersistenceService = draftPersistenceService;
+        this.dbWriteRetryTemplate = dbWriteRetryTemplate;
     }
 
     /**
@@ -280,7 +285,9 @@ public class SmtpMessageService {
      * <p>
      * The lists reload on the event a changed folder sends; with no message in it,
      * it announces nothing. Best-effort like the rest of the bookkeeping: the
-     * message has gone out, so nothing here may report a failed send.
+     * message has gone out, so nothing here may report a failed send. A database
+     * another writer holds is asked again, as for the user's own marks: nothing
+     * would make up for a mark that was lost.
      *
      * @return the folders whose server has yet to be told, for
      *         {@link #writeAnsweredToServer}
@@ -291,7 +298,8 @@ public class SmtpMessageService {
         }
         Set<FolderOfCopy> folders = new LinkedHashSet<>();
         try {
-            for (MessageCopyRow copy : messageService.markAnsweredByUser(accountId, inReplyTo.trim())) {
+            for (MessageCopyRow copy : dbWriteRetryTemplate
+                    .execute(_ -> messageService.markAnsweredByUser(accountId, inReplyTo.trim()))) {
                 folders.add(new FolderOfCopy(copy.accountId(), copy.folderName()));
             }
             for (FolderOfCopy folder : folders) {

@@ -55,12 +55,15 @@ public class MessageDownloader {
     private final MessageReplyToRepository replyTos;
     private final FolderEmptyingGuard emptyingGuard;
     private final RefusedMoves refusedMoves;
+    private final AwaitedAnswers awaitedAnswers;
 
     public MessageDownloader(MessageRepository messageRepository, MessageFetcher messageFetcher,
             SyncStateService syncStateService, TransactionTemplate transactionTemplate, MailClientProperties mailProps,
             MessageMapper messageMapper, ThreadingService threadingService, CorrespondentService correspondentService,
             PendingServerMoveRepository pendingMoves, MessageProtectionRepository protections,
-            MessageReplyToRepository replyTos, FolderEmptyingGuard emptyingGuard, RefusedMoves refusedMoves) {
+            MessageReplyToRepository replyTos, FolderEmptyingGuard emptyingGuard, RefusedMoves refusedMoves,
+            AwaitedAnswers awaitedAnswers) {
+        this.awaitedAnswers = awaitedAnswers;
         this.emptyingGuard = emptyingGuard;
         this.refusedMoves = refusedMoves;
         this.pendingMoves = pendingMoves;
@@ -406,6 +409,7 @@ public class MessageDownloader {
                 }
                 saveProtections(downloaded, saved);
                 saveReplyTos(downloaded, saved);
+                awaitedAnswers.settle(saved);
                 /*
                  * Correspondent harvesting rides the same batch, and deliberately only over
                  * `saved` — dropAlreadyPersisted has already removed the rows this folder

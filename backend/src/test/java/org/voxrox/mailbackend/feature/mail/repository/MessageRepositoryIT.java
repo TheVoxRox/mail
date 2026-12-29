@@ -1,6 +1,7 @@
 package org.voxrox.mailbackend.feature.mail.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,6 +41,7 @@ import org.voxrox.mailbackend.feature.mail.entity.FolderSyncStateEntity;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
 import org.voxrox.mailbackend.feature.mail.entity.PendingFlagWriteEntity;
 import org.voxrox.mailbackend.feature.mail.entity.PendingServerMoveEntity;
+import org.voxrox.mailbackend.feature.mail.service.AwaitedAnswers;
 import org.voxrox.mailbackend.feature.mail.service.ExpectedArrivals;
 import org.voxrox.mailbackend.feature.mail.service.MessageService;
 
@@ -352,8 +354,8 @@ class MessageRepositoryIT {
 
     private List<Long> searchIds(AccountEntity account, String query) {
         return new MessageService(messageRepository, pendingFlagWrites, pendingMoves,
-                new ExpectedArrivals(expectedArrivals, messageRepository)).search(account.getId(), query, 0, 10)
-                .map(MailSummaryResponse::id).getContent();
+                new ExpectedArrivals(expectedArrivals, messageRepository), mock(AwaitedAnswers.class))
+                .search(account.getId(), query, 0, 10).map(MailSummaryResponse::id).getContent();
     }
 
     private MessageEntity withAttachment(AccountEntity account, long uid, String fileName, String contentType) {

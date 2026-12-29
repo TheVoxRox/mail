@@ -24,13 +24,16 @@ public class MessageService {
     private final PendingFlagWriteRepository pendingFlagWriteRepository;
     private final PendingServerMoveRepository pendingServerMoveRepository;
     private final ExpectedArrivals expectedArrivals;
+    private final AwaitedAnswers awaitedAnswers;
 
     public MessageService(MessageRepository messageRepository, PendingFlagWriteRepository pendingFlagWriteRepository,
-            PendingServerMoveRepository pendingServerMoveRepository, ExpectedArrivals expectedArrivals) {
+            PendingServerMoveRepository pendingServerMoveRepository, ExpectedArrivals expectedArrivals,
+            AwaitedAnswers awaitedAnswers) {
         this.messageRepository = messageRepository;
         this.pendingFlagWriteRepository = pendingFlagWriteRepository;
         this.pendingServerMoveRepository = pendingServerMoveRepository;
         this.expectedArrivals = expectedArrivals;
+        this.awaitedAnswers = awaitedAnswers;
     }
 
     /**
@@ -71,6 +74,11 @@ public class MessageService {
      * the server gets it even when it cannot be reached now. A copy already
      * answered is left alone.
      *
+     * <p>
+     * No copy at all means that the user has just moved or deleted the message, and
+     * it comes back with the next sync of its new folder: it is marked then
+     * ({@link AwaitedAnswers}).
+     *
      * @param messageId
      *            the reply's {@code In-Reply-To}. All that a draft finished later
      *            still knows about the message it answers.
@@ -79,6 +87,10 @@ public class MessageService {
     @Transactional
     public List<MessageCopyRow> markAnsweredByUser(Long sendingAccountId, String messageId) {
         List<MessageCopyRow> copies = messageRepository.findCopies(messageId);
+        if (copies.isEmpty()) {
+            awaitedAnswers.await(sendingAccountId, messageId);
+            return List.of();
+        }
         List<MessageCopyRow> own = copies.stream().filter(copy -> copy.accountId().equals(sendingAccountId)).toList();
         List<MessageCopyRow> marked = (own.isEmpty() ? copies : own).stream().filter(copy -> !copy.answered()).toList();
         for (MessageCopyRow copy : marked) {

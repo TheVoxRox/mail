@@ -13,6 +13,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.voxrox.mailbackend.core.config.MailClientProperties;
 import org.voxrox.mailbackend.core.metrics.MailMetrics;
@@ -518,10 +519,10 @@ public class MailSyncService {
      * comes from RFC 6154 IMAP attributes — no com.sun.mail dependency.
      *
      * @return {@code true} when the cycle completed without errors, {@code false}
-     *         when it failed and last_error was recorded. The cycle itself never
-     *         clears last_error — only a fully clean {@link #syncAllFolders} pass
-     *         does, so one folder's success cannot mask another folder's standing
-     *         failure.
+     *         when it failed; last_error then says why, unless the database could
+     *         not be written either. The cycle itself never clears last_error —
+     *         only a fully clean {@link #syncAllFolders} pass does, so one folder's
+     *         success cannot mask another folder's standing failure.
      */
     public boolean performFullSyncCycle(AccountEntity account, String folderName, FolderRole detectedRole) {
         return runFolderCycle(account, folderName, detectedRole).succeeded();
@@ -877,13 +878,22 @@ public class MailSyncService {
      * cycle and the exhausted-retry path in {@link #runFolderCycle} so both
      * classify the audit action (optimistic-lock vs generic) and build the error
      * identically.
+     * <p>
+     * Never throws for the database: a write lock another program keeps is often
+     * the very failure to be recorded, and the exception ended the cycle in place
+     * of its answer. The next cycle meets the failure again if it still stands.
      */
     private void recordFolderSyncFailure(AccountEntity account, String folderName, Throwable e) {
         String auditAction = isOptimisticLockConflict(e) ? "sync_optimistic_lock_conflict" : "sync_folder";
         AuditLog.failure(auditAction, LogMasker.maskEmail(account.getEmail()),
                 "folder=" + folderName + " " + e.getClass().getSimpleName());
-        accountRepository.updateLastErrorUnlessReauth(account.getId(), buildFolderSyncError(folderName, e),
-                LocalDateTime.now());
+        try {
+            accountRepository.updateLastErrorUnlessReauth(account.getId(), buildFolderSyncError(folderName, e),
+                    LocalDateTime.now());
+        } catch (DataAccessException | TransactionException notRecorded) {
+            log.warn("{} Could not record the sync failure of folder {} for account {}: {}", LogCategory.SYNC,
+                    folderName, account.getId(), notRecorded.getMessage());
+        }
     }
 
     /**

@@ -4,6 +4,7 @@ import jakarta.annotation.PostConstruct;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.voxrox.mailbackend.core.init.StartupTimingService;
@@ -35,7 +36,10 @@ import module java.base;
  * a catalog-managed field actually differs. The comparison is a read-only
  * transaction of its own, because any other takes the database's write lock as
  * it begins ({@code WriteLockFirstTransactionManager}): the usual boot asks for
- * no lock, so another program holding it cannot end the start-up here.
+ * no lock, so another program holding it cannot end the start-up here. Nor can
+ * it when there is something to write, as on the first start of a version that
+ * changes a template: the catalog of the version before stays until the next
+ * start. Only an empty table ends the start, since no account could be added.
  *
  * <p>
  * <b>It never deletes.</b> A row that is no longer in the catalog stays: it may
@@ -63,8 +67,8 @@ public class MailProviderCatalogReconciler {
     /**
      * {@code @Transactional} is deliberately not used here — Spring's transaction
      * proxy is not in play for a bean's own lifecycle callback, so the annotation
-     * would silently do nothing. The explicit {@link TransactionTemplate} keeps the
-     * whole catalog pass in one transaction.
+     * would silently do nothing. The explicit {@link TransactionTemplate} keeps
+     * each of the two steps in one transaction.
      */
     @PostConstruct
     void reconcileOnStartup() {
@@ -73,7 +77,7 @@ public class MailProviderCatalogReconciler {
                 Objects.requireNonNull(transactionTemplate.getTransactionManager()));
         readOnly.setReadOnly(true);
         boolean upToDate = Boolean.TRUE.equals(readOnly.execute(_ -> matchesCatalog()));
-        int changed = upToDate ? 0 : Objects.requireNonNullElse(transactionTemplate.execute(_ -> reconcile()), 0);
+        int changed = upToDate ? 0 : reconcileUnlessLocked();
         startupTimingService.record("providers.catalog-reconcile", started);
 
         if (changed > 0) {
@@ -82,6 +86,19 @@ public class MailProviderCatalogReconciler {
         } else {
             log.debug("{} Provider catalog already matches the {} built-in templates.", LogCategory.ACCOUNT,
                     MailProviderCatalog.SYSTEM_TEMPLATES.size());
+        }
+    }
+
+    private int reconcileUnlessLocked() {
+        try {
+            return Objects.requireNonNullElse(transactionTemplate.execute(_ -> reconcile()), 0);
+        } catch (TransientDataAccessException e) {
+            if (providerRepository.count() == 0) {
+                throw e;
+            }
+            log.warn("{} The provider catalog could not be written and waits for the next start: {}",
+                    LogCategory.ACCOUNT, e.getMessage());
+            return 0;
         }
     }
 

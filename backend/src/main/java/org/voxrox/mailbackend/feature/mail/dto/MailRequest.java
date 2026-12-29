@@ -22,7 +22,7 @@ public record MailRequest(@NotBlank(message = "{validation.mail.recipientRequire
         @NotBlank(message = "{validation.mail.bodyRequired}") @Size(max = 10 * 1024
                 * 1024, message = "{validation.mail.bodyTooLong}") String body,
 
-        @Size(max = 50, message = "{validation.mail.tooManyAttachments}") List<@Valid AttachmentRequest> attachments,
+        @Size(max = 500, message = "{validation.mail.tooManyAttachments}") List<@Valid AttachmentRequest> attachments,
 
         @Nullable String inReplyTo, @Nullable String references) {
     /**

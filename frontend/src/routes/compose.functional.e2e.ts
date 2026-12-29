@@ -1156,10 +1156,10 @@ test.describe('Compose', () => {
 		await expect(page.getByRole('grid', { name: 'Přílohy' })).toHaveCount(0);
 	});
 
-	test('příloha nad strop 50 se odmítne při přidání a řekne, kolik se ještě vejde', async ({
+	test('příloha nad strop 500 se odmítne při přidání a řekne, kolik se ještě vejde', async ({
 		page
 	}) => {
-		// Only the backend held the cap: the 51st attachment was added, and
+		// Only the backend held the cap: the one past it was added, and
 		// every autosave and the send then failed with a generic message.
 		await openApp(page, '/compose');
 
@@ -1173,21 +1173,21 @@ test.describe('Compose', () => {
 		const attachments = page.getByRole('grid', { name: 'Přílohy' }).getByRole('rowheader');
 		const tooMany = page
 			.getByRole('alert')
-			.filter({ hasText: 'Ke zprávě lze přiložit nejvýš 50 příloh.' });
+			.filter({ hasText: 'Ke zprávě lze přiložit nejvýš 500 příloh.' });
 
-		await fileInput.setInputFiles(files(49, 'prvni'));
-		await expect(attachments).toHaveCount(49);
+		await fileInput.setInputFiles(files(499, 'prvni'));
+		await expect(attachments).toHaveCount(499);
 
 		await fileInput.setInputFiles(files(2, 'druha'));
 		await expect(tooMany.filter({ hasText: 'Přidat lze ještě jednu.' })).toBeVisible();
-		await expect(attachments).toHaveCount(49);
+		await expect(attachments).toHaveCount(499);
 
 		await fileInput.setInputFiles(files(1, 'treti'));
-		await expect(attachments).toHaveCount(50);
+		await expect(attachments).toHaveCount(500);
 
 		await fileInput.setInputFiles(files(1, 'ctvrta'));
 		await expect(tooMany.filter({ hasText: 'Další už přidat nelze.' })).toBeVisible();
-		await expect(attachments).toHaveCount(50);
+		await expect(attachments).toHaveCount(500);
 	});
 
 	test('odeslání bez předmětu zobrazí chybu u pole Předmět a zůstane na compose', async ({
