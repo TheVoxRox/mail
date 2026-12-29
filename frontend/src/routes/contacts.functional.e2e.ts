@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
 	contactGrid,
 	expectAnnouncedOnce,
+	holdNextFetch,
 	openApp,
 	setMockFlags,
 	waitForFocus
@@ -1085,6 +1086,91 @@ test.describe('Contacts', () => {
 		const empty = page.getByRole('status').filter({ hasText: 'Žádné kontakty' });
 		await expect(empty).toBeVisible();
 		await expect(empty).toBeFocused();
+	});
+
+	for (const late of ['výsledek', 'chyba'] as const) {
+		test(`pozdní ${late} předchozího hledání nepřepíše nový seznam`, async ({ page }) => {
+			// The slower answer to the first search landed over the second one:
+			// its rows, or its failure, stood under the query typed after it.
+			await openApp(page, '/contacts');
+			await bulkCreateContacts(page, [
+				{ name: 'Alena', surname: 'Prvni', emails: [{ email: 'alena@example.com' }] },
+				{ name: 'Bohdan', surname: 'Druhy', emails: [{ email: 'bohdan@example.com' }] }
+			]);
+			await page.evaluate((fails) => {
+				const original = window.fetch;
+				const held = { release: () => {}, answered: false };
+				(window as { __heldSearch?: typeof held }).__heldSearch = held;
+				const gate = new Promise<void>((resolve) => (held.release = resolve));
+				window.fetch = async (...args) => {
+					const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+					if (!/\/contacts\?.*q=alena/.test(url)) return original(...args);
+					await gate;
+					try {
+						if (fails) throw new TypeError('Failed to fetch');
+						return await original(...args);
+					} finally {
+						// Past everything the page does with the answer.
+						setTimeout(() => (held.answered = true), 200);
+					}
+				};
+			}, late === 'chyba');
+
+			const search = page.locator('#contacts-sidebar-search');
+			await search.fill('alena');
+			await search.press('Enter');
+			await page.waitForURL('**/contacts?q=alena');
+			await search.fill('bohdan');
+			await search.press('Enter');
+			await page.waitForURL('**/contacts?q=bohdan');
+			const rows = page.locator('tbody tr[data-contact-id]');
+			await expect(rows).toHaveCount(1);
+			await expect(rows).toContainText('Bohdan');
+
+			await page.evaluate(() =>
+				(window as { __heldSearch?: { release(): void } }).__heldSearch?.release()
+			);
+			await page.waitForFunction(
+				() => (window as { __heldSearch?: { answered: boolean } }).__heldSearch?.answered
+			);
+
+			await expect(rows).toHaveCount(1);
+			await expect(rows).toContainText('Bohdan');
+		});
+	}
+
+	test('pozdní odpověď na otevření jednoho kontaktu nepřepíše formulář druhého', async ({
+		page
+	}) => {
+		await openApp(page, '/contacts');
+		await bulkCreateContacts(page, [
+			{ name: 'Bohdan', surname: 'Druhy', emails: [{ email: 'bohdan@example.com' }] }
+		]);
+		const id = await page.evaluate(async () => {
+			const res = await fetch('/api/v1/contacts?q=bohdan', {
+				headers: { 'X-API-KEY': 'e2e-test-key' }
+			});
+			return ((await res.json()) as { content: { id: number }[] }).content[0].id;
+		});
+		const search = page.locator('#contacts-sidebar-search');
+		await search.fill('example.com');
+		await search.press('Enter');
+		await page.waitForURL('**/contacts?q=example.com');
+
+		const held = await holdNextFetch(page, '/contacts/1');
+		await page.getByRole('link', { name: /Upravit kontakt Jana/ }).click();
+		await held.started();
+		await page.goBack();
+		await page.getByRole('link', { name: /Upravit kontakt Bohdan/ }).click();
+		await page.waitForURL(`**/contacts?*edit=${id}*`);
+		const name = page.locator('#contact-name');
+		await expect(name).toHaveValue('Bohdan');
+
+		const answer = page.waitForResponse((response) => /\/contacts\/1$/.test(response.url()));
+		await held.release();
+		await answer;
+		await page.waitForTimeout(200);
+		await expect(name).toHaveValue('Bohdan');
 	});
 
 	test('smazání jediného kontaktu na poslední stránce vrátí seznam na stránku před ní', async ({
