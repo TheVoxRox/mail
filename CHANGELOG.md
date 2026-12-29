@@ -474,6 +474,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   getters and two duplicate texts. Attachments are encoded and download names
   read in one place each, and folder roles no longer go through reflection
   (audits: IMAP/SMTP 2.90, API surface 1.76, crypto and storage 1.6) (#1269).
+- The CodeQL workflow and the vulnerability scan move to
+  `github/codeql-action` 4.39.7, which closes GHSA-r4rr-x8p7-qv2x: registry
+  tokens given to its `init` step could reach later steps, debug artifacts or
+  the Actions cache. Neither workflow gives it any, and neither is under an
+  audit's code paths (#1254).
 
 ## [0.2.3] - 2026-12-24
 
