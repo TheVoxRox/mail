@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Iterator;
@@ -726,6 +727,6 @@ public class HtmlSanitizer {
             String cid = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
             cids.addAll(cidForms(Parser.unescapeEntities(cid, true)));
         }
-        return cids;
+        return Collections.unmodifiableSet(cids);
     }
 }

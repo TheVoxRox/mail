@@ -2,6 +2,7 @@ package org.voxrox.mailbackend.feature.contact.service;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -254,7 +255,7 @@ public class CorrespondentService {
                 parsed.add(harvested);
             }
         }
-        return parsed;
+        return Collections.unmodifiableList(parsed);
     }
 
     /**

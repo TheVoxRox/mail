@@ -169,7 +169,7 @@ public class ConversationViewService {
                 excludedFolders)) {
             sizes.put((String) row[0], ((Number) row[1]).intValue());
         }
-        return sizes;
+        return Collections.unmodifiableMap(sizes);
     }
 
     /**
@@ -228,7 +228,7 @@ public class ConversationViewService {
                     LogCategory.SYNC, accountId, e.getMessage());
             return List.of();
         }
-        return excluded;
+        return Collections.unmodifiableList(excluded);
     }
 
     /**

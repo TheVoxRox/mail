@@ -227,7 +227,7 @@ final class DiagnosticLogExport {
                 .filter(entry -> !LIVE.contains(entry.getKey()) && FRONTEND.matcher(entry.getKey()).matches())
                 .sorted(Map.Entry.<String, Path>comparingByKey().reversed()).map(Map.Entry::getValue)
                 .forEach(ordered::add);
-        return ordered;
+        return Collections.unmodifiableList(ordered);
     }
 
     /** Rotated files of one family, newest first: by date, then by index. */
