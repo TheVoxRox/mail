@@ -189,13 +189,19 @@ read the key to the saved passwords and what to do, `mail.log` holds
 `DPAPI unprotect failed` and `audit.log` `crypto_key_unreadable`. To use it
 there:
 
-1. Quit the application and delete `crypto.bin` from the restored directory. The
-   next start creates a new one.
+1. Quit the application and rename `crypto.bin` in the restored directory to
+   `crypto-old.bin`, or delete it. The next start creates a new one.
 2. Sign in to every account again, see "Credentials that can no longer be read"
    below.
 
 Mail, contacts and the rest of the data in `mail.db` stay readable — the DB
 itself is not encrypted.
+
+The same code 77 on a computer where the data always was may be a refusal of
+Windows that passes: the backend cannot tell the two apart. Restart the computer
+and start the application again before the steps above. A `crypto.bin` renamed
+rather than deleted can be put back: quit the application, give the file its name
+back and start. A password entered in the meantime then has to be entered again.
 
 DB consistency after a suspicious crash:
 

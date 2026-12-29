@@ -171,7 +171,11 @@ class HtmlSanitizerTest {
                 //example.com/a -> https://example.com/a
                 HTTPS://Example.com/A -> https://Example.com/A
                 mailto:jan@example.com?subject=Two words -> mailto:jan@example.com?subject=Two%20words
+                mailto:a@example.com?subject=Order #1&body=b #2 -> mailto:a@example.com?subject=Order%20%231&body=b%20%232
+                mailto:a@example.com?subject=Order%20%231 -> mailto:a@example.com?subject=Order%20%231
+                mailto:a@example.com#x -> mailto:a@example.com
                 tel:+420 123 456 -> tel:+420%20123%20456
+                tel:*21# -> tel:*21#
                 """)
         @DisplayName("What a URI cannot hold is escaped, and the link stays a link")
         void repaired(String written, String expected) {

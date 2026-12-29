@@ -66,9 +66,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   (content rendering audit 2.30, F10) (#1221).
 - Links in a message work also when the sender wrote their address carelessly. An address with a
   space, a bar, a brace or a stray percent sign in it, or one beginning with `//`, was shown as plain
-  text: it could not be opened, and a screen reader did not call it a link. A picture that is not shown
+  text: it could not be opened, and a screen reader did not call it a link. A link that writes a mail with
+  a `#` in its subject no longer loses the rest of the subject and the text. A picture that is not shown
   now leaves its description in its place, so a link made of such a picture has a name. A message
-  already opened keeps the text it was stored with (content rendering audit 2.56, F12) (#1270).
+  already opened keeps the text it was stored with (content rendering audit 2.56 and 2.58, F12) (#1270, #1271).
 - A message that is nothing but another message, sent as an `.eml` file, saves as that file. The
   download gave only the text inside it, without the headers and the files it carried (#1221).
 - The original quoted in a reply or a forward has the lines it is shown with. Where a message ends
@@ -160,9 +161,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   and how to get back. It is lost when a backup is opened on another computer or
   after Windows was reinstalled. Until now the app only said that it had failed
   to start, and after `crypto.bin` was deleted every sync ended with an
-  unexpected error. The start now says that the mail is fine and which file to
-  delete, a Google or Microsoft account gets the **Znovu přihlásit** button, and
-  an account with a password says to type it again. (#1265)
+  unexpected error. The start now says that the mail is fine, to restart the
+  computer first, and which file to rename if that does not help, a Google or Microsoft account gets the **Znovu přihlásit** button, and
+  an account with a password says to type it again. (#1265, #1271)
 - A reply to a message you sent yourself goes to the people you sent it to. It
   used to be addressed to you (#1266).
 - Messages received in the same second keep one order in a folder and in the
@@ -299,6 +300,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The closing pass over #1261 to #1270 on `main`, for correctness alone: content rendering audit 2.57, IMAP/SMTP audit 2.91, API surface audit 1.77, crypto and storage audit 1.7.
+  Nothing blocks; the notes, Low or less, are recorded, and what three audits said of the published releases, and four claims on the links of #1270, are corrected. The anchor of the IMAP/SMTP audit stays, and its eight acknowledgements with it, since no other session has checked what it says about memory.
+  Nothing was run in the installed app or heard (#1271).
 - The pass over #1260 on `main`, for correctness alone: content rendering audit 2.54, IMAP/SMTP audit 2.85, API surface audit 1.73, updater audit 1.48.
   Nothing blocks; three functional notes, Low or less, are recorded, and the claims found wrong are corrected, one of them in the threat model. It did not look for further messages
   that exhaust the memory, and nothing was run in the installed app or heard. Two of the notes are fixed in the same pull request, and the test the pass missed is added (#1261).

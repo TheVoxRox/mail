@@ -427,9 +427,13 @@ test.describe('MSW bootstrap', () => {
 		// to a folder that does not exist.
 		await expect(
 			page.getByText(
-				'Ve složce %LOCALAPPDATA%\\VoxRox\\Mail smažte soubor crypto.bin, spusťte aplikaci znovu',
+				've složce %LOCALAPPDATA%\\VoxRox\\Mail přejmenujte soubor crypto.bin na crypto-old.bin',
 				{ exact: false }
 			)
+		).toBeVisible();
+		// The step that costs nothing comes first: the refusal may be a passing one.
+		await expect(
+			page.getByText('Nejdřív restartujte počítač a spusťte aplikaci znovu.', { exact: false })
 		).toBeVisible();
 		await expect(page.getByText('exit 77')).toHaveCount(0);
 	});
