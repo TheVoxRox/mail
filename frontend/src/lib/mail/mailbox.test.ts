@@ -102,9 +102,10 @@ vi.mock('#lib/stores/toasts.js', () => ({
 	pushToast: vi.fn()
 }));
 
-import { archiveMessage, deleteMessages } from './mailbox.js';
+import { archiveMessage, deleteMessages, toggleMessageFlag, toggleMessageSeen } from './mailbox.js';
 import { pushErrorToast } from '#lib/api/errors.js';
-import { deleteMessage, moveMessage } from '#lib/api/mailAction.js';
+import { deleteMessage, moveMessage, setMessageFlag } from '#lib/api/mailAction.js';
+import { getMessageDetail } from '#lib/api/mailRead.js';
 import { folders } from '#lib/stores/folders.js';
 import { searchState } from '#lib/stores/search.js';
 import { confirmAction } from '#lib/stores/confirmDialog.js';
@@ -117,7 +118,7 @@ import {
 	requestListFocusRestore
 } from '#lib/stores/selectedMessage.js';
 import { messageGrouping } from '#lib/stores/uiLayout.js';
-import { pushToast } from '#lib/stores/toasts.js';
+import { announcePolite, pushToast } from '#lib/stores/toasts.js';
 import { selectedMessage } from '#lib/stores/selectedMessage.js';
 import type { Writable } from 'svelte/store';
 import type { Mock } from 'vitest';
@@ -192,7 +193,7 @@ function readyConversations(folderName: string, rows: RowSpec[]) {
 
 function openMessage(
 	stableId: string,
-	detail: { subject?: string; folderName: string; seen?: boolean }
+	detail: { subject?: string; folderName: string; seen?: boolean; flagged?: boolean }
 ) {
 	return { stableId, detail, content: null, loading: false, error: null, notFound: false };
 }
@@ -714,5 +715,78 @@ describe('archiveMessage - Backspace on a list row', () => {
 
 		expect(moveMessageMock).not.toHaveBeenCalled();
 		expect(pushToastMock).toHaveBeenCalledWith('messages.alreadyArchived', { tone: 'info' });
+	});
+});
+
+/*
+ * The star and the read state of the open message, from its toolbar, shortcut
+ * and palette command. Pressed while the detail is still loading they ask for it
+ * themselves, and when that failed nothing changed and nothing was said.
+ */
+describe('toggleMessageFlag, toggleMessageSeen - the open message', () => {
+	const setFlagMock = setMessageFlag as Mock;
+	const getDetailMock = getMessageDetail as Mock;
+	const announceMock = announcePolite as Mock;
+	const errorToastMock = pushErrorToast as Mock;
+
+	beforeEach(() => {
+		for (const mock of [setFlagMock, getDetailMock, announceMock, errorToastMock]) mock.mockReset();
+		setFlagMock.mockResolvedValue(undefined);
+	});
+
+	afterEach(() => selectedStore.set(null));
+
+	it('sets the opposite of what the open message shows, without asking for it again', async () => {
+		selectedStore.set(openMessage('m-1', { folderName: 'INBOX', seen: true, flagged: false }));
+
+		await toggleMessageFlag('m-1');
+		await toggleMessageSeen('m-1');
+
+		expect(getDetailMock).not.toHaveBeenCalled();
+		expect(setFlagMock.mock.calls).toEqual([
+			['m-1', 'flagged', true],
+			['m-1', 'seen', false]
+		]);
+		expect(announceMock.mock.calls).toEqual([
+			['messages.flaggedAnnounce'],
+			['messages.markedUnreadAnnounce']
+		]);
+	});
+
+	it('asks for a message that is still loading', async () => {
+		getDetailMock.mockResolvedValue({ seen: false, flagged: true });
+
+		await toggleMessageFlag('m-1');
+		await toggleMessageSeen('m-1');
+
+		expect(setFlagMock.mock.calls).toEqual([
+			['m-1', 'flagged', false],
+			['m-1', 'seen', true]
+		]);
+	});
+
+	it.each([
+		['the star', toggleMessageFlag],
+		['the read state', toggleMessageSeen]
+	])('says why %s did not change when the message cannot be loaded', async (_name, toggle) => {
+		const failure = new Error('offline');
+		getDetailMock.mockRejectedValue(failure);
+
+		await toggle('m-1');
+
+		expect(errorToastMock.mock.calls).toEqual([[failure]]);
+		expect(setFlagMock).not.toHaveBeenCalled();
+		expect(announceMock).not.toHaveBeenCalled();
+	});
+
+	it('says why when the change itself is refused', async () => {
+		const failure = new Error('refused');
+		selectedStore.set(openMessage('m-1', { folderName: 'INBOX', seen: true, flagged: false }));
+		setFlagMock.mockRejectedValue(failure);
+
+		await toggleMessageFlag('m-1');
+
+		expect(errorToastMock.mock.calls).toEqual([[failure]]);
+		expect(announceMock).not.toHaveBeenCalled();
 	});
 });

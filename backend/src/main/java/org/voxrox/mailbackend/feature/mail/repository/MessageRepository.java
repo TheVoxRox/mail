@@ -361,6 +361,18 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
             @Param("messageId") String messageId);
 
     /**
+     * Every stored copy of a message, whichever account and folder it is in. The
+     * accounts are named by a subquery so that the lookup goes through
+     * {@code idx_messages_account_message_id}, once per account, rather than over
+     * the whole table.
+     */
+    @Query("SELECT new org.voxrox.mailbackend.feature.mail.repository.MessageCopyRow("
+            + "m.stableId, m.account.id, m.folderName, m.answered) FROM MessageEntity m "
+            + "WHERE m.account.id IN (SELECT a.id FROM AccountEntity a) AND m.messageId = :messageId "
+            + "ORDER BY m.id ASC")
+    List<MessageCopyRow> findCopies(@Param("messageId") String messageId);
+
+    /**
      * All messages of a thread within an account, ordered by position. Used by
      * {@link org.voxrox.mailbackend.feature.mail.service.ThreadingService} for
      * position renumbering, which mutates the managed entities. The read-only
