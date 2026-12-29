@@ -171,6 +171,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 - A new installation no longer gets the folder `attachments` among the app's
   data. Nothing was ever stored in it. An older version leaves it behind empty,
   and it can be deleted (#1269).
+- The backend runs on Spring Boot 4.2.1, with Spring Framework 7.1.1, Spring
+  Security 7.2.1 and Hibernate 7.4.18, a release of fixes. It brings Tomcat
+  11.0.30 itself, so the version set by hand for CVE-2026-118028 is gone.
+  Nothing is expected to change in the app. The license list and the notice
+  follow the tree (#1252).
 
 ### Frontend
 
