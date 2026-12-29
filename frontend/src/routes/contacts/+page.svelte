@@ -56,7 +56,9 @@
 	 * focus target the removal had set up. Paging calls load() itself.
 	 */
 	let pageNumber = 0;
-	let lastContext = $state('');
+	// Plain for the same reason: the list effect compares it and writes it, so as
+	// state it ran the effect again, and every load of the list was sent twice.
+	let lastContext = '';
 	// Set by pagination handlers and list-context switches (search, filter,
 	// account change) so the next successful load announces the result to
 	// screen-reader users (matches the Messages list behaviour). Plain
@@ -188,8 +190,9 @@
 	// (?create=1, ?edit=) never load a list — and the label checkboxes in the
 	// form read the same store as the sidebar badges. Without this, opening the
 	// new-contact form directly (Ctrl+N, a bookmark) offered no labels at all.
+	// Only there: beside a list it would ask for the same counts a second time.
 	$effect(() => {
-		ensureContactCounts();
+		if (data.create || data.edit != null) ensureContactCounts();
 	});
 
 	$effect(() => {

@@ -7,7 +7,7 @@
 # CI / a manual pre-release pass):
 #   - Playwright e2e (test:functional, test:a11y)
 #   - backend `mvn verify`
-#   - Tauri `cargo check` / `cargo clippy`
+#   - Tauri `cargo clippy` / `cargo test`
 #
 # Activate once per clone:  git config core.hooksPath .githooks
 
