@@ -298,6 +298,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   a change of the order. It was loaded twice each time, and the counts beside
   the labels up to three times (#1268).
 
+### Tauri / Release
+
+- The shell moves up to zip 9.10.0, which writes the log archive. Its fixes are
+  to reading archives and to extra fields and comments the app does not write.
+  The license list and the notice follow the tree (#1251).
+
 ### Repo
 
 - The author's measurements of memory for B1-37 are repeated by another session, IMAP/SMTP audit 2.92: all 37 messages of the author's own list open or are withheld, and nothing further was looked for.
