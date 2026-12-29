@@ -408,7 +408,7 @@ class ContactServiceTest {
     }
 
     @Test
-    @DisplayName("listContacts — sort=recent → primary order desc by updatedAt")
+    @DisplayName("listContacts — sort=recent → the contacts added last first, not the ones edited last")
     void listContactsSortByRecent() {
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
         when(contactRepository.findAllFiltered(eq(null), pageableCaptor.capture()))
@@ -417,8 +417,8 @@ class ContactServiceTest {
         service.listContacts(0, 10, "recent", null);
 
         var orders = pageableCaptor.getValue().getSort().toList();
-        assertThat(orders.get(0).getProperty()).isEqualTo("updatedAt");
-        assertThat(orders.get(0).getDirection()).isEqualTo(org.springframework.data.domain.Sort.Direction.DESC);
+        assertThat(orders).containsExactly(org.springframework.data.domain.Sort.Order.desc("createdAt"),
+                org.springframework.data.domain.Sort.Order.desc("id"));
     }
 
     @Test

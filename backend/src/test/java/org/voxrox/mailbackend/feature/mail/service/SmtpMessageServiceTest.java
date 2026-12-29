@@ -7,15 +7,18 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
 
@@ -52,8 +55,11 @@ import org.voxrox.mailbackend.feature.auth.dto.AuthType;
 import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
 import org.voxrox.mailbackend.feature.mail.dto.MailRequest;
 import org.voxrox.mailbackend.feature.mail.dto.SendNotification;
+import org.voxrox.mailbackend.feature.mail.dto.SseEvent;
+import org.voxrox.mailbackend.feature.mail.dto.SyncNotification;
 import org.voxrox.mailbackend.feature.mail.entity.DraftRecipientsEntity;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
+import org.voxrox.mailbackend.feature.mail.repository.MessageCopyRow;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -443,6 +449,88 @@ class SmtpMessageServiceTest {
             // Success outcome on the metric, and the transport is handed back.
             verify(mailMetrics).recordSmtpSend(any(), eq(MailMetrics.OUTCOME_SUCCESS));
             verify(transportFactory).closeQuietly(transport, ACCOUNT_ID);
+        }
+    }
+
+    @Nested
+    @DisplayName("The message a reply answers — marked once the reply is out, never at its cost")
+    class AnsweredOriginal {
+
+        private static final String ORIGINAL = "<original@example.com>";
+
+        private void send(@Nullable String inReplyTo) throws Exception {
+            AccountEntity account = new AccountEntity();
+            account.setId(ACCOUNT_ID);
+            account.setEmail("sender@example.com");
+            when(accountService.getAccountOrThrow(ACCOUNT_ID)).thenReturn(account);
+            when(mimeMessageBuilder.build(any(), any(), any(), any(), any())).thenReturn(mock(MimeMessage.class));
+            when(transportFactory.openTransport(eq(ACCOUNT_ID), any(), any())).thenReturn(mock(Transport.class));
+
+            service.sendEmailAsync(ACCOUNT_ID,
+                    new MailRequest("to@example.com", null, null, "subj", "body", null, inReplyTo, null), SEND_ID,
+                    STABLE_ID);
+        }
+
+        @Test
+        @DisplayName("Each folder with a marked copy reloads the lists once and is written to the server, after the Sent copy")
+        void marksReloadsAndWrites() throws Exception {
+            when(messageService.markAnsweredByUser(ACCOUNT_ID, ORIGINAL))
+                    .thenReturn(List.of(new MessageCopyRow("a", OTHER_ACCOUNT_ID, "INBOX", false),
+                            new MessageCopyRow("b", OTHER_ACCOUNT_ID, "INBOX", false),
+                            new MessageCopyRow("c", OTHER_ACCOUNT_ID, "All Mail", false)));
+
+            send(ORIGINAL);
+
+            ArgumentCaptor<SseEvent> events = ArgumentCaptor.forClass(SseEvent.class);
+            verify(sseNotificationService, times(3)).broadcast(events.capture());
+            assertThat(events.getAllValues().getFirst()).isInstanceOf(SendNotification.class);
+            assertThat(events.getAllValues()).filteredOn(SyncNotification.class::isInstance)
+                    .extracting(event -> (SyncNotification) event)
+                    .allSatisfy(event -> assertThat(event.type()).isEqualTo("sync_completed"))
+                    .allSatisfy(event -> assertThat(event.accountId()).isEqualTo(OTHER_ACCOUNT_ID))
+                    .allSatisfy(event -> assertThat(event.newMessagesCount() + event.arrivedMessagesCount()).isZero())
+                    .extracting(SyncNotification::folderName).containsExactly("INBOX", "All Mail");
+            InOrder order = inOrder(appendService, imapActionService);
+            order.verify(appendService).appendByRole(eq(ACCOUNT_ID), eq(FolderRole.SENT), any(), eq(true));
+            order.verify(imapActionService).replayPendingFlags(OTHER_ACCOUNT_ID, "INBOX");
+            order.verify(imapActionService).replayPendingFlags(OTHER_ACCOUNT_ID, "All Mail");
+            order.verifyNoMoreInteractions();
+        }
+
+        @Test
+        @DisplayName("A message that answers nothing marks nothing")
+        void nothingToMark() throws Exception {
+            send(" ");
+
+            verifyNoInteractions(messageService, imapActionService);
+        }
+
+        @Test
+        @DisplayName("Marking that fails leaves the send a success, with its Sent copy and its draft settled")
+        void aFailureStaysOutOfTheSend() throws Exception {
+            when(messageService.markAnsweredByUser(ACCOUNT_ID, ORIGINAL)).thenThrow(new IllegalStateException("busy"));
+
+            send(ORIGINAL);
+
+            ArgumentCaptor<SendNotification> sent = ArgumentCaptor.forClass(SendNotification.class);
+            verify(sseNotificationService).broadcast(sent.capture());
+            assertThat(sent.getValue().type()).isEqualTo(SendNotification.TYPE_COMPLETED);
+            verify(appendService).appendByRole(eq(ACCOUNT_ID), eq(FolderRole.SENT), any(), eq(true));
+            verify(draftPersistenceService).deleteSupersededDraft(ACCOUNT_ID, STABLE_ID);
+            verify(accountRepository, never()).updateLastError(anyLong(), any(), any(LocalDateTime.class));
+        }
+
+        @Test
+        @DisplayName("Bookkeeping that fails does not keep the flag from the server")
+        void aBookkeepingFailureKeepsTheWrite() throws Exception {
+            when(messageService.markAnsweredByUser(ACCOUNT_ID, ORIGINAL))
+                    .thenReturn(List.of(new MessageCopyRow("a", ACCOUNT_ID, "INBOX", false)));
+            doThrow(new IllegalStateException("gone")).when(draftPersistenceService).deleteSupersededDraft(ACCOUNT_ID,
+                    STABLE_ID);
+
+            send(ORIGINAL);
+
+            verify(imapActionService).replayPendingFlags(ACCOUNT_ID, "INBOX");
         }
     }
 

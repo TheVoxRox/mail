@@ -5,6 +5,7 @@
 		buildMailFrameSrcdoc,
 		countRemoteImages,
 		clampMailFramePrintHeight,
+		isMailFrameFocusMessage,
 		isMailFrameHeightMessage,
 		NO_MAIL_FRAME_PRINT_HEIGHTS,
 		printHeightProperties,
@@ -19,6 +20,7 @@
 	import { publishRemoteImageOffer } from '#lib/mail/remoteImageOffer.js';
 	import { announcePolite, pushToast } from '#lib/stores/toasts.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { focusRingFrame } from '#lib/components/ui/focus-ring/index.js';
 	import { messageBodyView } from '#lib/stores/uiLayout.js';
 	import { textSize } from '#lib/stores/textSize.js';
 	import {
@@ -33,6 +35,8 @@
 		senderEmail: string;
 		accountId: number;
 		remoteImagesAllowedForSender: boolean;
+		/** A part of the message is missing from `content`: said before it, on paper too. */
+		bodyIncomplete: boolean;
 		/** False in a Junk folder: the banner then offers this message's images only. */
 		remoteImageTrustOffered: boolean;
 		/**
@@ -57,6 +61,7 @@
 		accountId,
 		remoteImagesAllowedForSender,
 		remoteImageTrustOffered,
+		bodyIncomplete,
 		printOnly = false,
 		onPrintReady
 	}: Props = $props();
@@ -210,6 +215,9 @@
 			if (!target.isConnected) return;
 			target.focus();
 			if (announce) announcePolite(announce);
+			// The cursor has gone past this sentence as well, and what follows would
+			// pass for the whole message.
+			if (bodyIncomplete) announcePolite($_('detail.incompleteBody.announcement'));
 			/*
 			 * The reading cursor has just gone past the blocked-images banner, which
 			 * is silent, so a deliberate open says in one short sentence that the
@@ -269,6 +277,11 @@
 				void openBodyLink(event.data.href);
 				return;
 			}
+			if (isMailFrameFocusMessage(event.data)) {
+				if (event.data.lost) regainFocus();
+				markFocus();
+				return;
+			}
 			if (isMailFrameHeightMessage(event.data)) {
 				// Kept with the document it describes: the element is reused when the
 				// remote images are loaded, so the srcdoc is what tells them apart.
@@ -313,11 +326,48 @@
 			printProperties = null;
 		}
 
+		/*
+		 * The ring that says the focus is in the body (focusRingFrame explains why
+		 * CSS alone cannot draw it). `document.activeElement` is the frame for as
+		 * long as the focus is anywhere in its document, on a link in the mail
+		 * too; `hasFocus` is false while another window has it, when no control
+		 * draws a ring either.
+		 *
+		 * When to look is the harder half. Entering the frame with Tab or a click
+		 * fires nothing on the element, only a `blur` on this window, and leaving
+		 * it a `focus`, so both kinds are listened to. A move between the frame and
+		 * the outside of the page fires nothing here at all, and the frame reports
+		 * that one itself (isMailFrameFocusMessage).
+		 */
+		function markFocus() {
+			node.toggleAttribute(
+				'data-holds-focus',
+				document.activeElement === node && document.hasFocus()
+			);
+		}
+
+		/*
+		 * The frame's document has loaded without the focus this element holds, so
+		 * the keys go nowhere (see MAIL_FRAME_SCRIPT). `focus` alone does nothing on
+		 * an element that is active already. `hasFocus` is not asked: in this state
+		 * it is at times false in both documents. An element that is active in a
+		 * window at the back takes nothing from the window in front.
+		 */
+		function regainFocus() {
+			if (document.activeElement !== node) return;
+			node.blur();
+			node.focus();
+		}
+		const focusEvents = ['focus', 'blur', 'focusin', 'focusout'] as const;
+
+		for (const name of focusEvents) window.addEventListener(name, markFocus);
+		markFocus();
 		window.addEventListener('message', onMessage);
 		window.addEventListener('beforeprint', onBeforePrint);
 		window.addEventListener('afterprint', onAfterPrint);
 		return {
 			destroy() {
+				for (const name of focusEvents) window.removeEventListener(name, markFocus);
 				window.removeEventListener('message', onMessage);
 				window.removeEventListener('beforeprint', onBeforePrint);
 				window.removeEventListener('afterprint', onAfterPrint);
@@ -369,6 +419,9 @@
 		<h2 id={headingId} class="sr-only">{$_('detail.bodyHeading')}</h2>
 	{:else}
 		<h3 id={headingId} class="sr-only">{$_('detail.bodyHeading')}</h3>
+	{/if}
+	{#if bodyIncomplete}
+		<p class="mb-2 max-w-3xl text-sm text-foreground">{$_('detail.incompleteBody.notice')}</p>
 	{/if}
 	{#if renderAsHtml}
 		{#if showRemoteBanner && !printOnly}
@@ -443,7 +496,7 @@
 			sandbox="allow-scripts"
 			credentialless
 			srcdoc={buildMailFrameSrcdoc(content, { loadRemoteImages, textSize: $textSize })}
-			class="h-[65vh] min-h-96 w-full rounded-md border border-border bg-white"
+			class="h-[65vh] min-h-96 w-full rounded-md border border-border bg-white {focusRingFrame}"
 		></iframe>
 	{:else}
 		<div

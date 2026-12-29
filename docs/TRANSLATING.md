@@ -29,6 +29,11 @@ Nothing in the code names a language. Once both files are in place:
 - The command palette finds commands by their titles in it, and the attachment
   reminder reads its words.
 
+The English texts are British and keep one word for one thing: _synchronise_
+(not sync or synchronize), _email_ (not e-mail), and _star_ for the mark on a
+message (not flag). The palette's synonyms may use the others, since a user may
+type them.
+
 ## Adding a language
 
 1. Copy `en.json` to `<xx>.json` in `frontend/src/lib/i18n/messages/` and

@@ -3,8 +3,9 @@ package org.voxrox.mailbackend.exception;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 
-public abstract sealed class AppException extends RuntimeException permits AccountAlreadyExistsException,
-        AccountNotFoundException, ContactLabelNotFoundException, ContactNotFoundException, DuplicateContactException,
+public abstract sealed class AppException extends RuntimeException
+        permits AccountAlreadyExistsException, AccountNotFoundException, ContactLabelNotFoundException,
+        ContactNotFoundException, CredentialsUnreadableException, DuplicateContactException,
         DuplicateContactLabelException, MailAuthenticationException, MailConnectionException, MailOperationException,
         ProviderNotFoundException, ResourceNotFoundException, ValidationException {
     private final ErrorCode code;

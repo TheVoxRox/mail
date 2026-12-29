@@ -175,6 +175,14 @@ describe('sanitizeMailHtml — XSS hardening', () => {
 		expect(result).not.toContain('<img');
 	});
 
+	it('leaves the text of a dropped <img>, so a link made of it has a name', () => {
+		const out = sanitizeMailHtml(
+			'<a href="https://example.com/"><img src="http://example.com/a.png" alt=" My &lt;order&gt; "></a>'
+		);
+		expect(out).toContain('>My &lt;order&gt;</a>');
+		expect(out).not.toContain('<img');
+	});
+
 	it('keeps inline data:image/* base64 src on <img>', () => {
 		const tinyPng =
 			'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';

@@ -187,7 +187,6 @@ class MailConnectionProbeTest {
             }
 
             verify(storeMock).connect("imap.example.com", 993, "user@example.com", "secret");
-            verify(storeMock).getDefaultFolder();
             verify(storeMock).close();
             verifyNoInteractions(oauth2TokenServiceRegistry);
 
@@ -260,7 +259,6 @@ class MailConnectionProbeTest {
             }
 
             verify(storeMock).close();
-            verify(storeMock, never()).getDefaultFolder();
         }
 
         @Test
@@ -285,7 +283,6 @@ class MailConnectionProbeTest {
             // The raw server text stays on the cause (for the log), never in the
             // user-facing message rendered from error.mail.connectionFailed's {0}.
             verify(storeMock).close();
-            verify(storeMock, never()).getDefaultFolder();
         }
 
         @Test

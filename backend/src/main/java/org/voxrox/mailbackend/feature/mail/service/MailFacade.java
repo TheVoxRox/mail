@@ -107,16 +107,16 @@ public class MailFacade {
     public MailRequest prepareReply(String stableId, boolean replyAll) {
         MessageEntity original = messageService.getByStableId(stableId).orElseThrow(
                 () -> new ResourceNotFoundException("Message not found: " + stableId, "error.message.notFound"));
-        String content = fetchContentSafe(original);
-        return mailDraftService.createReplyDraft(original, replyToRepository.addressesOf(original.getId()), content,
-                replyAll);
+        MailContentService.ShownContent content = fetchContentSafe(original);
+        return mailDraftService.createReplyDraft(original, replyToRepository.addressesOf(original.getId()),
+                content.html(), content.bodyIncomplete(), replyAll);
     }
 
     public MailRequest prepareForward(String stableId) {
         MessageEntity original = messageService.getByStableId(stableId).orElseThrow(
                 () -> new ResourceNotFoundException("Message not found: " + stableId, "error.message.notFound"));
-        String content = fetchContentSafe(original);
-        return mailDraftService.createForwardDraft(original, content);
+        MailContentService.ShownContent content = fetchContentSafe(original);
+        return mailDraftService.createForwardDraft(original, content.html(), content.bodyIncomplete());
     }
 
     /**
@@ -208,15 +208,6 @@ public class MailFacade {
                     "validation.draft.notInDrafts", stableId);
         }
         return entity;
-    }
-
-    /**
-     * Lists drafts for the given account — internally resolves the IMAP Drafts
-     * folder (by role) and delegates to the standard paginated load.
-     */
-    public Page<MailSummaryResponse> listDrafts(Long accountId, int page, int size) {
-        String draftsFolder = imapFolderService.findFolderNameByRoleOrThrow(accountId, FolderRole.DRAFTS);
-        return getEmails(accountId, draftsFolder, page, size);
     }
 
     public Page<MailSummaryResponse> getEmails(Long accountId, String folderName, int page, int size) {
@@ -510,7 +501,8 @@ public class MailFacade {
         boolean trustOffered = !imapFolderService.isRecordedWithRole(accountId, entity.getFolderName(),
                 FolderRole.JUNK);
         boolean allowed = trustOffered && remoteImageAllowlistService.isAllowed(accountId, senderEmail);
-        return new MailContentResponse(content.html(), content.bodyWithheld(), senderEmail, allowed, trustOffered);
+        return new MailContentResponse(content.html(), content.bodyWithheld(), content.bodyIncomplete(), senderEmail,
+                allowed, trustOffered);
     }
 
     /**
@@ -524,13 +516,14 @@ public class MailFacade {
      * The failure is logged loudly with a full stack trace — this is not a "silent
      * fallback".
      */
-    private String fetchContentSafe(MessageEntity entity) {
+    private MailContentService.ShownContent fetchContentSafe(MessageEntity entity) {
         try {
             return mailContentService.getOrFetchQuotableContent(entity.getId());
         } catch (MailOperationException | ResourceNotFoundException e) {
             log.warn("{} Unable to load content for draft (message {}, {}): {}", LogCategory.SYNC, entity.getStableId(),
                     e.getCode(), e.getMessage(), e);
-            return Objects.requireNonNullElse(entity.getContent(), "");
+            return new MailContentService.ShownContent(Objects.requireNonNullElse(entity.getContent(), ""), false,
+                    false);
         }
     }
 }

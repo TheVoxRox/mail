@@ -56,7 +56,7 @@ test.describe('Sync notifications', () => {
 		await page.getByRole('link', { name: 'O aplikaci' }).click();
 
 		await expect(page.getByRole('heading', { name: 'Technická diagnostika' })).toBeVisible();
-		await expect(page.getByText('Synchronizace:', { exact: true })).toBeVisible();
+		await expect(page.getByText('Oznámení o nové poště:', { exact: true })).toBeVisible();
 		await expect(page.getByText('online')).toBeVisible();
 		await expect(page.getByText('Doručené – 2 nové zprávy')).toBeVisible();
 	});

@@ -1071,6 +1071,11 @@
       },
       "MailContentResponse" : {
         "properties" : {
+          "bodyIncomplete" : {
+            "description" : "True when a part of the message is missing from content, because it is too large or damaged.",
+            "example" : false,
+            "type" : "boolean"
+          },
           "bodyWithheld" : {
             "description" : "True when content is the app's localized sentence in place of a body it cannot show (over the size cap, or encrypted), not the message's text.",
             "example" : false,
@@ -1988,82 +1993,6 @@
       }
     },
     "/api/v1/accounts/{accountId}/drafts" : {
-      "get" : {
-        "description" : "Returns a paginated list of drafts saved in the Drafts folder for the given account.",
-        "operationId" : "listDrafts",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "accountId",
-          "required" : true,
-          "schema" : {
-            "exclusiveMinimum" : 0,
-            "format" : "int64",
-            "type" : "integer"
-          }
-        }, {
-          "in" : "query",
-          "name" : "page",
-          "required" : false,
-          "schema" : {
-            "format" : "int32",
-            "minimum" : 0,
-            "type" : "integer"
-          }
-        }, {
-          "in" : "query",
-          "name" : "size",
-          "required" : false,
-          "schema" : {
-            "format" : "int32",
-            "minimum" : 1,
-            "type" : "integer"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/PagedResponseMailSummaryResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          },
-          "401" : {
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProblemDetail"
-                }
-              }
-            },
-            "description" : "Missing or invalid X-API-KEY."
-          },
-          "500" : {
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProblemDetail"
-                }
-              }
-            },
-            "description" : "Internal server error."
-          },
-          "503" : {
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ProblemDetail"
-                }
-              }
-            },
-            "description" : "IMAP/SMTP server unavailable (MAIL_CONNECTION_ERROR)."
-          }
-        },
-        "summary" : "List drafts",
-        "tags" : [ "Drafts" ]
-      },
       "post" : {
         "description" : "Asynchronously saves the draft into the Drafts folder. With the replaces={stableId} parameter, the old revision is deleted after a successful save. Returns 202 Accepted immediately with the deterministic stableId the draft persists under — valid right away for replaces= chaining and ?draft= reopen.",
         "operationId" : "saveDraft",

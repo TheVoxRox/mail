@@ -109,13 +109,23 @@ function decodeQuotedPrintable(value: string, charset: string): string {
 	}
 }
 
+/**
+ * The label of an address, from the types the card gives it: `TYPE=home`, a
+ * list in quotes (`TYPE="home,internet"`, vCard 4.0), or in vCard 2.1 the bare
+ * value (`EMAIL;INTERNET;HOME:`).
+ */
 function parseEmailLabel(params: string[]): EmailLabel | null {
 	const types = params
-		.map((p) => p.toUpperCase())
-		.filter((p) => p.startsWith('TYPE='))
-		.flatMap((p) => p.slice(5).split(','));
+		.map((p) => p.toUpperCase().trim())
+		.filter((p) => p.startsWith('TYPE=') || !p.includes('='))
+		.flatMap((p) =>
+			p
+				.replace(/^TYPE=/, '')
+				.replaceAll('"', '')
+				.split(',')
+		);
 	for (const t of types) {
-		const upper = t.toUpperCase().trim();
+		const upper = t.trim();
 		if ((KNOWN_LABELS as readonly string[]).includes(upper)) {
 			return upper as EmailLabel;
 		}
@@ -169,10 +179,10 @@ interface CardBuffer {
 }
 
 /**
- * Splits a CATEGORIES value on its unescaped commas (RFC 6350 §6.7.1) — a
- * comma written as `\,` is part of a single category name, not a separator.
+ * Splits a value on its unescaped separators (RFC 6350 §3.4) — one written with
+ * a backslash is part of the text beside it. The parts keep their escapes.
  */
-function splitCategories(value: string): string[] {
+function splitUnescaped(value: string, separator: ',' | ';'): string[] {
 	const out: string[] = [];
 	let current = '';
 	for (let i = 0; i < value.length; i++) {
@@ -180,7 +190,7 @@ function splitCategories(value: string): string[] {
 		if (c === '\\' && i + 1 < value.length) {
 			current += value[i] + value[i + 1];
 			i++;
-		} else if (c === ',') {
+		} else if (c === separator) {
 			out.push(current);
 			current = '';
 		} else {
@@ -188,7 +198,14 @@ function splitCategories(value: string): string[] {
 		}
 	}
 	out.push(current);
-	return out.map((item) => strip(unescapeVCard(item))).filter((item) => item.length > 0);
+	return out;
+}
+
+/** The names in a CATEGORIES value (RFC 6350 §6.7.1). */
+function splitCategories(value: string): string[] {
+	return splitUnescaped(value, ',')
+		.map((item) => strip(unescapeVCard(item)))
+		.filter((item) => item.length > 0);
 }
 
 function finalizeCard(buf: CardBuffer): ParsedVCard | null {
@@ -201,7 +218,12 @@ function finalizeCard(buf: CardBuffer): ParsedVCard | null {
 		const parts = buf.nParts;
 		surname = parts[0] ? stripToNull(unescapeVCard(parts[0])) : null;
 		name = parts[1] ? stripToNull(unescapeVCard(parts[1])) : null;
-	} else if (buf.fnValue) {
+	}
+	/*
+	 * Also where N is there and names nobody, as address books write it for a
+	 * company (`N:;;;;` and `FN:Firma`): the contact came in without a name.
+	 */
+	if (name === null && surname === null && buf.fnValue) {
 		// FN is one display string, the same shape a message's From line has, so
 		// the split is the shared one rather than a second rule.
 		({ name, surname } = splitDisplayName(unescapeVCard(buf.fnValue)));
@@ -284,7 +306,7 @@ export function parseVCard(text: string): ParsedVCardFile {
 		const decode = (raw: string) => (quotedPrintable ? decodeQuotedPrintable(raw, charset) : raw);
 
 		if (fieldUpper === 'N') {
-			buf.nParts = value.split(';').map(decode);
+			buf.nParts = splitUnescaped(value, ';').map(decode);
 		} else if (fieldUpper === 'FN') {
 			buf.fnValue = decode(value);
 		} else if (fieldUpper === 'EMAIL') {

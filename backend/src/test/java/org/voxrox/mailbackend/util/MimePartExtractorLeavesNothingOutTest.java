@@ -68,6 +68,110 @@ class MimePartExtractorLeavesNothingOutTest {
     @DisplayName("The body holds every text shown in line")
     class Body {
 
+        private static String htmlOf(int elements) {
+            return "Content-Type: text/html\n\n" + "<b>x</b>\n".repeat(elements);
+        }
+
+        @Test
+        @DisplayName("HTML of too many elements gives way to the plain text, before it or after it")
+        void tooManyElementsBesideAPlainText() throws Exception {
+            String plain = "Content-Type: text/plain\n\nplain";
+
+            assertThat(textsOf(multipart("alternative", plain, htmlOf(310_000)))).containsExactly("plain");
+            assertThat(textsOf(multipart("alternative", htmlOf(310_000), plain))).containsExactly("plain");
+            assertThat(MimePartExtractor.extractBody(multipart("alternative", htmlOf(310_000))).oversize()).isTrue();
+        }
+
+        @Test
+        @DisplayName("The texts share the elements too: a later one that does not fit is left out, the next is kept")
+        void elementsAreShared() throws Exception {
+            MimeMessage message = multipart("mixed", htmlOf(200_000), htmlOf(200_000),
+                    "Content-Type: text/html\n\n<p>footer</p>");
+
+            List<String> texts = textsOf(message);
+
+            assertThat(texts).hasSize(2);
+            assertThat(texts.getLast()).isEqualTo("<p>footer</p>");
+        }
+
+        @Test
+        @DisplayName("What is parsed and left out is bounded as well")
+        void elementsTriedAreBounded() throws Exception {
+            MimeMessage message = multipart("mixed", "Content-Type: text/html\n\n<p>one</p>", htmlOf(310_000),
+                    htmlOf(310_000), "Content-Type: text/html\n\n<p>two</p>", "Content-Type: text/plain\n\nplain");
+
+            assertThat(textsOf(message)).containsExactly("<p>one</p>", "plain");
+        }
+
+        @Test
+        @DisplayName("HTML the parser fails on is left to the sanitizer, which blocks it, and is no error here")
+        void htmlTheParserFailsOn() throws Exception {
+            String html = "<blockquote><p/><big>".repeat(1_000);
+
+            assertThat(textsOf(multipart("mixed", "Content-Type: text/html\n\n" + html))).containsExactly(html);
+        }
+
+        private static boolean isIncomplete(MimeMessage message) throws Exception {
+            return MimePartExtractor.extractBody(message).incomplete();
+        }
+
+        @Test
+        @DisplayName("A body with a text left out, or its plain form in its place, says that it is incomplete")
+        void incompleteBody() throws Exception {
+            String plain = "Content-Type: text/plain\n\nplain";
+            String damaged = "Content-Type: text/html\nContent-Transfer-Encoding: base64\n\nAAAAA";
+            String large = "Content-Type: text/plain\n\n" + "x".repeat(8 * 1024 * 1024);
+            String[] many = new String[101];
+            java.util.Arrays.fill(many, plain);
+
+            assertThat(isIncomplete(multipart("mixed", plain, large))).isTrue();
+            assertThat(isIncomplete(multipart("mixed", plain, damaged))).isTrue();
+            assertThat(isIncomplete(multipart("mixed", many))).isTrue();
+            assertThat(isIncomplete(multipart("alternative", plain, htmlOf(310_000)))).isTrue();
+            assertThat(isIncomplete(multipart("alternative", htmlOf(310_000), plain))).isTrue();
+            assertThat(isIncomplete(multipart("alternative", plain, damaged))).isTrue();
+        }
+
+        @Test
+        @DisplayName("A body whose richest form is shown is whole, whatever became of its plain one")
+        void wholeBody() throws Exception {
+            String plain = "Content-Type: text/plain\n\nplain";
+            String html = "Content-Type: text/html\n\n<p>Hello.</p>";
+            String damaged = "Content-Type: text/plain\nContent-Transfer-Encoding: base64\n\nAAAAA";
+            String large = "Content-Type: text/plain\n\n" + "x".repeat(8 * 1024 * 1024 + 1);
+
+            assertThat(isIncomplete(multipart("mixed", plain, html, plain))).isFalse();
+            assertThat(isIncomplete(multipart("alternative", plain, html))).isFalse();
+            assertThat(isIncomplete(multipart("alternative", damaged, html))).isFalse();
+            assertThat(isIncomplete(multipart("alternative", large, html))).isFalse();
+            assertThat(isIncomplete(multipart("alternative", damaged, plain))).isFalse();
+            assertThat(isIncomplete(multipart("alternative", plain, "Content-Type: text/html\n\n \n"))).isFalse();
+        }
+
+        /*
+         * A link between the cells of a table is moved out of it, and the parses after
+         * the first find more elements. The first count takes this HTML, the sanitizer
+         * does not.
+         */
+        @Test
+        @DisplayName("Counted by sanitizing, HTML that only a later parse finds too large gives way as well")
+        void countedBySanitizing() throws Exception {
+            String plain = "Content-Type: text/plain\n\nplain";
+            String late = "Content-Type: text/html\n\n"
+                    + "<table><tr><a href=tel:1>x</a><td>1</td></tr></table>\n".repeat(50_000);
+
+            assertThat(MimePartExtractor.extractBody(multipart("alternative", plain, late)).texts())
+                    .extracting(BodyText::isHtml).containsExactly(true);
+            for (MimeMessage message : List.of(multipart("alternative", plain, late),
+                    multipart("alternative", late, plain), multipart("mixed", plain, late))) {
+                MimePartExtractor.ExtractedBody body = MimePartExtractor.extractBodySanitizing(message);
+
+                assertThat(body.texts()).extracting(BodyText::isHtml).containsExactly(false);
+                assertThat(body.incomplete()).isTrue();
+            }
+            assertThat(MimePartExtractor.extractBodySanitizing(multipart("mixed", late)).oversize()).isTrue();
+        }
+
         @Test
         @DisplayName("Apple Mail: text, picture, text")
         void textAroundPicture() throws Exception {
@@ -399,7 +503,7 @@ class MimePartExtractorLeavesNothingOutTest {
 
             MimePartExtractor.extractBody(message);
             assertThat(bytes.getAndSet(0)).as("of the forms").isBetween(16L * 1024 * 1024, 17L * 1024 * 1024);
-            assertThat(MimePartExtractor.collectInlineImages(withPictures, ids)).isEmpty();
+            assertThat(MimePartExtractor.collectInlineImages(withPictures, ids).images()).isEmpty();
             assertThat(bytes.get()).as("of the pictures").isEqualTo(64L * 1024 * 1024 + 1);
         }
 
@@ -411,8 +515,59 @@ class MimePartExtractorLeavesNothingOutTest {
                     IntStream.range(0, 7).mapToObj(picture::formatted).toArray(String[]::new));
             Set<String> ids = IntStream.range(0, 7).mapToObj(i -> i + "@x").collect(Collectors.toSet());
 
-            assertThat(MimePartExtractor.collectInlineImages(message, ids)).containsOnlyKeys("0@x", "1@x", "2@x", "3@x",
-                    "4@x");
+            assertThat(MimePartExtractor.collectInlineImages(message, ids).images()).containsOnlyKeys("0@x", "1@x",
+                    "2@x", "3@x", "4@x");
+        }
+
+        @Test
+        @DisplayName("Of very many pictures only so many are fetched, however small they are")
+        void picturesAreCounted() throws Exception {
+            AtomicInteger fetched = new AtomicInteger();
+            MimeMultipart pictures = new MimeMultipart("related");
+            for (int i = 0; i < 600; i++) {
+                pictures.addBodyPart(countedPicture("<" + i + "@x>", fetched));
+            }
+            Set<String> ids = IntStream.range(0, 600).mapToObj(i -> i + "@x").collect(Collectors.toSet());
+
+            MimePartExtractor.InlineImages read = MimePartExtractor.collectInlineImages(messageOf(pictures), ids);
+            assertThat(read.images()).hasSize(500);
+            assertThat(read.lost()).isTrue();
+            assertThat(fetched).hasValue(500);
+        }
+
+        @Test
+        @DisplayName("A picture of a name already found is not fetched, and one after a damaged one of its name is")
+        void picturesOfOneName() throws Exception {
+            AtomicInteger fetched = new AtomicInteger();
+            AtomicLong bytes = new AtomicLong();
+            MimeBodyPart damaged = damagedAfter(10, "image/png", bytes);
+            damaged.setHeader("Content-ID", "<a@x>");
+            MimeMultipart pictures = new MimeMultipart("related", damaged, countedPicture("<a@x>", fetched),
+                    countedPicture("<a@x>", fetched));
+
+            assertThat(MimePartExtractor.collectInlineImages(messageOf(pictures), Set.of("a@x")).images())
+                    .containsOnlyKeys("a@x");
+            assertThat(fetched).hasValue(1);
+        }
+
+        private static MimeMessage messageOf(MimeMultipart related) throws Exception {
+            MimeMessage message = new MimeMessage((Session) null);
+            message.setContent(related);
+            message.setHeader("Content-Type", "multipart/related");
+            return message;
+        }
+
+        private static MimeBodyPart countedPicture(String contentId, AtomicInteger fetched) throws Exception {
+            MimeBodyPart part = new MimeBodyPart() {
+                @Override
+                public InputStream getInputStream() {
+                    fetched.incrementAndGet();
+                    return new ByteArrayInputStream(new byte[]{1, 2, 3});
+                }
+            };
+            part.setHeader("Content-Type", "image/png");
+            part.setHeader("Content-ID", contentId);
+            return part;
         }
 
         /** A part whose data is damaged once so many bytes of it are read. */
@@ -463,8 +618,41 @@ class MimePartExtractorLeavesNothingOutTest {
                     picture + "base64\nContent-ID: <a@x>\n\nAAAAA", picture + "x-bogus\nContent-ID: <b@x>\n\nx",
                     picture + "base64\nContent-ID: <c@x>\n\nAAAA");
 
-            assertThat(MimePartExtractor.collectInlineImages(message, Set.of("a@x", "b@x", "c@x")))
+            assertThat(MimePartExtractor.collectInlineImages(message, Set.of("a@x", "b@x", "c@x")).images())
                     .containsOnlyKeys("c@x");
+        }
+
+        /**
+         * One of them was dropped from the text and, without a name, is not among the
+         * files either, so nothing said that it came.
+         */
+        @Test
+        @DisplayName("A picture left out that is not among the files is told")
+        void lostPicture() throws Exception {
+            String html = "Content-Type: text/html\n\n<img src=cid:a@x>";
+            String good = "Content-Type: image/png\nContent-ID: <a@x>\nContent-Transfer-Encoding: base64\n\nAAAA";
+            String damaged = good.replace("AAAA", "AAAAA");
+            String large = "Content-Type: image/png\nContent-ID: <a@x>\n\n" + "x".repeat(2 * 1024 * 1024 + 1);
+            String named = damaged.replace("image/png", "image/png; name=a.png");
+            String attached = "Content-Disposition: attachment\n" + damaged;
+            String nested = "Content-Type: message/rfc822\n\nContent-Type: multipart/related; boundary=in\n\n--in\n"
+                    + damaged + "\n--in--";
+
+            assertThat(losesPicture(html, damaged)).as("damaged").isTrue();
+            assertThat(losesPicture(html, large)).as("too large").isTrue();
+            assertThat(losesPicture(html, good)).as("shown").isFalse();
+            assertThat(losesPicture(html, damaged, good)).as("shown from another part of its name").isFalse();
+            assertThat(losesPicture(html, named)).as("among the files by its name").isFalse();
+            assertThat(losesPicture(html, attached)).as("among the files as an attachment").isFalse();
+            assertThat(losesPicture(html, nested)).as("in a message among the files").isFalse();
+            assertThat(losesPicture(html, damaged.replace("<a@x>", "<b@x>"))).as("not named by the text").isFalse();
+            assertThat(losesPicture(html, good.replace("image/png", "image/svg+xml"))).as("of a type never embedded")
+                    .isFalse();
+            assertThat(losesPicture(html)).as("never sent").isFalse();
+        }
+
+        private static boolean losesPicture(String... parts) throws Exception {
+            return MimePartExtractor.collectInlineImages(multipart("related", parts), Set.of("a@x")).lost();
         }
 
         @Test

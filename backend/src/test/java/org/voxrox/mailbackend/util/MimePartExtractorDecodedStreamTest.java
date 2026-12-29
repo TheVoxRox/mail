@@ -129,6 +129,9 @@ class MimePartExtractorDecodedStreamTest {
                     .isInstanceOf(DecodingException.class).hasNoCause()
                     .hasMessage("Damaged " + damaged[0].toLowerCase(Locale.ROOT));
         }
+        try (InputStream in = MimePartExtractor.decodedStream(part("text/plain", "base64", "A"))) {
+            assertThatThrownBy(in::read).isInstanceOf(DecodingException.class).hasMessage("Damaged base64");
+        }
     }
 
     @Test

@@ -3,7 +3,6 @@ package org.voxrox.mailbackend.core.service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.voxrox.mailbackend.core.config.StorageProperties;
 import org.voxrox.mailbackend.util.LogCategory;
 
 import module java.base;
@@ -12,11 +11,9 @@ import module java.base;
 public class FileSystemService {
     private static final Logger log = LoggerFactory.getLogger(FileSystemService.class);
 
-    private final StorageProperties storageProperties;
     private final boolean isWindows;
 
-    public FileSystemService(StorageProperties storageProperties) {
-        this.storageProperties = storageProperties;
+    public FileSystemService() {
         this.isWindows = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win");
     }
 
@@ -73,21 +70,5 @@ public class FileSystemService {
                 ? PosixFilePermissions.fromString("rwx------")
                 : PosixFilePermissions.fromString("rw-------");
         Files.setPosixFilePermissions(path, perms);
-    }
-
-    public Path getDataPath() {
-        return storageProperties.getDataPath();
-    }
-
-    public Path getDbPath() {
-        return storageProperties.getDbPath();
-    }
-
-    public Path getAttachmentsPath() {
-        return storageProperties.getAttachmentsPath();
-    }
-
-    public Path getTmpPath() {
-        return storageProperties.getTmpPath();
     }
 }

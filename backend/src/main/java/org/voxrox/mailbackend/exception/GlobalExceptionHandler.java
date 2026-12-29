@@ -108,8 +108,7 @@ public class GlobalExceptionHandler {
         List<ValidationViolation> violations = ex.getParameterValidationResults().stream()
                 .flatMap(r -> r.getResolvableErrors().stream()
                         .map(err -> violation(Objects.toString(r.getMethodParameter().getParameterName(), "parameter"),
-                                safeDefaultMessage(err.getDefaultMessage()), messageKey(err.getDefaultMessage()),
-                                firstCode(err.getCodes()))))
+                                safeDefaultMessage(err.getDefaultMessage()), firstCode(err.getCodes()))))
                 .toList();
         String details = validationDetails(violations);
 
@@ -128,9 +127,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConstraintViolationException.class)
     public ProblemDetail handleConstraintViolation(ConstraintViolationException ex, HttpServletRequest request) {
         List<ValidationViolation> violations = ex.getConstraintViolations().stream()
-                .map(v -> violation(v.getPropertyPath().toString(), v.getMessage(), messageKey(v.getMessageTemplate()),
-                        constraintCode(v)))
-                .toList();
+                .map(v -> violation(v.getPropertyPath().toString(), v.getMessage(), constraintCode(v))).toList();
         String details = validationDetails(violations);
 
         log.warn("{} Invalid parameter at {}: {}", LogCategory.ERROR, request.getRequestURI(), details);
@@ -152,8 +149,8 @@ public class GlobalExceptionHandler {
         problem.setProperty("errorCode", ErrorCode.VALIDATION_ERROR.name());
         problem.setProperty("messageKey", "error.validation.missingParam");
         problem.setProperty("messageArgs", new Object[]{ex.getParameterName()});
-        problem.setProperty("violations", List.of(violation(ex.getParameterName(), problem.getDetail(),
-                "error.validation.missingParam", "MissingServletRequestParameter")));
+        problem.setProperty("violations",
+                List.of(violation(ex.getParameterName(), problem.getDetail(), "MissingServletRequestParameter")));
         problem.setProperty("timestamp", Instant.now());
         return problem;
     }
@@ -176,7 +173,7 @@ public class GlobalExceptionHandler {
         String message = Objects
                 .requireNonNullElse(resolveMessage("error.validation.typeMismatch", args, fallback, request), fallback);
         return validationProblem(request, "error.validation.typeMismatch", args, message,
-                List.of(violation(name, message, "error.validation.typeMismatch", "TypeMismatch")));
+                List.of(violation(name, message, "TypeMismatch")));
     }
 
     /**
@@ -357,13 +354,11 @@ public class GlobalExceptionHandler {
 
     private ValidationViolation violationFromObjectError(ObjectError error) {
         String field = error instanceof FieldError fieldError ? fieldError.getField() : error.getObjectName();
-        return violation(field, safeDefaultMessage(error.getDefaultMessage()), messageKey(error.getDefaultMessage()),
-                error.getCode());
+        return violation(field, safeDefaultMessage(error.getDefaultMessage()), error.getCode());
     }
 
-    private ValidationViolation violation(@Nullable String field, @Nullable String message, @Nullable String messageKey,
-            @Nullable String code) {
-        return new ValidationViolation(field, message, messageKey, code);
+    private ValidationViolation violation(@Nullable String field, @Nullable String message, @Nullable String code) {
+        return new ValidationViolation(field, message, code);
     }
 
     /**
@@ -398,13 +393,6 @@ public class GlobalExceptionHandler {
         return message == null ? "Invalid value" : message;
     }
 
-    private static @Nullable String messageKey(@Nullable String messageTemplate) {
-        if (messageTemplate == null || !messageTemplate.startsWith("{") || !messageTemplate.endsWith("}")) {
-            return null;
-        }
-        return messageTemplate.substring(1, messageTemplate.length() - 1);
-    }
-
     private static @Nullable String firstCode(String @Nullable [] codes) {
         return codes == null || codes.length == 0 ? null : codes[0];
     }
@@ -417,8 +405,7 @@ public class GlobalExceptionHandler {
         return violation.getConstraintDescriptor().getAnnotation().annotationType().getSimpleName();
     }
 
-    private record ValidationViolation(@Nullable String field, @Nullable String message, @Nullable String messageKey,
-            @Nullable String code) {
+    private record ValidationViolation(@Nullable String field, @Nullable String message, @Nullable String code) {
         private ValidationViolation {
             field = field == null || field.isBlank() ? "value" : field;
         }

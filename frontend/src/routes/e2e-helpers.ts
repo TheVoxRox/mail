@@ -318,6 +318,8 @@ export interface MockFlags {
 	seznamAccount?: boolean;
 	/** Adds `draft-encrypted` to Drafts: an S/MIME draft whose body the content endpoint withholds. */
 	withheldDraft?: boolean;
+	/** Adds `incomplete-message` to the Inbox and `draft-incomplete` to Drafts: a part of each is missing. */
+	incompleteBody?: boolean;
 	readinessDelayMs?: number;
 	readinessFailures?: number;
 	sessionDelayMs?: number;

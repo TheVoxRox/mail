@@ -95,11 +95,7 @@ export interface paths {
 			path?: never;
 			cookie?: never;
 		};
-		/**
-		 * List drafts
-		 * @description Returns a paginated list of drafts saved in the Drafts folder for the given account.
-		 */
-		get: operations['listDrafts'];
+		get?: never;
 		put?: never;
 		/**
 		 * Save draft (async)
@@ -1433,6 +1429,11 @@ export interface components {
 		};
 		MailContentResponse: {
 			/**
+			 * @description True when a part of the message is missing from content, because it is too large or damaged.
+			 * @example false
+			 */
+			bodyIncomplete?: boolean;
+			/**
 			 * @description True when content is the app's localized sentence in place of a body it cannot show (over the size cap, or encrypted), not the message's text.
 			 * @example false
 			 */
@@ -2017,58 +2018,6 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content?: never;
-			};
-		};
-	};
-	listDrafts: {
-		parameters: {
-			query?: {
-				page?: number;
-				size?: number;
-			};
-			header?: never;
-			path: {
-				accountId: number;
-			};
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description OK */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'*/*': components['schemas']['PagedResponseMailSummaryResponse'];
-				};
-			};
-			/** @description Missing or invalid X-API-KEY. */
-			401: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['ProblemDetail'];
-				};
-			};
-			/** @description Internal server error. */
-			500: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['ProblemDetail'];
-				};
-			};
-			/** @description IMAP/SMTP server unavailable (MAIL_CONNECTION_ERROR). */
-			503: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['ProblemDetail'];
-				};
 			};
 		};
 	};

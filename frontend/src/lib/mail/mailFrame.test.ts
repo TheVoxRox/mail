@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
 	clampMailFramePrintHeight,
+	isMailFrameFocusMessage,
 	isMailFrameHeightMessage,
 	MAX_MAIL_FRAME_PRINT_HEIGHT,
 	MAIL_FRAME_PRINT_WIDTHS,
@@ -502,6 +503,64 @@ describe('mailFrameKeyToEvent', () => {
 	});
 });
 
+describe('frame focus reporting', () => {
+	it('posts one bare message when the focus comes and one when it leaves', () => {
+		const handlers = new Map<string, () => void>();
+		const postMessage = vi.fn();
+		new Function('window', MAIL_FRAME_SCRIPT)({
+			addEventListener: (type: string, handler: () => void) => handlers.set(type, handler),
+			parent: { postMessage }
+		});
+		expect(postMessage).not.toHaveBeenCalled();
+
+		handlers.get('focus')?.();
+		handlers.get('blur')?.();
+		// Nothing in it claims where the focus is: the parent looks for itself.
+		expect(postMessage.mock.calls).toEqual([
+			[{ __voxroxMailFrameFocus: true }, '*'],
+			[{ __voxroxMailFrameFocus: true }, '*']
+		]);
+		expect(isMailFrameFocusMessage(postMessage.mock.calls[0][0])).toBe(true);
+	});
+
+	it.each([true, false])('reports a loaded document without the focus once, focused %s', (has) => {
+		vi.useFakeTimers();
+		try {
+			const handlers = new Map<string, Array<() => void>>();
+			const postMessage = vi.fn();
+			new Function('window', 'document', MAIL_FRAME_SCRIPT)(
+				{
+					addEventListener: (type: string, handler: () => void) =>
+						handlers.set(type, [...(handlers.get(type) ?? []), handler]),
+					parent: { postMessage }
+				},
+				{ body: null, hasFocus: () => has }
+			);
+			// Before the document has loaded, the focus may still be on its way.
+			vi.advanceTimersByTime(1000);
+			expect(postMessage).not.toHaveBeenCalled();
+
+			for (const loaded of handlers.get('DOMContentLoaded') ?? []) loaded();
+			vi.advanceTimersByTime(200);
+			expect(postMessage).not.toHaveBeenCalled();
+			vi.advanceTimersByTime(1000);
+			expect(postMessage.mock.calls).toEqual(
+				has ? [] : [[{ __voxroxMailFrameFocus: true, lost: true }, '*']]
+			);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it.each([
+		['nothing', null],
+		['no marker', {}],
+		['another marker', { __voxroxMailFrameFocus: 'yes' }]
+	])('rejects a message with %s', (_what, data) => {
+		expect(isMailFrameFocusMessage(data)).toBe(false);
+	});
+});
+
 describe('frame height reporting', () => {
 	const report = { __voxroxMailFrameHeight: true, heights: [1900, 1200, 800], loaded: true };
 
@@ -594,7 +653,8 @@ describe('frame height reporting', () => {
 		const posted: Array<{ heights: number[]; loaded: boolean }> = [];
 		const waits: number[] = [];
 		const timers: Array<() => void> = [];
-		const handlers = new Map<string, () => void>();
+		const handlers = new Map<string, Array<() => void>>();
+		const fire = (type: string) => handlers.get(type)?.forEach((handler) => handler());
 		let width = '';
 		let y = scrollY;
 		const style = {
@@ -625,7 +685,8 @@ describe('frame height reporting', () => {
 				return y;
 			},
 			scrollTo: vi.fn(),
-			addEventListener: (type: string, handler: () => void) => handlers.set(type, handler),
+			addEventListener: (type: string, handler: () => void) =>
+				handlers.set(type, [...(handlers.get(type) ?? []), handler]),
 			parent: {
 				postMessage: (data: unknown) => {
 					if (isMailFrameHeightMessage(data)) {
@@ -638,11 +699,13 @@ describe('frame height reporting', () => {
 			window,
 			document,
 			(run: (...args: number[]) => void, wait: number, ...args: number[]) => {
+				// The one look at the focus after the load, which has its own test.
+				if (String(run).includes('hasFocus')) return;
 				waits.push(wait);
 				timers.push(() => run(...args));
 			}
 		);
-		handlers.get('DOMContentLoaded')?.();
+		fire('DOMContentLoaded');
 		/** Runs the oldest waiting timer; false when there is none. */
 		const tick = () => {
 			const run = timers.shift();
@@ -651,7 +714,7 @@ describe('frame height reporting', () => {
 		};
 		const load = () => {
 			document.readyState = 'complete';
-			handlers.get('load')?.();
+			fire('load');
 		};
 		return { posted, waits, tick, load, style, scrollTo: window.scrollTo };
 	}

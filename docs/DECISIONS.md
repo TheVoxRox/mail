@@ -182,6 +182,11 @@ every author when the message names several in `From`.
 - It holds for a message the user's own address sent. Web forms often send in
   the name of the mailbox they write to and put the customer in `Reply-To`; a
   reply would otherwise go back to the user.
+- Without a `Reply-To`, a reply to a message the user sent goes on to the
+  addresses in its `To`, as in Gmail and Thunderbird, and to the user only when
+  it names nobody else (added 2026-12-29, #1266). It used to go to the user. No
+  "Odpověď na:" line says so: the header shows those recipients already, and
+  the line would stand on everything the user sent.
 - The sync stores the addresses only when they differ from the sender, in
   `message_reply_to` (V8), without the names. A table rather than a column, for
   the reason `message_protection` is one.
@@ -1582,6 +1587,11 @@ the flag, never the text.
   wrote it is gone, and so is a text the app never read. Whatever the app writes
   over a draft must be something it has read.
 - Deleting the draft stays where it is, in the Drafts list.
+- The same holds for a draft a part of whose text the app left out as too large
+  or damaged, or shows only in its plain form (2026-12-28, #1258), and for one
+  with an embedded picture left out that is not among its files (#1260). The content
+  endpoint marks it `bodyIncomplete`. A body stored before that release carries
+  no mark, and such a draft still opens.
 
 **Revisit when** the app can decrypt a draft or read a body over the cap
 ("Signed mail is labelled, not verified"); a draft it can then show opens as

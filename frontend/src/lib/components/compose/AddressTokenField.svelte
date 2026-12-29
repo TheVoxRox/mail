@@ -300,7 +300,9 @@
 				{disabled}
 				aria-invalid={error ? 'true' : undefined}
 				aria-describedby={error ? errorId : undefined}
+				role="combobox"
 				aria-autocomplete="list"
+				aria-expanded={suggestions.length > 0}
 				aria-controls={suggestions.length > 0 ? `${id}-suggestions` : undefined}
 				aria-activedescendant={suggestions.length > 0
 					? `${id}-suggestion-${suggestionGeneration}-${activeSuggestion}`
