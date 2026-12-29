@@ -355,7 +355,7 @@ class MailContentGreenMailIT {
     @Test
     @DisplayName("HTML only the sanitizer finds too large costs that text alone, and every later open says so")
     void htmlTooLargeOnlyForTheSanitizer() throws Exception {
-        String late = "<table><tr><a href=x>x</a><td>1</td></tr></table>\n".repeat(50_000);
+        String late = "<table><tr><a href=tel:1>x</a><td>1</td></tr></table>\n".repeat(50_000);
         for (String subtype : List.of("alternative", "mixed")) {
             MimeBodyPart plain = new MimeBodyPart();
             plain.setText("plain survives", "utf-8");

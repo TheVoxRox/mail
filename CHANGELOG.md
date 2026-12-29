@@ -64,6 +64,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   first was shown instead of the message. Mail downloaded before this version keeps the list of
   attachments it was stored with, and a message already opened keeps the text it was stored with
   (content rendering audit 2.30, F10) (#1221).
+- Links in a message work also when the sender wrote their address carelessly. An address with a
+  space, a bar, a brace or a stray percent sign in it, or one beginning with `//`, was shown as plain
+  text: it could not be opened, and a screen reader did not call it a link. A picture that is not shown
+  now leaves its description in its place, so a link made of such a picture has a name. A message
+  already opened keeps the text it was stored with (content rendering audit 2.56, F12) (#1270).
 - A message that is nothing but another message, sent as an `.eml` file, saves as that file. The
   download gave only the text inside it, without the headers and the files it carried (#1221).
 - The original quoted in a reply or a forward has the lines it is shown with. Where a message ends

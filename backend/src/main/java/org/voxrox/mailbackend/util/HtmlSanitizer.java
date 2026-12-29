@@ -6,6 +6,7 @@ import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
@@ -18,6 +19,7 @@ import java.util.regex.Pattern;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.TextNode;
 import org.jsoup.parser.Parser;
 import org.jsoup.parser.StreamParser;
 import org.jsoup.safety.Cleaner;
@@ -81,6 +83,12 @@ public class HtmlSanitizer {
      */
     private static final int MAX_PICTURE_CHARS = 12 * 1024 * 1024;
 
+    /** The scheme of an address, as far as the colon. */
+    private static final Pattern LINK_SCHEME = Pattern.compile("^([a-z][a-z0-9+.-]*):", Pattern.CASE_INSENSITIVE);
+    private static final Set<String> LINK_SCHEMES = Set.of("http", "https", "mailto", "tel");
+    /** ASCII a URI holds as it is; the brackets and the percent have rules. */
+    private static final String URI_PUNCTUATION = "-_.!~*'();:@&=+$,/?";
+
     private static final Logger log = LoggerFactory.getLogger(HtmlSanitizer.class);
 
     /**
@@ -97,10 +105,9 @@ public class HtmlSanitizer {
      * its inlined data: URI below (an unmatched cid: is then dropped). data:image
      * is a local inline resource. Remote images are a tracking / privacy risk, so a
      * live http/https src is never allowed through clean(); a remote https URL is
-     * instead carried inertly in {@link #REMOTE_SRC_ATTR} (see
-     * preserveRemoteImages) so the client can offer an explicit opt-in without the
-     * default ever loading it. http (cleartext) and other schemes stay dropped
-     * entirely.
+     * instead carried inertly in {@link #REMOTE_SRC_ATTR} (see prepare) so the
+     * client can offer an explicit opt-in without the default ever loading it. http
+     * (cleartext) and other schemes stay dropped entirely.
      */
     private static final Safelist SAFELIST = Safelist.relaxed().removeAttributes(":all", "style")
             .addProtocols("a", "href", "http", "https", "mailto", "tel").removeProtocols("a", "href", "ftp")
@@ -209,7 +216,7 @@ public class HtmlSanitizer {
              * large as a message may be.
              */
             ElementCount count = new ElementCount(room.elementsLeft);
-            Document doc = parse(clean(preserveRemoteImages(rawHtml, count), count), count);
+            Document doc = parse(clean(prepare(rawHtml, count), count), count);
 
             // External links leave the app without a referrer and without window.opener.
             for (Element link : doc.select("a[href]")) {
@@ -234,9 +241,12 @@ public class HtmlSanitizer {
              * Embedded cid: images are rewritten to their inlined data: URI (or dropped
              * when we have no matching part); inline data:image is kept; a remote https
              * image kept inertly in REMOTE_SRC_ATTR survives with no live src (client
-             * opt-in only); everything else (http, non-image data:, junk) is dropped.
+             * opt-in only); everything else (http, non-image data:, junk) is dropped, and
+             * its text stands in its place, as in a browser that has no picture to show. A
+             * link made of a picture alone would have no name otherwise.
              */
             int pictureChars = 0;
+            TextNode lastText = null;
             for (Element image : doc.select("img")) {
                 String src = image.attr("src").trim();
                 if (src.regionMatches(true, 0, "cid:", 0, 4)) {
@@ -245,7 +255,7 @@ public class HtmlSanitizer {
                         image.attr("src", dataUri);
                         pictureChars += dataUri.length();
                     } else {
-                        image.remove();
+                        lastText = replaceWithItsText(image, lastText);
                     }
                 } else if (isSafeImageSrc(src)) {
                     // inline data:image — kept as-is: neither rewritten nor removed
@@ -253,7 +263,7 @@ public class HtmlSanitizer {
                     // inert remote https placeholder — keep the element, never a live src
                     image.removeAttr("src");
                 } else {
-                    image.remove();
+                    lastText = replaceWithItsText(image, lastText);
                 }
             }
 
@@ -368,14 +378,44 @@ public class HtmlSanitizer {
     }
 
     /**
-     * Moves every remote {@code https} {@code <img src>} into
-     * {@link #REMOTE_SRC_ATTR} (removing the live {@code src}) before the safelist
-     * clean runs, so the URL is preserved without ever being loadable from stored
-     * content. {@code http} (cleartext) and other schemes are left untouched and
-     * get dropped by clean().
+     * Puts the text of a picture that is not shown in its place; a picture without
+     * one only goes away.
+     *
+     * @param lastText
+     *            what stands for the picture before this one. Where the two were
+     *            side by side a blank keeps their words apart.
+     * @return the text that now stands for the last picture that had one
      */
-    private static String preserveRemoteImages(String rawHtml, ElementCount count) {
+    private static @Nullable TextNode replaceWithItsText(Element image, @Nullable TextNode lastText) {
+        String text = image.attr("alt").trim();
+        if (text.isEmpty()) {
+            image.remove();
+            return lastText;
+        }
+        boolean beside = lastText != null && lastText.equals(image.previousSibling());
+        TextNode replacement = new TextNode(beside ? " " + text : text);
+        image.replaceWith(replacement);
+        return replacement;
+    }
+
+    /**
+     * What has to happen before the safelist clean runs. Every link gets the
+     * address {@link #linkAddress} makes of it, since clean() drops one it does not
+     * know. And every remote {@code https} {@code <img src>} moves into
+     * {@link #REMOTE_SRC_ATTR} (removing the live {@code src}), so the URL is
+     * preserved without ever being loadable from stored content. {@code http}
+     * (cleartext) and other schemes are left untouched and get dropped by clean().
+     */
+    private static String prepare(String rawHtml, ElementCount count) {
         Document doc = parse(rawHtml, count);
+        for (Element link : doc.select("a[href]")) {
+            String address = linkAddress(link.attr("href"));
+            if (address != null) {
+                link.attr("href", address);
+            } else {
+                link.removeAttr("href");
+            }
+        }
         for (Element image : doc.select("img[src]")) {
             String src = image.attr("src").trim();
             if (isRemoteHttpsSrc(src)) {
@@ -513,6 +553,103 @@ public class HtmlSanitizer {
         return src.regionMatches(true, 0, "https://", 0, 8);
     }
 
+    /**
+     * The address of a link as a valid URI, or null when it is not one the app
+     * opens. Mail holds many that are no URI and that every browser opens: with a
+     * space, a brace or a bar in them, a percent that escapes nothing, a line break
+     * the sender's program put in, or no scheme before the two slashes. Refusing
+     * those left the reader with a link that was dead text. What a URI cannot hold
+     * is written as its percent escape, so no such character reaches the program
+     * that opens the link either.
+     */
+    private static @Nullable String linkAddress(String rawHref) {
+        String href = strippedAsInBrowser(rawHref);
+        if (href.startsWith("//")) {
+            // Of the page the link stands on, and a message has none.
+            href = "https:" + href;
+        }
+        Matcher scheme = LINK_SCHEME.matcher(href);
+        if (!scheme.find() || !LINK_SCHEMES.contains(scheme.group(1).toLowerCase(Locale.ROOT))) {
+            return null;
+        }
+        String address = escapedAsUri(href, scheme.end(), scheme.group(1).regionMatches(true, 0, "http", 0, 4));
+        return isSafeLink(address) ? address : null;
+    }
+
+    /** Without what a browser takes out of an address before it reads it. */
+    private static String strippedAsInBrowser(String href) {
+        int start = 0;
+        int end = href.length();
+        while (start < end && href.charAt(start) <= ' ') {
+            start++;
+        }
+        while (end > start && href.charAt(end - 1) <= ' ') {
+            end--;
+        }
+        StringBuilder kept = new StringBuilder(end - start);
+        for (int i = start; i < end; i++) {
+            char c = href.charAt(i);
+            if (c != '\t' && c != '\n' && c != '\r') {
+                kept.append(c);
+            }
+        }
+        return kept.toString();
+    }
+
+    /**
+     * @param start
+     *            where the address begins after its scheme, which is kept
+     * @param web
+     *            whether it has a host and a path, in which a browser reads a
+     *            backslash as a slash
+     */
+    private static String escapedAsUri(String href, int start, boolean web) {
+        StringBuilder uri = new StringBuilder(href.length() + 16).append(href, 0, start);
+        boolean inFragment = false;
+        boolean inQuery = false;
+        int slashes = 0;
+        int c;
+        for (int i = start; i < href.length(); i += Character.charCount(c)) {
+            c = href.codePointAt(i);
+            if (web && c == '\\' && !inQuery && !inFragment) {
+                c = '/';
+            }
+            boolean kept = switch (c) {
+                case '%' -> isHexDigit(href, i + 1) && isHexDigit(href, i + 2);
+                // One fragment at most.
+                case '#' -> !inFragment;
+                // In a host, around an IPv6 address, and after the path, but not in it.
+                case '[', ']' -> !web || inQuery || inFragment || slashes < 3;
+                default -> c < 128
+                        ? Character.isLetterOrDigit(c) || URI_PUNCTUATION.indexOf(c) >= 0
+                        : !Character.isISOControl(c) && !Character.isSpaceChar(c) && !isSurrogate(c);
+            };
+            if (c == '/') {
+                slashes++;
+            }
+            inFragment |= c == '#';
+            inQuery |= c == '?' && !inFragment;
+            if (kept) {
+                uri.appendCodePoint(c);
+            } else {
+                for (byte b : Character.toString(c).getBytes(StandardCharsets.UTF_8)) {
+                    uri.append('%').append(HexFormat.of().withUpperCase().toHexDigits(b));
+                }
+            }
+        }
+        return uri.toString();
+    }
+
+    private static boolean isHexDigit(String text, int index) {
+        return index < text.length() && HexFormat.isHexDigit(text.charAt(index));
+    }
+
+    /** Half of a character, which stands for none. */
+    private static boolean isSurrogate(int codePoint) {
+        return codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE;
+    }
+
+    /** The gate of the output: an absolute URI of a scheme the app opens. */
     private static boolean isSafeLink(String rawHref) {
         if (rawHref == null || rawHref.isBlank()) {
             return false;
@@ -522,8 +659,7 @@ public class HtmlSanitizer {
             if (!uri.isAbsolute() || uri.getScheme() == null) {
                 return false;
             }
-            String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
-            return scheme.equals("http") || scheme.equals("https") || scheme.equals("mailto") || scheme.equals("tel");
+            return LINK_SCHEMES.contains(uri.getScheme().toLowerCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return false;
         }
