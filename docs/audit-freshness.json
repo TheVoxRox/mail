@@ -88,57 +88,5 @@
         "note": "MailFacade.listDrafts, which served an endpoint without a caller, is removed, and ImapFolderService reads the SPECIAL-USE attributes by a direct call, not by reflection. The same attributes decide the same roles. No IMAP command changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.90)."
       }
     ]
-  },
-  "docs/CONTENT_RENDERING_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java": "914db96c9f9c1b5428f73752ed9780bcb607a52a",
-      "frontend/src/lib/mail/content-sanitizer.ts": "3a3ba1589dfb31a4adde2cd4f6dbd79f1dc1604e"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-28",
-        "note": "A cid: reference written with percent escapes, character references or a space finds its picture. What the sanitizer lets through does not change: the same data: URIs, made by the app from the parts of the message, within the same limits. Every changed line was read, by the session that wrote it. Verdict unchanged (2.55)."
-      },
-      {
-        "date": "2026-12-29",
-        "note": "F12 fixed: the address of a link is made a valid URI before the safelist sees it, and a picture that is not shown leaves its text in both sanitizers. No scheme is added, the gate of the output is the same, and the text is escaped as any other. Every changed line was read, by the session that wrote it. Verdict unchanged (2.56)."
-      }
-    ]
-  },
-  "docs/CRYPTO_STORAGE_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/core/init": "d27c0a7159b086894f4b035b0089d9f03208dcef"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-29",
-        "note": "StorageContextInitializer wraps a crypto.bin it cannot decode into StartupFailure KEY_UNREADABLE, exit code 77. The boot still fail-stops, the file stays as it is and no key is made in its place. Every changed line was read, by the session that wrote it. Verdict unchanged (1.5)."
-      },
-      {
-        "date": "2026-12-29",
-        "note": "The empty attachments folder is no longer created nor given permissions at startup. The other folders are as before. Every changed line was read, by the session that wrote it. Verdict unchanged (1.6)."
-      }
-    ]
-  },
-  "docs/API_SURFACE_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/exception": "3140cbbfc87fc53cd8a377385f37802778914f2b",
-      "backend/src/main/java/org/voxrox/mailbackend/core/diagnostic": "e13c72266ed528fbdfcd3e7dd0cd678793ef16f3",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/controller": "25698b00a8c430ed35f2f1a941106436aae77aa3"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-29",
-        "note": "CredentialsUnreadableException answers 401 with an existing code, a text of its own and the username of the account, which its answer carries already; the crypto failure stays in the log. MailFailureCause gains the cause. No endpoint or error code is added. Every changed line was read, by the session that wrote it. Verdict unchanged (1.74)."
-      },
-      {
-        "date": "2026-12-29",
-        "note": "The diagnostic dump writes custom, not a Czech word, for an account without a provider template. It holds nothing it did not. The changed line was read, by the session that wrote it. Verdict unchanged (1.75)."
-      },
-      {
-        "date": "2026-12-29",
-        "note": "GET /accounts/{accountId}/drafts, without a caller, is removed, and an entry of violations no longer carries a message key. Nothing is added to the surface. Every changed line was read, by the session that wrote it. Verdict unchanged (1.76)."
-      }
-    ]
   }
 }

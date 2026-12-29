@@ -299,6 +299,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The closing pass over #1261 to #1270 on `main`, for correctness alone: content rendering audit 2.57, IMAP/SMTP audit 2.91, API surface audit 1.77, crypto and storage audit 1.7.
+  Nothing blocks; the notes, Low or less, are recorded, and what three audits said of the published releases, and four claims on the links of #1270, are corrected. The anchor of the IMAP/SMTP audit stays, and its eight acknowledgements with it, since no other session has checked what it says about memory.
+  Nothing was run in the installed app or heard.
 - The pass over #1260 on `main`, for correctness alone: content rendering audit 2.54, IMAP/SMTP audit 2.85, API surface audit 1.73, updater audit 1.48.
   Nothing blocks; three functional notes, Low or less, are recorded, and the claims found wrong are corrected, one of them in the threat model. It did not look for further messages
   that exhaust the memory, and nothing was run in the installed app or heard. Two of the notes are fixed in the same pull request, and the test the pass missed is added (#1261).

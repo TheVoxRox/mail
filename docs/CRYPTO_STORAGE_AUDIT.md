@@ -1,15 +1,15 @@
 # VoxRox Mail — Crypto & Local Storage Audit
 
-|                    |                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Version**        | 1.6                                                                                                                                                                                                                                                                                                                                                            |
-| **Date**           | 2026-12-29                                                                                                                                                                                                                                                                                                                                                     |
-| **Applies to**     | VoxRox Mail v0.2.2 (`1fae3172`), which is identical to the audited commit under `Code paths`; the named end of a start of 1.5 (§1) applies to `main` after v0.2.3                                                                                                                                                                                              |
-| **Audited commit** | `d5fa826c`, the squash commit of #1003 on `main`, its last change under `Code paths` (re-verified 2026-12-22, clearing one acknowledgement; 1.3 anchor: `dc44cd5`, re-verified 2026-11-09, clearing five; 1.1/1.2 anchor: `cad05cb`, re-verified 2026-08-08, recorded pre-squash as `5799e8b`; 1.0 baseline: `d55b753`)                                        |
-| **Code paths**     | `backend/src/main/java/org/voxrox/mailbackend/core/security/CryptoService.java`, `backend/src/main/java/org/voxrox/mailbackend/core/security/CryptoProperties.java`, `backend/src/main/java/org/voxrox/mailbackend/core/security/secret`, `backend/src/main/java/org/voxrox/mailbackend/core/init`, `backend/src/main/java/org/voxrox/mailbackend/core/backup` |
-| **Auditor**        | 1.4 re-verified by Claude Opus 5.6, a session that wrote none of the delta it read (#906, #1003); 1.3 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read (#469, #698, #816, #819, #866); 1.0 to 1.2 Claude (Fable 5) + owner review                                                                                                |
-| **Subsystem**      | Credential crypto + local filesystem — Boundary 5 of [SECURITY_THREAT_MODEL.md](../SECURITY_THREAT_MODEL.md)                                                                                                                                                                                                                                                   |
-| **Verdict**        | **Security: PASS** — re-verified against `d5fa826c` (no exploitable finding, no code change). 1.3 corrected three §1 claims that did not hold as written since 1.0; none of them moved the verdict.                                                                                                                                                            |
+|                    |                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Version**        | 1.7                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Date**           | 2026-12-29                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Applies to**     | VoxRox Mail at the audited commit. The published `v0.2.2` (`1fae3172`) and `v0.2.3` (`e86ac769`) lack under `Code paths` only #1265 and #1269: an unreadable `crypto.bin` ends their start with exit code 1 and no advice (§1), and they create the empty folder `attachments`                                                                                                                        |
+| **Audited commit** | `d2deb0c1`, the squash commit of #1270 on `main`, whose last change under `Code paths` is #1269 (re-verified 2026-12-29, clearing two acknowledgements; 1.4–1.6 anchor: `d5fa826c`, re-verified 2026-12-22, clearing one; 1.3 anchor: `dc44cd5`, re-verified 2026-11-09, clearing five; 1.1/1.2 anchor: `cad05cb`, re-verified 2026-08-08, recorded pre-squash as `5799e8b`; 1.0 baseline: `d55b753`) |
+| **Code paths**     | `backend/src/main/java/org/voxrox/mailbackend/core/security/CryptoService.java`, `backend/src/main/java/org/voxrox/mailbackend/core/security/CryptoProperties.java`, `backend/src/main/java/org/voxrox/mailbackend/core/security/secret`, `backend/src/main/java/org/voxrox/mailbackend/core/init`, `backend/src/main/java/org/voxrox/mailbackend/core/backup`                                        |
+| **Auditor**        | 1.7 re-verified by Claude Opus 5.6, a session that wrote none of the delta it read (#1265, #1269); 1.4 re-verified by Claude Opus 5.6, a session that wrote none of the delta it read (#906, #1003); 1.3 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read (#469, #698, #816, #819, #866); 1.0 to 1.2 Claude (Fable 5) + owner review                                    |
+| **Subsystem**      | Credential crypto + local filesystem — Boundary 5 of [SECURITY_THREAT_MODEL.md](../SECURITY_THREAT_MODEL.md)                                                                                                                                                                                                                                                                                          |
+| **Verdict**        | **Security: PASS** — re-verified against `d2deb0c1` (no exploitable finding, no code change). 1.3 corrected three §1 claims that did not hold as written since 1.0; none of them moved the verdict.                                                                                                                                                                                                   |
 
 Focused verification audit of the boundary **"filesystem ↔ sidecar"**: every
 mitigation claimed by the Boundary 5 STRIDE rows was traced to its code path,
@@ -93,6 +93,14 @@ and [WindowsDpapiSecretStore](../backend/src/main/java/org/voxrox/mailbackend/co
 
 ## 3. Accepted residuals (documented, not re-litigated)
 
+- **Every failure to decode `crypto.bin` is taken as final** (recorded in 1.7, Low,
+  functional). `WindowsDpapiSecretStore` reads no error code, so a refusal of
+  DPAPI that may pass ends the start like a file of another computer, with the
+  advice to delete the file. Following it costs the stored sign-ins, which can be
+  entered again, and never mail or contacts; a retry of the start stays possible,
+  and the file is not touched until the user deletes it. The way up is a text that asks for a
+  restart of the computer first and to rename the file rather than to delete it.
+
 - **AR-1**: `mail.db` (bodies, contacts) is plaintext at rest — accepted for
   V0.1.0 with BitLocker as the standing mitigation and SQLCipher as the
   upgrade path.
@@ -120,6 +128,21 @@ and [WindowsDpapiSecretStore](../backend/src/main/java/org/voxrox/mailbackend/co
 
 ## 5. Change log
 
+- **1.7** (2026-12-29) — **the independent pass over 1.5 and 1.6, re-verified against
+  `d2deb0c1`**, the squash commit of #1270, clearing two acknowledgements, by a
+  session that wrote none of it (Claude Opus 5.6). The rule was the default of [AUDIT_GUIDE.md](AUDIT_GUIDE.md) §5: a false claim or a finding that reaches confidentiality or integrity blocks, the rest is recorded.
+  Under `Code paths` the delta since `d5fa826c` is
+  #1265 and #1269, in `StorageContextInitializer` and `StartupInitializer`, read in full.
+  Nothing blocks. **Confirmed** (run, the packaged AOT jar on a data directory made by
+  the jar of `v0.2.3`): a `crypto.bin` cut short, empty, of bytes that are no text and one
+  DPAPI refuses each end the start with exit code 77, and the refused file stays as it was; one locked by
+  another program ends it with 1; put back, it opens with all the mail; deleted, a
+  new one is made, the mail and contacts are there and the account says to type the
+  password again. The upgrade itself keeps every row and leaves the old `attachments` folder alone.
+  Two faults planted in the condition: one is caught, and no test holds the bytes that are no text.
+  **Recorded** (§3): a refusal that may pass is told as a final one. **Corrected**:
+  `Applies to` names what `v0.2.3` lacks. No code or test changes. No STRIDE row
+  moves. Verdict: **PASS**.
 - **1.6** (2026-12-29) — **the empty `attachments` folder is no longer created** (#1269),
   by the session that wrote it (Claude Opus 5.6). Nothing was ever written there.
   `StorageContextInitializer` creates the other folders as before and
