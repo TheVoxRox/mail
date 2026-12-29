@@ -161,7 +161,7 @@ public class DiagnosticDumpService {
         var credentials = account.getCredentials();
         String lastError = account.getLastError();
         return new AccountDump(account.getId(), LogMasker.maskEmail(account.getEmail()), account.isActive(),
-                account.isRequiresReauth(), provider != null ? provider.getName() : "Vlastni",
+                account.isRequiresReauth(), provider != null ? provider.getName() : "custom",
                 credentials != null && credentials.getAuthType() != null ? credentials.getAuthType().name() : null,
                 toServerDump(account.getImapConfig()), toServerDump(account.getSmtpConfig()),
                 format(account.getLastSyncAt()), lastError != null && !lastError.isBlank(), toLastErrorDump(account));

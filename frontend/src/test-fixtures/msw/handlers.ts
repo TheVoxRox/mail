@@ -1167,14 +1167,21 @@ function messageRoutes(
 			return HttpResponse.json({
 				content: `<div class='mail-content-wrapper' style='all: revert;'><pre>${stored.withheld[language]}</pre></div>`,
 				bodyWithheld: true,
+				bodyIncomplete: false,
 				senderEmail: stored.senderEmail,
 				...remoteImageFlagsFor(detail, stored.senderEmail)
 			});
 		}
 		return HttpResponse.json(
 			stored
-				? { ...stored, bodyWithheld: false, ...remoteImageFlagsFor(detail, stored.senderEmail) }
-				: { content: plainBodyFor(detail), bodyWithheld: false }
+				? {
+						content: stored.content,
+						senderEmail: stored.senderEmail,
+						bodyWithheld: false,
+						bodyIncomplete: stored.incomplete ?? false,
+						...remoteImageFlagsFor(detail, stored.senderEmail)
+					}
+				: { content: plainBodyFor(detail), bodyWithheld: false, bodyIncomplete: false }
 		);
 	}
 	if (segments[2] === 'attachments' && method === 'GET') {

@@ -1,6 +1,6 @@
 /** `/api/internal/diagnostic-dump` — local support diagnostic ZIP. */
 
-import { apiErrorFrom } from './client.js';
+import { apiErrorFrom, downloadFileName } from './client.js';
 import { httpFetch } from './http.js';
 import { invalidateSession, requireSession } from '#lib/stores/session.js';
 
@@ -11,11 +11,6 @@ interface DiagnosticDumpResult {
 
 function diagnosticDumpUrl(baseUrl: string): string {
 	return `${baseUrl.replace(/\/+$/, '')}/internal/diagnostic-dump`;
-}
-
-function filenameFromDisposition(disposition: string | null): string {
-	const match = /filename="([^"]+)"/.exec(disposition ?? '');
-	return match?.[1] ?? 'mail-diagnostic.zip';
 }
 
 async function fetchDiagnosticDump(): Promise<Response> {
@@ -41,6 +36,6 @@ export async function downloadDiagnosticDump(): Promise<DiagnosticDumpResult> {
 
 	return {
 		blob: await response.blob(),
-		filename: filenameFromDisposition(response.headers.get('content-disposition'))
+		filename: downloadFileName(response, 'mail-diagnostic.zip')
 	};
 }

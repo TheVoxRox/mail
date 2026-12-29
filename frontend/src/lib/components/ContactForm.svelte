@@ -591,7 +591,7 @@
 		<div class="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
 			{#if onCancel}
 				<Button type="button" onclick={onCancel} variant="ghost" size="sm" aria-disabled={busy}>
-					{$_('contacts.cancel')}
+					{$_('common.cancel')}
 				</Button>
 			{/if}
 			<Button type="submit" aria-disabled={busy} size="sm">

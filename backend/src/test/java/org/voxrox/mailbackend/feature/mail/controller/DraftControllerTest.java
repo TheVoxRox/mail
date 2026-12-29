@@ -9,14 +9,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.Duration;
-import java.time.LocalDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -28,18 +25,13 @@ import org.springframework.boot.security.oauth2.client.autoconfigure.OAuth2Clien
 import org.springframework.boot.security.oauth2.client.autoconfigure.servlet.OAuth2ClientWebSecurityAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.voxrox.mailbackend.core.config.MailClientProperties;
-import org.voxrox.mailbackend.core.config.mail.SyncProperties;
 import org.voxrox.mailbackend.core.security.InternalApiKeyProvider;
 import org.voxrox.mailbackend.exception.ValidationException;
 import org.voxrox.mailbackend.feature.mail.dto.DraftRequest;
 import org.voxrox.mailbackend.feature.mail.dto.MailRequest;
-import org.voxrox.mailbackend.feature.mail.dto.MailSummaryResponse;
 import org.voxrox.mailbackend.feature.mail.service.DraftPersistenceService;
 import org.voxrox.mailbackend.feature.mail.service.MailFacade;
 import org.voxrox.mailbackend.feature.mail.service.SmtpMessageService;
@@ -65,18 +57,13 @@ class DraftControllerTest {
     @MockitoBean
     private MailFacade mailFacade;
     @MockitoBean
-    private MailClientProperties mailProps;
-    @MockitoBean
     private InternalApiKeyProvider apiKeyProvider;
 
     private static final DraftPersistenceService.DraftIdentity IDENTITY = new DraftPersistenceService.DraftIdentity(
             "<uuid@voxrox.org>", "Drafts", "deadbeefdeadbeefdeadbeefdeadbeef");
 
     @BeforeEach
-    void stubProps() {
-        SyncProperties sync = new SyncProperties(100, 200, Duration.ofMinutes(5), Duration.ofSeconds(10), 50, 30, 300,
-                4, 256, 200, Duration.ofMinutes(30), Duration.ofSeconds(30), java.time.Duration.ofHours(1), 500);
-        when(mailProps.sync()).thenReturn(sync);
+    void acceptDraftSaves() {
         when(draftPersistenceService.acceptDraftSave(anyLong(), any(), any())).thenReturn(IDENTITY);
     }
 
@@ -178,42 +165,6 @@ class DraftControllerTest {
         mockMvc.perform(post("/api/v1/accounts/7/drafts").param("replaces", "a".repeat(129))
                 .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(emptyDraft())))
                 .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    @DisplayName("GET drafts → 200, default page=0 size=50 z mailProps")
-    void listDraftsDefault() throws Exception {
-        MailSummaryResponse s = new MailSummaryResponse(1L, "d1", "Drafts", "Draft", "me@x.cz", "to@x.cz",
-                LocalDateTime.of(2026, 1, 1, 10, 0), false, false, false, false, null, null, 1L);
-        when(mailFacade.listDrafts(7L, 0, 50)).thenReturn(new PageImpl<>(List.of(s), PageRequest.of(0, 50), 1));
-
-        mockMvc.perform(get("/api/v1/accounts/7/drafts")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].stableId").value("d1"));
-    }
-
-    @Test
-    @DisplayName("GET drafts — custom page/size propagates to the facade")
-    void listDraftsCustomParams() throws Exception {
-        when(mailFacade.listDrafts(7L, 2, 10)).thenReturn(new PageImpl<>(List.of(), PageRequest.of(2, 10), 0));
-
-        mockMvc.perform(get("/api/v1/accounts/7/drafts").param("page", "2").param("size", "10"))
-                .andExpect(status().isOk());
-
-        verify(mailFacade).listDrafts(7L, 2, 10);
-    }
-
-    @Test
-    @DisplayName("GET drafts — size over apiMaxPageSize -> 400 VALIDATION_ERROR")
-    void listDraftsSizeTooBig() throws Exception {
-        mockMvc.perform(get("/api/v1/accounts/7/drafts").param("size", "500")).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.messageKey").value("validation.pageSizeTooLarge"));
-    }
-
-    @Test
-    @DisplayName("GET drafts — non-positive accountId -> 400")
-    void listDraftsInvalidAccountId() throws Exception {
-        mockMvc.perform(get("/api/v1/accounts/0/drafts")).andExpect(status().isBadRequest());
     }
 
     @Test

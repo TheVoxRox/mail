@@ -316,7 +316,7 @@ function handleMessageShortcut(event: KeyboardEvent, handlers: GlobalShortcutHan
 	}
 
 	if (event.shiftKey) {
-		// Ctrl+Shift+G → toggle the follow-up flag.
+		// Ctrl+Shift+G → toggle the star.
 		if (key === 'g') {
 			event.preventDefault();
 			handlers.toggleFlag();

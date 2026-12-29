@@ -1,13 +1,16 @@
 package org.voxrox.mailbackend.feature.mail.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Properties;
+import java.util.stream.IntStream;
 
 import jakarta.activation.DataHandler;
 import jakarta.mail.Flags;
@@ -30,6 +33,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ContextConfiguration;
 import org.voxrox.mailbackend.core.init.StorageContextInitializer;
 import org.voxrox.mailbackend.feature.account.dto.AccountCreateRequest;
@@ -139,6 +144,10 @@ class MailContentGreenMailIT {
     private MailContentService mailContentService;
     @Autowired
     private MessageSource messageSource;
+    @Autowired
+    private MessageContentPersister contentPersister;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private GreenMailUser user;
     private AccountEntity account;
@@ -170,7 +179,7 @@ class MailContentGreenMailIT {
 
         // The placeholder is served through the standard plain-text wrapper, marked
         // as standing in for the body (F6: a reopened draft must not take it)…
-        assertThat(shown).isEqualTo(new MailContentService.ShownContent(expectedPlaceholder(), true));
+        assertThat(shown).isEqualTo(new MailContentService.ShownContent(expectedPlaceholder(), true, false));
         // …and nothing of the hostile body is ever persisted, only the flag.
         MessageEntity reloaded = messageRepository.findById(entity.getId()).orElseThrow();
         assertThat(reloaded.isBodyOversize()).isTrue();
@@ -181,7 +190,7 @@ class MailContentGreenMailIT {
         // now fail with "no longer exists on the server".
         deleteOnServer(subject);
         assertThat(mailContentService.getOrFetchMessageContent(entity.getId()))
-                .isEqualTo(new MailContentService.ShownContent(expectedPlaceholder(), true));
+                .isEqualTo(new MailContentService.ShownContent(expectedPlaceholder(), true, false));
     }
 
     @Test
@@ -205,6 +214,7 @@ class MailContentGreenMailIT {
         String content = mailContentService.getOrFetchMessageContent(entity.getId()).html();
 
         assertThat(content).contains("plain survives");
+        assertThat(mailContentService.getOrFetchMessageContent(entity.getId()).bodyIncomplete()).isTrue();
         MessageEntity reloaded = messageRepository.findById(entity.getId()).orElseThrow();
         assertThat(reloaded.isBodyOversize()).isFalse();
         assertThat(reloaded.getContent()).contains("plain survives");
@@ -271,8 +281,11 @@ class MailContentGreenMailIT {
         deliverAndSync(message);
         MessageEntity entity = messageBySubject(subject);
 
-        assertThat(mailContentService.getOrFetchMessageContent(entity.getId()).html()).isEqualTo(
-                HtmlSanitizer.escapePlainText("a<b before") + "<br>" + HtmlSanitizer.sanitize("<p>after</p>"));
+        MailContentService.ShownContent whole = new MailContentService.ShownContent(
+                HtmlSanitizer.escapePlainText("a<b before") + "<br>" + HtmlSanitizer.sanitize("<p>after</p>"), false,
+                false);
+        assertThat(mailContentService.getOrFetchMessageContent(entity.getId())).isEqualTo(whole);
+        assertThat(mailContentService.getOrFetchMessageContent(entity.getId())).isEqualTo(whole);
         assertThat(messageRepository.findByStableIdWithAttachments(entity.getStableId()).orElseThrow().getAttachments())
                 .extracting(AttachmentEntity::getFileName)
                 .containsExactlyInAnyOrder("photo.png", "log.txt", "unnamed.pdf");
@@ -309,6 +322,184 @@ class MailContentGreenMailIT {
         String content = mailContentService.getOrFetchMessageContent(messageBySubject(subject).getId()).html();
 
         assertThat(content).contains("héllo from a strange charset");
+    }
+
+    @Test
+    @DisplayName("Several texts share what a message may grow to: what fits is stored and quoted, the rest is left out")
+    void textsThatGrowTooMuchTogether() throws Exception {
+        MimeMultipart texts = new MimeMultipart();
+        for (int i = 0; i < 4; i++) {
+            MimeBodyPart text = new MimeBodyPart();
+            text.setContent("text " + i + "<p><b><i><u><s><big><code><em><font><small><strike><strong><tt>x"
+                    + "<p>x\n".repeat(10_000), "text/html; charset=utf-8");
+            texts.addBodyPart(text);
+        }
+        MimeMessage message = emptyMessage("grows-together");
+        message.setContent(texts);
+        deliverAndSync(message);
+        MessageEntity entity = messageBySubject("grows-together");
+
+        MailContentService.ShownContent shown = mailContentService.getOrFetchMessageContent(entity.getId());
+
+        assertThat(shown.bodyWithheld()).isFalse();
+        assertThat(shown.bodyIncomplete()).isTrue();
+        assertThat(IntStream.range(0, 4).filter(i -> shown.html().contains("text " + i))).containsExactly(0, 1);
+        assertThat(messageRepository.findById(entity.getId()).orElseThrow().getContent().equals(shown.html())).isTrue();
+        assertThat(HtmlPlainText.of(shown.html())).startsWith("text 0").contains("text 1");
+    }
+
+    /*
+     * The sanitizer finds more in this HTML than the count that chooses the texts.
+     * The message was withheld whole for it, its plain text and all.
+     */
+    @Test
+    @DisplayName("HTML only the sanitizer finds too large costs that text alone, and every later open says so")
+    void htmlTooLargeOnlyForTheSanitizer() throws Exception {
+        String late = "<table><tr><a href=tel:1>x</a><td>1</td></tr></table>\n".repeat(50_000);
+        for (String subtype : List.of("alternative", "mixed")) {
+            MimeBodyPart plain = new MimeBodyPart();
+            plain.setText("plain survives", "utf-8");
+            MimeBodyPart html = new MimeBodyPart();
+            html.setContent(late, "text/html; charset=utf-8");
+            MimeMultipart content = new MimeMultipart(subtype, plain, html);
+            String subject = "late-" + subtype;
+            MimeMessage message = emptyMessage(subject);
+            message.setContent(content);
+            deliverAndSync(message);
+            Long id = messageBySubject(subject).getId();
+            MailContentService.ShownContent expected = new MailContentService.ShownContent(
+                    HtmlSanitizer.escapePlainText("plain survives"), false, true);
+
+            assertThat(mailContentService.getOrFetchMessageContent(id).equals(expected)).isTrue();
+            // From the database: the server no longer has it.
+            deleteOnServer(subject);
+            assertThat(mailContentService.getOrFetchMessageContent(id).equals(expected)).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("B1-37: a small body that would take too much memory opens as the placeholder")
+    void bodyThatGrowsTooMuchServesPlaceholder() throws Exception {
+        MimeBodyPart html = new MimeBodyPart();
+        html.setContent("<p><b><i><u><s><big><code><em><font><small><strike><strong><tt>x" + "<p>x\n".repeat(100_000),
+                "text/html; charset=utf-8");
+        MimeMessage message = emptyMessage("grows-alone");
+        message.setContent(singlePartMixed(html));
+        deliverAndSync(message);
+        MessageEntity entity = messageBySubject("grows-alone");
+
+        assertThat(mailContentService.getOrFetchMessageContent(entity.getId()))
+                .isEqualTo(new MailContentService.ShownContent(expectedPlaceholder(), true, false));
+        MessageEntity reloaded = messageRepository.findById(entity.getId()).orElseThrow();
+        assertThat(reloaded.isBodyOversize()).isTrue();
+        assertThat(reloaded.getContent()).isNull();
+    }
+
+    /** Without its pictures it fits, so the second reading chooses it again. */
+    @Test
+    @DisplayName("B1-37: a first text its pictures alone make too large is withheld, never stored empty")
+    void firstTextTooLargeForItsPicturesServesPlaceholder() throws Exception {
+        MimeBodyPart html = new MimeBodyPart();
+        html.setContent("<img src=cid:p@x>".repeat(6) + ("&".repeat(900) + "\n").repeat(2_400),
+                "text/html; charset=utf-8");
+        MimeBodyPart picture = new MimeBodyPart();
+        picture.setDataHandler(new DataHandler(new ByteArrayDataSource(new byte[1536 * 1024], "image/png")));
+        picture.setHeader("Content-ID", "<p@x>");
+        MimeMessage message = emptyMessage("grows-by-pictures");
+        message.setContent(new MimeMultipart("related", html, picture));
+        deliverAndSync(message);
+        Long id = messageBySubject("grows-by-pictures").getId();
+
+        assertThat(mailContentService.getOrFetchMessageContent(id))
+                .isEqualTo(new MailContentService.ShownContent(expectedPlaceholder(), true, false));
+        assertThat(messageRepository.findById(id).orElseThrow().getContent()).isNull();
+    }
+
+    @Test
+    @DisplayName("A picture left out for its size is told when the message opens, and not when it is among the files")
+    void lostPictureIsTold() throws Exception {
+        for (boolean named : List.of(false, true)) {
+            MimeBodyPart html = new MimeBodyPart();
+            html.setContent("<p>text</p><img src=cid:p@x>", "text/html; charset=utf-8");
+            MimeBodyPart picture = new MimeBodyPart();
+            picture.setDataHandler(
+                    new DataHandler(new ByteArrayDataSource(new byte[2 * 1024 * 1024 + 1], "image/png")));
+            picture.setHeader("Content-ID", "<p@x>");
+            if (named) {
+                picture.setFileName("p.png");
+            }
+            String subject = "lost-picture-" + named;
+            MimeMessage message = emptyMessage(subject);
+            message.setContent(new MimeMultipart("related", html, picture));
+            deliverAndSync(message);
+            Long id = messageBySubject(subject).getId();
+
+            MailContentService.ShownContent shown = mailContentService.getOrFetchMessageContent(id);
+            assertThat(shown.html()).contains("text").doesNotContain("<img");
+            assertThat(shown.bodyIncomplete()).isEqualTo(!named);
+            assertThat(mailContentService.getOrFetchMessageContent(id).bodyIncomplete()).isEqualTo(!named);
+        }
+    }
+
+    @Test
+    @DisplayName("A picture named with percent escapes, as RFC 2392 has it, is shown")
+    void escapedPictureNameIsFound() throws Exception {
+        MimeBodyPart html = new MimeBodyPart();
+        html.setContent("<p>text</p><img src=\"cid:p%40x\">", "text/html; charset=utf-8");
+        MimeBodyPart picture = new MimeBodyPart();
+        picture.setDataHandler(new DataHandler(new ByteArrayDataSource(new byte[300], "image/png")));
+        picture.setHeader("Content-ID", "<p@x>");
+        MimeMessage message = emptyMessage("escaped-picture");
+        message.setContent(new MimeMultipart("related", html, picture));
+        deliverAndSync(message);
+
+        MailContentService.ShownContent shown = mailContentService
+                .getOrFetchMessageContent(messageBySubject("escaped-picture").getId());
+        assertThat(shown.html()).contains("src=\"data:image/png;base64,");
+        assertThat(shown.bodyIncomplete()).isFalse();
+    }
+
+    /** Stored without it, the body would pass for the whole one for good. */
+    @Test
+    @DisplayName("A body whose mark cannot be stored is not stored either")
+    void bodyAndMarkAreStoredTogether() throws Exception {
+        MimeMessage message = emptyMessage("mark-refused");
+        message.setText("x", "utf-8");
+        deliverAndSync(message);
+        Long id = messageBySubject("mark-refused").getId();
+        jdbcTemplate.execute("CREATE TRIGGER refuse_mark BEFORE INSERT ON message_incomplete_body "
+                + "BEGIN SELECT RAISE(ABORT, 'refused'); END");
+        try {
+            assertThatThrownBy(() -> contentPersister.updateLocalCache(id, "<p>part</p>", true))
+                    .isInstanceOf(DataAccessException.class);
+        } finally {
+            jdbcTemplate.execute("DROP TRIGGER refuse_mark");
+        }
+        assertThat(messageRepository.findById(id).orElseThrow().getContent()).isNull();
+    }
+
+    /** Each fits in the characters a message may grow to, and both do not. */
+    @Test
+    @DisplayName("B1-37: of two texts that would grow too long only together the first is shown")
+    void textsTooLongTogether() throws Exception {
+        String ampersands = ("&".repeat(900) + "\n").repeat(2_500);
+        MimeMultipart texts = new MimeMultipart();
+        for (String type : List.of("text/plain; charset=utf-8", "text/html; charset=utf-8")) {
+            MimeBodyPart text = new MimeBodyPart();
+            text.setContent(ampersands, type);
+            texts.addBodyPart(text);
+        }
+        MimeMessage message = emptyMessage("too-long-together");
+        message.setContent(texts);
+        deliverAndSync(message);
+
+        MailContentService.ShownContent shown = mailContentService
+                .getOrFetchMessageContent(messageBySubject("too-long-together").getId());
+
+        assertThat(shown.bodyWithheld()).isFalse();
+        assertThat(shown.bodyIncomplete()).isTrue();
+        assertThat(shown.html().lines().count()).isEqualTo(HtmlSanitizer.escapePlainText(ampersands).lines().count());
+        assertThat(shown.html()).doesNotContain("<br>");
     }
 
     @Test

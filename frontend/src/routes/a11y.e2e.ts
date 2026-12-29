@@ -107,7 +107,7 @@ const routes: ReadonlyArray<{
 	{
 		path: '/settings/accounts/new',
 		name: 'Nový účet',
-		ready: (page) => page.getByRole('textbox', { name: 'E-mail' })
+		ready: (page) => page.getByRole('textbox', { name: /^E-?mail/ })
 	},
 	{
 		path: '/settings/accounts/1',
@@ -141,6 +141,16 @@ const routes: ReadonlyArray<{
 				name: say(locale, 'Koncept nejde upravit', 'This draft cannot be edited')
 			}),
 		flags: { withheldDraft: true }
+	},
+	{
+		path: '/compose?draft=draft-incomplete',
+		name: 'Koncept, kterému chybí část',
+		ready: (page, locale) =>
+			page.getByRole('heading', {
+				level: 1,
+				name: say(locale, 'Koncept nejde upravit', 'This draft cannot be edited')
+			}),
+		flags: { incompleteBody: true }
 	},
 	{
 		path: '/contacts',
@@ -179,6 +189,30 @@ const routes: ReadonlyArray<{
 		path: `/mail/${mailFixture.accountId}/${mailFixture.folderName}/${mailFixture.stableId}`,
 		name: 'Detail zprávy',
 		ready: (page, locale) => bodyFrame(page, locale).contentFrame().locator('body')
+	},
+	{
+		// With no link in the body, the focus indicator is the frame's own. On the
+		// message above the link's ring passes for it.
+		path: `/mail/${mailFixture.accountId}/${mailFixture.folderName}/msg-03`,
+		name: 'Detail zprávy bez odkazu',
+		ready: (page, locale) => bodyFrame(page, locale).contentFrame().locator('body')
+	},
+	{
+		// A message a part of which is missing says so above its body.
+		path: '/mail/1/INBOX/incomplete-message',
+		name: 'Detail neúplné zprávy',
+		ready: (page, locale) => bodyFrame(page, locale).contentFrame().locator('body'),
+		flags: { incompleteBody: true }
+	},
+	{
+		path: '/compose?draft=draft-incomplete',
+		name: 'Neúplný koncept, který nejde upravit',
+		ready: (page, locale) =>
+			page.getByRole('heading', {
+				level: 1,
+				name: say(locale, 'Koncept nejde upravit', 'This draft cannot be edited')
+			}),
+		flags: { incompleteBody: true }
 	}
 ];
 
@@ -1550,9 +1584,7 @@ test.describe('Přístupnost', () => {
 
 		await toInput.fill('autosave-a11y@example.com');
 		await page.locator('#compose-body').fill('Text pro ověření autosave stavu.');
-		await expect(
-			page.getByRole('status').filter({ hasText: /Koncept uložen|Ukládám/ })
-		).toBeVisible({ timeout: 8000 });
+		await expect(page.locator('#live-region')).toContainText('Koncept uložen', { timeout: 8000 });
 
 		await page.locator('#compose-body').fill('Rozepsaná změna pro dialog.');
 		await page.getByRole('link', { name: 'Kontakty (Ctrl+2)' }).click();
@@ -2087,6 +2119,8 @@ test.describe('Přístupnost', () => {
 
 		const listbox = page.locator('#compose-to-suggestions');
 		await expect(listbox).toBeVisible();
+		await expect(toInput).toHaveRole('combobox');
+		await expect(toInput).toHaveAttribute('aria-expanded', 'true');
 		await expect(listbox).toHaveAttribute('role', 'listbox');
 
 		const activeId = await toInput.getAttribute('aria-activedescendant');
@@ -2099,6 +2133,10 @@ test.describe('Přístupnost', () => {
 		await expect(activeOption).toHaveAttribute('aria-selected', 'true');
 
 		await expect(toInput).toBeFocused();
+
+		await toInput.press('Escape');
+		await expect(listbox).toHaveCount(0);
+		await expect(toInput).toHaveAttribute('aria-expanded', 'false');
 	});
 
 	test('command palette dialog nemá a11y porušení', async ({ page }) => {

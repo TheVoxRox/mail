@@ -131,7 +131,8 @@ class AccountMapperTest {
             // The exception class name is deliberately not in the rendered text: this
             // string is read out loud, and "JDBCException" is not something to say to a
             // user. Nor is the exception's own text, which is not even stored.
-            assertThat(response.lastError()).isEqualTo("Sync of folder INBOX failed: the app's local database failed");
+            assertThat(response.lastError())
+                    .isEqualTo("Synchronisation of folder INBOX failed: the app's local database failed");
             assertThat(response.lastErrorCode()).isEqualTo("MAIL_SYNC_FOLDER_FAILED");
             assertThat(response.lastErrorArgs()).containsEntry("folder", "INBOX").containsEntry("cause", "STORAGE");
         }
@@ -154,7 +155,7 @@ class AccountMapperTest {
             AccountResponse response = mapper.toResponse(account);
 
             assertThat(response.lastError())
-                    .isEqualTo("Sync failed: unexpected error, the details are in the app's log")
+                    .isEqualTo("Synchronisation failed: unexpected error, the details are in the app's log")
                     .doesNotContain("insert");
         }
 

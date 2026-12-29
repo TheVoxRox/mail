@@ -25,6 +25,7 @@ import type { MailContentResponse, MailDetailResponse } from '#lib/types.js';
 const content = (id: string): MailContentResponse => ({
 	content: `<p>${id}</p>`,
 	bodyWithheld: false,
+	bodyIncomplete: false,
 	senderEmail: '',
 	remoteImagesAllowedForSender: false,
 	remoteImageTrustOffered: true

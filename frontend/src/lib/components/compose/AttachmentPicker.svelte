@@ -12,6 +12,7 @@
 	import { announcePolite } from '#lib/stores/toasts.js';
 	import { _, appLocale } from '#lib/i18n/index.js';
 	import { toErrorMessage } from '#lib/api/errors.js';
+	import { blobToBase64 } from '#lib/base64.js';
 	import { MAX_ATTACHMENTS, type ComposeAttachment } from '#lib/compose/request.js';
 	import { duplicateKey, splitDuplicates } from '#lib/compose/attachmentDuplicates.js';
 	import { onDestroy, onMount } from 'svelte';
@@ -148,19 +149,6 @@
 		});
 	}
 
-	function readAsBase64(file: File): Promise<string> {
-		return new Promise((res, rej) => {
-			const reader = new FileReader();
-			reader.onload = () => {
-				const result = reader.result as string;
-				const comma = result.indexOf(',');
-				res(comma >= 0 ? result.slice(comma + 1) : result);
-			};
-			reader.onerror = () => rej(reader.error ?? new Error('FileReader failed'));
-			reader.readAsDataURL(file);
-		});
-	}
-
 	/*
 	 * Nothing the screen reader follows moves when a file lands: the file
 	 * dialog hands focus back to the button it opened from, and a paste leaves
@@ -214,7 +202,7 @@
 			const added: ComposeAttachment[] = [];
 			for (const file of files) {
 				readingFileName = file.name;
-				const base64Data = await readAsBase64(file);
+				const base64Data = await blobToBase64(file);
 				added.push({
 					localId: crypto.randomUUID(),
 					fileName: file.name,

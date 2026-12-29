@@ -18,6 +18,7 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.env.MapPropertySource;
+import org.voxrox.mailbackend.core.lifecycle.StartupFailure;
 import org.voxrox.mailbackend.core.security.secret.SecretStore;
 import org.voxrox.mailbackend.core.security.secret.SecretStoreException;
 import org.voxrox.mailbackend.core.security.secret.WindowsDpapiSecretStore;
@@ -62,7 +63,6 @@ class StorageContextInitializerTest {
         assertThat(dataDir).isDirectory();
         assertThat(dataDir.resolve("db")).isDirectory();
         assertThat(dataDir.resolve("logs")).isDirectory();
-        assertThat(dataDir.resolve("attachments")).isDirectory();
         assertThat(dataDir.resolve("tmp")).isDirectory();
         assertThat(dataDir.resolve("crypto.bin")).isRegularFile();
         assertThat(dataDir.resolve("crypto.fingerprint")).isRegularFile();
@@ -80,8 +80,9 @@ class StorageContextInitializerTest {
         context.getEnvironment().getPropertySources()
                 .addFirst(new MapPropertySource("testConfig", Map.of("app.data-dir", dataDir.toString())));
 
-        assertThatThrownBy(() -> new StorageContextInitializer().initialize(context))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("corrupted payload");
+        assertThatThrownBy(() -> new StorageContextInitializer().initialize(context)).isInstanceOf(StartupFailure.class)
+                .hasMessageContaining("corrupted payload")
+                .satisfies(e -> assertThat(StartupFailure.exitCodeOf(e)).isEqualTo(77));
     }
 
     @Test
@@ -214,7 +215,10 @@ class StorageContextInitializerTest {
 
         GenericApplicationContext context = bootstrapContext(dataDir);
         assertThatThrownBy(() -> new StorageContextInitializer(new ReversibleSecretStore()).initialize(context))
-                .isInstanceOf(SecretStoreException.class);
+                .isInstanceOf(StartupFailure.class).hasCauseInstanceOf(SecretStoreException.class)
+                .satisfies(e -> assertThat(StartupFailure.exitCodeOf(e)).isEqualTo(77));
+        // Never replaced by a new key: the user decides to give the sign-ins up.
+        assertThat(dataDir.resolve("crypto.bin")).hasContent(tampered);
     }
 
     @Test

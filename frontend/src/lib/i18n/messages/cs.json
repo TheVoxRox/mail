@@ -26,6 +26,7 @@
 			"databaseDamaged": "Databáze pošty v tomto počítači je poškozená, a proto aplikace nemůže začít. Restart nepomůže, databázi je potřeba obnovit ze zálohy. Postup je v uživatelské příručce v části „Poškozená databáze“.",
 			"schemaMismatch": "Tato verze aplikace neumí otevřít vaše data, přestože jsou v pořádku. Nainstalujte nejnovější verzi z voxrox.org, starší instalátor použít nejde.",
 			"storageUnavailable": "Aplikace nemůže otevřít svou datovou složku. Zkontrolujte, že disk není plný a že neběží jiná kopie aplikace, a zkuste to znovu.",
+			"keyUnreadable": "Aplikace nemůže přečíst klíč k uloženým heslům. Pošta i kontakty jsou v pořádku. Nejdřív restartujte počítač a spusťte aplikaci znovu. Pokud to nepomůže, data jsou nejspíš z jiného počítače nebo z doby před novou instalací Windows. Potom ve složce %LOCALAPPDATA%\\VoxRox\\Mail přejmenujte soubor crypto.bin na crypto-old.bin, spusťte aplikaci znovu a pak se znovu přihlaste k účtům.",
 			"alreadyRunning": "Aplikace už běží na pozadí. Podívejte se na hlavní panel nebo do Správce úloh (proces „voxrox-mail-backend“), nebo zhruba 30 sekund počkejte a zkuste to znovu.",
 			"outOfMemory": "Službě pošty došla paměť a sama se ukončila. Spusťte aplikaci znovu. Pokud se to opakuje, bývá na vině jedna nadměrně velká zpráva ve schránce – kontaktujte podporu.",
 			"terminated": "Službu pošty ukončil systém (kód {code}). Zkuste aplikaci spustit znovu.",
@@ -146,7 +147,7 @@
 		"selectedCount": "{count, plural, one {{count} vybraná zpráva} few {{count} vybrané zprávy} other {{count} vybraných zpráv}}",
 		"clearSelection": "Zrušit výběr",
 		"bulkToolbarLabel": "Hromadné akce",
-		"bulkActionsAvailable": "Hromadné akce nad seznamem: smazat, označit přečtené, přesunout, vytisknout.",
+		"bulkActionsAvailable": "Hromadné akce nad seznamem: smazat, označit jako přečtené nebo nepřečtené, přesunout, vytisknout.",
 		"bulkMarkRead": "Přečtené",
 		"bulkMarkingRead": "Označuji…",
 		"bulkMarkReadDone": "{count, plural, =0 {} one {Označena {count} zpráva jako přečtená} few {Označeny {count} zprávy jako přečtené} other {Označeno {count} zpráv jako přečtené}}{failed, plural, =0 {.} other {{count, plural, =0 {{failed, plural, one {{failed} zprávu se nepodařilo označit jako přečtenou.} few {{failed} zprávy se nepodařilo označit jako přečtené.} other {{failed} zpráv se nepodařilo označit jako přečtené.}}} other {, {failed, plural, one {{failed} zprávu} few {{failed} zprávy} other {{failed} zpráv}} se nepodařilo označit.}}}}",
@@ -242,6 +243,10 @@
 		"to": "Komu:",
 		"cc": "Kopie:",
 		"date": "Datum:",
+		"incompleteBody": {
+			"notice": "Zpráva není zobrazená celá: její část je příliš velká nebo poškozená. Celou ji otevřete přímo u svého poskytovatele pošty.",
+			"announcement": "Zpráva není zobrazená celá."
+		},
 		"signedSmime": "Zpráva je elektronicky podepsaná (S/MIME). Aplikace podpis neověřuje.",
 		"signedOpenpgp": "Zpráva je elektronicky podepsaná (OpenPGP). Aplikace podpis neověřuje.",
 		"addToContacts": "Přidat do kontaktů",
@@ -287,7 +292,8 @@
 		"pageTitle": "Pošta – Nová zpráva",
 		"withheldDraft": {
 			"heading": "Koncept nejde upravit",
-			"explanation": "Text tohoto konceptu aplikace zobrazit neumí, a tak ho k úpravě neotevře: uložení by koncept na serveru přepsalo. Na serveru zůstává beze změny."
+			"explanation": "Text tohoto konceptu aplikace zobrazit neumí, a tak ho k úpravě neotevře: uložení by koncept na serveru přepsalo. Na serveru zůstává beze změny.",
+			"incomplete": "Aplikace umí zobrazit jen část tohoto konceptu, zbytek je příliš velký nebo poškozený. K úpravě ho neotevře, protože uložení by chybějící část ze serveru smazalo. Koncept zůstává na serveru beze změny. Dokončete ho v programu, ve kterém vznikl."
 		},
 		"insertSignature": "Vložit podpis",
 		"signatureInserted": "Podpis vložen",
@@ -527,7 +533,6 @@
 		"viewsNav": "Zobrazení kontaktů",
 		"labelsSection": "Štítky",
 		"sidebarActions": "Akce",
-		"cancel": "Zrušit",
 		"formLabel": "Nový kontakt",
 		"formHeading": "Nový kontakt",
 		"editFormLabel": "Úprava kontaktu",
@@ -802,7 +807,7 @@
 				"reply": "Odpovědět",
 				"replyAll": "Odpovědět všem",
 				"forward": "Přeposlat",
-				"flag": "Přepnout příznak",
+				"flag": "Označit zprávu hvězdičkou nebo hvězdičku zrušit",
 				"markRead": "Označit jako přečtené",
 				"markUnread": "Označit jako nepřečtené",
 				"deleteMessage": "Smazat zprávu",
@@ -892,7 +897,7 @@
 			},
 			"connection": {
 				"heading": "Stav aplikace",
-				"notifications": "Synchronizace:",
+				"notifications": "Oznámení o nové poště:",
 				"lastSync": "Poslední synchronizace:",
 				"lastSyncValue": "{folder} – {count, plural, =0 {bez nových zpráv} one {{count} nová zpráva} few {{count} nové zprávy} other {{count} nových zpráv}}",
 				"noSyncYet": "Zatím neproběhla žádná synchronizace.",
@@ -1036,7 +1041,6 @@
 		"placeholder": "Hledat příkaz nebo akci…",
 		"resultsLabel": "Výsledky příkazů",
 		"noResults": "Nebyl nalezen žádný odpovídající příkaz.",
-		"noResultsLive": "Nebyl nalezen žádný odpovídající příkaz.",
 		"commandFailed": "Příkaz se nepodařilo spustit: {message}",
 		"resultsLive": "{count, plural, one {{count} nalezený příkaz} few {{count} nalezené příkazy} other {{count} nalezených příkazů}}",
 		"resultsLiveWithCommand": "{results}, {command}",

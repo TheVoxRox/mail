@@ -101,7 +101,7 @@ class GlobalExceptionHandlerTest {
 
             assertCommonFields(problem, HttpStatus.NOT_FOUND, ErrorCode.ACCOUNT_NOT_FOUND.name());
             assertThat(problem.getDetail())
-                    .isEqualTo("The e-mail account was not found. It may have been deleted in the meantime.");
+                    .isEqualTo("The email account was not found. It may have been deleted in the meantime.");
             assertThat(problem.getProperties().get("messageKey")).isEqualTo("error.account.notFound");
         }
 

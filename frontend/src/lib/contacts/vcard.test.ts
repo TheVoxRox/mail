@@ -53,6 +53,46 @@ describe('parseVCard — contact basics', () => {
 	});
 });
 
+describe('parseVCard — a name that is not a plain N', () => {
+	const nameOf = (body: string) => {
+		const [parsed] = parse(card(body + '\r\nEMAIL:jan@x.cz'));
+		return [parsed.contact.name, parsed.contact.surname];
+	};
+
+	it('takes FN where N names nobody, as for a company', () => {
+		expect(nameOf('N:;;;;\r\nFN:Pekarna Novak')).toEqual(['Pekarna', 'Novak']);
+		expect(nameOf('FN:Pekarna\r\nN:')).toEqual(['Pekarna', null]);
+		expect(nameOf('N: ; ;;;\r\nFN:Pekarna')).toEqual(['Pekarna', null]);
+	});
+
+	it('keeps N where it names someone, if only in part', () => {
+		expect(nameOf('N:Novak;;;;\r\nFN:Pan Novak')).toEqual([null, 'Novak']);
+		expect(nameOf('N:;Jan;;;\r\nFN:Jan z Prahy')).toEqual(['Jan', null]);
+	});
+
+	it('keeps an escaped semicolon inside one part of the name', () => {
+		expect(nameOf('N:Novak\\;X;Jan;;;')).toEqual(['Jan', 'Novak;X']);
+		// An escaped backslash before the separator is not an escaped separator.
+		expect(nameOf('N:Novak\\\\;Jan;;;')).toEqual(['Jan', 'Novak\\']);
+	});
+});
+
+describe('parseVCard — the type of an address', () => {
+	it.each([
+		['EMAIL;INTERNET;HOME', 'HOME'],
+		['EMAIL;work;internet', 'WORK'],
+		['EMAIL;TYPE="home,internet"', 'HOME'],
+		['EMAIL;TYPE="internet,work";PREF=1', 'WORK'],
+		['EMAIL;TYPE=INTERNET;TYPE=HOME', 'HOME'],
+		['EMAIL;INTERNET', null],
+		['EMAIL;X-SERVICE=home', null]
+	])('%s', (property, label) => {
+		const [parsed] = parse(card(`FN:Jan\r\n${property}:jan@x.cz`));
+
+		expect(parsed.contact.emails).toEqual([{ email: 'jan@x.cz', label }]);
+	});
+});
+
 describe('parseVCard — an address listed twice', () => {
 	/*
 	 * The backend stores addresses lower-cased and refuses a contact that names

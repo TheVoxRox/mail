@@ -4,6 +4,7 @@ import jakarta.mail.Folder;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Store;
 
+import org.eclipse.angus.mail.imap.IMAPFolder;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -428,23 +429,24 @@ public class ImapFolderService {
     }
 
     /**
-     * Detects the folder role from RFC 6154 SPECIAL-USE attributes via reflection.
+     * Detects the folder role from RFC 6154 SPECIAL-USE attributes, which Angus
+     * keeps from the LIST reply. USER when there are none or they cannot be read.
      */
     private FolderRole detectRoleFromAttributes(Folder folder) {
+        if (!(folder instanceof IMAPFolder imapFolder)) {
+            return FolderRole.USER;
+        }
         try {
-            Method getAttributesMethod = folder.getClass().getMethod("getAttributes");
-            String[] attrs = (String[]) getAttributesMethod.invoke(folder);
-
-            if (attrs != null) {
-                for (String attr : attrs) {
-                    FolderRole role = FolderRole.fromAttribute(attr);
-                    if (role != FolderRole.USER)
+            String[] attributes = imapFolder.getAttributes();
+            if (attributes != null) {
+                for (String attribute : attributes) {
+                    FolderRole role = FolderRole.fromAttribute(attribute);
+                    if (role != FolderRole.USER) {
                         return role;
+                    }
                 }
             }
-        } catch (NoSuchMethodException | IllegalAccessException | InvocationTargetException e) {
-            // Folder does not implement the IMAP extension or is disconnected — fall back
-            // to USER.
+        } catch (MessagingException e) {
             log.trace("{} SPECIAL-USE attributes are not available for the folder.", LogCategory.IMAP);
         }
         return FolderRole.USER;

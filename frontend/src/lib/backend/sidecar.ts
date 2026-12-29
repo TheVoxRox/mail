@@ -508,19 +508,22 @@ function consumeE2ESidecarFailure(): Error | null {
 const EXIT_DATABASE_DAMAGED = 65;
 const EXIT_SCHEMA_MISMATCH = 70;
 const EXIT_STORAGE_UNAVAILABLE = 74;
+const EXIT_KEY_UNREADABLE = 77;
 const EXIT_ALREADY_RUNNING = 78;
 
 /*
- * All four end a start before the backend's crash guard (SyncCrashGuard.java)
- * runs: 78 in MailBackendApplication.main, before Spring starts, and 65, 70 and
- * 74 in the migration strategy of DatabaseConfig.java, before any bean that
- * syncs exists. Whether a restart is worth trying is another question, which
+ * All of them end a start before the backend's crash guard
+ * (SyncCrashGuard.java) runs: 78 in MailBackendApplication.main, before Spring
+ * starts, 77 in StorageContextInitializer.java, before there is a context, and
+ * 65, 70 and 74 in the migration strategy of DatabaseConfig.java, before any
+ * bean that syncs exists. Whether a restart is worth trying is another question, which
  * `permanent` answers (B1-23).
  */
 const REFUSED_START_EXITS: ReadonlySet<number> = new Set([
 	EXIT_DATABASE_DAMAGED,
 	EXIT_SCHEMA_MISMATCH,
 	EXIT_STORAGE_UNAVAILABLE,
+	EXIT_KEY_UNREADABLE,
 	EXIT_ALREADY_RUNNING
 ]);
 
@@ -533,7 +536,7 @@ function refusedStart(code: number | null): boolean {
  * report_java_out_of_memory when the packaged launcher's
  * -XX:+ExitOnOutOfMemoryError is set (backend/scripts/package-sidecar-windows.ps1,
  * where a step verifies the flag reached the .cfg). Nothing on our side exits 3
- * — the backend's own codes are the four above and 1 — so in this process the
+ * — the backend's own codes are the ones above and 1 — so in this process the
  * code means only that, and the generic "failed to start" wording would be
  * doubly wrong: the backend had started, and starting it again is exactly the
  * right advice.
@@ -615,6 +618,13 @@ function describeSidecarExit(code: number | null, signal: number | null): Sideca
 			return new SidecarExitError(
 				'The backend cannot open its data directory (exit 74).',
 				'app.backendExit.storageUnavailable'
+			);
+		case EXIT_KEY_UNREADABLE:
+			return new SidecarExitError(
+				'The key of the stored credentials cannot be read (exit 77).',
+				'app.backendExit.keyUnreadable',
+				{},
+				true
 			);
 		case EXIT_ALREADY_RUNNING:
 			return new SidecarExitError(

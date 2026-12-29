@@ -3,6 +3,7 @@ package org.voxrox.mailbackend.feature.mail.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
@@ -102,9 +103,8 @@ class RefusedFetchIT {
     @DisplayName("Of a picture: the read fails, and the message is not shown without it")
     void ofAPicture(String start) throws Exception {
         Message message = message("related", "\"image\" \"png\" NIL \"<pic@x>\" NIL \"base64\"", start);
-        String header = "Content-ID: <pic@x>\r\n\r\n";
-        SERVER.answerFetchOf("[2.MIME]", "* 1 FETCH (BODY[2.MIME] {" + header.length() + "}\r\n" + header + ")");
-        assertThat(MimePartExtractor.collectInlineImages(message, Set.of("pic@x"))).hasSize(1);
+        // Its headers are not asked for: the server would give none here.
+        assertThat(MimePartExtractor.collectInlineImages(message, Set.of("pic@x")).images()).hasSize(1);
 
         SERVER.refuseFetchOf("[2]<" + BLOCK + ".");
 
@@ -132,14 +132,62 @@ class RefusedFetchIT {
     }
 
     @Test
-    @DisplayName("What the server says of the folder beside its refusal still counts")
+    @DisplayName("What the server says of the folder beside its refusal still counts, once")
     void anExpungeBesideIt() throws Exception {
+        SERVER.answerOpenWith("* 3 EXISTS");
         Message message = message("mixed", "\"application\" \"pdf\" NIL NIL NIL \"base64\"", "");
         Message other = message.getFolder().getMessage(2);
+        Message last = message.getFolder().getMessage(3);
         SERVER.refuseFetchOf("[1]<0.", "* 2 EXPUNGE");
 
         assertRefused(() -> MimePartExtractor.extractBody(message));
         assertThat(other.isExpunged()).isTrue();
+        assertThat(last.isExpunged()).isFalse();
+    }
+
+    /**
+     * How an untouched draft is read before it is sent. Cut short, it would go out
+     * so, and the whole one would be deleted.
+     */
+    @Test
+    @DisplayName("Of a draft read whole: the read fails and gives no shorter draft")
+    void ofAWholeMessage() throws Exception {
+        Message message = message("mixed", "\"application\" \"pdf\" NIL NIL NIL \"base64\"", "");
+        String block = "x".repeat(BLOCK);
+        SERVER.answerFetchOf("[]<0.", "* 1 FETCH (BODY[]<0> {" + BLOCK + "}\r\n" + block + ")");
+        SERVER.answerFetchOf("[]<" + BLOCK + ".", "* 1 FETCH (BODY[]<" + BLOCK + "> {4}\r\nrest)");
+        ByteArrayOutputStream whole = new ByteArrayOutputStream();
+        message.writeTo(whole);
+        assertThat(whole.size()).isEqualTo(BLOCK + 4);
+
+        SERVER.refuseFetchOf("[]<" + BLOCK + ".");
+
+        assertRefused(() -> message.writeTo(new ByteArrayOutputStream()));
+    }
+
+    @Test
+    @DisplayName("On a server of IMAP4 alone: of a whole message and of its text")
+    void onAnOlderServer() throws Exception {
+        SERVER.speakRev1(false);
+        try {
+            store.close();
+            connect();
+            Message message = message("mixed", "\"application\" \"pdf\" NIL NIL NIL \"base64\"", "");
+            SERVER.answerFetchOf("BODYSTRUCTURE", "* 1 FETCH (BODYSTRUCTURE " + PLAIN + ")");
+            SERVER.answerFetchOf("RFC822.TEXT", "* 1 FETCH (RFC822.TEXT {5}\r\nHello)");
+            assertThat(MimePartExtractor.extractBody(message).texts()).extracting(BodyText::text)
+                    .containsExactly("Hello");
+
+            SERVER.refuseFetchOf("RFC822.TEXT");
+            assertThatThrownBy(() -> MimePartExtractor.extractBody(message)).hasMessageContaining("cannot give that");
+
+            SERVER.refuseFetchOf("RFC822");
+            assertThatThrownBy(() -> message.writeTo(new ByteArrayOutputStream()))
+                    .hasMessageContaining("cannot give that");
+        } finally {
+            SERVER.answerFetchOf("RFC822.TEXT");
+            SERVER.speakRev1(true);
+        }
     }
 
     private static void assertRefused(org.assertj.core.api.ThrowableAssert.ThrowingCallable read) {

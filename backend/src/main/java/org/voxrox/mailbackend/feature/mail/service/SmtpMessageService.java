@@ -20,7 +20,9 @@ import org.voxrox.mailbackend.feature.account.service.AccountService;
 import org.voxrox.mailbackend.feature.mail.dto.FolderRole;
 import org.voxrox.mailbackend.feature.mail.dto.MailRequest;
 import org.voxrox.mailbackend.feature.mail.dto.SendNotification;
+import org.voxrox.mailbackend.feature.mail.dto.SyncNotification;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
+import org.voxrox.mailbackend.feature.mail.repository.MessageCopyRow;
 import org.voxrox.mailbackend.util.AuditLog;
 import org.voxrox.mailbackend.util.HeaderAddresses;
 import org.voxrox.mailbackend.util.LogCategory;
@@ -101,6 +103,7 @@ public class SmtpMessageService {
             // the client's pending state on the fact of delivery, then do best-effort
             // bookkeeping whose failure is logged, not surfaced as a failed send.
             sseNotificationService.broadcast(SendNotification.completed(sendId, accountId));
+            Set<FolderOfCopy> answeredIn = markAnswered(accountId, request.inReplyTo());
             try {
                 log.info("{} E-mail sent successfully from account ID: {}", LogCategory.SMTP, accountId);
                 AuditLog.success("mail_send", LogMasker.maskEmail(account.getEmail()),
@@ -114,6 +117,7 @@ public class SmtpMessageService {
                 log.warn("{} Post-send bookkeeping failed for account {} after a successful send: {}", LogCategory.SMTP,
                         accountId, bookkeepingEx.getMessage());
             }
+            writeAnsweredToServer(answeredIn);
 
         } catch (Exception e) {
             outcome = MailMetrics.OUTCOME_FAILURE;
@@ -150,6 +154,7 @@ public class SmtpMessageService {
      * <li>Append into the Sent folder (best-effort), unless the account's server
      * files the copy itself.</li>
      * <li>Hard delete the original draft from Drafts (best-effort).</li>
+     * <li>Mark the message it answers as answered (best-effort).</li>
      * </ol>
      *
      * MIME is deliberately NOT rebuilt from {@link MessageEntity} fields — doing so
@@ -235,6 +240,7 @@ public class SmtpMessageService {
             sseNotificationService.broadcast(SendNotification.completed(sendId, accountId));
             log.info("{} Draft {} sent successfully from account ID: {}", LogCategory.SMTP, stableId, accountId);
             AuditLog.success("mail_send", maskedAccountEmail, "draft=" + stableId);
+            Set<FolderOfCopy> answeredIn = markAnswered(accountId, draft.getInReplyTo());
             try {
                 fileSentCopy(accountId, serverFilesSentCopy, detached);
                 /*
@@ -249,6 +255,7 @@ public class SmtpMessageService {
                 log.warn("{} Post-send bookkeeping failed for sent draft {} (UID {} in {}): {}", LogCategory.SMTP,
                         stableId, draftUid, draftFolder, bookkeepingEx.getMessage());
             }
+            writeAnsweredToServer(answeredIn);
         } catch (Exception e) {
             outcome = MailMetrics.OUTCOME_FAILURE;
             log.error("{} Failed to send draft {} from account ID {}", LogCategory.SMTP, stableId, accountId, e);
@@ -258,6 +265,55 @@ public class SmtpMessageService {
         } finally {
             transportFactory.closeQuietly(transport, accountId);
             metrics.recordSmtpSend(sample, outcome);
+        }
+    }
+
+    /** A folder holding a copy of the message that was answered. */
+    private record FolderOfCopy(Long accountId, String folderName) {
+    }
+
+    /**
+     * Marks the message this one answers as answered, as Outlook and Thunderbird
+     * do. The flag was only ever read from the server, so a reply written here left
+     * the message looking unanswered, here and in every other client.
+     *
+     * <p>
+     * The lists reload on the event a changed folder sends; with no message in it,
+     * it announces nothing. Best-effort like the rest of the bookkeeping: the
+     * message has gone out, so nothing here may report a failed send.
+     *
+     * @return the folders whose server has yet to be told, for
+     *         {@link #writeAnsweredToServer}
+     */
+    private Set<FolderOfCopy> markAnswered(Long accountId, @Nullable String inReplyTo) {
+        if (inReplyTo == null || inReplyTo.isBlank()) {
+            return Set.of();
+        }
+        Set<FolderOfCopy> folders = new LinkedHashSet<>();
+        try {
+            for (MessageCopyRow copy : messageService.markAnsweredByUser(accountId, inReplyTo.trim())) {
+                folders.add(new FolderOfCopy(copy.accountId(), copy.folderName()));
+            }
+            for (FolderOfCopy folder : folders) {
+                sseNotificationService.broadcast(new SyncNotification("sync_completed", folder.accountId(),
+                        folder.folderName(), 0, 0, Instant.now()));
+            }
+        } catch (Exception e) {
+            log.warn("{} Marking the answered message failed for account {} after a successful send: {}",
+                    LogCategory.SMTP, accountId, e.getMessage());
+        }
+        return folders;
+    }
+
+    /**
+     * Stores the flag on the server, last: it waits for the account's connection,
+     * and the Sent copy, which nothing would repeat, must not wait behind it. A
+     * write that fails or never runs is made up by the folder's next sync
+     * ({@link ImapActionService#replayPendingFlags}, which never throws).
+     */
+    private void writeAnsweredToServer(Set<FolderOfCopy> folders) {
+        for (FolderOfCopy folder : folders) {
+            imapActionService.replayPendingFlags(folder.accountId(), folder.folderName());
         }
     }
 
