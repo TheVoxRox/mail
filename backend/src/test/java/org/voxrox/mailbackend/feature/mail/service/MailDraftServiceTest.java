@@ -195,6 +195,26 @@ class MailDraftServiceTest {
         }
 
         @Test
+        @DisplayName("A reply to a message I sent goes on to those it was sent to")
+        void replyToMyOwnSentMessageGoesToItsRecipients() {
+            MessageEntity orig = newMessage("Me <ME@example.com>", "Offer");
+            orig.setRecipientsTo("Bob <bob@example.com>, me@example.com, dana@example.com");
+            orig.setRecipientsCc("carol@example.com");
+
+            MailRequest reply = service.createReplyDraft(orig, null, "x", false, false);
+            assertThat(reply.to()).isEqualTo("bob@example.com, dana@example.com");
+            assertThat(reply.cc()).isEmpty();
+
+            MailRequest replyAll = service.createReplyDraft(orig, null, "x", false, true);
+            assertThat(replyAll.to()).isEqualTo("bob@example.com, dana@example.com");
+            assertThat(replyAll.cc()).isEqualTo("carol@example.com");
+
+            // A web form in my name says where to answer; its To is not asked.
+            assertThat(service.createReplyDraft(orig, "customer@example.com", "x", false, false).to())
+                    .isEqualTo("customer@example.com");
+        }
+
+        @Test
         @DisplayName("A reply goes to the Reply-To, all of its addresses, and not to the sender")
         void replyGoesToTheReplyTo() {
             MessageEntity orig = newMessage("Shop <noreply@shop.example>", "Hi");

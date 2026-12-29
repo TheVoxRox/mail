@@ -591,6 +591,54 @@ describe('deleteMessages - the listing the grouped view is left with', () => {
 	});
 });
 
+describe('deleteMessages - the badge of the folder the message was in', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		foldersStore.set(folderList());
+		conversationsStore.set({ status: 'idle' });
+		messagesStore.set(readyMessages('INBOX', ['m1', 'm2']));
+		selectedStore.set(null);
+		searchStore.set({ status: 'idle' });
+	});
+
+	afterEach(() => selectedStore.set(null));
+
+	it('is the one it was found in, not the one last listed', async () => {
+		searchStore.set(readyRows('Reports', [{ stableId: 's1' }]));
+		selectedStore.set(openMessage('s1', { folderName: 'Reports', seen: false }));
+
+		await deleteMessages(['s1']);
+
+		expect(adjustFolderUnreadMock).toHaveBeenCalledExactlyOnceWith(1, 'Reports', -1);
+	});
+
+	it('belongs to the account that was searched', async () => {
+		const results = readyRows('INBOX', [{ stableId: 's1' }]);
+		searchStore.set({ ...results, context: { ...results.context, accountId: 2 } });
+		selectedStore.set(openMessage('s1', { folderName: 'INBOX', seen: false }));
+
+		await deleteMessages(['s1']);
+
+		expect(adjustFolderUnreadMock).toHaveBeenCalledExactlyOnceWith(2, 'INBOX', -1);
+	});
+
+	it('loses only what went, each folder its own', async () => {
+		messagesStore.set(readyMessages('INBOX', ['m1', 'm2', 'm3']));
+		selectedStore.set(openMessage('m3', { folderName: 'Reports', seen: false }));
+		deleteMessageMock.mockImplementation((id: string) =>
+			id === 'm2' ? Promise.reject(new Error('refused')) : Promise.resolve()
+		);
+
+		await deleteMessages(['m1', 'm2', 'm3']);
+		deleteMessageMock.mockResolvedValue(undefined);
+
+		expect(adjustFolderUnreadMock.mock.calls).toEqual([
+			[1, 'INBOX', -1],
+			[1, 'Reports', -1]
+		]);
+	});
+});
+
 describe('archiveMessage - Backspace on the open message', () => {
 	const ARCHIVE_REF = 'Archives';
 

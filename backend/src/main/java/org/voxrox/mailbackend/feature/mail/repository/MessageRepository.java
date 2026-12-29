@@ -71,9 +71,11 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
     /**
      * Returns paginated message summaries (DTO) for the given folder. Built from
      * the SUMMARY_SELECT constant, which is a valid constant expression for the
-     * annotation.
+     * annotation. The id breaks a tie: messages received in the same second had no
+     * order between two reads, so one could stand on two pages, or on none.
      */
-    @Query(SUMMARY_SELECT + "WHERE m.account.id = :accId AND m.folderName = :folder ORDER BY m.receivedAt DESC")
+    @Query(SUMMARY_SELECT + "WHERE m.account.id = :accId AND m.folderName = :folder "
+            + "ORDER BY m.receivedAt DESC, m.id DESC")
     Page<MailSummaryResponse> findSummariesByAccountAndFolder(@Param("accId") Long accId,
             @Param("folder") String folderName, Pageable pageable);
 
@@ -98,7 +100,7 @@ public interface MessageRepository extends JpaRepository<MessageEntity, Long> {
      * silently return null — callers must normalize via {@code longValue()}.
      */
     @Query(value = "SELECT id FROM messages " + SEARCH_CONDITION
-            + " ORDER BY received_at DESC", countQuery = "SELECT count(*) FROM messages "
+            + " ORDER BY received_at DESC, id DESC", countQuery = "SELECT count(*) FROM messages "
                     + SEARCH_CONDITION, nativeQuery = true)
     Page<Number> fullTextSearchIds(@Param("terms") String termsJson, @Param("accountId") Long accountId,
             Pageable pageable);
