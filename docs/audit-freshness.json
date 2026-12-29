@@ -50,7 +50,7 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "33fe066961e6d275fc0f2280259b317b21c90926",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "c40d9f6363b06644c2e745738f9e68b773b5e69a",
       "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "816b3fb35863e2f849122a433adba6e4389ecc0d",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/repository/MessageRepository.java": "0d19c0ff23aa1bfad3f873bf86729f0eed664d3e"
     },
@@ -70,6 +70,10 @@
       {
         "date": "2026-12-29",
         "note": "After a delivery the message named by In-Reply-To is marked answered: its rows and the marks of waiting writes in one transaction, the STORE by the replay already in place, after the Sent copy. The repository gains the lookup of its copies, a bound parameter over an index. No new IMAP command, and a failure is never reported as a failed send. Every changed line was read, by the session that wrote it. Verdict unchanged (2.86)."
+      },
+      {
+        "date": "2026-12-29",
+        "note": "ImapConnectionManager flags an OAuth2 account for a new sign-in when its stored token was sealed with another key, by the flag, the last error and the published event a rejected token already uses. It happens before any connection: no IMAP command is added and no timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.87)."
       }
     ]
   },
@@ -81,6 +85,28 @@
       {
         "date": "2026-12-28",
         "note": "A cid: reference written with percent escapes, character references or a space finds its picture. What the sanitizer lets through does not change: the same data: URIs, made by the app from the parts of the message, within the same limits. Every changed line was read, by the session that wrote it. Verdict unchanged (2.55)."
+      }
+    ]
+  },
+  "docs/CRYPTO_STORAGE_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/core/init": "0e3f5306b7734774eb3eb4d3b8bc3f691d2f8505"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-29",
+        "note": "StorageContextInitializer wraps a crypto.bin it cannot decode into StartupFailure KEY_UNREADABLE, exit code 77. The boot still fail-stops, the file stays as it is and no key is made in its place. Every changed line was read, by the session that wrote it. Verdict unchanged (1.5)."
+      }
+    ]
+  },
+  "docs/API_SURFACE_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/exception": "189344269ab5a46cd545be89eb33a0a09725c157"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-29",
+        "note": "CredentialsUnreadableException answers 401 with an existing code, a text of its own and the username of the account, which its answer carries already; the crypto failure stays in the log. MailFailureCause gains the cause. No endpoint or error code is added. Every changed line was read, by the session that wrote it. Verdict unchanged (1.74)."
       }
     ]
   }

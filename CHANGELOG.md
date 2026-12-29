@@ -151,6 +151,13 @@ Entries before 2026-09-17 predate that split and are left as written.
 - A message is marked as answered once your reply to it has been sent, in the app and on the mail server, so your other mail programs show it
   too. The list has a mark for it and a screen reader reads "Odpovězeno", but only a reply sent from another program ever set it.
   A reply finished later from a draft counts too, and so does one sent from another of your accounts (IMAP/SMTP audit 2.86) (#1263).
+- When the key to the saved passwords is lost, the app now says what happened
+  and how to get back. It is lost when a backup is opened on another computer or
+  after Windows was reinstalled. Until now the app only said that it had failed
+  to start, and after `crypto.bin` was deleted every sync ended with an
+  unexpected error. The start now says that the mail is fine and which file to
+  delete, a Google or Microsoft account gets the **Znovu přihlásit** button, and
+  an account with a password says to type it again. (#1265)
 
 ### Frontend
 

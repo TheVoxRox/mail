@@ -2,9 +2,9 @@
 
 |                    |                                                                                                                                                                                                                                                                                                                                                                |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Version**        | 1.4                                                                                                                                                                                                                                                                                                                                                            |
-| **Date**           | 2026-12-22                                                                                                                                                                                                                                                                                                                                                     |
-| **Applies to**     | VoxRox Mail v0.2.2 (`1fae3172`), which is identical to the audited commit under `Code paths`                                                                                                                                                                                                                                                                   |
+| **Version**        | 1.5                                                                                                                                                                                                                                                                                                                                                            |
+| **Date**           | 2026-12-29                                                                                                                                                                                                                                                                                                                                                     |
+| **Applies to**     | VoxRox Mail v0.2.2 (`1fae3172`), which is identical to the audited commit under `Code paths`; the named end of a start of 1.5 (§1) applies to `main` after v0.2.3                                                                                                                                                                                              |
 | **Audited commit** | `d5fa826c`, the squash commit of #1003 on `main`, its last change under `Code paths` (re-verified 2026-12-22, clearing one acknowledgement; 1.3 anchor: `dc44cd5`, re-verified 2026-11-09, clearing five; 1.1/1.2 anchor: `cad05cb`, re-verified 2026-08-08, recorded pre-squash as `5799e8b`; 1.0 baseline: `d55b753`)                                        |
 | **Code paths**     | `backend/src/main/java/org/voxrox/mailbackend/core/security/CryptoService.java`, `backend/src/main/java/org/voxrox/mailbackend/core/security/CryptoProperties.java`, `backend/src/main/java/org/voxrox/mailbackend/core/security/secret`, `backend/src/main/java/org/voxrox/mailbackend/core/init`, `backend/src/main/java/org/voxrox/mailbackend/core/backup` |
 | **Auditor**        | 1.4 re-verified by Claude Opus 5.6, a session that wrote none of the delta it read (#906, #1003); 1.3 re-verified by Claude Opus 5.5, a session that wrote none of the delta it read (#469, #698, #816, #819, #866); 1.0 to 1.2 Claude (Fable 5) + owner review                                                                                                |
@@ -25,7 +25,9 @@ and [WindowsDpapiSecretStore](../backend/src/main/java/org/voxrox/mailbackend/co
 - **DPAPI, USER scope** (no `CRYPTPROTECT_LOCAL_MACHINE`) + app-specific
   entropy blob — a `crypto.bin` copied to another user/machine fails
   `CryptUnprotectData` and the boot **fail-stops** with a named recovery
-  message (never falls back to plaintext). `CRYPTPROTECT_UI_FORBIDDEN` — no
+  message (never falls back to plaintext, and never makes a new key on its own).
+  Since 1.5 (#1265) that start ends with exit code 77 and `crypto_key_unreadable`
+  in the audit log, and the client says what to do instead of "failed to start". `CRYPTPROTECT_UI_FORBIDDEN` — no
   interactive prompt path.
 
 - **Native hygiene**: pure Java FFM (no JNI); the plaintext input buffer is
@@ -102,7 +104,8 @@ and [WindowsDpapiSecretStore](../backend/src/main/java/org/voxrox/mailbackend/co
   plaintext one, which is then migrated, becomes the key source: the
   fingerprint is rewritten, not enforced. Stored credentials then fail their
   GCM tag, each a CRITICAL audit event, and their accounts are asked to sign
-  in again; credentials entered afterwards are sealed under the planted key.
+  in again, or to type the password again (**corrected in 1.5**: until #1265
+  they failed as an unexpected error and were asked nothing); credentials entered afterwards are sealed under the planted key.
   Writing the file takes write access to the user profile, the same-user
   adversary excluded above, who can already read `mail.db` (AR-1) and replace
   the sidecar (AR-2). Enforcing the fingerprint here would also end the
@@ -117,6 +120,18 @@ and [WindowsDpapiSecretStore](../backend/src/main/java/org/voxrox/mailbackend/co
 
 ## 5. Change log
 
+- **1.5** (2026-12-29) — **an unreadable `crypto.bin` ends the start with a reason of
+  its own** (#1265), by the session that wrote it (Claude Opus 5.6).
+  `StorageContextInitializer.loadOrMigrate` wraps every failure to decode the
+  file into `StartupFailure` `KEY_UNREADABLE`, exit code 77. The decision is
+  unchanged: the boot fail-stops, the file is left as it is and no key is made
+  in its place. The exception's text names the path, as other lines of
+  the log do, and the DPAPI error, and no key material. The env override keeps its own errors.
+  `CryptoService` is untouched; a credential it cannot decrypt is named by its
+  caller (IMAP/SMTP audit 2.87). One claim of §3 corrected.
+  `StorageContextInitializerTest` checks the code for a corrupted and for a
+  tampered file, and that the tampered one stays. No separate pass has read
+  this. Anchor unchanged, the drift acknowledged. Verdict: **PASS**.
 - **1.4** (2026-12-22) — **re-verified against `d5fa826c`**, the squash commit of
   #1003, clearing the one acknowledgement recorded since `dc44cd5`. The delta is
   two changes, every line read: `HandshakeService` lists the checksum of every

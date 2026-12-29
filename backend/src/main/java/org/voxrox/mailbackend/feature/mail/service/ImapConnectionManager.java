@@ -17,6 +17,7 @@ import org.voxrox.mailbackend.core.config.MailClientProperties;
 import org.voxrox.mailbackend.core.config.mail.ImapIdleProperties;
 import org.voxrox.mailbackend.core.config.mail.ImapProperties;
 import org.voxrox.mailbackend.core.metrics.MailMetrics;
+import org.voxrox.mailbackend.exception.CredentialsUnreadableException;
 import org.voxrox.mailbackend.exception.ErrorCode;
 import org.voxrox.mailbackend.exception.MailAuthenticationException;
 import org.voxrox.mailbackend.exception.MailConnectionException;
@@ -25,6 +26,7 @@ import org.voxrox.mailbackend.exception.MailOperationException;
 import org.voxrox.mailbackend.feature.account.AccountLastError;
 import org.voxrox.mailbackend.feature.account.AccountLastErrorCode;
 import org.voxrox.mailbackend.feature.account.dto.AccountConnectionDetails;
+import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.account.event.AccountRequiresReauthEvent;
 import org.voxrox.mailbackend.feature.account.repository.AccountRepository;
 import org.voxrox.mailbackend.feature.account.service.AccountConnectionDetailsService;
@@ -444,8 +446,44 @@ public class ImapConnectionManager {
                     throw persistentAuthenticationFailure(accountId, secondAuthFail);
                 }
             }
+        } catch (CredentialsUnreadableException e) {
+            requireNewSignIn(accountId, e);
+            throw e;
         } catch (MessagingException | IOException e) {
             throw new MailConnectionException("Critical IMAP error for account " + accountId, e);
+        }
+    }
+
+    /**
+     * Flags an OAuth2 account whose stored token was sealed with another key, so
+     * that the account list offers the sign-in and the sync stops trying. It used
+     * to fail on every pass as an unexpected error with no way out in sight.
+     * <p>
+     * A password account is not flagged: nothing but a provider's sign-in lowers
+     * the flag, and the password typed again needs none — the next pass reads it.
+     * Its error says what to do ({@link MailFailureCause#CREDENTIALS_UNREADABLE}).
+     */
+    private void requireNewSignIn(Long accountId, CredentialsUnreadableException cause) {
+        if (!cause.isSealedWithAnotherKey()) {
+            return;
+        }
+        try {
+            boolean oauth2 = accountRepository.findById(accountId).map(AccountEntity::getOauth2Provider).isPresent();
+            if (!oauth2) {
+                return;
+            }
+            accountRepository.updateRequiresReauth(accountId, true);
+            accountRepository.updateLastError(accountId,
+                    AccountLastError.of(AccountLastErrorCode.MAIL_SYNC_ACCOUNT_FAILED,
+                            Map.of(AccountLastErrorCode.CAUSE, MailFailureCause.CREDENTIALS_UNREADABLE.name()),
+                            "The stored sign-in cannot be decrypted; sign in again."),
+                    LocalDateTime.now());
+            // Published, not purged here, for the reason persistentAuthenticationFailure
+            // gives: this runs under a lane lock.
+            eventPublisher.publishEvent(new AccountRequiresReauthEvent(accountId));
+        } catch (RuntimeException markEx) {
+            log.warn("{} Failed to mark account {} as requires_reauth: {}", LogCategory.IMAP, accountId,
+                    markEx.getMessage());
         }
     }
 
