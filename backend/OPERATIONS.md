@@ -27,14 +27,14 @@ db/mail.db-wal             SQLite WAL, if the DB is active
 db/mail.db-shm             SQLite shared memory file
 logs/mail.log              main application log
 logs/audit.log                     security/audit log
-attachments/                       local attachments
-tmp/                               temporary files
+attachments/                       empty: created at startup, nothing is written there
+tmp/                               an attachment while it is being downloaded
 ```
 
 `app.data-dir` can be overridden with a JVM argument:
 
 ```powershell
-java -jar target\mail-backend-0.1.0.jar --app.data-dir=C:\temp\mail-smoke
+java -jar (Get-Item target\mail-backend-*.jar) --app.data-dir=C:\temp\mail-smoke
 ```
 
 ## Start and sidecar
@@ -54,7 +54,7 @@ For diagnostics, or for compatibility with a provider that requires an exact
 OAuth redirect URI, the port can be overridden temporarily:
 
 ```powershell
-java -jar target\mail-backend-0.1.0.jar --server.port=60100
+java -jar (Get-Item target\mail-backend-*.jar) --server.port=60100
 ```
 
 When an explicitly chosen port is already taken, the backend exits before the
@@ -183,12 +183,18 @@ A safe backup:
 3. To restore, put the whole directory back including `crypto.bin`; without it the credentials cannot be decrypted.
 
 Note (Windows): `crypto.bin` is protected through DPAPI in **USER scope** — only
-the same Windows user on the same machine can decrypt it. Restoring a backup
-under a different user account or on a different computer therefore will not
-unlock the credentials; on startup the accounts are marked `requiresReauth=true`
-and a fresh login is required (the same behaviour as losing `crypto.bin`). Mail,
-contacts and the rest of the data in `mail.db` stay readable — the DB itself is
-not encrypted.
+the same Windows user on the same machine can decrypt it. A backup restored
+under a different user account or on a different computer therefore does not
+start as it is: the backend exits with code 1 and `mail.log` holds
+`DPAPI unprotect failed`. To use it there:
+
+1. Quit the application and delete `crypto.bin` from the restored directory. The
+   next start creates a new one.
+2. Sign in to every account again, see "Credentials that can no longer be read"
+   below.
+
+Mail, contacts and the rest of the data in `mail.db` stay readable — the DB
+itself is not encrypted.
 
 DB consistency after a suspicious crash:
 
@@ -197,7 +203,7 @@ PRAGMA quick_check;
 SELECT version, success FROM flyway_schema_history ORDER BY installed_rank;
 ```
 
-`quick_check` must return `ok`; Flyway V1 must have `success = 1`.
+`quick_check` must return `ok`; every migration must have `success = 1`.
 
 ### Damaged database
 
@@ -347,7 +353,7 @@ does not fit the app image):
 
 ```powershell
 .\scripts\generate-aot-cache-windows.ps1 `
-    -JarPath target\mail-backend-0.1.0.jar `
+    -JarPath (Get-Item target\mail-backend-*.jar) `
     -CachePath target\coldstart\mail.aot
 ```
 
@@ -504,8 +510,6 @@ handshake API key is generated in memory on every sidecar start and written to
 `session.json` — no persistent artifact, so rotating crypto material does not
 affect it. User credentials are separate: passwords/OAuth tokens cannot be
 recovered without the original `crypto.bin` or the original env crypto values.
-Startup marks such an account as `requiresReauth=true`, sets `last_error` and the
-application continues; the account has to be signed in or added again.
 
 A practical single-user rotation procedure:
 
@@ -517,6 +521,20 @@ A practical single-user rotation procedure:
 6. Add the accounts again.
 
 Changing `MAIL_CRYPTO_KEY`/`MAIL_CRYPTO_SALT` against an existing DB without a re-encrypt migration results in unreadable credentials.
+
+### Credentials that can no longer be read
+
+After `crypto.bin` was deleted or replaced, the application starts and the mail
+already downloaded is there, but no account can sync or send. Nothing marks such
+an account: `requires_reauth` stays 0, so the **Znovu přihlásit** button does not
+appear, and `last_error` says only `Account sync failed: CryptoOperationException
+(UNEXPECTED)`. The way back keeps the account and its mail:
+
+- **An account with a password:** Nastavení → Účty → **Upravit**, type the
+  password again and save.
+- **A Google or Microsoft account:** Nastavení → Účty → **Přidat účet** and sign
+  in with the same account. The sign-in finds the existing account by its
+  identity at the provider and stores the new token in it.
 
 ## IMAP/SMTP diagnostics
 
@@ -534,8 +552,8 @@ SELECT id, email, active, requires_reauth, last_sync_at, last_error
 FROM accounts
 ORDER BY id;
 
-SELECT account_id, folder_name, last_uid, last_sync_at
-FROM folder_sync_states
+SELECT account_id, folder_name, last_known_uid, last_sync_at
+FROM folder_sync_state
 ORDER BY account_id, folder_name;
 ```
 
@@ -654,8 +672,8 @@ Expectations:
 
 ```text
 Failures: 0, Errors: 0, Skipped: 0   on both suites — surefire and failsafe
-target/mail-backend-0.1.0.jar exists as a repackaged Spring Boot JAR
-StartupSmokeTest creates crypto.bin, session.json, .ready and applies Flyway V1
+target/mail-backend-<version>.jar exists as a repackaged Spring Boot JAR
+StartupSmokeTest creates crypto.bin, session.json, .ready and applies the Flyway migrations
 ```
 
 The test count is not written here: it rotates faster than the runbook is read,
