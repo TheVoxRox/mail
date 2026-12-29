@@ -2,6 +2,7 @@ package org.voxrox.mailbackend.feature.contact.service;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -229,7 +230,7 @@ public class ContactLabelService {
             }
             resolved.add(label);
         }
-        return resolved;
+        return Collections.unmodifiableSet(resolved);
     }
 
     private void ensureLabelCountWithinLimit(@Nullable Long contactId, int count) {

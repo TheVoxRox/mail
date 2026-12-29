@@ -148,11 +148,14 @@ public class DatabaseBackupService {
         }
     }
 
+    /**
+     * The backup files in {@code dbDir}, in a list the caller may sort in place.
+     */
     private List<Path> listBackups(Path dbDir) {
-        if (!Files.isDirectory(dbDir)) {
-            return List.of();
-        }
         List<Path> result = new ArrayList<>();
+        if (!Files.isDirectory(dbDir)) {
+            return result;
+        }
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(dbDir, BACKUP_PREFIX + "*")) {
             stream.forEach(result::add);
         } catch (IOException e) {
