@@ -103,7 +103,8 @@ Entries before 2026-09-17 predate that split and are left as written.
   taken the quote for the whole message (content rendering audit 2.53) (#1260). When none of the text could be read or
   loaded, the quote says that it is missing; it stood there empty (#1277).
 - The text of a draft stays as you wrote it. After a restart of the app, or in a draft opened for the first time from the
-  server, empty lines were joined into one and the indentation of a line was gone, and saving the draft kept it that way (#1277).
+  server, empty lines were joined into one, and the blanks and empty lines the text began with and the blanks at the
+  end of a line, as after the `--` of a signature, were gone, and saving the draft kept it that way (#1277).
 - A message whose text the app cannot read says so. It showed an English sentence in place of the text, as if the sender had
   written it, or an empty message when the mail server did not send the text. A draft like that is not opened for editing, so
   the text on the server is not lost (content rendering audit 2.61, IMAP/SMTP audit 2.94) (#1277).
@@ -360,6 +361,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The pass over #1271 to #1278 on `main` before a release, for correctness alone: IMAP/SMTP audit 2.95, content rendering audit 2.62, API surface audit 1.79, updater audit 1.51, crypto and storage audit 1.9.
+  Nothing blocks. Two Low notes are recorded, and four claims corrected, one of them in this file, on what a draft used to lose. Four audits move their anchor to `175bf8cc`; that of the IMAP/SMTP audit stays, since the measurements of memory were not repeated.
+  Nothing was run in the installed app or heard.
 - `cargo audit` passes again. RUSTSEC-2026-0740 (zbus) and RUSTSEC-2026-0741 (zvariant), published on 2026-12-29, failed the
   required Rust check on every pull request. zbus goes to 5.19.2 and 6.10.0, which fix them and also RUSTSEC-2026-0724, so its
   temporary exception is gone. D-Bus is Linux-only and the Windows build compiles none of it (#1278).

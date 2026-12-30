@@ -48,66 +48,6 @@
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
   ],
-  "docs/CONTENT_RENDERING_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java": "63dc8224c8fe2e8f9b7f23c9781ea3487f5e5419",
-      "frontend/src/lib/components/message-detail": "a808572dc6c38440a09c4545cc8ccf80fdc3ffb0",
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "2cbaff87ec4dbe3957881a09635ee5f6b5c5287b",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "dceb8325db52fc58e0bba4b0c4e58c9a51656ff8",
-      "frontend/src/lib/mail/content-sanitizer.ts": "547cacbab7935ac2a3da61a98eeafbe803685d99",
-      "frontend/src/lib/mail/mailFrame.ts": "b502e05b23fc2a3810a6ba5080af7e87d94664bb",
-      "frontend/src-tauri/tauri.conf.json": "3787d8bed8dceaf79c442065a81e26728e02487e"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-29",
-        "note": "The # of a mailto: address after its ? is written as its percent escape, so the cleaning no longer drops the rest of the subject and the text. Addresses of the other schemes do not change, nor does the gate of the output. Every changed line was read, by the session that wrote it. Verdict unchanged (2.58)."
-      },
-      {
-        "date": "2026-12-29",
-        "note": "The set of Content-IDs a body refers to is returned read-only (Error Prone 2.54.0). Its one caller copies it into a set of its own; which references are found and what the cleaning lets through do not change. Every changed line was read, by the session that wrote it. Verdict unchanged (2.58)."
-      },
-      {
-        "date": "2026-12-29",
-        "note": "The listeners of the body frame are attached with {@attach}, since Svelte 5.62 deprecates use:. The listeners, their checks and their removal are the same lines, and they are attached once for each frame element, also when the images are loaded (probed in the e2e build). The document of the frame, its sandbox and its CSP do not change. Every changed line was read, by the session that wrote it. Verdict unchanged (2.59)."
-      },
-      {
-        "date": "2026-12-29",
-        "note": "The text put in the place of a picture not shown gets a blank beside a word, or is emptied where the words beside it say the same. Only text nodes the sanitizer made change, after the cleaning, and they are escaped when written; elements, attributes and addresses do not. Every changed line was read, by the session that wrote it. Verdict unchanged (2.60)."
-      },
-      {
-        "date": "2026-12-30",
-        "note": "A text the sanitizer fails on is left out with the mark of a message not whole, in place of an English sentence, and so is a text the server sends nothing of. The safelist knows a tel: link by its first characters and keeps addresses unresolved; the old and the new code give the same for 47 addresses but for the letter case of a scheme and the inert cite. The forwarder makes a body without a link a Tab stop while the focus is elsewhere, and its new hash is in all three policies. The text of a draft is read as written, and goes to a textarea. Every changed line was read, by the session that wrote it. Verdict unchanged (2.61)."
-      }
-    ]
-  },
-  "docs/API_SURFACE_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/core/diagnostic": "f19f799f6e54a290eb57b7b4598da07e6008d104",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/dto": "c076660256916eac3add9e8d4e4a0da55413c95d"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-29",
-        "note": "The list of log files for the diagnostic bundle is returned read-only (Error Prone 2.54.0). Its one caller iterates over it; the files, their order and what is redacted do not change. Every changed line was read, by the session that wrote it. Verdict unchanged (1.77)."
-      },
-      {
-        "date": "2026-12-29",
-        "note": "The bound on the number of attachments of a send and a draft save goes from 50 to 500. The caps of the body and of each file, and the total the client enforces, do not change. Every changed line was read, by the session that wrote it. Verdict unchanged (1.78)."
-      }
-    ]
-  },
-  "docs/CRYPTO_STORAGE_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/core/backup": "06992a4b73a4b9f69afbf2db93ff3b2265630c91"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-29",
-        "note": "The list of backups is changeable also when the folder is missing, as it already was otherwise, because the pruning sorts it (Error Prone 2.54.0). An empty list ends the pruning before the sort, as before; which backups are written, kept and deleted does not change. Every changed line was read, by the session that wrote it. Verdict unchanged (1.8)."
-      }
-    ]
-  },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "7d870bfe1d63d45b10a18314add36d7e500692d4",
@@ -126,23 +66,6 @@
       {
         "date": "2026-12-30",
         "note": "A recipient counts only when its address stands on its own between the separators of the form, and a field of bare addresses is split as the form splits it. A folder count read before a change of the folder is not cached. A text the server sends nothing of is marked as missing, and a quote with no text says why. No IMAP command, bound or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.94)."
-      }
-    ]
-  },
-  "docs/UPDATER_AUDIT.md": {
-    "reviewedTrees": {
-      "frontend/src/lib/components/UpdatePromptDialog.svelte": "f1b4c07ef8c9de3bdd7a124cf203268c06c9027f",
-      "frontend/src/lib/components/settings/AboutSettings.svelte": "64e28a633d0d3c77ddd2c4901839de91164c1bc9",
-      "frontend/src-tauri/tauri.conf.json": "3787d8bed8dceaf79c442065a81e26728e02487e"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-29",
-        "note": "Syntax Svelte 5.63 deprecates, replaced: the pulse of the progress bar is a class given through cn on the same condition, and three values of the About page are declared with $derived. Nothing about checking, downloading or installing an update changes. Every changed line was read, by the session that wrote it. Verdict unchanged (1.49)."
-      },
-      {
-        "date": "2026-12-30",
-        "note": "The hash of the message body's forwarder changes in script-src and its development twin; nothing else in the file does. Every changed line was read, by the session that wrote it. Verdict unchanged (1.50)."
       }
     ]
   }
