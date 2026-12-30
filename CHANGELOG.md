@@ -601,6 +601,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   security fixes to its proxy mode and admin API, which the tests do not use.
   Pitest, the mutation sweep run by hand, moves to 1.31.0. Neither ships, so
   the license list does not move (#1253).
+- Pitest, the mutation sweep run by hand, moves to 1.31.1, which handles a
+  test that leaves its thread interrupted. A sweep of one package gives the
+  same results with both versions. It does not ship (#1287).
 
 ## [0.2.3] - 2026-12-24
 
