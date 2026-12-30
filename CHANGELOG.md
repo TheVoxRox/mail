@@ -407,6 +407,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- knip reports an unlisted package named in `tsconfig.json` again. The exception
+  that hid it was there for SvelteKit's `$app/tsconfig`, which knip now
+  credits by itself (#1289).
 - springdoc, which writes the API description, moves to 3.3.1 and the Maven
   wrapper to 3.4.0. Neither ships, so the license list does not move. The
   security fix in springdoc (GHSA-x95v-pjqx-w86x) is about an API description
