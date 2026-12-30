@@ -49,9 +49,11 @@ interface PagedListStore<TContext, TItem> {
 	 * Loads another page of the list on screen, which stays there, `refreshing`,
 	 * until the new one arrives. A list that is not ready is loaded. A reload
 	 * meanwhile asks for the new page too, and this resolves only once the newest
-	 * fetch has, so that the caller can say which page is there.
+	 * fetch has. The answer is whether this turn brought the page now on screen:
+	 * false after a failure, and when a later turn or load took its place, whose
+	 * caller is the one to say which page is there.
 	 */
-	turnTo(context: TContext): Promise<void>;
+	turnTo(context: TContext): Promise<boolean>;
 	/**
 	 * Reloads the current context (no-op in idle state). A ready list stays
 	 * ready, on its current page and `refreshing`, until the new page replaces
@@ -70,8 +72,7 @@ interface PagedListOptions<TContext> {
 	/**
 	 * `context` at another page. A store that has it answers a page past the end
 	 * of the list with the last page there is, and stays on that page in later
-	 * reloads (`lastPageIfPastEnd`). Left out by a list whose page is named
-	 * elsewhere, as the search has it in the URL.
+	 * reloads (`lastPageIfPastEnd`). Without it such a page is left as it came.
 	 */
 	atPage?: (context: TContext, page: number) => TContext;
 }
@@ -85,22 +86,32 @@ export function createPagedListStore<TContext, TItem>(
 	/** What the newest fetch asked for: during a turn not the context on screen. */
 	let asked: TContext | null = null;
 	let newest: Promise<void> = Promise.resolve();
+	/** Counts loads and turns, not reloads, which ask for the same page again. */
+	let moves = 0;
 
 	function load(context: TContext): Promise<void> {
+		moves += 1;
 		state.set({ status: 'loading', context });
 		return fetchNewest(context);
 	}
 
-	async function turnTo(context: TContext): Promise<void> {
+	async function turnTo(context: TContext): Promise<boolean> {
 		const snapshot = get(state);
-		if (snapshot.status !== 'ready') return load(context);
-		state.set({ ...snapshot, refreshing: true });
-		let fetched = fetchNewest(context);
+		let fetched: Promise<void>;
+		if (snapshot.status === 'ready') {
+			moves += 1;
+			state.set({ ...snapshot, refreshing: true });
+			fetched = fetchNewest(context);
+		} else {
+			fetched = load(context);
+		}
+		const move = moves;
 		await fetched;
 		while (fetched !== newest) {
 			fetched = newest;
 			await fetched;
 		}
+		return move === moves && get(state).status === 'ready';
 	}
 
 	function fetchNewest(context: TContext): Promise<void> {

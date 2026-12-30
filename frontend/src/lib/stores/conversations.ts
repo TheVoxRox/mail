@@ -38,10 +38,13 @@ export async function loadConversationsPage(
 	await store.load({ accountId, folderName, page, size: finalSize });
 }
 
-/** Turns to another page of the folder on screen, which stays there until the page is in. */
-export async function turnToConversationsPage(page: number): Promise<void> {
+/**
+ * Turns to another page of the folder on screen, which stays there until the
+ * page is in. Answers whether this call brought the page now shown (`turnTo`).
+ */
+export async function turnToConversationsPage(page: number): Promise<boolean> {
 	const shown = get(store.state);
-	if (shown.status === 'ready') await store.turnTo({ ...shown.context, page });
+	return shown.status === 'ready' && store.turnTo({ ...shown.context, page });
 }
 
 /**

@@ -1727,20 +1727,15 @@
 
 	async function navigateToPage(target: number): Promise<void> {
 		if ($conversationsState.status !== 'ready') return;
-		const { accountId, folderName } = $conversationsState.context;
-		await turnToConversationsPage(target);
+		if (!(await turnToConversationsPage(target))) return;
 		const landed = get(conversationsState);
-		// The user can be in another folder by now, whose arrival is its own.
-		if (
-			landed.status !== 'ready' ||
-			landed.context.accountId !== accountId ||
-			landed.context.folderName !== folderName
-		) {
-			return;
-		}
+		if (landed.status !== 'ready') return;
 		announcePolite(messagesPageInfo($_, landed.page));
 		await tick();
-		grid.startPage();
+		const open = visibleRows.findIndex(
+			(row) => rowMessage(row).stableId === $selectedMessage?.stableId
+		);
+		grid.startPage(Math.max(0, open));
 	}
 </script>
 

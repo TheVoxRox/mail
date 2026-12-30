@@ -307,8 +307,8 @@ describe('createPagedListStore', () => {
 			expect(isLeaving(get(store.state), 'a')).toBe(true);
 
 			asked[1].answer.resolve(makePage([{ stableId: 'stale' }]));
-			await Promise.resolve();
-			await Promise.resolve();
+			// Past every microtask: a turn that waits for its own fetch alone is done by now.
+			await new Promise((resolve) => setTimeout(resolve, 0));
 			expect(isTurned).toBe(false);
 
 			asked[2].answer.resolve(makePage([{ stableId: 'b' }]));
@@ -330,6 +330,36 @@ describe('createPagedListStore', () => {
 
 			void store.reload();
 			expect(asked[2].ctx).toEqual({ id: 2 });
+		});
+
+		it('says whether it brought the page on screen', async () => {
+			const { store, asked } = await onFirstPage();
+
+			const first = store.turnTo({ id: 2 });
+			const second = store.turnTo({ id: 3 });
+			asked[1].answer.resolve(makePage([{ stableId: 'b' }]));
+			asked[2].answer.resolve(makePage([{ stableId: 'c' }]));
+			expect(await first).toBe(false);
+			expect(await second).toBe(true);
+
+			// A load is another list, or this one again from its start.
+			const left = store.turnTo({ id: 4 });
+			const other = store.load({ id: 5 });
+			asked[3].answer.resolve(makePage([{ stableId: 'd' }]));
+			asked[4].answer.resolve(makePage([{ stableId: 'e' }]));
+			await other;
+			expect(await left).toBe(false);
+
+			// A reload asks for the page of the turn, which is then the turn's still.
+			const kept = store.turnTo({ id: 6 });
+			void store.reload();
+			asked[5].answer.resolve(makePage([{ stableId: 'f' }]));
+			asked[6].answer.resolve(makePage([{ stableId: 'f' }]));
+			expect(await kept).toBe(true);
+
+			const failed = store.turnTo({ id: 7 });
+			asked[7].answer.reject(new Error('gone'));
+			expect(await failed).toBe(false);
 		});
 
 		it('loads a list that is not ready', () => {
@@ -388,7 +418,7 @@ describe('createPagedListStore', () => {
 			expect(asked).toEqual([0]);
 		});
 
-		it('is left as it came by a list that names its page elsewhere, as search does in the URL', async () => {
+		it('is left as it came by a store that cannot name another page', async () => {
 			const asked: number[] = [];
 			const store = createPagedListStore<PageCtx, Item>(pagesOf(() => 4, asked));
 			await store.load({ page: 2 });

@@ -34,12 +34,14 @@
 </script>
 
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { announcePolite } from '#lib/stores/toasts.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { _ } from '#lib/i18n/index.js';
 	import { clampPageTarget } from '#lib/paging.js';
+	import { cn } from '#lib/utils.js';
+	import { focusRingInset } from '#lib/components/ui/focus-ring/index.js';
 
 	interface Props {
 		page: number;
@@ -79,14 +81,24 @@
 	const uid = $props.id();
 	const jumpId = `${uid}-jump`;
 
-	let jumpValue = $derived(page + 1);
+	// Through a value of its own, which a reload of the same page leaves alone:
+	// `page` comes from the page object, and a new one of those, as each sync
+	// brings, put the number back while the user was typing another.
+	const shownPage = $derived(page);
+	let jumpValue = $derived(shownPage + 1);
 
 	/** Long enough that a page from the local copy never shows it. */
 	const SLOW_TURN_MS = 700;
 	let isSlow = $state(false);
 	let turn = 0;
+	/** The page a running turn is bringing. */
+	let awaited: number | null = null;
 
 	async function turnTo(target: number): Promise<void> {
+		// The pager stays while the page loads, so an impatient second press, or a
+		// held Enter in the jump box, would ask for the same page again.
+		if (target === awaited) return;
+		awaited = target;
 		const current = ++turn;
 		const timer = setTimeout(() => {
 			if (current !== turn) return;
@@ -97,7 +109,10 @@
 			await onNavigate(target);
 		} finally {
 			clearTimeout(timer);
-			if (current === turn) isSlow = false;
+			if (current === turn) {
+				isSlow = false;
+				awaited = null;
+			}
 		}
 	}
 
@@ -116,55 +131,47 @@
 	let nextButtonEl = $state<HTMLButtonElement | null>(null);
 	let lastButtonEl = $state<HTMLButtonElement | null>(null);
 
-	// The boundary buttons get disabled when their direction is exhausted, which
-	// drops focus to the document body — disorienting for keyboard / screen-reader
-	// users. We remember which direction the user navigated and, once the new page
-	// lands, move focus to the still-enabled counterpart if their button is now
-	// disabled. Plain (non-reactive) so it never itself re-triggers the effect.
-	let pendingFocus: 'forward' | 'backward' | null = null;
-	let lastSeenPage = -1;
+	let navElement = $state<HTMLElement | null>(null);
+	let countElement = $state<HTMLElement | null>(null);
 
-	/** Whoever went on elsewhere while the page loaded is not called back. */
-	function forgetFocusThatLeft(event: FocusEvent & { currentTarget: HTMLElement }): void {
-		const next = event.relatedTarget;
-		if (next instanceof Node && !event.currentTarget.contains(next)) pendingFocus = null;
-	}
+	/*
+	 * A button is disabled when its direction runs out, which drops the focus on
+	 * it to the document body. That happens whenever the last page lands: after a
+	 * press, after a jump the user tabbed on from, and when a sync or a shorter
+	 * list makes the page on screen the last one. So it goes by where focus is as
+	 * the new page is drawn, not by what was pressed: focus moves to the
+	 * counterpart that still works, or to the count when one page is left and the
+	 * controls go. Focus that has gone elsewhere, into the open message too, stays
+	 * there.
+	 */
+	let held: Element | null = null;
 
-	$effect(() => {
-		const landedPage = page;
-		const atFirst = first;
-		const atLast = last;
-		if (landedPage === lastSeenPage) return;
-		lastSeenPage = landedPage;
-		const direction = pendingFocus;
-		pendingFocus = null;
-		if (direction === 'forward' && atLast) {
-			(prevButtonEl ?? firstButtonEl)?.focus();
-		} else if (direction === 'backward' && atFirst) {
-			(nextButtonEl ?? lastButtonEl)?.focus();
-		}
+	$effect.pre(() => {
+		void [page, first, last, totalPages];
+		const active = document.activeElement;
+		// Untracked: the pager going would run this again, and forget what it held.
+		held = untrack(() => navElement)?.contains(active) ? active : null;
 	});
 
-	/**
-	 * A boundary button asking to move. The direction is remembered before the
-	 * navigation so the effect above can rescue focus, and it comes from the
-	 * target rather than from the call site — the two could not disagree, but
-	 * only one of them can be wrong.
-	 */
+	$effect(() => {
+		void [page, first, last, totalPages];
+		const lost = held;
+		held = null;
+		if (!lost) return;
+		if (!lost.isConnected) untrack(() => countElement)?.focus();
+		else if (!lost.matches(':disabled')) return;
+		else if (lost === nextButtonEl || lost === lastButtonEl) prevButtonEl?.focus();
+		else nextButtonEl?.focus();
+	});
+
 	function navigate(target: number) {
 		const next = clampPageTarget(target, totalPages, page);
 		if (next === null) return;
-		pendingFocus = next > page ? 'forward' : 'backward';
 		void turnTo(next);
 	}
 
 	/*
-	 * The jump box deliberately does not go through `navigate`: its own button
-	 * never gets disabled, so there is no focus to rescue, and arming
-	 * `pendingFocus` here would move the reading cursor off the box the user is
-	 * still typing in whenever the jump happened to land on a boundary page.
-	 *
-	 * It is the one control that speaks 1-based page numbers, because that is
+	 * The jump box is the one control that speaks 1-based page numbers, because that is
 	 * what the field shows. `clampPageTarget` works in indices, so the
 	 * conversion happens here — once, instead of at every call site.
 	 */
@@ -189,13 +196,20 @@
 	nothing to navigate in it.
 -->
 {#if pageCount === 1}
-	<p class="border-t border-border bg-muted px-4 py-2 text-xs text-muted-foreground">
+	<p
+		bind:this={countElement}
+		tabindex="-1"
+		class={cn(
+			'border-t border-border bg-muted px-4 py-2 text-xs text-muted-foreground outline-hidden',
+			focusRingInset
+		)}
+	>
 		{$_(keys.totalCount, { values: { count: totalElements } })}
 	</p>
 {:else}
 	<nav
 		aria-label={landmarkLabel}
-		onfocusout={forgetFocusThatLeft}
+		bind:this={navElement}
 		class="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted px-4 py-2 text-xs"
 	>
 		<span class="text-muted-foreground">

@@ -321,6 +321,13 @@ Entries before 2026-09-17 predate that split and are left as written.
 - Turning a page keeps focus on the button that turned it, in the message lists, the search results and the contacts. The list
   left the screen while the next page loaded, and focus fell to the document, in the search to the heading. The page now stays until the
   next one is in, a slow one says that it is loading, and a held Enter turns one page only (#1280).
+- Focus stays in the page controls also when a sync, a shorter list or a jump by number makes the page on screen the last one, and on the
+  count when one page is left. It fell to the document. Pressing a button again while the page loads turns one page and says it once, a
+  click into the message meanwhile keeps focus in the message, and going back to a page leads Tab to the open message (#1281).
+- A page number being typed is no longer overwritten by a sync (#1281).
+- Back and Forward between pages of search results say which page it is. An address past the end of the results shows the last page; it
+  said "page 3 of 2" and showed nothing, also after the only result of the last page was deleted (#1281).
+- Contacts that failed to load have a button "Zkusit znovu", and focus goes to it, as in the message lists (#1281).
 - A message with a very long address or a long unbroken subject fits a narrow window and 400% zoom (WCAG 1.4.10). The whole message scrolled sideways (#1280).
 - A list that failed to load has a button "Zkusit znovu". The only way was to go to another folder and back. When a list on
   screen fails to refresh, focus goes to the button instead of nowhere (#1277).

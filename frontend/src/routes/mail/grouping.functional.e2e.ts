@@ -1086,6 +1086,44 @@ test.describe('Výběr jednotlivých zpráv ve vlákně', () => {
 		expect(await page.evaluate(() => (window as { __heard?: string[] }).__heard)).toEqual([]);
 	});
 
+	test('o výběru, který ze stránky odejde během označení za přečtené, se nic neříká', async ({
+		page
+	}) => {
+		// New mail pushes the conversation off the page by the time the action
+		// reloads it. The user asked for the action and it was done.
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+		await parentBox(page, 'arch-03').check();
+		await page.evaluate(() => {
+			const heard: string[] = [];
+			(window as { __heard?: string[] }).__heard = heard;
+			new MutationObserver(() => {
+				if (/už není vybraná/.test(document.body.textContent ?? '')) heard.push('gone');
+			}).observe(document.body, { subtree: true, childList: true, characterData: true });
+			const original = window.fetch;
+			window.fetch = async (...args) => {
+				const response = await original(...args);
+				const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+				if (!url.includes('/conversations')) return response;
+				const body = await response.clone().json();
+				if (!Array.isArray(body.content)) return response;
+				body.content = body.content.filter(
+					(row: { latest: { stableId: string } }) => row.latest.stableId !== 'arch-03'
+				);
+				return Response.json(body);
+			};
+		});
+
+		await page
+			.getByRole('toolbar', { name: 'Hromadné akce', exact: true })
+			.getByRole('button', { name: 'Označit jako…', exact: true })
+			.click();
+		await page.getByRole('menuitem', { name: 'Nepřečtené', exact: true }).click();
+		await expect(archiveRow(page, 'arch-03')).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Smazat vybrané' })).toHaveCount(0);
+		await page.waitForTimeout(300);
+		expect(await page.evaluate(() => (window as { __heard?: string[] }).__heard)).toEqual([]);
+	});
+
 	/** The messages the page asks the server to delete from now on. */
 	const watchDeletes = async (page: Page): Promise<() => Promise<string[]>> => {
 		await page.evaluate(() => {

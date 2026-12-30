@@ -15,8 +15,9 @@ interface SearchContext {
 	size: number;
 }
 
-const store = createPagedListStore<SearchContext, MailSummaryResponse>((ctx) =>
-	searchMessages(ctx.accountId, ctx.query, { page: ctx.page, size: ctx.size })
+const store = createPagedListStore<SearchContext, MailSummaryResponse>(
+	(ctx) => searchMessages(ctx.accountId, ctx.query, { page: ctx.page, size: ctx.size }),
+	{ atPage: (ctx, page) => ({ ...ctx, page }) }
 );
 
 export const searchState = store.state;
