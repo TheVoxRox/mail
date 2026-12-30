@@ -1692,9 +1692,16 @@
 				};
 			})
 		);
-		if (dropped > 0) {
-			announcePolite($_('messages.grouping.selectionDropped', { values: { count: dropped } }));
+		const lost: string[] = [];
+		if (dropped.changed > 0) {
+			lost.push($_('messages.grouping.selectionDropped', { values: { count: dropped.changed } }));
 		}
+		// A page that loads or failed shows no row, and rows a bulk action takes away
+		// go because the user asked for it: neither is news.
+		if (dropped.gone > 0 && $conversationsState.status === 'ready' && !untrack(() => bulkAction)) {
+			lost.push($_('messages.grouping.selectionGone', { values: { count: dropped.gone } }));
+		}
+		if (lost.length > 0) announcePolite(lost.join(' '));
 	});
 
 	// A refetched thread may have lost a ticked message (moved, deleted, synced

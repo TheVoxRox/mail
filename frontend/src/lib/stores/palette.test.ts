@@ -263,6 +263,26 @@ describe('palette store', () => {
 			}
 		});
 
+		it('leaves focus where a command put it when the element left the DOM before the close', async () => {
+			document.body.innerHTML = `
+				<main id="main-content">
+					<div role="grid"><a data-cell-target tabindex="0">next</a></div>
+				</main>`;
+			const button = mountButton();
+			const other = mountButton();
+			document.querySelector('main')?.append(button);
+			button.focus();
+			openPalette();
+			button.remove();
+			closePalette();
+			await flushFocusRestore();
+			other.focus();
+
+			paletteCloseAutoFocus(closeEvent());
+
+			expect(document.activeElement).toBe(other);
+		});
+
 		it('moves nothing when the element left the DOM and focus has a place', async () => {
 			const button = mountButton();
 			const other = mountButton();

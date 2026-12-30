@@ -491,8 +491,8 @@ class MailDraftServiceTest {
         @DisplayName("A quote with a part missing says so above it, in either language")
         void incompleteQuote() {
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Hi");
-            String czech = "\nPředmět: Hi\n\nUpozornění: část původní zprávy tu chybí, "
-                    + "protože byla příliš velká nebo poškozená.\n\nFirst part.";
+            String czech = "\nPředmět: Hi\n\nUpozornění: část původní zprávy tu chybí. "
+                    + "Nepodařilo se ji načíst, nebo byla příliš velká či poškozená.\n\nFirst part.";
 
             assertThat(service.createReplyDraft(orig, null, new ShownContent("First part.", false, true), false).body())
                     .endsWith(czech);
@@ -500,15 +500,15 @@ class MailDraftServiceTest {
                     .endsWith(czech);
             LocaleContextHolder.setLocale(Locale.ENGLISH);
             assertThat(service.createForwardDraft(orig, new ShownContent("First part.", false, true)).body())
-                    .endsWith("\nSubject: Hi\n\nNote: a part of the original message is missing here, "
-                            + "because it was too large or damaged.\n\nFirst part.");
+                    .endsWith("\nSubject: Hi\n\nNote: a part of the original message is missing here. "
+                            + "It could not be loaded, or was too large or damaged.\n\nFirst part.");
         }
 
         @Test
         @DisplayName("A quote of a body the app cannot show says that the text is missing, and nothing else")
         void unavailableQuote() {
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Hi");
-            String czech = "\nPředmět: Hi\n\nUpozornění: text původní zprávy tu chybí, "
+            String czech = "\nPředmět: Hi\n\nUpozornění: obsah původní zprávy tu chybí, "
                     + "protože ho aplikace nemohla načíst nebo zobrazit.";
 
             for (ShownContent missing : List.of(new ShownContent("", true, false),
@@ -518,7 +518,7 @@ class MailDraftServiceTest {
             }
             LocaleContextHolder.setLocale(Locale.ENGLISH);
             assertThat(service.createForwardDraft(orig, new ShownContent("", true, false)).body())
-                    .endsWith("\nSubject: Hi\n\nNote: the text of the original message is missing here, "
+                    .endsWith("\nSubject: Hi\n\nNote: the content of the original message is missing here, "
                             + "because the app could not load or show it.");
         }
 

@@ -341,19 +341,40 @@ describe('createConversationSelection', () => {
 			expect(selection.awaitsReload).toBe(false);
 		});
 
-		it('says how many selections went because of other messages, not those that went with the row', () => {
+		it('says how many selections went because of other messages, and how many with their row', () => {
 			const selection = selected();
 			selection.toggleConversation(OTHER, true);
 			const other = shown({ ...OTHER, messageIds: OTHER.messageIds });
-			expect(selection.pruneToPage([shown(), other])).toBe(0);
-			expect(selection.pruneToPage([shown({ messageIds: ['new', ...ACTIONABLE] }), other])).toBe(1);
-			expect(selection.pruneToPage([shown()])).toBe(0);
+			expect(selection.pruneToPage([shown(), other])).toEqual({ changed: 0, gone: 0 });
+			expect(selection.pruneToPage([shown({ messageIds: ['new', ...ACTIONABLE] }), other])).toEqual(
+				{ changed: 1, gone: 0 }
+			);
+			expect(selection.pruneToPage([shown()])).toEqual({ changed: 0, gone: 1 });
 			expect(selection.isEmpty).toBe(true);
 
 			selection.toggleConversation(CONVERSATION, true);
 			// Ticks stay where the thread is open to show them.
-			expect(selection.pruneToPage([shown({ actionableIds: ['new', ...ACTIONABLE] })])).toBe(0);
+			expect(selection.pruneToPage([shown({ actionableIds: ['new', ...ACTIONABLE] })])).toEqual({
+				changed: 0,
+				gone: 0
+			});
 			expect(selection.memberCount).toBe(ACTIONABLE.length);
+			// They are one conversation, however many of them there are.
+			expect(selection.pruneToPage([])).toEqual({ changed: 0, gone: 1 });
+		});
+
+		it('says nothing of a conversation the user deleted, but of one that came back with another message', () => {
+			const deleted = selected();
+			expect(deleted.pruneToPage([shown({ leaving: true })])).toEqual({ changed: 0, gone: 0 });
+			expect(deleted.pruneToPage([])).toEqual({ changed: 0, gone: 0 });
+
+			const changed = selected();
+			changed.pruneToPage([shown({ leaving: true })]);
+			expect(changed.pruneToPage([shown({ repId: 'new', messageIds: ['new', 'm1'] })])).toEqual({
+				changed: 1,
+				gone: 0
+			});
+			expect(changed.isEmpty).toBe(true);
 		});
 
 		it('counts a message once when a ticked conversation joins a selected one', () => {
@@ -368,14 +389,19 @@ describe('createConversationSelection', () => {
 			});
 			selection.toggleConversation({ ...OTHER, messageIds: joined.messageIds }, true);
 
-			selection.pruneToPage([shown({ actionableIds: joined.messageIds })]);
+			selection.pruneToPage([
+				shown({ actionableIds: joined.messageIds }),
+				shown({ ...OTHER, messageIds: joined.messageIds })
+			]);
 			expect(selection.pickedMembersOf(THREAD)).toEqual(['other']);
+			expect(selection.isConversationSelected(OTHER.repId)).toBe(true);
 
 			// The selected row is now this thread's, whichever message stands for it.
 			selection.pruneToPage([
 				shown({ repId: OTHER.repId, threadId: THREAD, actionableIds: joined.messageIds })
 			]);
-			expect(selection.memberCount + selection.conversationCount).toBe(1);
+			expect(selection.conversationCount).toBe(1);
+			expect(selection.memberCount).toBe(0);
 		});
 
 		it('is dropped when its row is gone after the reload', () => {

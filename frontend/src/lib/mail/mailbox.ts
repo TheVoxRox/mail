@@ -308,11 +308,20 @@ async function openMessageDetail(stableId: string): Promise<MailDetailResponse |
  * delete that went well ended with "message not found". What is asked of them
  * in that time is dropped, as it is on a row that waits for the reload
  * (`isLeaving`).
+ *
+ * By when it began. The backend answers from its own database, in far less than
+ * `REMOVAL_ANSWER_MS`, and a request has no timeout: one that is never answered
+ * must not keep the message from being deleted until the app is restarted.
  */
-const beingRemoved = new Set<string>();
+const beingRemoved = new Map<string, number>();
+const REMOVAL_ANSWER_MS = 30_000;
 
 function notBeingRemoved(ids: readonly string[]): string[] {
-	return ids.filter((id) => !beingRemoved.has(id));
+	const now = Date.now();
+	return ids.filter((id) => {
+		const since = beingRemoved.get(id);
+		return since === undefined || now - since > REMOVAL_ANSWER_MS;
+	});
 }
 
 async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<BulkResult> {
@@ -333,7 +342,8 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 	// rows are still in the list — for the optimistic folder-unread adjustment.
 	const unreadBefore = options.adjustSourceFolderUnread ? unreadByFolder(ids) : [];
 
-	if (removes) for (const id of ids) beingRemoved.add(id);
+	const since = Date.now();
+	if (removes) for (const id of ids) beingRemoved.set(id, since);
 	const settled = await Promise.allSettled(
 		ids.map((id) => options.perItem(id).finally(() => removes && beingRemoved.delete(id)))
 	);

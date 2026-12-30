@@ -101,12 +101,14 @@ Entries before 2026-09-17 predate that split and are left as written.
   this version does not say it (content rendering audit 2.53, IMAP/SMTP audit 2.84) (#1258, #1260).
 - A reply and a forward of a message a part of which is missing say so above the quoted text, where you can edit it. The person who got them would have
   taken the quote for the whole message (content rendering audit 2.53) (#1260). When none of the text could be read or
-  loaded, the quote says that it is missing; it stood there empty (#1277).
+  loaded, the quote says that it is missing; it stood there empty (#1277). The sentences name every reason a part can be missing for (#1279).
 - The text of a draft stays as you wrote it. After a restart of the app, or in a draft opened for the first time from the
-  server, empty lines were joined into one and the indentation of a line was gone, and saving the draft kept it that way (#1277).
+  server, empty lines were joined into one, and the blanks and empty lines the text began with and the blanks at the
+  end of a line, as after the `--` of a signature, were gone, and saving the draft kept it that way (#1277).
 - A message whose text the app cannot read says so. It showed an English sentence in place of the text, as if the sender had
   written it, or an empty message when the mail server did not send the text. A draft like that is not opened for editing, so
-  the text on the server is not lost (content rendering audit 2.61, IMAP/SMTP audit 2.94) (#1277).
+  the text on the server is not lost. When the mail server did not send a part, the next opening asks for it again
+  (content rendering audit 2.61 and 2.63, IMAP/SMTP audit 2.94 and 2.96) (#1277, #1279).
 - A message with tens of thousands of telephone numbers as links opens without a wait of seconds (content rendering audit 2.61) (#1277).
 - A draft with a badly written recipient is not saved on the server with an address found inside it. `eve@evil.example(@bank.example` was
   marked as wrong and not sent, but the copy on the server was addressed to the first half (IMAP/SMTP audit 2.94) (#1277).
@@ -169,8 +171,8 @@ Entries before 2026-09-17 predate that split and are left as written.
 - A message is marked as answered once your reply to it has been sent, in the app and on the mail server, so your other mail programs show it
   too. The list has a mark for it and a screen reader reads "Odpovězeno", but only a reply sent from another program ever set it.
   A reply finished later from a draft counts too, and so does one sent from another of your accounts (IMAP/SMTP audit 2.86) (#1263).
-  A message you moved or deleted before the reply went out is marked too, as soon as it shows in its new folder
-  (IMAP/SMTP audit 2.93) (#1276).
+  A message you moved or deleted before the reply went out is marked too, as soon as it shows in its new folder,
+  also when another of your accounts holds a copy of it (IMAP/SMTP audit 2.93 and 2.96) (#1276, #1279).
 - A message can have 500 attachments, where 50 was the most. A forward or a draft takes along the pictures in its text as
   files now, and a long conversation with pictures in the signatures could not be sent (API surface audit 1.78) (#1276).
 - The app starts also when another program holds its database while a new version updates the list of mail
@@ -308,8 +310,11 @@ Entries before 2026-09-17 predate that split and are left as written.
   without a pause (#1266).
 - Tab goes back into the text of a message that has no link. The engine of Edge, which the app runs in, stepped over it
   (content rendering audit 2.61) (#1277).
+- A selected conversation that goes from the page, because another program deleted it or new mail moved it to the next page, says that it is
+  no longer selected. The buttons above the list went without a word (#1279).
 - A second press of Delete before the server answers the first no longer says that the message was not found. It sent
-  the same delete again. The same holds for a move, and in the trash the app asks only once (#1277).
+  the same delete again. The same holds for a move, and in the trash the app asks only once. A delete that is never
+  answered does not keep the message from being deleted again (#1277, #1279).
 - Conversations ticked in another folder stay ticked when a delete from the folder before ends (#1277).
 - A list that failed to load has a button "Zkusit znovu". The only way was to go to another folder and back. When a list on
   screen fails to refresh, focus goes to the button instead of nowhere (#1277).
@@ -360,6 +365,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The pass over #1271 to #1278 on `main` before a release, for correctness alone: IMAP/SMTP audit 2.95, content rendering audit 2.62, API surface audit 1.79, updater audit 1.51, crypto and storage audit 1.9.
+  Nothing blocks. Two Low notes are recorded, and four claims corrected, one of them in this file, on what a draft used to lose. Four audits move their anchor to `175bf8cc`; that of the IMAP/SMTP audit stays, since the measurements of memory were not repeated.
+  Nothing was run in the installed app or heard (#1279).
+- What that pass noted is fixed, and the tests it found to hold less than they say hold it now: two conversations that become one, a draft's
+  closing blanks, a plain text that is the only form, a second press of the retry button and the focus after the command palette (#1279).
 - `cargo audit` passes again. RUSTSEC-2026-0740 (zbus) and RUSTSEC-2026-0741 (zvariant), published on 2026-12-29, failed the
   required Rust check on every pull request. zbus goes to 5.19.2 and 6.10.0, which fix them and also RUSTSEC-2026-0724, so its
   temporary exception is gone. D-Bus is Linux-only and the Windows build compiles none of it (#1278).

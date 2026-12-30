@@ -174,9 +174,17 @@ public final class HeaderAddresses {
      * What stands between the separators of the field, each piece read as
      * {@link #labelAddress} reads a label. A quoted name with a comma in it comes
      * apart here, which costs nothing: the piece with the address still ends with
-     * it.
+     * it. A piece with two addresses in brackets, {@code Jan <a@…><b@…>}, names
+     * neither: which of them was meant cannot be told.
      */
     private static Set<String> writtenIn(String raw) {
-        return SEPARATORS.splitAsStream(raw).map(HeaderAddresses::labelAddress).collect(Collectors.toSet());
+        return SEPARATORS.splitAsStream(raw).filter(piece -> !hasBracketsInName(piece))
+                .map(HeaderAddresses::labelAddress).collect(Collectors.toSet());
+    }
+
+    /** A quoted name may hold what it likes, so only the text after it counts. */
+    private static boolean hasBracketsInName(String piece) {
+        int address = piece.lastIndexOf('<');
+        return address > 0 && piece.lastIndexOf('<', address - 1) > piece.lastIndexOf('"', address);
     }
 }

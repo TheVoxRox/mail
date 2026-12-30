@@ -108,8 +108,10 @@ public final class MimePartExtractor {
      * then intentionally empty and the caller substitutes a placeholder.
      * {@code incomplete} marks texts that are not the whole body: another was too
      * large or damaged and is left out, or its plain form stands in for it.
+     * {@code unsent} says that the server sent nothing of a text it has, which it
+     * may send another time.
      */
-    public record ExtractedBody(List<BodyText> texts, boolean oversize, boolean incomplete) {
+    public record ExtractedBody(List<BodyText> texts, boolean oversize, boolean incomplete, boolean unsent) {
         public ExtractedBody {
             texts = List.copyOf(texts);
         }
@@ -142,6 +144,8 @@ public final class MimePartExtractor {
         private final boolean sanitizing;
         /** Whether a text was left out, or gave way to its plain form. */
         private boolean incomplete;
+        /** Whether a text is missing because the server sent nothing of it. */
+        private boolean unsent;
         private @Nullable Part message;
         private int messageDepth;
 
@@ -213,7 +217,7 @@ public final class MimePartExtractor {
 
     private static ExtractedBody extractBody(Part message, BodyReading reading) throws MessagingException, IOException {
         ReadBody body = readWholeBody(message, 0, reading);
-        return new ExtractedBody(body.texts(), body.oversize(), reading.incomplete);
+        return new ExtractedBody(body.texts(), body.oversize(), reading.incomplete, reading.unsent);
     }
 
     /**
@@ -353,6 +357,7 @@ public final class MimePartExtractor {
         DecodingException undecodable = null;
         boolean richLost = false;
         boolean plainLost = false;
+        boolean plainUnsent = false;
         for (int i = 0; i < multipart.getCount(); i++) {
             Part bodyPart = multipart.getBodyPart(i);
             if (!isBodyText(bodyPart) && !bodyPart.isMimeType("multipart/*")) {
@@ -360,6 +365,7 @@ public final class MimePartExtractor {
             }
             ReadBody read;
             boolean incomplete = reading.incomplete;
+            boolean unsent = reading.unsent;
             try {
                 read = readBody(bodyPart, depth + 1, cap, leading, reading);
             } catch (DecodingException e) {
@@ -373,6 +379,8 @@ public final class MimePartExtractor {
                 // A plain form that did not come is no loss beside a rich one.
                 plainLost |= reading.incomplete;
                 reading.incomplete = incomplete;
+                plainUnsent |= reading.unsent;
+                reading.unsent = unsent;
                 if (textFallback == null || !read.texts().isEmpty()
                         || (textFallback.texts().isEmpty() && read.oversize())) {
                     textFallback = read;
@@ -385,6 +393,7 @@ public final class MimePartExtractor {
             }
         }
         reading.incomplete |= plainLost;
+        reading.unsent |= plainUnsent;
         if (textFallback != null && !textFallback.texts().isEmpty()) {
             reading.incomplete |= richLost;
             return textFallback;
@@ -435,6 +444,7 @@ public final class MimePartExtractor {
         if (bytes.length == 0 && part.getSize() > 0 && !hasRawData(part)) {
             log.warn("{} The server sent nothing of a text it gives {} bytes.", LogCategory.SYNC, part.getSize());
             reading.incomplete = true;
+            reading.unsent = true;
         }
         if (bytes.length > cap) {
             log.warn("{} Text body part exceeds the {} bytes left for it; returning the oversize marker.",

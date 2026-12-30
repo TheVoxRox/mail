@@ -88,10 +88,6 @@
 		listState.status === 'loading' && failed?.context === listState.context
 	);
 	const shownError = $derived(listState.status === 'error' ? listState.error : failed?.error);
-
-	function retry(): void {
-		if (!isRetrying) onRetry();
-	}
 </script>
 
 {#if listState.status === 'idle' || (listState.status === 'loading' && !isRetrying)}
@@ -123,7 +119,7 @@
 					variant="outline"
 					size="xs"
 					aria-disabled={isRetrying}
-					onclick={retry}
+					onclick={() => onRetry()}
 				>
 					{$_('app.retry')}
 				</Button>

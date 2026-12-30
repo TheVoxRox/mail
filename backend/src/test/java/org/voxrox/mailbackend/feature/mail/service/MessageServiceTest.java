@@ -76,16 +76,21 @@ class MessageServiceTest {
     }
 
     @Test
-    @DisplayName("An answer to a message no folder holds is noted for when it is back, and to one stored here it is not")
-    void notesAnAnswerOnlyWhileNoFolderHoldsTheMessage() {
+    @DisplayName("An answer to a message no folder of the account holds is noted for when it is back, and to one stored there it is not")
+    void notesAnAnswerOnlyWhileTheAccountHoldsNoCopy() {
         when(messageRepository.findCopies("<moved@example.com>")).thenReturn(List.of());
         when(messageRepository.findCopies("<here@example.com>"))
                 .thenReturn(List.of(new MessageCopyRow("here", ACCOUNT_ID, "INBOX", true)));
+        when(messageRepository.findCopies("<elsewhere@example.com>"))
+                .thenReturn(List.of(new MessageCopyRow("there", ACCOUNT_ID + 1, "INBOX", true)));
 
         assertThat(service.markAnsweredByUser(ACCOUNT_ID, "<moved@example.com>")).isEmpty();
         assertThat(service.markAnsweredByUser(ACCOUNT_ID, "<here@example.com>")).isEmpty();
 
+        assertThat(service.markAnsweredByUser(ACCOUNT_ID, "<elsewhere@example.com>")).isEmpty();
+
         verify(awaitedAnswers).await(ACCOUNT_ID, "<moved@example.com>");
+        verify(awaitedAnswers).await(ACCOUNT_ID, "<elsewhere@example.com>");
         verifyNoMoreInteractions(awaitedAnswers);
     }
 

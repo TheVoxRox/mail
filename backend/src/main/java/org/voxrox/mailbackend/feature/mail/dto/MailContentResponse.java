@@ -18,9 +18,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
  *            audit, F6).
  * @param bodyIncomplete
  *            {@code true} when {@code content} is the message's body without a
- *            part of it, one that is too large or damaged. A reader says so
- *            beside the body; a draft is not opened for editing, since saving
- *            it would write over text the app never read.
+ *            part of it, one that is too large or damaged or that the server
+ *            did not send. A reader says so beside the body; a draft is not
+ *            opened for editing, since saving it would write over text the app
+ *            never read.
  * @param senderEmail
  *            the bare sender address, used as the key when the user chooses to
  *            always trust this sender's remote images.
@@ -41,7 +42,7 @@ public record MailContentResponse(String content,
 
         @Schema(description = "True when content is the app's localized sentence in place of a body it cannot show (over the size cap, or encrypted), not the message's text.", example = "false") boolean bodyWithheld,
 
-        @Schema(description = "True when a part of the message is missing from content, because it is too large or damaged.", example = "false") boolean bodyIncomplete,
+        @Schema(description = "True when a part of the message is missing from content, because it is too large or damaged or the server did not send it.", example = "false") boolean bodyIncomplete,
 
         @Schema(description = "Bare sender email, used as the allow-list key for the remote-image opt-in.", example = "newsletter@example.com") String senderEmail,
 

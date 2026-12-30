@@ -186,6 +186,22 @@ export async function holdNextFetch(
 	};
 }
 
+/** Counts the `fetch` calls whose URL contains `pathPart` from now on. */
+export async function countFetches(page: Page, pathPart: string): Promise<() => Promise<number>> {
+	await page.evaluate((part) => {
+		const original = window.fetch;
+		(window as { __fetchCount?: number }).__fetchCount = 0;
+		window.fetch = (...args) => {
+			const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+			if (url.includes(part)) {
+				(window as { __fetchCount?: number }).__fetchCount! += 1;
+			}
+			return original(...args);
+		};
+	}, pathPart);
+	return () => page.evaluate(() => (window as { __fetchCount?: number }).__fetchCount ?? 0);
+}
+
 /**
  * Fails every `fetch` whose URL contains `pathPart` as a network error, until the
  * returned function is called.
