@@ -50,8 +50,13 @@
   ],
   "docs/CONTENT_RENDERING_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java": "d8c648ebd8b7c26c9ebdbea4f965aa7a18e10dde",
-      "frontend/src/lib/components/message-detail": "250f155aa715e90ad4f42c629d63cfd82433b4c8"
+      "backend/src/main/java/org/voxrox/mailbackend/util/HtmlSanitizer.java": "63dc8224c8fe2e8f9b7f23c9781ea3487f5e5419",
+      "frontend/src/lib/components/message-detail": "a808572dc6c38440a09c4545cc8ccf80fdc3ffb0",
+      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "2cbaff87ec4dbe3957881a09635ee5f6b5c5287b",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "dceb8325db52fc58e0bba4b0c4e58c9a51656ff8",
+      "frontend/src/lib/mail/content-sanitizer.ts": "547cacbab7935ac2a3da61a98eeafbe803685d99",
+      "frontend/src/lib/mail/mailFrame.ts": "b502e05b23fc2a3810a6ba5080af7e87d94664bb",
+      "frontend/src-tauri/tauri.conf.json": "3787d8bed8dceaf79c442065a81e26728e02487e"
     },
     "acknowledgements": [
       {
@@ -69,6 +74,10 @@
       {
         "date": "2026-12-29",
         "note": "The text put in the place of a picture not shown gets a blank beside a word, or is emptied where the words beside it say the same. Only text nodes the sanitizer made change, after the cleaning, and they are escaped when written; elements, attributes and addresses do not. Every changed line was read, by the session that wrote it. Verdict unchanged (2.60)."
+      },
+      {
+        "date": "2026-12-30",
+        "note": "A text the sanitizer fails on is left out with the mark of a message not whole, in place of an English sentence, and so is a text the server sends nothing of. The safelist knows a tel: link by its first characters and keeps addresses unresolved; the old and the new code give the same for 47 addresses but for the letter case of a scheme and the inert cite. The forwarder makes a body without a link a Tab stop while the focus is elsewhere, and its new hash is in all three policies. The text of a draft is read as written, and goes to a textarea. Every changed line was read, by the session that wrote it. Verdict unchanged (2.61)."
       }
     ]
   },
@@ -101,7 +110,9 @@
   },
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "f9c9b9b63f6ebf326336a39d82ef89ced4d77ea1"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "7d870bfe1d63d45b10a18314add36d7e500692d4",
+      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "2cbaff87ec4dbe3957881a09635ee5f6b5c5287b",
+      "backend/src/main/java/org/voxrox/mailbackend/util/HeaderAddresses.java": "9c653e62c174c7c398dd87cf0e80d29bf9181344"
     },
     "acknowledgements": [
       {
@@ -111,18 +122,27 @@
       {
         "date": "2026-12-29",
         "note": "A message that no folder holds when a reply to it goes out is noted by its Message-ID and marked answered in the transaction that stores it again; the mark is tried again under a held write lock, and a folder failure that cannot be recorded is logged. No IMAP command, bound or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.93)."
+      },
+      {
+        "date": "2026-12-30",
+        "note": "A recipient counts only when its address stands on its own between the separators of the form, and a field of bare addresses is split as the form splits it. A folder count read before a change of the folder is not cached. A text the server sends nothing of is marked as missing, and a quote with no text says why. No IMAP command, bound or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.94)."
       }
     ]
   },
   "docs/UPDATER_AUDIT.md": {
     "reviewedTrees": {
       "frontend/src/lib/components/UpdatePromptDialog.svelte": "f1b4c07ef8c9de3bdd7a124cf203268c06c9027f",
-      "frontend/src/lib/components/settings/AboutSettings.svelte": "64e28a633d0d3c77ddd2c4901839de91164c1bc9"
+      "frontend/src/lib/components/settings/AboutSettings.svelte": "64e28a633d0d3c77ddd2c4901839de91164c1bc9",
+      "frontend/src-tauri/tauri.conf.json": "3787d8bed8dceaf79c442065a81e26728e02487e"
     },
     "acknowledgements": [
       {
         "date": "2026-12-29",
         "note": "Syntax Svelte 5.63 deprecates, replaced: the pulse of the progress bar is a class given through cn on the same condition, and three values of the About page are declared with $derived. Nothing about checking, downloading or installing an update changes. Every changed line was read, by the session that wrote it. Verdict unchanged (1.49)."
+      },
+      {
+        "date": "2026-12-30",
+        "note": "The hash of the message body's forwarder changes in script-src and its development twin; nothing else in the file does. Every changed line was read, by the session that wrote it. Verdict unchanged (1.50)."
       }
     ]
   }

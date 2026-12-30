@@ -88,6 +88,12 @@
 							<dt class="mr-1.5 inline font-medium">{$_('detail.from')}</dt>
 							<dd class="inline">{item.detail.sender}</dd>
 						</div>
+						{#if item.detail.replyTo}
+							<div>
+								<dt class="mr-1.5 inline font-medium">{$_('detail.replyTo')}</dt>
+								<dd class="inline">{item.detail.replyTo}</dd>
+							</div>
+						{/if}
 						{#if item.detail.recipientsTo}
 							<div>
 								<dt class="mr-1.5 inline font-medium">{$_('detail.to')}</dt>

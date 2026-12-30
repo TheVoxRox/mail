@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { messagesState, loadPage } from '#lib/stores/messages.js';
+	import { messagesState, loadPage, reloadCurrentPage } from '#lib/stores/messages.js';
 	import { isLeaving } from '#lib/stores/createPagedListStore.js';
 	import { folders } from '#lib/stores/folders.js';
 	import {
@@ -555,6 +555,7 @@
 <MailListState
 	state={$messagesState}
 	bind:emptyRef={emptyStateElement}
+	onRetry={() => void reloadCurrentPage()}
 	onFilled={() => grid.focusNow(0, COL_SUBJECT)}
 >
 	{#snippet ready(pageData)}

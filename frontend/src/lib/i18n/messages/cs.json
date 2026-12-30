@@ -208,6 +208,7 @@
 			"selectMemberTo": "Vybrat zprávu pro {counterpart}, {date}",
 			"memberNotSelectable": "Vybrat nelze, zpráva je ve složce {folder}",
 			"selectedConversations": "{count, plural, one {{count} vybraná konverzace} few {{count} vybrané konverzace} other {{count} vybraných konverzací}}",
+			"selectionDropped": "{count, plural, one {Jedna konverzace už není vybraná, protože se změnily její zprávy.} few {{count} konverzace už nejsou vybrané, protože se změnily jejich zprávy.} other {{count} konverzací už není vybraných, protože se změnily jejich zprávy.}}",
 			"memberFolder": "Ve složce {folder}"
 		},
 		"rowActions": {

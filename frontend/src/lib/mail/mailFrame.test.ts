@@ -505,16 +505,19 @@ describe('mailFrameKeyToEvent', () => {
 
 describe('frame focus reporting', () => {
 	it('posts one bare message when the focus comes and one when it leaves', () => {
-		const handlers = new Map<string, () => void>();
+		const handlers = new Map<string, Array<() => void>>();
 		const postMessage = vi.fn();
-		new Function('window', MAIL_FRAME_SCRIPT)({
-			addEventListener: (type: string, handler: () => void) => handlers.set(type, handler),
-			parent: { postMessage }
-		});
+		new Function('window', 'document', MAIL_FRAME_SCRIPT)(
+			{
+				addEventListener: (type: string, handler: () => void) =>
+					handlers.set(type, [...(handlers.get(type) ?? []), handler]),
+				parent: { postMessage }
+			},
+			{ body: null }
+		);
 		expect(postMessage).not.toHaveBeenCalled();
 
-		handlers.get('focus')?.();
-		handlers.get('blur')?.();
+		for (const type of ['focus', 'blur']) handlers.get(type)?.forEach((handler) => handler());
 		// Nothing in it claims where the focus is: the parent looks for itself.
 		expect(postMessage.mock.calls).toEqual([
 			[{ __voxroxMailFrameFocus: true }, '*'],
@@ -550,6 +553,48 @@ describe('frame focus reporting', () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	/*
+	 * Edge steps over a document with nothing in it to focus, so Tab never came
+	 * back to a message without a link.
+	 */
+	it.each([
+		{ links: 0, stop: true },
+		{ links: 1, stop: false }
+	])('is a Tab stop only while the focus is elsewhere, with $links links', ({ links, stop }) => {
+		const handlers = new Map<string, Array<() => void>>();
+		const fire = (type: string) => handlers.get(type)?.forEach((handler) => handler());
+		const attributes = new Set<string>();
+		let focused = false;
+		new Function('window', 'document', 'setTimeout', MAIL_FRAME_SCRIPT)(
+			{
+				addEventListener: (type: string, handler: () => void) =>
+					handlers.set(type, [...(handlers.get(type) ?? []), handler]),
+				parent: { postMessage: vi.fn() }
+			},
+			{
+				body: {
+					set tabIndex(value: number) {
+						attributes.add(`tabindex=${value}`);
+					},
+					removeAttribute: () => attributes.clear()
+				},
+				links: Array.from({ length: links }),
+				hasFocus: () => focused
+			},
+			vi.fn()
+		);
+		const elsewhere = stop ? ['tabindex=0'] : [];
+
+		fire('DOMContentLoaded');
+		expect([...attributes]).toEqual(elsewhere);
+		focused = true;
+		fire('focus');
+		expect([...attributes]).toEqual([]);
+		focused = false;
+		fire('blur');
+		expect([...attributes]).toEqual(elsewhere);
 	});
 
 	it.each([
@@ -678,7 +723,13 @@ describe('frame height reporting', () => {
 				return size.width;
 			}
 		};
-		const document = { documentElement: root, body: root, readyState: 'interactive' };
+		const document = {
+			documentElement: root,
+			body: root,
+			readyState: 'interactive',
+			links: [],
+			hasFocus: () => false
+		};
 		const window = {
 			scrollX: 0,
 			get scrollY() {

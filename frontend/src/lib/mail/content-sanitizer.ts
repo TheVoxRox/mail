@@ -152,8 +152,8 @@ const BLOCK_TAGS = new Set(
 
 /**
  * Flattens display HTML (as returned by the content endpoint, wrapped in the
- * backend's `mail-content-wrapper`) into plain text, for a draft opened in the
- * compose editor and for the plain-text view. The lines are the ones a browser
+ * backend's `mail-content-wrapper`) into plain text, for the plain-text view and
+ * for a draft of HTML opened in the compose editor. The lines are the ones a browser
  * shows: a block starts a line and ends one, <br> ends one, a paragraph has an
  * empty line around it, the cells of a row stand apart by a blank, and white
  * space of the source is one blank, except in <pre>. The backend lays its HTML
@@ -237,6 +237,38 @@ export function mailHtmlToPlainText(html: string): string {
 			.replace(/\n{3,}/g, '\n\n')
 			.trim()
 	);
+}
+
+/**
+ * The text of a draft as it was typed. A draft of plain text, as the app saves
+ * it, comes in one <pre> that holds the text as it is; flattened as any other
+ * message it lost the second empty line of a gap, the empty lines it began with
+ * and the blank of the signature separator, and the next save wrote that to the
+ * server. A draft of HTML, written in another program, is flattened. The line
+ * ends the text closes with are left out: a server may add one of its own, and
+ * each save would add another.
+ *
+ * The vectors in `backend/src/test/resources/text/draft-text-vectors.json` are
+ * what the backend's `HtmlSanitizer.escapePlainText` makes of a typed text.
+ */
+export function mailHtmlToDraftText(html: string): string {
+	if (typeof DOMParser === 'undefined') return mailHtmlToPlainText(html);
+
+	const wrapper = new DOMParser().parseFromString(html, 'text/html').body;
+	const pre = onlyChild(onlyChild(wrapper, 'mail-content-wrapper'));
+	// The one markup the backend puts into plain text is a link around an address.
+	if (pre?.tagName !== 'PRE' || pre.querySelector(':not(a)')) return mailHtmlToPlainText(html);
+
+	const text = pre.textContent ?? '';
+	let end = text.length;
+	while (end > 0 && text[end - 1] === '\n') end--;
+	return text.slice(0, end);
+}
+
+/** The element that is all there is in `parent`, of the class when one is given. */
+function onlyChild(parent: Element | null, className?: string): Element | null {
+	const child = parent?.childNodes.length === 1 ? parent.firstElementChild : null;
+	return child && (!className || child.classList.contains(className)) ? child : null;
 }
 
 export function sanitizeMailHtml(html: string, origin?: string): string {

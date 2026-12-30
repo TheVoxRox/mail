@@ -464,7 +464,8 @@
 				<p class="min-w-0 flex-1 basis-64 text-foreground">
 					{$_('detail.remoteImages.blocked', { values: { count: remoteImageCount } })}
 				</p>
-				<div class="ml-auto flex gap-2">
+				<!-- In a narrow window the buttons go under each other and wrap (1.4.10). -->
+				<div class="ml-auto flex min-w-0 flex-wrap gap-2">
 					<Button
 						bind:ref={loadButton}
 						variant="outline"
@@ -474,7 +475,13 @@
 						{$_('detail.remoteImages.load')}
 					</Button>
 					{#if canTrustSender}
-						<Button variant="ghost" size="sm" aria-disabled={allowInFlight} onclick={trustSender}>
+						<Button
+							variant="ghost"
+							size="sm"
+							class="h-auto min-h-7 min-w-0 shrink text-left wrap-anywhere whitespace-normal"
+							aria-disabled={allowInFlight}
+							onclick={trustSender}
+						>
 							{$_('detail.remoteImages.alwaysAllow', { values: { email: senderEmail } })}
 						</Button>
 					{/if}

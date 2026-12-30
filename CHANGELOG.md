@@ -100,7 +100,18 @@ Entries before 2026-09-17 predate that split and are left as written.
   that is not opened for editing: saving it would have removed the missing part from the server. A message stored before
   this version does not say it (content rendering audit 2.53, IMAP/SMTP audit 2.84) (#1258, #1260).
 - A reply and a forward of a message a part of which is missing say so above the quoted text, where you can edit it. The person who got them would have
-  taken the quote for the whole message (content rendering audit 2.53) (#1260).
+  taken the quote for the whole message (content rendering audit 2.53) (#1260). When none of the text could be read or
+  loaded, the quote says that it is missing; it stood there empty (#1277).
+- The text of a draft stays as you wrote it. After a restart of the app, or in a draft opened for the first time from the
+  server, empty lines were joined into one and the indentation of a line was gone, and saving the draft kept it that way (#1277).
+- A message whose text the app cannot read says so. It showed an English sentence in place of the text, as if the sender had
+  written it, or an empty message when the mail server did not send the text. A draft like that is not opened for editing, so
+  the text on the server is not lost (content rendering audit 2.61, IMAP/SMTP audit 2.94) (#1277).
+- A message with tens of thousands of telephone numbers as links opens without a wait of seconds (content rendering audit 2.61) (#1277).
+- A draft with a badly written recipient is not saved on the server with an address found inside it. `eve@evil.example(@bank.example` was
+  marked as wrong and not sent, but the copy on the server was addressed to the first half (IMAP/SMTP audit 2.94) (#1277).
+- The number of messages in a folder no longer stays one too high for up to a minute after a delete or a move
+  (IMAP/SMTP audit 2.94) (#1277).
 - A picture inside the text of a draft is no longer lost when you edit and save the draft. One that came without a file name was shown and was not among
   the files, so the saved draft had none, on the server too, and nothing said so. It is now an attachment named `image001.png` or the like, and a
   forwarded message takes it along the same way (content rendering audit 2.55) (#1261).
@@ -295,6 +306,19 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The app waits a second before it reconnects to a mail service that ends the
   connection for new-mail announcements as soon as it opens. It tried again
   without a pause (#1266).
+- Tab goes back into the text of a message that has no link. The engine of Edge, which the app runs in, stepped over it
+  (content rendering audit 2.61) (#1277).
+- A second press of Delete before the server answers the first no longer says that the message was not found. It sent
+  the same delete again. The same holds for a move, and in the trash the app asks only once (#1277).
+- Conversations ticked in another folder stay ticked when a delete from the folder before ends (#1277).
+- A list that failed to load has a button "Zkusit znovu". The only way was to go to another folder and back. When a list on
+  screen fails to refresh, focus goes to the button instead of nowhere (#1277).
+- Closing the command palette returns to the list also when the message it was opened from is gone by then. Focus was lost (#1277).
+- The app says when a selected conversation loses its selection because its messages changed. The buttons above the
+  list went without a word. Two selected conversations that become one no longer count a message twice (#1277).
+- The buttons above blocked pictures fit in a narrow window. "Vždy načítat obrázky od …" with a long address ran out of it
+  at a width of 320 px, or at 400% zoom (#1277).
+- A printed message has the line "Odpověď na:" when its header on the screen has it (#1277).
 - The fields for recipients tell a screen reader that they offer suggestions
   and whether the list is open. They were announced as plain text fields
   (#1267).

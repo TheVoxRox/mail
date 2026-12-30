@@ -31,10 +31,25 @@ class FolderCountCacheTest {
         AtomicReference<Instant> now = new AtomicReference<>(T0);
         FolderCountCache cache = new FolderCountCache(movingClock(now), TTL);
 
-        cache.put(7L, "INBOX", 1790L);
+        cache.put(7L, "INBOX", 1790L, 0);
         now.set(T0.plus(Duration.ofSeconds(30)));
 
         assertThat(cache.get(7L, "INBOX")).isEqualTo(OptionalLong.of(1790L));
+    }
+
+    @Test
+    @DisplayName("A count read before the folder changed is left out, one read after it is kept")
+    void countFromBeforeAChangeIsLeftOut() {
+        FolderCountCache cache = new FolderCountCache(Clock.fixed(T0, ZoneOffset.UTC), TTL);
+
+        long before = cache.changesSoFar(7L, "INBOX");
+        cache.invalidate(7L, "INBOX");
+        cache.put(7L, "INBOX", 10L, before);
+        assertThat(cache.get(7L, "INBOX")).isEmpty();
+
+        cache.put(7L, "INBOX", 9L, cache.changesSoFar(7L, "INBOX"));
+        cache.put(7L, "INBOX", 10L, before);
+        assertThat(cache.get(7L, "INBOX")).hasValue(9L);
     }
 
     @Test
@@ -43,7 +58,7 @@ class FolderCountCacheTest {
         AtomicReference<Instant> now = new AtomicReference<>(T0);
         FolderCountCache cache = new FolderCountCache(movingClock(now), TTL);
 
-        cache.put(7L, "INBOX", 1790L);
+        cache.put(7L, "INBOX", 1790L, 0);
         now.set(T0.plus(TTL).plus(Duration.ofSeconds(1)));
 
         assertThat(cache.get(7L, "INBOX")).isEmpty();
@@ -54,9 +69,9 @@ class FolderCountCacheTest {
     void keysAreScopedPerAccountAndFolder() {
         FolderCountCache cache = new FolderCountCache(Clock.fixed(T0, ZoneOffset.UTC), TTL);
 
-        cache.put(7L, "INBOX", 100L);
-        cache.put(7L, "Sent", 5L);
-        cache.put(8L, "INBOX", 42L);
+        cache.put(7L, "INBOX", 100L, 0);
+        cache.put(7L, "Sent", 5L, 0);
+        cache.put(8L, "INBOX", 42L, 0);
 
         assertThat(cache.get(7L, "INBOX")).isEqualTo(OptionalLong.of(100L));
         assertThat(cache.get(7L, "Sent")).isEqualTo(OptionalLong.of(5L));
@@ -67,7 +82,7 @@ class FolderCountCacheTest {
     @DisplayName("invalidate removes the entry")
     void invalidateClearsEntry() {
         FolderCountCache cache = new FolderCountCache(Clock.fixed(T0, ZoneOffset.UTC), TTL);
-        cache.put(7L, "INBOX", 100L);
+        cache.put(7L, "INBOX", 100L, 0);
 
         cache.invalidate(7L, "INBOX");
 

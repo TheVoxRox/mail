@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { conversationsState, loadConversationsPage } from '#lib/stores/conversations.js';
+	import {
+		conversationsState,
+		loadConversationsPage,
+		reloadCurrentConversationsPage
+	} from '#lib/stores/conversations.js';
 	import { isLeaving } from '#lib/stores/createPagedListStore.js';
 	import { folders } from '#lib/stores/folders.js';
 	import { _, appLocale } from '#lib/i18n/index.js';
@@ -820,6 +824,9 @@
 		return () => printableSelection.set(null);
 	});
 
+	/** Counts the folders and pages shown, each of which starts with nothing selected. */
+	let viewsShown = 0;
+
 	async function runBulk(
 		action: BulkAction,
 		run: (memberIds: string[], ctx: ConversationBulkContext) => Promise<boolean>
@@ -829,6 +836,7 @@
 		bulkError = null;
 		const anchor = bulkFocusAnchor(action);
 		runningActionAnchor = anchor;
+		const view = viewsShown;
 		try {
 			const resolved = await resolveSelection();
 			if (!resolved) {
@@ -852,7 +860,8 @@
 				// The bar's buttons go with the selection, and focus with them. When
 				// nothing was done both stay, for another try.
 				pendingRowFocus = anchor;
-				selection.clear();
+				// What is ticked in another folder by now is not what this action took.
+				if (view === viewsShown) selection.clear();
 			}
 		} catch (err) {
 			bulkError = toErrorMessage(err);
@@ -1641,6 +1650,7 @@
 			page
 		);
 		if (transition === 'switched') {
+			viewsShown += 1;
 			selection.clear();
 			return;
 		}
@@ -1668,7 +1678,7 @@
 	// (e.g. sync_completed or a bulk action refetch), and once a representative
 	// is deleted.
 	$effect(() => {
-		selection.pruneToPage(
+		const dropped = selection.pruneToPage(
 			pageConversations.map((conversation) => {
 				const { latest, threadId } = conversation;
 				const expanded = memberCache.isExpanded(threadId);
@@ -1682,6 +1692,9 @@
 				};
 			})
 		);
+		if (dropped > 0) {
+			announcePolite($_('messages.grouping.selectionDropped', { values: { count: dropped } }));
+		}
 	});
 
 	// A refetched thread may have lost a ticked message (moved, deleted, synced
@@ -1713,6 +1726,7 @@
 <MailListState
 	state={$conversationsState}
 	bind:emptyRef={emptyStateElement}
+	onRetry={() => void reloadCurrentConversationsPage()}
 	onFilled={() => grid.focusNow(0, readingAnchorCol('conversation'))}
 >
 	{#snippet ready(pageData)}

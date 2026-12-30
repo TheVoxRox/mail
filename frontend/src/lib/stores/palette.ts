@@ -1,9 +1,12 @@
 import { browser } from '$app/env';
 import { get, writable } from 'svelte/store';
+import { landingTarget } from '#lib/landingFocus.js';
 
 const paletteOpenState = writable(false);
 
 let previouslyFocusedElement: HTMLElement | null = null;
+/** What `previouslyFocusedElement` stood in, the nearest first. */
+let openerSurroundings: HTMLElement[] = [];
 
 export const paletteOpen = {
 	subscribe: paletteOpenState.subscribe
@@ -16,8 +19,30 @@ export function openPalette(): void {
 	if (get(paletteOpenState)) return;
 	if (browser && document.activeElement instanceof HTMLElement) {
 		previouslyFocusedElement = document.activeElement;
+		openerSurroundings = [];
+		for (let e = previouslyFocusedElement.parentElement; e; e = e.parentElement) {
+			openerSurroundings.push(e);
+		}
 	}
 	paletteOpenState.set(true);
+}
+
+/**
+ * Where focus goes when the element Ctrl+K was pressed on is gone: a deleted
+ * row, or a button of the bulk bar. The list leaves the focus alone while a
+ * dialog has it, so nothing else would take it off <body>. The Tab stop of the
+ * nearest grid still there, else where a navigation lands.
+ */
+function besideOpener(): HTMLElement | null {
+	// Unless a command has already given focus to something of the page.
+	const active = document.activeElement;
+	if (active && active !== document.body && !active.closest('[role="dialog"]')) return null;
+	for (const element of openerSurroundings) {
+		if (!element.isConnected) continue;
+		const cell = element.querySelector<HTMLElement>('[data-cell-target][tabindex="0"]');
+		if (cell) return cell;
+	}
+	return landingTarget();
 }
 
 /** The element Ctrl+K was pressed on, kept for the dialog's own close (below). */
@@ -91,8 +116,13 @@ export function closePaletteOnto(
  */
 export function paletteCloseAutoFocus(event: Event): void {
 	event.preventDefault();
-	const target = landingOnClose ? landingOnClose() : restoreTarget;
+	const target = landingOnClose
+		? landingOnClose()
+		: restoreTarget && !restoreTarget.isConnected
+			? besideOpener()
+			: restoreTarget;
 	restoreTarget = null;
+	openerSurroundings = [];
 	landingOnClose = null;
 	if (target?.isConnected) target.focus();
 }

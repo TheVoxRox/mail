@@ -273,6 +273,26 @@ test.describe('Podokno v úzkém okně', () => {
 		expect(await main.evaluate((el) => el.getBoundingClientRect().left)).toBe(docked);
 	});
 
+	for (const [textSize, sizeName] of [
+		['medium', 'běžné'],
+		['large', 'velké']
+	] as const) {
+		test(`nabídka blokovaných obrázků se na šířce 320 px vejde do okna, ${sizeName} písmo (1.4.10)`, async ({
+			page
+		}) => {
+			await setPrefs(page, { textSize });
+			await openAt(page, '/mail/1/INBOX/msg-02', 320, 256);
+
+			const banner = page.getByRole('region', { name: 'Blokované obrázky z internetu' });
+			for (const name of [/^Načíst obrázky$/, /^Vždy načítat obrázky od /]) {
+				const box = await banner.getByRole('button', { name }).boundingBox();
+				expect(box?.x).toBeGreaterThanOrEqual(0);
+				expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(320);
+			}
+			expect(await reflowLosses(page)).toEqual([]);
+		});
+	}
+
 	/*
 	 * 320 CSS px is the width the fold is for (a 1280px window at 400%), and
 	 * the rail with a pane at its docked width is wider than that: 64 + 272px,

@@ -105,8 +105,12 @@ export interface ConversationSelection {
 	 * ticked meanwhile where the thread is open, else the selection waits
 	 * (`awaitsReload`). Ticks that turn out to cover the whole conversation become
 	 * the selection of it.
+	 *
+	 * Answers how many conversations lost their selection because their messages
+	 * changed, with nothing ticked instead. The caller says so: the row stays, and only the
+	 * bar with the actions is gone.
 	 */
-	pruneToPage(shown: readonly ShownConversation[]): void;
+	pruneToPage(shown: readonly ShownConversation[]): number;
 	/**
 	 * Drops the ticks of threads that are not expanded. Their members are gone
 	 * from the cache, so the ticks could no longer be shown anywhere — not even
@@ -206,13 +210,17 @@ export function createConversationSelection(): ConversationSelection {
 	/**
 	 * Selects the conversation for the messages in `held`, under whichever one
 	 * represents it now. When it has another message by now, only those are
-	 * ticked, or nothing while the thread is closed.
+	 * ticked, or nothing while the thread is closed. Answers whether any of the
+	 * selection is left.
 	 */
-	function holdTo(conversation: ShownConversation, held: ReadonlySet<string>): void {
+	function holdTo(conversation: ShownConversation, held: ReadonlySet<string>): boolean {
 		const { repId, threadId } = conversation;
 		if (messagesNow(conversation).every((stableId) => held.has(stableId))) {
 			wholeConversations.set(repId, { threadId, messageIds: held });
-		} else tickHeld(conversation, held);
+			return true;
+		}
+		tickHeld(conversation, held);
+		return hasPickedMembers(threadId);
 	}
 
 	return {
@@ -274,6 +282,7 @@ export function createConversationSelection(): ConversationSelection {
 			awaitingReload.clear();
 		},
 		pruneToPage(shown) {
+			let dropped = 0;
 			const byRepId = new Map(shown.map((conversation) => [conversation.repId, conversation]));
 			const byThreadId = new Map(
 				shown.map((conversation) => [conversation.threadId, conversation])
@@ -289,13 +298,13 @@ export function createConversationSelection(): ConversationSelection {
 				if (sameRow && messagesNow(sameRow).every((stableId) => held.has(stableId))) continue;
 				wholeConversations.delete(repId);
 				const conversation = sameRow ?? (threadId == null ? undefined : byThreadId.get(threadId));
-				if (conversation) holdTo(conversation, held);
+				if (conversation && !holdTo(conversation, held)) dropped += 1;
 			}
 			for (const [threadId, held] of [...awaitingReload]) {
 				const now = byThreadId.get(threadId);
 				if (now?.leaving) continue;
 				awaitingReload.delete(threadId);
-				if (now) holdTo(now, held);
+				if (now && !holdTo(now, held)) dropped += 1;
 			}
 			for (const [stableId, threadId] of [...tickedMembers]) {
 				if (!byThreadId.has(threadId)) tickedMembers.delete(stableId);
@@ -303,6 +312,12 @@ export function createConversationSelection(): ConversationSelection {
 			for (const conversation of shown) {
 				const { repId, threadId, leaving, expandable, actionableIds } = conversation;
 				if (leaving || !hasPickedMembers(threadId)) continue;
+				if (wholeConversations.has(repId)) {
+					// Two conversations became one, the one selected and the other with
+					// ticks. The selection has them all, and a tick would count twice.
+					for (const stableId of pickedMembersOf(threadId)) tickedMembers.delete(stableId);
+					continue;
+				}
 				if (!expandable) {
 					// One message is left. The ticks of the others went with them, and
 					// a tick beside the selected conversation would count it twice.
@@ -313,6 +328,7 @@ export function createConversationSelection(): ConversationSelection {
 					collapseComplete(conversation, actionableIds);
 				}
 			}
+			return dropped;
 		},
 		dropTicksOfCollapsed(isExpanded) {
 			for (const [stableId, threadId] of tickedMembers) {

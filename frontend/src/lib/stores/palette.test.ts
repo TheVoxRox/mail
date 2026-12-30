@@ -232,7 +232,38 @@ describe('palette store', () => {
 			expect(document.activeElement).toBe(button);
 		});
 
-		it('moves nothing when the element left the DOM', async () => {
+		it('goes to the row the list is on when the element left the DOM, else to the heading', async () => {
+			document.body.innerHTML = `
+				<main id="main-content">
+					<h1>Inbox</h1>
+					<div role="grid">
+						<div role="row"><a data-cell-target tabindex="-1">deleted</a></div>
+						<div role="row"><a data-cell-target tabindex="0">next</a></div>
+					</div>
+				</main>
+				<div role="dialog"><input /></div>`;
+			const [deleted, next] = document.querySelectorAll<HTMLElement>('a');
+			const heading = document.querySelector('h1');
+			if (heading) heading.checkVisibility = () => true;
+			for (const [grid, landing] of [
+				[true, next],
+				[false, heading]
+			] as const) {
+				if (!grid) document.querySelector('main')?.append(deleted);
+				deleted.focus();
+				openPalette();
+				document.querySelector('input')?.focus();
+				deleted.remove();
+				if (!grid) document.querySelector('[role="grid"]')?.remove();
+				closePalette();
+				await flushFocusRestore();
+				paletteCloseAutoFocus(closeEvent());
+
+				expect(document.activeElement).toBe(landing);
+			}
+		});
+
+		it('moves nothing when the element left the DOM and focus has a place', async () => {
 			const button = mountButton();
 			const other = mountButton();
 			button.focus();

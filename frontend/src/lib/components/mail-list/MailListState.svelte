@@ -14,6 +14,7 @@
 	import { untrack, type Snippet } from 'svelte';
 	import { toErrorMessage } from '#lib/api/errors.js';
 	import ErrorRemedyLink from '#lib/components/ErrorRemedyLink.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { StateMessage } from '#lib/components/ui/state-message/index.js';
 	import { Surface } from '#lib/components/ui/surface/index.js';
 	import { _ } from '#lib/i18n/index.js';
@@ -26,14 +27,17 @@
 		/** The empty-state message element — see the note above. */
 		emptyRef?: HTMLParagraphElement | null;
 		ready: Snippet<[PagedResponse<TItem>]>;
+		/** Loads the page that failed once more. */
+		onRetry: () => void;
 		/**
-		 * Rows have replaced the empty-state message while it had focus, and the
-		 * caller takes focus to the first of them. See the note at the effects.
+		 * Rows have replaced the empty-state message or the retry button while it
+		 * had focus, and the caller takes focus to the first of them. See the note
+		 * at the effects.
 		 */
 		onFilled?: () => void;
 	}
 
-	let { state, emptyRef = $bindable(null), ready, onFilled }: Props = $props();
+	let { state: listState, emptyRef = $bindable(null), ready, onRetry, onFilled }: Props = $props();
 
 	/*
 	 * The way back from the empty state. After the last row is deleted focus is
@@ -43,31 +47,60 @@
 	 * frame is drawn, as the grouped list does for its rows (#1104).
 	 *
 	 * Only a reload goes from empty to rows directly. Another folder passes
-	 * through `loading`, where focus is the navigation's to place.
+	 * through `loading`, where focus is the navigation's to place. The same
+	 * holds for the retry button, whose error stays on screen while the page is
+	 * loaded again: it goes only once there is something else to show.
+	 *
+	 * A reload that fails takes the rows away, and the row with focus among them.
+	 * Focus goes to the button then, the one thing left to do here.
 	 */
-	let emptyHeldFocus = false;
+	let retryRef: HTMLElement | null = $state.raw(null);
+	let held: Element | null = null;
 
 	$effect.pre(() => {
-		void state;
-		const element = untrack(() => emptyRef);
-		emptyHeldFocus = element !== null && document.activeElement === element;
+		void listState;
+		held = document.activeElement;
 	});
 
 	$effect(() => {
-		const filled = state.status === 'ready' && state.page.content.length > 0;
-		if (!emptyHeldFocus || !filled) return;
-		emptyHeldFocus = false;
-		onFilled?.();
+		if (listState.status !== 'ready' && listState.status !== 'error') return;
+		const lost = held;
+		held = null;
+		if (!lost || lost.isConnected || document.activeElement !== document.body) return;
+		if (listState.status === 'error') untrack(() => retryRef)?.focus();
+		else if (!lost.matches('[data-list-state]')) return;
+		else if (listState.page.content.length > 0) onFilled?.();
+		else untrack(() => emptyRef)?.focus();
 	});
+
+	/*
+	 * The page that failed, by its context, which a retry keeps. The error stays
+	 * while that page loads again, or the button would go from under the focus.
+	 */
+	let failed = $state.raw<{ context: unknown; error: unknown } | null>(null);
+
+	$effect.pre(() => {
+		if (listState.status === 'error')
+			failed = { context: listState.context, error: listState.error };
+	});
+
+	const isRetrying = $derived(
+		listState.status === 'loading' && failed?.context === listState.context
+	);
+	const shownError = $derived(listState.status === 'error' ? listState.error : failed?.error);
+
+	function retry(): void {
+		if (!isRetrying) onRetry();
+	}
 </script>
 
-{#if state.status === 'idle' || state.status === 'loading'}
+{#if listState.status === 'idle' || (listState.status === 'loading' && !isRetrying)}
 	<div class="flex flex-1 items-center justify-center bg-background p-6">
 		<Surface variant="subtle" padding="lg" class="max-w-sm text-center">
 			<StateMessage padding="none" role="status">{$_('messages.loading')}</StateMessage>
 		</Surface>
 	</div>
-{:else if state.status === 'error'}
+{:else if listState.status === 'error' || listState.status === 'loading'}
 	<div class="flex flex-1 items-center justify-center bg-background p-6">
 		<Surface variant="danger" padding="sm" class="max-w-md">
 			<!--
@@ -78,19 +111,34 @@
 				cutting it off (NVDA session 2026-09-03).
 			-->
 			<StateMessage variant="error" padding="none" role="status">
-				{$_('messages.errorPrefix', { values: { message: toErrorMessage(state.error) } })}
+				<!-- The other text in between is what has the same error read out again. -->
+				{isRetrying
+					? $_('messages.loading')
+					: $_('messages.errorPrefix', { values: { message: toErrorMessage(shownError) } })}
 			</StateMessage>
-			<ErrorRemedyLink error={state.error} class="mt-2" />
+			<div class="mt-2 flex flex-wrap gap-2">
+				<Button
+					bind:ref={retryRef}
+					data-list-state
+					variant="outline"
+					size="xs"
+					aria-disabled={isRetrying}
+					onclick={retry}
+				>
+					{$_('app.retry')}
+				</Button>
+				<ErrorRemedyLink error={shownError} />
+			</div>
 		</Surface>
 	</div>
-{:else if state.page.content.length === 0}
+{:else if listState.page.content.length === 0}
 	<div class="flex flex-1 items-center justify-center bg-background p-6">
 		<Surface variant="subtle" padding="lg" class="max-w-sm text-center">
-			<StateMessage bind:ref={emptyRef} padding="none" role="status" tabindex={-1}>
+			<StateMessage bind:ref={emptyRef} data-list-state padding="none" role="status" tabindex={-1}>
 				{$_('messages.empty')}
 			</StateMessage>
 		</Surface>
 	</div>
 {:else}
-	{@render ready(state.page)}
+	{@render ready(listState.page)}
 {/if}
