@@ -1,8 +1,7 @@
 import path from 'node:path';
-import { includeIgnoreFile } from '@eslint/compat';
 import js from '@eslint/js';
 import svelte from 'eslint-plugin-svelte';
-import { defineConfig } from 'eslint/config';
+import { defineConfig, includeIgnoreFile } from 'eslint/config';
 import globals from 'globals';
 import ts from 'typescript-eslint';
 import { loadConfig } from '@sveltejs/load-config';
@@ -53,22 +52,27 @@ export default defineConfig(
 		}
 	},
 	{
-		// No `projectService` here on purpose: not one rule that applies to
-		// .svelte reads type information (verified against every enabled rule's
-		// meta.docs.requiresTypeChecking), so full type analysis over every
-		// component was pure overhead — `eslint .` took 93 s with it and 5.8 s
-		// without, findings identical. `parser` stays: it is what parses
-		// `lang="ts"`, and that needs no program. Turning the two type-aware
-		// rules below on for components as well is the only thing this gives
-		// up; measured over src it finds nothing today.
+		// `projectService` is what `no-deprecated` reads types through. It was
+		// off here while no rule for components needed types.
 		files: ['**/*.svelte', '**/*.svelte.ts', '**/*.svelte.js'],
 		languageOptions: {
 			parserOptions: {
+				projectService: true,
 				extraFileExtensions: ['.svelte'],
 				parser: ts.parser,
 				svelteConfig
 			}
-		}
+		},
+		rules: { '@typescript-eslint/no-deprecated': 'error' }
+	},
+	{
+		// The build and gate scripts and the tool configs. They are in no
+		// tsconfig the app is checked with, so they bring a program of their own.
+		files: ['scripts/**/*.mjs', 'src-tauri/scripts/**/*.mjs', '*.config.{js,ts}'],
+		languageOptions: {
+			parserOptions: { project: './tsconfig.scripts.json', tsconfigRootDir: import.meta.dirname }
+		},
+		rules: { '@typescript-eslint/no-deprecated': 'error' }
 	},
 	{
 		// Type-aware rules for app TS code. A dropped promise rejection in the
@@ -86,10 +90,10 @@ export default defineConfig(
 			// A deprecated framework API is otherwise invisible here: it type-checks,
 			// `svelte-check` stays silent, and the JSDoc `@deprecated` is only in
 			// node_modules. That is how `$app/stores` survived twelve files after
-			// SvelteKit 2.12 deprecated it. Blind spot worth knowing: components are
-			// out of scope (no `projectService` above, deliberately), so this catches
-			// a deprecated import in `.ts` only — which is where the store-shaped
-			// ones land anyway.
+			// SvelteKit 2.12 deprecated it. The blocks above turn it on for the
+			// components, the scripts and the configs too. What it still cannot see
+			// is an API whose types carry no `@deprecated` mark, such as `open` of
+			// @tauri-apps/plugin-shell was: deprecated in the Rust half alone.
 			'@typescript-eslint/no-deprecated': 'error'
 		}
 	},

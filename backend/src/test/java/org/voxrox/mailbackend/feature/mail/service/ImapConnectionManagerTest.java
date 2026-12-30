@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.*;
 
 import java.lang.reflect.Field;
+import java.net.ConnectException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -36,12 +37,15 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.retry.support.RetryTemplate;
+import org.springframework.core.retry.RetryTemplate;
 import org.springframework.util.unit.DataSize;
 import org.voxrox.mailbackend.core.config.MailClientProperties;
+import org.voxrox.mailbackend.core.config.RetryConfig;
 import org.voxrox.mailbackend.core.config.mail.ImapIdleProperties;
 import org.voxrox.mailbackend.core.config.mail.ImapProperties;
+import org.voxrox.mailbackend.core.config.mail.RetryProperties;
 import org.voxrox.mailbackend.core.metrics.MailMetrics;
 import org.voxrox.mailbackend.core.security.CryptoOperationException;
 import org.voxrox.mailbackend.exception.CredentialsUnreadableException;
@@ -63,6 +67,10 @@ import org.voxrox.mailbackend.feature.auth.service.OAuth2TokenService;
 import org.voxrox.mailbackend.feature.auth.service.OAuth2TokenServiceRegistry;
 import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.ConnectionKey;
 import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
+
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 /**
  * Unit tests for {@link ImapConnectionManager}.
@@ -1068,6 +1076,78 @@ class ImapConnectionManagerTest {
             assertThat(background.limit()).isEqualTo(ACCOUNT_BUDGET.toBytes());
             assertThat(sessionProps.get(1).get(key)).isSameAs(background);
             assertThat(sessionProps.get(2).get(key)).isNotNull().isNotSameAs(background);
+        }
+    }
+
+    /*
+     * The retry template hands the last failure over wrapped. The callers tell a
+     * refused refresh, a rejected sign-in and a lost connection apart by type, so
+     * each has to come out as itself. Run with the production policy.
+     */
+    @Nested
+    @DisplayName("A connect that fails for good")
+    class FailedConnect {
+
+        private final Store store = mock(Store.class);
+
+        @BeforeEach
+        void productionRetries() {
+            RetryProperties retry = new RetryProperties(3, Duration.ofMillis(1), Duration.ofMillis(5), 2.0);
+            manager = new ImapConnectionManager(connectionDetailsService, accountRepository, oauth2TokenServiceRegistry,
+                    mailProps, idleProps,
+                    new RetryConfig().imapRetryTemplate(new MailClientProperties(null, null, null, retry)), mailMetrics,
+                    eventPublisher, tls);
+            stubInteractiveRetryAfter(Duration.ofMinutes(5));
+        }
+
+        private Throwable connect(AccountConnectionDetails details) throws Exception {
+            when(connectionDetailsService.getImapConnectionDetails(ACCOUNT_ID)).thenReturn(details);
+            Session session = mock(Session.class);
+            when(session.getProperties()).thenReturn(new Properties());
+            when(session.getStore("imaps")).thenReturn(store);
+            try (MockedStatic<Session> sessions = mockStatic(Session.class)) {
+                sessions.when(() -> Session.getInstance(any(Properties.class))).thenReturn(session);
+                return catchThrowable(() -> manager.getConnectedStore(ACCOUNT_ID, Lane.BACKGROUND));
+            }
+        }
+
+        @Test
+        @DisplayName("A token refresh the provider refused reaches the caller as itself, after one attempt")
+        void refusedRefreshKeepsItsType() throws Exception {
+            MailOperationException refused = new MailOperationException(ErrorCode.MAIL_ACCOUNT_REQUIRES_REAUTH,
+                    "sign in again");
+            when(oauth2TokenServiceRegistry.resolve(GoogleTokenService.PROVIDER_NAME)).thenReturn(oauth2TokenService);
+            when(oauth2TokenService.getAccessToken(any(), any(), any())).thenThrow(refused);
+
+            assertThat(connect(oauth2Details(GoogleTokenService.PROVIDER_NAME))).isSameAs(refused);
+
+            verify(oauth2TokenService).getAccessToken(ACCOUNT_ID, "refresh-token", "user@gmail.com");
+            verifyNoInteractions(store);
+            verify(mailMetrics).recordImapConnect(any(), eq(MailMetrics.OUTCOME_FAILURE));
+        }
+
+        @Test
+        @DisplayName("A lost connection is tried three times, each further attempt is logged, and the last failure "
+                + "reaches the caller as itself")
+        void lostConnectionKeepsItsType() throws Exception {
+            MessagingException lost = new MessagingException("lost", new ConnectException("refused"));
+            doThrow(lost).when(store).connect(any(), anyInt(), any(), any());
+            Logger logger = (Logger) LoggerFactory.getLogger(RetryConfig.class);
+            ListAppender<ILoggingEvent> appender = new ListAppender<>();
+            appender.start();
+            logger.addAppender(appender);
+
+            try {
+                assertThat(connect(passwordDetails())).isSameAs(lost);
+            } finally {
+                logger.detachAppender(appender);
+            }
+
+            verify(store, times(3)).connect("imap.seznam.cz", 993, "user@seznam.cz", "app-password");
+            assertThat(appender.list).extracting(ILoggingEvent::getFormattedMessage).satisfiesExactly(
+                    line -> assertThat(line).contains("IMAP connect of account 42: attempt 2 after lost"),
+                    line -> assertThat(line).contains("IMAP connect of account 42: attempt 3 after lost"));
+            verify(mailMetrics).recordImapConnect(any(), eq(MailMetrics.OUTCOME_FAILURE));
         }
     }
 

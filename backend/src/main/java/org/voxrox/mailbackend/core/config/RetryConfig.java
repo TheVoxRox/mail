@@ -3,24 +3,29 @@ package org.voxrox.mailbackend.core.config;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.SocketTimeoutException;
-import java.util.Map;
+import java.time.Duration;
 
 import javax.net.ssl.SSLException;
 
 import jakarta.mail.AuthenticationFailedException;
 
-import org.springframework.classify.BinaryExceptionClassifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.retry.RetryListener;
+import org.springframework.core.retry.RetryPolicy;
+import org.springframework.core.retry.RetryState;
+import org.springframework.core.retry.RetryTemplate;
+import org.springframework.core.retry.Retryable;
 import org.springframework.dao.TransientDataAccessException;
-import org.springframework.retry.backoff.ExponentialRandomBackOffPolicy;
-import org.springframework.retry.policy.SimpleRetryPolicy;
-import org.springframework.retry.support.RetryTemplate;
 import org.voxrox.mailbackend.core.config.mail.RetryProperties;
 import org.voxrox.mailbackend.exception.MailFailureCause;
+import org.voxrox.mailbackend.util.LogCategory;
 
 /**
- * Spring-retry configuration for IMAP connect attempts.
+ * Retry configuration for IMAP connect attempts and local database writes, on
+ * the retry support of Spring Framework itself.
  *
  * The RetryTemplate is used programmatically in
  * {@link org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager}
@@ -36,61 +41,69 @@ import org.voxrox.mailbackend.exception.MailFailureCause;
  * its own refresh-token path in {@code executeWithLock}; retrying with backoff
  * here would be counterproductive (the token will not heal itself within 4 s).
  * The one exception is the provider's "authenticated but not connected" answer
- * ({@link ImapConnectClassifier}), which only takes the type.
+ * ({@link #isTransientConnectFailure}), which only takes the type.
  */
 @Configuration
 public class RetryConfig {
 
+    private static final Logger log = LoggerFactory.getLogger(RetryConfig.class);
+
     @Bean
     public RetryTemplate imapRetryTemplate(MailClientProperties mailClientProperties) {
-        RetryProperties retryProperties = mailClientProperties.retry();
-        RetryTemplate template = new RetryTemplate();
-
-        /*
-         * Retry is for transient network errors only. AuthenticationFailedException is
-         * explicitly false so that SimpleRetryPolicy does not catch it via the
-         * MessagingException subclass match.
-         */
-        Map<Class<? extends Throwable>, Boolean> retryable = Map.of(SocketTimeoutException.class, true,
-                ConnectException.class, true, SSLException.class, true, IOException.class, true,
-                AuthenticationFailedException.class, false);
-
-        SimpleRetryPolicy retryPolicy = new SimpleRetryPolicy(retryProperties.maxAttempts(),
-                new ImapConnectClassifier(retryable));
-        template.setRetryPolicy(retryPolicy);
-
+        RetryProperties retry = mailClientProperties.retry();
         // Jitter prevents concurrent accounts from retrying in the same second after an
-        // outage.
-        ExponentialRandomBackOffPolicy backOff = new ExponentialRandomBackOffPolicy();
-        backOff.setInitialInterval(retryProperties.initialDelay().toMillis());
-        backOff.setMultiplier(retryProperties.multiplier());
-        backOff.setMaxInterval(retryProperties.maxDelay().toMillis());
-        template.setBackOffPolicy(backOff);
-
+        // outage. The policy counts retries, the setting counts attempts.
+        RetryTemplate template = new RetryTemplate(
+                jitteredBackOff(retry.initialDelay(), retry.multiplier(), retry.maxDelay())
+                        .maxRetries(retry.maxAttempts() - 1L).predicate(RetryConfig::isTransientConnectFailure)
+                        .build());
+        template.setRetryListener(new RetryListener() {
+            @Override
+            public void beforeRetry(RetryPolicy policy, Retryable<?> connect, RetryState state) {
+                log.warn("{} {}: attempt {} after {}", LogCategory.IMAP, connect.getName(), state.getRetryCount() + 1,
+                        state.getLastException().getMessage());
+            }
+        });
         return template;
     }
 
     /**
-     * The connect retry's classification: the types in the map, causes traversed,
-     * and one exception to the rule that a rejected sign-in is not retried — the
-     * provider's answer that it accepted the sign-in but could not open the session
+     * Whether another attempt can help a connect that failed: the first exception
+     * in the cause chain that is one or the other decides, a rejected sign-in
+     * against and an {@link IOException} (a timeout, a refused connection and a TLS
+     * failure among them) for. Anything else is not retried.
+     *
+     * <p>
+     * One rejected sign-in is: the provider's answer that it accepted the sign-in
+     * but could not open the session
      * ({@link MailFailureCause#isSessionNotConnected}). It arrives as an
      * {@link AuthenticationFailedException}, yet no token is at fault and it
      * passes, so a backoff is the cure for it that refreshing the token, and then
      * flagging the account for a new sign-in, is not.
      */
-    static final class ImapConnectClassifier extends BinaryExceptionClassifier {
-
-        private static final long serialVersionUID = 1L;
-
-        ImapConnectClassifier(Map<Class<? extends Throwable>, Boolean> retryable) {
-            super(retryable, /* defaultValue */ false, /* traverseCauses */ true);
+    static boolean isTransientConnectFailure(Throwable failure) {
+        if (MailFailureCause.isSessionNotConnected(failure)) {
+            return true;
         }
-
-        @Override
-        public Boolean classify(Throwable classifiable) {
-            return MailFailureCause.isSessionNotConnected(classifiable) || super.classify(classifiable);
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof AuthenticationFailedException) {
+                return false;
+            }
+            if (cause instanceof IOException) {
+                return true;
+            }
         }
+        return false;
+    }
+
+    /**
+     * Each wait is drawn at random. What grows, {@code multiplier} times with each
+     * wait and to {@code max} at the most, is how long it may be; a later wait can
+     * still come out shorter than the one before.
+     */
+    private static RetryPolicy.Builder jitteredBackOff(Duration initial, double multiplier, Duration max) {
+        return RetryPolicy.builder().delay(initial).multiplier(multiplier).maxDelay(max)
+                .jitter(Duration.ofMillis((long) (initial.toMillis() * (multiplier - 1))));
     }
 
     /**
@@ -128,22 +141,10 @@ public class RetryConfig {
     public RetryTemplate dbWriteRetryTemplate() {
         // 3 attempts = 2 retries. Kept low because each attempt may already have
         // blocked on busy_timeout; this bounds the worst-case latency of a hammered
-        // write.
-        Map<Class<? extends Throwable>, Boolean> retryable = Map.of(TransientDataAccessException.class, true);
-        SimpleRetryPolicy retryPolicy = new SimpleRetryPolicy(3, retryable, /* traverseCauses */ true);
-
-        // Short, jittered backoff: the lock frees in ms; jitter de-syncs sibling
+        // write. Short, jittered backoff: the lock frees in ms; jitter de-syncs sibling
         // writers (e.g. the DELETEs of a multi-select trash) so they do not all
         // retry into the same contended instant.
-        ExponentialRandomBackOffPolicy backOff = new ExponentialRandomBackOffPolicy();
-        backOff.setInitialInterval(25);
-        backOff.setMultiplier(2.0);
-        backOff.setMaxInterval(250);
-
-        RetryTemplate template = new RetryTemplate();
-        template.setRetryPolicy(retryPolicy);
-        template.setBackOffPolicy(backOff);
-
-        return template;
+        return new RetryTemplate(jitteredBackOff(Duration.ofMillis(25), 2.0, Duration.ofMillis(250)).maxRetries(2)
+                .includes(TransientDataAccessException.class).build());
     }
 }

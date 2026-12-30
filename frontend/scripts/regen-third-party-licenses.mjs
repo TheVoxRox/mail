@@ -26,8 +26,10 @@ const pkg = JSON.parse(readFileSync(path.join(frontendDir, 'package.json'), 'utf
 // which Node refuses to spawn without one (and shell + args array is
 // deprecated, DEP0190). npm package names and versions cannot contain
 // spaces or shell metacharacters, so no quoting is needed.
+// license-checker is pinned: its author deprecated it on 2026-12-30, and an npx
+// call without a version runs whatever is published under the name next.
 const raw = execSync(
-	`npx license-checker --production --json --excludePackages ${pkg.name}@${pkg.version}`,
+	`npx license-checker@25.0.1 --production --json --excludePackages ${pkg.name}@${pkg.version}`,
 	{
 		cwd: frontendDir,
 		encoding: 'utf8',

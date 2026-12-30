@@ -16,6 +16,7 @@
 	} from '#lib/mail/mailFrame.js';
 	import { bodyFocusIntent, clearBodyFocusIntent, shouldFocusBody } from '#lib/mail/bodyFocus.js';
 	import { mailHtmlToPlainText } from '#lib/mail/content-sanitizer.js';
+	import { openExternalUrl } from '#lib/externalLinks.js';
 	import { trustRemoteImageSender } from '#lib/mail/remoteImageTrust.js';
 	import { publishRemoteImageOffer } from '#lib/mail/remoteImageOffer.js';
 	import { announcePolite, pushToast } from '#lib/stores/toasts.js';
@@ -382,7 +383,7 @@
 	 * A mail-body link cannot navigate the opaque-origin sandbox itself (no
 	 * allow-popups), so the in-frame forwarder relays the click here. Re-validate
 	 * the protocol against the same allow-list the sanitizer enforces before
-	 * handing the URL to the OS browser via the shell:allow-open capability.
+	 * handing the URL to the OS browser (lib/externalLinks.ts).
 	 */
 	async function openBodyLink(href: string): Promise<void> {
 		/*
@@ -402,8 +403,7 @@
 			return;
 		}
 		try {
-			const { open } = await import('@tauri-apps/plugin-shell');
-			await open(href);
+			await openExternalUrl(href);
 		} catch (error) {
 			console.warn('[mail] failed to open body link', error);
 			pushToast($_('detail.linkOpenError'), { tone: 'error' });

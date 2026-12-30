@@ -2,9 +2,9 @@
 
 VoxRox Mail redistributes the following Maven artifacts: every jar inside `BOOT-INF/lib` of the packaged backend, which is what a user's machine receives. Licence data comes from the compile / runtime dependency tree, but the tree alone would describe the build rather than the product — 26 artifacts it resolves are not distributed (excluded from `repackage` in `backend/pom.xml`, or Spring Boot starters, which are POM aggregators with no jar), and one artifact that is distributed appears in no scope at all because `repackage` injects it. Multi-licensed artifacts (e.g., Jakarta EE specs licensed under EPL-2.0 + EDL-1.0 + GPL-2.0 with Classpath Exception) are grouped under the license most relevant for redistribution; a parenthesised suffix after the version names the classifiers the artifact ships under.
 
-Counts: 105 artifacts total. 83 Apache-2.0, 10 EDL-1.0 (BSD-3-Clause), 5 EPL-2.0, 3 MIT, 2 BSD-2-Clause, 2 BSD-3-Clause.
+Counts: 104 artifacts total. 82 Apache-2.0, 10 EDL-1.0 (BSD-3-Clause), 5 EPL-2.0, 3 MIT, 2 BSD-2-Clause, 2 BSD-3-Clause.
 
-## Apache-2.0 (83)
+## Apache-2.0 (82)
 
 - **Apache Commons Logging** `commons-logging:commons-logging:1.4.0` — [https://commons.apache.org/proper/commons-logging/](https://commons.apache.org/proper/commons-logging/)
 - **Apache Log4j API** `org.apache.logging.log4j:log4j-api:2.26.1` — [https://logging.apache.org/log4j/2.x/](https://logging.apache.org/log4j/2.x/)
@@ -48,7 +48,6 @@ Counts: 105 artifacts total. 83 Apache-2.0, 10 EDL-1.0 (BSD-3-Clause), 5 EPL-2.0
 - **Spring Expression Language** `SpEL) (org.springframework:spring-expression:7.1.1` — [https://github.com/spring-projects/spring-framework](https://github.com/spring-projects/spring-framework)
 - **Spring JDBC** `org.springframework:spring-jdbc:7.1.1` — [https://github.com/spring-projects/spring-framework](https://github.com/spring-projects/spring-framework)
 - **Spring Object/Relational Mapping** `org.springframework:spring-orm:7.1.1` — [https://github.com/spring-projects/spring-framework](https://github.com/spring-projects/spring-framework)
-- **Spring Retry** `org.springframework.retry:spring-retry:2.0.13` — [https://github.com/spring-projects/spring-retry](https://github.com/spring-projects/spring-retry)
 - **Spring Transaction** `org.springframework:spring-tx:7.1.1` — [https://github.com/spring-projects/spring-framework](https://github.com/spring-projects/spring-framework)
 - **Spring Web** `org.springframework:spring-web:7.1.1` — [https://github.com/spring-projects/spring-framework](https://github.com/spring-projects/spring-framework)
 - **Spring Web MVC** `org.springframework:spring-webmvc:7.1.1` — [https://github.com/spring-projects/spring-framework](https://github.com/spring-projects/spring-framework)

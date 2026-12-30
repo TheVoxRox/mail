@@ -34,6 +34,14 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_shell::init())
+        // Without its script: the page opens its links itself
+        // (src/lib/externalLinks.ts), and the shell plugin's own script would
+        // cancel the click first.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .manage(PendingUpdate(Mutex::new(None)))

@@ -35,13 +35,16 @@ tauri-plugin-log = "2"
 tauri-plugin-fs = "2.5.1"
 # default-features without "cookies": the in-app HTTP client only talks to the
 # localhost backend (API-key header, no cookies) and OAuth runs in an external
-# browser via plugin-shell. A cookies jar would otherwise create a rogue
+# browser via plugin-opener. A cookies jar would otherwise create a rogue
 # %LOCALAPPDATA%\<bundle-identifier>\.cookies directory outside our
 # VoxRox\Mail[suffix] data root, because tauri-plugin-http uses app_cache_dir()
 # (= identifier), which cannot be overridden with a custom path and does not
 # respect MAIL_DATA_SUFFIX.
 tauri-plugin-http = { version = "2", default-features = false, features = ["rustls-tls", "http2", "charset", "macos-system-configuration"] }
+# Runs the sidecar. Its deprecated `open` has no permission; tauri-plugin-opener
+# opens links (src/lib/externalLinks.ts).
 tauri-plugin-shell = "2"
+tauri-plugin-opener = "2.7"
 # Required by close-to-tray: an app hidden in the tray still holds the data
 # directory and the backend port, so a second launch has to surface the running
 # window instead of starting a sidecar that exits 78 "already running".

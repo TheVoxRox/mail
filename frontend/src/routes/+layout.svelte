@@ -19,6 +19,7 @@
 	import { backendSidecarState } from '#lib/backend/sidecar.js';
 	import { watchSidecarAutoRestart } from '#lib/backend/sidecarRecovery.js';
 	import { installCurrentPageLinkGuard } from '#lib/currentPageLinkGuard.js';
+	import { installExternalLinkHandler } from '#lib/externalLinks.js';
 	import { installFileDropGuard } from '#lib/fileDropGuard.js';
 	import { bootState } from '#lib/stores/boot.js';
 	import { setNativeWindowTitle } from '#lib/windowTitle.js';
@@ -402,6 +403,7 @@
 		const stopSidecarAutoRestartWatch = watchSidecarAutoRestart();
 		const removeFileDropGuard = installFileDropGuard();
 		const removeCurrentPageLinkGuard = installCurrentPageLinkGuard();
+		const removeExternalLinkHandler = installExternalLinkHandler();
 
 		const exposeE2E = window.localStorage.getItem('mail.e2e') === '1';
 		if (exposeE2E) {
@@ -447,6 +449,7 @@
 			stopSidecarAutoRestartWatch();
 			removeFileDropGuard();
 			removeCurrentPageLinkGuard();
+			removeExternalLinkHandler();
 			cleanupErrorReporting();
 			cleanupTheme();
 			cleanupTextSize();

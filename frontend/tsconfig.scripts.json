@@ -1,0 +1,15 @@
+{
+	// Read by eslint.config.js alone, for the rules that need types. Nothing
+	// type-checks the scripts, so `checkJs` stays off.
+	"compilerOptions": {
+		"allowJs": true,
+		"checkJs": false,
+		"noEmit": true,
+		"strict": true,
+		"skipLibCheck": true,
+		"target": "esnext",
+		"module": "nodenext",
+		"types": ["node"]
+	},
+	"include": ["scripts/**/*.mjs", "src-tauri/scripts/**/*.mjs", "*.config.js", "*.config.ts"]
+}

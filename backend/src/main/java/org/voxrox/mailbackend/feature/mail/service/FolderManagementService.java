@@ -27,8 +27,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.retry.RetryTemplate;
 import org.springframework.http.HttpStatus;
-import org.springframework.retry.support.RetryTemplate;
 import org.springframework.stereotype.Service;
 import org.voxrox.mailbackend.exception.ErrorCode;
 import org.voxrox.mailbackend.exception.MailOperationException;
@@ -344,10 +344,7 @@ public class FolderManagementService {
 
     /** The server has changed already, so a busy database is waited for. */
     private void updateMirror(Runnable write) {
-        dbWriteRetryTemplate.execute(_ -> {
-            write.run();
-            return null;
-        });
+        dbWriteRetryTemplate.invoke(write);
     }
 
     private char separatorOf(Long accountId, String folderRef) {

@@ -16,7 +16,6 @@
 
 	<properties>
 		<java.version>25</java.version>
-		<spring-retry.version>2.0.13</spring-retry.version>
 		<jsoup.version>1.24.1</jsoup.version>
 		<commonmark.version>0.33.0</commonmark.version>
 		<springdoc.version>3.3.0</springdoc.version>
@@ -75,7 +74,7 @@
 	<dependencies>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-web</artifactId>
+			<artifactId>spring-boot-starter-webmvc</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -123,7 +122,7 @@
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-oauth2-client</artifactId>
+			<artifactId>spring-boot-starter-security-oauth2-client</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -148,11 +147,6 @@
 			<groupId>org.commonmark</groupId>
 			<artifactId>commonmark</artifactId>
 			<version>${commonmark.version}</version>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.retry</groupId>
-			<artifactId>spring-retry</artifactId>
-			<version>${spring-retry.version}</version>
 		</dependency>
 
 		<dependency>
@@ -627,8 +621,10 @@
 					<!-- @{failsafeArgLine}: JaCoCo IT agent (set by prepare-agent-integration).
 					     -javaagent mockito-core: load Mockito as an agent so it no longer
 					     self-attaches at runtime (self-attach is deprecated and warns on
-					     JDK 25+). The jar path is resolved by maven-dependency-plugin below. -->
-					<argLine>@{failsafeArgLine} -javaagent:${org.mockito:mockito-core:jar} -Dvoxrox.it.fork=${surefire.forkNumber}</argLine>
+					     JDK 25+). The jar path is resolved by maven-dependency-plugin below.
+					     native access: the shipped sidecar runs with the same flag; without it
+					     the JDK warns that loading SQLite and Crypt32 will be blocked. -->
+					<argLine>@{failsafeArgLine} -javaagent:${org.mockito:mockito-core:jar} --enable-native-access=ALL-UNNAMED -Dvoxrox.it.fork=${surefire.forkNumber}</argLine>
 					<excludedGroups>${failsafe.excludedGroups}</excludedGroups>
 					<forkCount>${failsafe.forkCount}</forkCount>
 				</configuration>
@@ -645,9 +641,9 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-surefire-plugin</artifactId>
 				<configuration>
-					<!-- Same Mockito-agent wiring as Failsafe; @{surefireArgLine} carries
+					<!-- Same Mockito agent and native access as Failsafe; @{surefireArgLine} carries
 					     the JaCoCo unit-test agent. -->
-					<argLine>@{surefireArgLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
+					<argLine>@{surefireArgLine} -javaagent:${org.mockito:mockito-core:jar} --enable-native-access=ALL-UNNAMED</argLine>
 				</configuration>
 			</plugin>
 			<plugin>

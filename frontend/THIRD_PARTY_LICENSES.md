@@ -2,7 +2,7 @@
 
 VoxRox Mail bundles or transitively depends on the following npm packages. All listed packages are runtime / production dependencies (npm `dependencies`, not `devDependencies`). Development tooling that does not ship code to end users (vitest, playwright, eslint, etc.) is excluded.
 
-Counts: 120 packages total. 90 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2 BSD-3-Clause, 2 MPL-2.0, 1 0BSD, 1 Apache-2.0 OR MIT, 1 MIT*.
+Counts: 121 packages total. 90 MIT, 14 ISC, 6 Apache-2.0, 4 MIT OR Apache-2.0, 2 BSD-3-Clause, 2 MPL-2.0, 1 0BSD, 1 Apache-2.0 OR MIT, 1 MIT*.
 
 ## MIT (90)
 
@@ -123,10 +123,11 @@ Counts: 120 packages total. 90 MIT, 14 ISC, 6 Apache-2.0, 3 MIT OR Apache-2.0, 2
 - **detect-libc** 2.1.2 — [https://github.com/lovell/detect-libc](https://github.com/lovell/detect-libc)
 - **typescript** 6.0.3 — [https://github.com/microsoft/TypeScript](https://github.com/microsoft/TypeScript)
 
-## MIT OR Apache-2.0 (3)
+## MIT OR Apache-2.0 (4)
 
 - **@tauri-apps/plugin-fs** 2.8.0 — [https://github.com/tauri-apps/plugins-workspace](https://github.com/tauri-apps/plugins-workspace)
 - **@tauri-apps/plugin-http** 2.10.0 — [https://github.com/tauri-apps/plugins-workspace](https://github.com/tauri-apps/plugins-workspace)
+- **@tauri-apps/plugin-opener** 2.7.3 — [https://github.com/tauri-apps/plugins-workspace](https://github.com/tauri-apps/plugins-workspace)
 - **@tauri-apps/plugin-shell** 2.6.0 — [https://github.com/tauri-apps/plugins-workspace](https://github.com/tauri-apps/plugins-workspace)
 
 ## BSD-3-Clause (2)
