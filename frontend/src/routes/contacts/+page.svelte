@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
@@ -25,6 +26,7 @@
 	import ContactForm from '#lib/components/ContactForm.svelte';
 	import { importVCardFiles } from '#lib/contacts/importVCards.js';
 	import { dragHasFiles } from '#lib/dragPayload.js';
+	import { landingTarget } from '#lib/landingFocus.js';
 	import { lastPageIfPastEnd } from '#lib/paging.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { PageShell } from '#lib/components/ui/page-shell/index.js';
@@ -167,8 +169,35 @@
 			}
 		} catch (err) {
 			if (current !== loadToken) return;
+			const held = document.activeElement;
 			listState = { status: 'error', error: toError(err) };
+			await tick();
+			// The list went and the control the user was on with it, as the pager does
+			// when its page does not come: the retry is the one thing left to do.
+			if (held && !held.isConnected && document.activeElement === document.body) {
+				retryElement?.focus();
+			}
 		}
+	}
+
+	let retryElement = $state<HTMLElement | null>(null);
+	let isRetrying = $state(false);
+
+	/** The error stays while the page loads again, or the button would go from under the focus. */
+	async function retryLoad(): Promise<void> {
+		if (isRetrying) return;
+		const hadFocus = document.activeElement === retryElement;
+		isRetrying = true;
+		announceNextLoad = true;
+		try {
+			await load(data.query, pageNumber, data.sort, data.labelId, true);
+		} finally {
+			isRetrying = false;
+		}
+		if (!hadFocus || listState.status !== 'ready') return;
+		const [firstContact] = listState.page.content;
+		if (firstContact) restoreFocusContactId = firstContact.id;
+		else if (document.activeElement === document.body) landingTarget()?.focus();
 	}
 
 	/**
@@ -437,7 +466,20 @@
 			{#if listState.status === 'loading'}
 				<StateMessage>{$_('contacts.loading')}</StateMessage>
 			{:else if listState.status === 'error'}
-				<StateMessage variant="error" role="alert">{toErrorMessage(listState.error)}</StateMessage>
+				<div class="space-y-3 p-4">
+					<StateMessage variant="error" padding="none" role="alert">
+						{isRetrying ? $_('contacts.loading') : toErrorMessage(listState.error)}
+					</StateMessage>
+					<Button
+						bind:ref={retryElement}
+						type="button"
+						variant="outline"
+						aria-disabled={isRetrying}
+						onclick={() => void retryLoad()}
+					>
+						{$_('app.retry')}
+					</Button>
+				</div>
 			{:else if listState.status === 'ready'}
 				<!--
 					A contact the renderer cannot make sense of must cost that one

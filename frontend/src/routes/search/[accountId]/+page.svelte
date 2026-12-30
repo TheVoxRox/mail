@@ -30,11 +30,11 @@
 	 * Focus stays in the search box (new query) or on the pagination button
 	 * (page change) while the results swap underneath, so neither transition
 	 * is audible on its own. Announce the incoming results once per
-	 * account+query (count) and every explicit page change (page info) —
-	 * one-shot plain variables, same pattern as the contacts list.
+	 * account+query (count) and every other page of them (page info), whether
+	 * the pager or Back brought it.
 	 */
-	let announcePageInfoOnReady = false;
 	let lastAnnouncedResultsKey = '';
+	let lastAnnouncedPage = 0;
 	let lastSearchKey = '';
 	let restoreFocusStableId = $state<string | null>(null);
 	let emptyResultsElement = $state<HTMLDivElement | null>(null);
@@ -65,24 +65,41 @@
 		return `${base}${queryString ? `?${queryString}` : ''}`;
 	}
 
+	/**
+	 * Names in the URL the page the search answered with, when the one asked for
+	 * lies past the end of the results: an old address names such a page, and so
+	 * does the one an action took the last result of. Replaced, not added, or Back
+	 * would lead to it again. The results are in already, so nothing is searched
+	 * for the new address.
+	 */
+	async function settle(search: Promise<void> | void): Promise<void> {
+		await search;
+		if ($searchState.status !== 'ready' || $searchState.refreshing) return;
+		const { accountId, query, page } = $searchState.context;
+		if (accountId !== data.accountId || query !== data.query || page >= data.page) return;
+		lastSearchKey = searchKey(page);
+		await goto(searchHref({ page }), { replace: true, reset: false });
+	}
+
+	const searchKey = (page: number) => `${data.accountId}:${data.query}:${page}`;
+
 	$effect(() => {
 		if ($searchState.status !== 'ready') return;
 		const ctx = $searchState.context;
 		// Only announce results belonging to this page's current URL state.
 		// The page check matters after pagination: the URL change re-runs this
-		// effect while the store still holds the *previous* page, and without
-		// it the one-shot flag would fire with the stale page number.
+		// effect while the store still holds the *previous* page.
 		if (ctx.accountId !== data.accountId || ctx.query !== data.query || ctx.page !== data.page)
 			return;
 		const key = `${ctx.accountId}:${ctx.query}`;
-		if (announcePageInfoOnReady) {
-			announcePageInfoOnReady = false;
-			lastAnnouncedResultsKey = key;
+		const isSameSearch = lastAnnouncedResultsKey === key;
+		if (isSameSearch && lastAnnouncedPage === ctx.page) return;
+		lastAnnouncedResultsKey = key;
+		lastAnnouncedPage = ctx.page;
+		if (isSameSearch) {
 			announcePolite(messagesPageInfo($_, $searchState.page));
 			return;
 		}
-		if (lastAnnouncedResultsKey === key) return;
-		lastAnnouncedResultsKey = key;
 		announcePolite(
 			$_('search.resultsAnnounce', {
 				values: {
@@ -119,7 +136,7 @@
 		 * ready it sees. Deleting an open result then dropped its focus restore
 		 * on the floor and left focus on the main landmark.
 		 */
-		const key = `${data.accountId}:${data.query}:${data.page}`;
+		const key = searchKey(data.page);
 		if (key === lastSearchKey) return;
 		lastSearchKey = key;
 
@@ -128,7 +145,7 @@
 		// message happens to match again.
 		restoreFocusStableId = null;
 		if (data.query && !queryTooLong) {
-			void runSearch(data.accountId, data.query, data.page);
+			void settle(runSearch(data.accountId, data.query, data.page));
 		}
 	});
 
@@ -210,7 +227,7 @@
 						stableId,
 						neighbour: content[idx + 1]?.stableId ?? content[idx - 1]?.stableId ?? null
 					};
-		void reloadSearch();
+		void settle(reloadSearch());
 	}
 
 	function handleAfterRowAction(message: MailSummaryResponse) {
@@ -240,6 +257,12 @@
 			restoreFocusStableId = pending.neighbour;
 			return;
 		}
+		// The page before the emptied one: its last result stood before the one that went.
+		const before = $searchState.page.content.at(-1);
+		if (before) {
+			restoreFocusStableId = before.stableId;
+			return;
+		}
 		/*
 		 * That was the last result: the grid is replaced by the "no results"
 		 * message, so focus goes there instead of falling to <body>.
@@ -248,11 +271,12 @@
 		if (target) requestAnimationFrame(() => target.focus());
 	});
 
-	function navigateToPage(target: number) {
-		if ($searchState.status !== 'ready') return;
-		announcePageInfoOnReady = true;
+	async function navigateToPage(target: number): Promise<void> {
+		// Already the page in the address: its results are on their way, and going
+		// there again would add a second entry for Back to go through.
+		if ($searchState.status !== 'ready' || target === data.page) return;
 		// `reset: false` leaves focus on the pager, which the results keep on screen.
-		void goto(searchHref({ page: target }), { reset: false });
+		await goto(searchHref({ page: target }), { reset: false });
 	}
 </script>
 

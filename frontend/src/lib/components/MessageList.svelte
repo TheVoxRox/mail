@@ -377,9 +377,22 @@
 
 	$effect(() => {
 		const restore = $listFocusRestore;
-		// Not during a reload either: the previous page stays up for it, and the
-		// row this would land on may be about to go.
-		if (!restore || $messagesState.status !== 'ready' || $messagesState.refreshing) return;
+		if (!restore || $messagesState.status !== 'ready') return;
+		/*
+		 * Not during a reload either: the previous page stays up for it, and the
+		 * row this would land on may be about to go. A row deleted while a page
+		 * turns is gone at once, though, and the page can be long in coming: focus
+		 * that is nowhere waits on the neighbour, and the restore stands.
+		 */
+		if ($messagesState.refreshing) {
+			if (restore.kind === 'row' && document.activeElement === document.body) {
+				const beside = $messagesState.page.content.findIndex(
+					(message) => message.stableId === restore.stableId
+				);
+				if (beside >= 0) grid.focusNow(beside, COL_SUBJECT);
+			}
+			return;
+		}
 		const { scope } = restore;
 		if (isAnotherListing(scope, $messagesState.context)) {
 			clearListFocusRestore();
@@ -540,20 +553,15 @@
 
 	async function navigateToPage(target: number) {
 		if ($messagesState.status !== 'ready') return;
-		const { accountId, folderName } = $messagesState.context;
-		await turnToPage(target);
+		if (!(await turnToPage(target))) return;
 		const landed = get(messagesState);
-		// The user can be in another folder by now, whose arrival is its own.
-		if (
-			landed.status !== 'ready' ||
-			landed.context.accountId !== accountId ||
-			landed.context.folderName !== folderName
-		) {
-			return;
-		}
+		if (landed.status !== 'ready') return;
 		announcePolite(messagesPageInfo($_, landed.page));
 		await tick();
-		grid.startPage();
+		const open = landed.page.content.findIndex(
+			(message) => message.stableId === $selectedMessage?.stableId
+		);
+		grid.startPage(Math.max(0, open));
 	}
 </script>
 

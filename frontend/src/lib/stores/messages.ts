@@ -40,10 +40,13 @@ export async function loadPage(
 	await store.load({ accountId, folderName, page, size: finalSize });
 }
 
-/** Turns to another page of the folder on screen, which stays there until the page is in. */
-export async function turnToPage(page: number): Promise<void> {
+/**
+ * Turns to another page of the folder on screen, which stays there until the
+ * page is in. Answers whether this call brought the page now shown (`turnTo`).
+ */
+export async function turnToPage(page: number): Promise<boolean> {
 	const shown = get(store.state);
-	if (shown.status === 'ready') await store.turnTo({ ...shown.context, page });
+	return shown.status === 'ready' && store.turnTo({ ...shown.context, page });
 }
 
 /** Reloads the current page (e.g. after sync_completed). */
