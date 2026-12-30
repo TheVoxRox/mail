@@ -394,6 +394,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The shell moves up to zip 9.10.0, which writes the log archive. Its fixes are
   to reading archives and to extra fields and comments the app does not write.
   The license list and the notice follow the tree (#1251).
+- The shell moves up to zip 9.10.1, which writes the log archive. Its one change
+  makes finding a file by name in an archive faster, and the app only writes
+  archives. The license list and the notice follow the tree (#1284).
 
 ### Repo
 
