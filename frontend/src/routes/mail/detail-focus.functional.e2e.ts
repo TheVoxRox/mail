@@ -153,6 +153,30 @@ test.describe('Prstenec kolem těla zprávy ukazuje fokus', () => {
 	});
 
 	/*
+	 * Edge stepped over a body with nothing in it to focus, so Tab did not come
+	 * back to one without a link. The engine of this suite does come back; run in
+	 * Edge (`channel: 'msedge'`), this failed before the frame made itself a stop.
+	 */
+	test('Tab se vrátí i do těla bez odkazu, a to je jen jedna zastávka', async ({ page }) => {
+		await openApp(page, '/mail/1/INBOX/msg-02');
+		const frame = bodyFrame(page);
+		await waitForFocus(frame);
+		const stop = frame.contentFrame().locator('body[tabindex]');
+		await expect(stop).toHaveCount(0);
+
+		await page.keyboard.press('Shift+Tab');
+		await expectNoRing(frame);
+		await expect(stop).toHaveCount(1);
+		await page.keyboard.press('Tab');
+		await waitForFocus(frame);
+		await expectRing(frame);
+		await expect(stop).toHaveCount(0);
+
+		await page.keyboard.press('Shift+Tab');
+		await expectNoRing(frame);
+	});
+
+	/*
 	 * Edge at times loses the focus given to the frame while its document was
 	 * loading: the element stays active and the keys go nowhere. The document says
 	 * so once it has loaded. The engine of this suite does not lose it, so the

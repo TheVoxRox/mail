@@ -588,11 +588,12 @@ public class MailSyncService {
          */
         int downloadedInAbandonedAttempts = 0;
         for (int attempt = 1;; attempt++) {
+            long countChanges = folderCountCache.changesSoFar(account.getId(), folderName);
             try {
                 FolderSyncOutcome outcome = imapFolderService.executeInFolderResynced(account.getId(), Lane.BACKGROUND,
                         folderName, buildResyncRequest(account.getId(), folderName),
                         (folder, uidFolder, resyncEvents) -> syncFolderOnce(account, folderName, detectedRole, folder,
-                                uidFolder, resyncEvents));
+                                uidFolder, resyncEvents, countChanges));
                 return outcome != null
                         ? outcome.plusDownloaded(downloadedInAbandonedAttempts)
                         : FolderSyncOutcome.failed(downloadedInAbandonedAttempts);
@@ -648,7 +649,7 @@ public class MailSyncService {
      * recorded as last_error and the pass reports itself as not succeeded.
      */
     private FolderSyncOutcome syncFolderOnce(AccountEntity account, String folderName, FolderRole detectedRole,
-            Folder folder, UIDFolder uidFolder, @Nullable List<MailEvent> resyncEvents) {
+            Folder folder, UIDFolder uidFolder, @Nullable List<MailEvent> resyncEvents, long countChanges) {
         String maskedEmail = LogMasker.maskEmail(account.getEmail());
 
         var sample = metrics.startSync();
@@ -738,7 +739,7 @@ public class MailSyncService {
             long serverCount = FolderSyncOutcome.COUNT_UNKNOWN;
             try {
                 serverCount = folder.getMessageCount();
-                folderCountCache.put(account.getId(), folderName, serverCount);
+                folderCountCache.put(account.getId(), folderName, serverCount, countChanges);
             } catch (MessagingException e) {
                 log.debug("{} Failed to refresh folder count cache for {} ({}); read path will refresh next time.",
                         LogCategory.SYNC, folderName, e.getMessage());
@@ -1024,12 +1025,13 @@ public class MailSyncService {
     public OptionalLong fetchServerCountAndEnsurePageLocally(AccountEntity account, String folderName, int page,
             int size) {
         long needed = ((long) page + 1) * size;
+        long countChanges = folderCountCache.changesSoFar(account.getId(), folderName);
 
         Long serverCount = imapFolderService.executeInFolder(account.getId(), Lane.INTERACTIVE, folderName,
                 Folder.READ_ONLY, (folder, _) -> {
                     try {
                         long count = folder.getMessageCount();
-                        folderCountCache.put(account.getId(), folderName, count);
+                        folderCountCache.put(account.getId(), folderName, count, countChanges);
                         return count;
                     } catch (MessagingException e) {
                         log.warn("{} Server count unavailable for account {} folder {}: {}", LogCategory.SYNC,

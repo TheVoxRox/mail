@@ -1,0 +1,30 @@
+{
+  "about": [
+    "A draft the app saved, as it comes back from the server: text is what the user typed, stored what",
+    "HtmlSanitizer.escapePlainText makes of it, and mailHtmlToDraftText in",
+    "frontend/src/lib/mail/content-sanitizer.ts makes the text of it again. HtmlSanitizerTest and",
+    "content-sanitizer.test.ts run every vector, each its own direction."
+  ],
+  "vectors": [
+    {
+      "why": "Empty lines, an indent, and the blank of the signature separator",
+      "text": "Hello,\n\n\n\nnext paragraph\n  indented\tand a tab  \n-- \nJan",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><pre>Hello,\n\n\n\nnext paragraph\n  indented\tand a tab  \n-- \nJan</pre></div>"
+    },
+    {
+      "why": "A new message with nothing but its signature",
+      "text": "\n\n-- \nJan",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><pre>\n\n\n-- \nJan</pre></div>"
+    },
+    {
+      "why": "Markup and entities typed as text",
+      "text": "if a<b then &amp; <br> stays",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><pre>if a&lt;b then &amp;amp; &lt;br&gt; stays</pre></div>"
+    },
+    {
+      "why": "An address, which is a link in the stored form",
+      "text": "See https://example.com/a?b=1&c=2  \n\nJan",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><pre>See <a href=\"https://example.com/a?b=1&amp;c=2\">https://example.com/a?b=1&amp;c=2</a>  \n\nJan</pre></div>"
+    }
+  ]
+}

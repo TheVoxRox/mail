@@ -222,6 +222,21 @@ class StorageContextInitializerTest {
     }
 
     @Test
+    @DisplayName("A crypto.bin that is not text fails with the same reason")
+    void fileOfOtherBytesFailsClosed() throws Exception {
+        Path dataDir = tempDir.resolve("data");
+        Files.createDirectories(dataDir);
+        byte[] other = {(byte) 0xC3, 0x28, (byte) 0xFF, 0x01};
+        Files.write(dataDir.resolve("crypto.bin"), other);
+
+        GenericApplicationContext context = bootstrapContext(dataDir);
+        assertThatThrownBy(() -> new StorageContextInitializer(new ReversibleSecretStore()).initialize(context))
+                .isInstanceOf(StartupFailure.class)
+                .satisfies(e -> assertThat(StartupFailure.exitCodeOf(e)).isEqualTo(77));
+        assertThat(dataDir.resolve("crypto.bin")).hasBinaryContent(other);
+    }
+
+    @Test
     @EnabledOnOs(OS.WINDOWS)
     @DisplayName("Real Windows DPAPI store round-trips protect/unprotect and produces an opaque blob")
     void windowsDpapiRoundTrip() {

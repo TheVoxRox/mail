@@ -108,15 +108,15 @@ public class MailFacade {
         MessageEntity original = messageService.getByStableId(stableId).orElseThrow(
                 () -> new ResourceNotFoundException("Message not found: " + stableId, "error.message.notFound"));
         MailContentService.ShownContent content = fetchContentSafe(original);
-        return mailDraftService.createReplyDraft(original, replyToRepository.addressesOf(original.getId()),
-                content.html(), content.bodyIncomplete(), replyAll);
+        return mailDraftService.createReplyDraft(original, replyToRepository.addressesOf(original.getId()), content,
+                replyAll);
     }
 
     public MailRequest prepareForward(String stableId) {
         MessageEntity original = messageService.getByStableId(stableId).orElseThrow(
                 () -> new ResourceNotFoundException("Message not found: " + stableId, "error.message.notFound"));
         MailContentService.ShownContent content = fetchContentSafe(original);
-        return mailDraftService.createForwardDraft(original, content.html(), content.bodyIncomplete());
+        return mailDraftService.createForwardDraft(original, content);
     }
 
     /**
@@ -507,10 +507,9 @@ public class MailFacade {
 
     /**
      * Per-item isolation for reply/forward drafts: if the current content cannot be
-     * loaded, the draft is not abandoned — it uses the cached DB version or an
-     * empty string. The caller (UI) may surface a user-friendly hint, but the draft
-     * is functional. An oversized body (B1-1) quotes as empty — never as the
-     * "message too large" placeholder (see
+     * loaded, the draft is not abandoned: it quotes the cached DB version, or says
+     * that the text is missing. So does the quote of an oversized body (B1-1) or of
+     * an encrypted one, never the placeholder the reader sees (see
      * {@link MailContentService#getOrFetchQuotableContent}).
      * <p>
      * The failure is logged loudly with a full stack trace — this is not a "silent
@@ -522,8 +521,10 @@ public class MailFacade {
         } catch (MailOperationException | ResourceNotFoundException e) {
             log.warn("{} Unable to load content for draft (message {}, {}): {}", LogCategory.SYNC, entity.getStableId(),
                     e.getCode(), e.getMessage(), e);
-            return new MailContentService.ShownContent(Objects.requireNonNullElse(entity.getContent(), ""), false,
-                    false);
+            String cached = entity.getContent();
+            return cached == null || cached.isBlank()
+                    ? MailContentService.ShownContent.withheld("")
+                    : MailContentService.ShownContent.body(cached, false);
         }
     }
 }

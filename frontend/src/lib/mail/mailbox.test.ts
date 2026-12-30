@@ -102,7 +102,14 @@ vi.mock('#lib/stores/toasts.js', () => ({
 	pushToast: vi.fn()
 }));
 
-import { archiveMessage, deleteMessages, toggleMessageFlag, toggleMessageSeen } from './mailbox.js';
+import {
+	archiveMessage,
+	deleteMessages,
+	markMessagesSeen,
+	moveMessages,
+	toggleMessageFlag,
+	toggleMessageSeen
+} from './mailbox.js';
 import { pushErrorToast } from '#lib/api/errors.js';
 import { deleteMessage, moveMessage, setMessageFlag } from '#lib/api/mailAction.js';
 import { getMessageDetail } from '#lib/api/mailRead.js';
@@ -232,6 +239,81 @@ describe('deleteMessages – where focus goes after several messages', () => {
 
 		expect(result.failedIds).toEqual(['m3']);
 		expect(requestListFocusRestoreMock).not.toHaveBeenCalled();
+	});
+});
+
+/*
+ * The row stays until the server has answered, so the second press of the key
+ * comes to the same message. The server refused it, and a delete that went well
+ * ended with "message not found".
+ */
+describe('a message whose delete or move is still running', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		foldersStore.set(folderList());
+		messagesStore.set(readyMessages('INBOX', ['m1', 'm2', 'm3']));
+		searchStore.set({ status: 'idle' });
+		conversationsStore.set({ status: 'idle' });
+		selectedStore.set(null);
+	});
+
+	function holdRequest(mock: Mock) {
+		let settle = { answer: () => {}, refuse: () => {} };
+		mock.mockReturnValueOnce(
+			new Promise<void>((resolve, reject) => {
+				settle = { answer: resolve, refuse: () => reject(new Error('refused')) };
+			})
+		);
+		return settle;
+	}
+
+	it('is not deleted, moved or marked again', async () => {
+		const request = holdRequest(deleteMessageMock);
+		const first = deleteMessages(['m1']);
+
+		expect(await deleteMessages(['m1'])).toMatchObject({ succeeded: 0, failed: 0 });
+		expect(await moveMessages(['m1'], TRASH_REF)).toMatchObject({ succeeded: 0, failed: 0 });
+		expect(await markMessagesSeen(['m1'], true)).toMatchObject({ succeeded: 0, failed: 0 });
+		expect(pushToastMock).not.toHaveBeenCalled();
+		request.answer();
+
+		expect(await first).toMatchObject({ succeeded: 1 });
+		expect(deleteMessageMock).toHaveBeenCalledExactlyOnceWith('m1');
+		expect(moveMessageMock).not.toHaveBeenCalled();
+		expect(setMessageFlag).not.toHaveBeenCalled();
+		expect(pushErrorToast).not.toHaveBeenCalled();
+	});
+
+	it('does not hold back the others', async () => {
+		const request = holdRequest(moveMessageMock);
+		const first = moveMessages(['m1'], TRASH_REF);
+
+		expect(await deleteMessages(['m1', 'm2'])).toMatchObject({ succeededIds: ['m2'] });
+		request.answer();
+		await first;
+	});
+
+	it('is not asked about again in the trash', async () => {
+		messagesStore.set(readyMessages(TRASH_REF, ['m1', 'm2']));
+		confirmActionMock.mockResolvedValue(true);
+		const request = holdRequest(deleteMessageMock);
+		const first = deleteMessages(['m1']);
+		await vi.waitFor(() => expect(deleteMessageMock).toHaveBeenCalledOnce());
+
+		await deleteMessages(['m1']);
+
+		expect(confirmActionMock).toHaveBeenCalledOnce();
+		request.answer();
+		await first;
+	});
+
+	it('can be deleted again once the first try was refused', async () => {
+		const request = holdRequest(deleteMessageMock);
+		const first = deleteMessages(['m1']);
+		request.refuse();
+		expect(await first).toMatchObject({ failed: 1 });
+
+		expect(await deleteMessages(['m1'])).toMatchObject({ succeeded: 1 });
 	});
 });
 

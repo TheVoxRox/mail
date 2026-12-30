@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 import jakarta.mail.Folder;
 import jakarta.mail.MessagingException;
@@ -111,6 +112,8 @@ class MailSyncServiceTest {
     private AccountRepository accountRepository;
     @Mock
     private FolderCountCache folderCountCache;
+
+    private final AtomicLong countChanges = new AtomicLong(3);
     @Mock
     private SyncCrashGuard crashGuard;
     @Mock
@@ -149,6 +152,14 @@ class MailSyncServiceTest {
     }
 
     /**
+     * The folder has changed three times by now, and changes again while the test's
+     * folder is being read. The count read there goes with the three.
+     */
+    private void folderChangesWhileRead() {
+        when(folderCountCache.changesSoFar(ACCOUNT_ID, "INBOX")).thenAnswer(_ -> countChanges.get());
+    }
+
+    /**
      * Stubs {@code imapFolderService.executeInFolder} so the action lambda runs
      * with the given folder and a fresh UIDFolder mock. Shared by the nested test
      * classes that exercise behavior inside the IMAP open path.
@@ -166,6 +177,7 @@ class MailSyncServiceTest {
          */
         lenient().when(imapFolderService.executeInFolder(eq(ACCOUNT_ID), any(), any(String.class), anyInt(), any()))
                 .thenAnswer(inv -> {
+                    countChanges.incrementAndGet();
                     org.voxrox.mailbackend.feature.mail.service.ImapFolderAction<?> action = inv.getArgument(4);
                     return action.apply(folder, mock(UIDFolder.class));
                 });
@@ -1460,6 +1472,7 @@ class MailSyncServiceTest {
         @Test
         @DisplayName("local cache covers the page -> no lazy fetch, returns server count and refreshes cache")
         void noLazyFetchWhenLocalCovers() throws Exception {
+            folderChangesWhileRead();
             Folder folder = mock(Folder.class);
             when(messageRepository.countByAccountIdAndFolderName(ACCOUNT_ID, "INBOX")).thenReturn(50L);
             when(folder.getMessageCount()).thenReturn(1790);
@@ -1469,12 +1482,13 @@ class MailSyncServiceTest {
 
             assertThat(total).hasValue(1790L);
             verify(messageDownloader, never()).downloadSequenceRange(any(), anyInt(), anyInt());
-            verify(folderCountCache).put(ACCOUNT_ID, "INBOX", 1790L);
+            verify(folderCountCache).put(ACCOUNT_ID, "INBOX", 1790L, 3L);
         }
 
         @Test
         @DisplayName("page beyond local cache -> lazy-fetches the range in windows of 100, returns server count")
         void lazyFetchesWhenPageBeyondLocal() throws Exception {
+            folderChangesWhileRead();
             Folder folder = mock(Folder.class);
             when(messageRepository.countByAccountIdAndFolderName(ACCOUNT_ID, "INBOX")).thenReturn(100L);
             when(folder.getMessageCount()).thenReturn(1790);
@@ -1493,7 +1507,7 @@ class MailSyncServiceTest {
             windows.verify(messageDownloader).downloadSequenceRange(any(), eq(1591), eq(1690));
             windows.verify(messageDownloader).downloadSequenceRange(any(), eq(1491), eq(1590));
             windows.verifyNoMoreInteractions();
-            verify(folderCountCache).put(ACCOUNT_ID, "INBOX", 1790L);
+            verify(folderCountCache).put(ACCOUNT_ID, "INBOX", 1790L, 3L);
         }
 
         @Test
@@ -1548,6 +1562,7 @@ class MailSyncServiceTest {
         @Test
         @DisplayName("A failure opening the folder for the download does not lose the server count")
         void backgroundOpenFailureKeepsTheServerCount() throws Exception {
+            folderChangesWhileRead();
             Folder folder = mock(Folder.class);
             when(messageRepository.countByAccountIdAndFolderName(ACCOUNT_ID, "INBOX")).thenReturn(100L);
             when(folder.getMessageCount()).thenReturn(1790);
@@ -1556,6 +1571,7 @@ class MailSyncServiceTest {
             // and unchecked.
             when(imapFolderService.executeInFolder(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), any(String.class), anyInt(),
                     any())).thenAnswer(inv -> {
+                        countChanges.incrementAndGet();
                         ImapFolderAction<?> action = inv.getArgument(4);
                         return action.apply(folder, mock(UIDFolder.class));
                     });
@@ -1567,7 +1583,7 @@ class MailSyncServiceTest {
             // The count was already fetched and cached; throwing it away would make the
             // paginator show the local count for a folder whose real size is known.
             assertThat(total).hasValue(1790L);
-            verify(folderCountCache).put(ACCOUNT_ID, "INBOX", 1790L);
+            verify(folderCountCache).put(ACCOUNT_ID, "INBOX", 1790L, 3L);
         }
 
         /**
@@ -1637,7 +1653,7 @@ class MailSyncServiceTest {
 
             assertThat(total).isEmpty();
             verify(messageDownloader, never()).downloadSequenceRange(any(), anyInt(), anyInt());
-            verify(folderCountCache, never()).put(anyLong(), any(), anyLong());
+            verify(folderCountCache, never()).put(anyLong(), any(), anyLong(), anyLong());
         }
     }
 

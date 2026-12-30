@@ -19,6 +19,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.Attribute;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
@@ -119,12 +120,33 @@ public class HtmlSanitizer {
      * client can offer an explicit opt-in without the default ever loading it. http
      * (cleartext) and other schemes stay dropped entirely.
      */
-    private static final Safelist SAFELIST = Safelist.relaxed().removeAttributes(":all", "style")
-            .addProtocols("a", "href", "http", "https", "mailto", "tel").removeProtocols("a", "href", "ftp")
-            .addProtocols("img", "src", "cid", "data").removeProtocols("img", "src", "http", "https")
-            .addAttributes("img", REMOTE_SRC_ATTR)
+    private static final Safelist SAFELIST = new QuickPhoneLinks(Safelist.relaxed()).preserveRelativeLinks(true)
+            .removeAttributes(":all", "style").addProtocols("a", "href", "http", "https", "mailto", "tel")
+            .removeProtocols("a", "href", "ftp").addProtocols("img", "src", "cid", "data")
+            .removeProtocols("img", "src", "http", "https").addAttributes("img", REMOTE_SRC_ATTR)
             .addAttributes("table", "align", "width", "bgcolor", "cellpadding", "cellspacing")
             .addAttributes("td", "align", "valign", "width", "height");
+
+    /**
+     * Knows a {@code tel:} link by its first characters. Jsoup asks
+     * {@link java.net.URL}, which looks for a handler of the scheme anew at every
+     * link, and there is none for {@code tel}: tens of thousands of them took
+     * seconds. It would ask a second time for the absolute form of the address,
+     * which {@code preserveRelativeLinks} leaves out. No relative link gets through
+     * with it: an address still has to begin with an allowed scheme, and
+     * {@link #linkAddress} has dropped any other link before.
+     */
+    private static final class QuickPhoneLinks extends Safelist {
+        private QuickPhoneLinks(Safelist base) {
+            super(base);
+        }
+
+        @Override
+        public boolean isSafeAttribute(String tagName, Element el, Attribute attr) {
+            return ("a".equals(tagName) && "href".equals(attr.getKey()) && attr.getValue().startsWith("tel:"))
+                    || super.isSafeAttribute(tagName, el, attr);
+        }
+    }
 
     /** A body that would take more memory than a message may. */
     public static final class BodyTooLargeException extends RuntimeException {
@@ -293,8 +315,7 @@ public class HtmlSanitizer {
              * covers the realistic failure surface.
              */
             log.error("{} Critical HTML sanitization failure! {}", LogCategory.SECURITY, e.getMessage());
-            return "<div style='color: red; padding: 10px; border: 1px solid red; font-family: sans-serif;'>"
-                    + "Email content was blocked for security reasons.</div>";
+            return "";
         }
     }
 
@@ -324,6 +345,10 @@ public class HtmlSanitizer {
         }
         BoundedText body = new BoundedText(rawText.length());
         body.append("<div class='mail-content-wrapper' style='all: revert;'><pre>");
+        if (rawText.charAt(0) == '\n' || rawText.charAt(0) == '\r') {
+            // A parser drops the line end right after <pre>; this one is dropped instead.
+            body.append("\n");
+        }
         Matcher url = PLAIN_TEXT_URL.matcher(rawText);
         int cursor = 0;
         while (room.plainLinksLeft > 0 && url.find()) {
@@ -691,7 +716,13 @@ public class HtmlSanitizer {
         if (!scheme.find() || !LINK_SCHEMES.contains(scheme.group(1).toLowerCase(Locale.ROOT))) {
             return null;
         }
+        href = scheme.group(1).toLowerCase(Locale.ROOT) + href.substring(scheme.end(1));
         String address = escapedAsUri(href, scheme.end(), scheme.group(1).regionMatches(true, 0, "http", 0, 4));
+        int fragment = address.startsWith("mailto:") ? address.indexOf('#') : -1;
+        if (fragment >= 0) {
+            // Right after the recipient, of which it is no part.
+            address = address.substring(0, fragment);
+        }
         return isSafeLink(address) ? address : null;
     }
 
@@ -736,7 +767,7 @@ public class HtmlSanitizer {
             boolean kept = switch (c) {
                 case '%' -> isHexDigit(href, i + 1) && isHexDigit(href, i + 2);
                 // One fragment at most, and none after the subject and the text a mailto:
-                // carries: clean() would drop it with the rest of them.
+                // carries: linkAddress drops it with the rest of them.
                 case '#' -> !inFragment && (web || !inQuery);
                 // In a host, around an IPv6 address, and after the path, but not in it.
                 case '[', ']' -> !web || inQuery || inFragment || slashes < 3;

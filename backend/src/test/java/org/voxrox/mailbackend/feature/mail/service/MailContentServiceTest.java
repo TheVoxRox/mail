@@ -253,6 +253,18 @@ class MailContentServiceTest {
                         .isEqualTo(new ShownContent(FETCHED_CONTENT, false, true));
             }
 
+            /* Stored, the note would stay with the whole body a later open brings. */
+            @Test
+            @DisplayName("A body nothing came of is not stored, and says that it is incomplete")
+            void nothingOfABodyIsNotStored() {
+                when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(createMessageEntity(null)));
+                when(folderExecutor.executeReadOnly(eq(ACCOUNT_ID), eq(Lane.INTERACTIVE), eq(FOLDER_NAME), any()))
+                        .thenReturn(new MailContentService.FetchedBody("", true, false, MessageProtection.NONE));
+
+                assertThat(service.getOrFetchMessageContent(MESSAGE_ID)).isEqualTo(new ShownContent("", false, true));
+                verify(contentPersister, never()).updateLocalCache(anyLong(), anyString(), anyBoolean());
+            }
+
             @Test
             @DisplayName("Right after its folder was renamed, the body is read over the connection that renamed it")
             void readsARenamedFolderOverTheLaneThatRenamedIt() {

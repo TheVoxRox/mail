@@ -425,6 +425,23 @@ test.describe('Tisk vybraných zpráv', () => {
 		await expect(page.getByText('2 selected messages')).toBeVisible();
 	});
 
+	test('list řekne adresu pro odpověď, když není odesílatelova', async ({ page }) => {
+		await openApp(page, '/mail/1/INBOX');
+		await recordPrints(page);
+		for (const id of ['msg-02', 'msg-07'])
+			await page.locator(`[role="row"][data-stable-id="${id}"]`).getByRole('checkbox').check();
+		await page
+			.getByRole('toolbar', { name: 'Bulk actions', exact: true })
+			.getByRole('button', { name: 'Print selected' })
+			.click();
+		await expect.poll(async () => (await prints(page)).length).toBe(1);
+
+		const printedMessage = (id: string) => sheet(page).locator(`article[data-stable-id="${id}"]`);
+		await expect(printedMessage('msg-07')).toContainText(/Reply to:\s*zakaznik@example\.com/);
+		await expect(printedMessage('msg-02')).not.toContainText('Reply to:');
+		await closePrintDialog(page);
+	});
+
 	/*
 	 * The bar makes itself unavailable while an action runs, and the button that
 	 * started it is holding focus. Disabled, it dropped focus to <body> for the

@@ -74,15 +74,16 @@ public class MailContentService {
      *
      * <p>
      * {@code bodyIncomplete} says that the body is not the whole one, since a part
-     * of it was too large or damaged. The reader is told, and such a draft is not
-     * opened for editing either: a save would write over what the app never read.
+     * of it was too large, damaged or not sent. The reader is told, and such a
+     * draft is not opened for editing either: a save would write over what the app
+     * never read.
      */
     public record ShownContent(String html, boolean bodyWithheld, boolean bodyIncomplete) {
-        private static ShownContent body(String html, boolean incomplete) {
+        static ShownContent body(String html, boolean incomplete) {
             return new ShownContent(html, false, incomplete);
         }
 
-        private static ShownContent withheld(String sentence) {
+        static ShownContent withheld(String sentence) {
             return new ShownContent(sentence, true, false);
         }
     }
@@ -286,6 +287,12 @@ public class MailContentService {
             return ShownContent.withheld(withPlaceholders ? protectedPlaceholder(fetched.protection()) : "");
         }
 
+        if (fetched.html().isEmpty() && fetched.incomplete()) {
+            // Nothing to keep. The next open asks the server again, and what it brings then
+            // must not find the note that a part is missing.
+            return ShownContent.body("", true);
+        }
+
         String html = contentPersister.updateLocalCache(messageInternalId, fetched.html(), fetched.incomplete());
         return ShownContent.body(html, fetched.incomplete());
     }
@@ -308,9 +315,14 @@ public class MailContentService {
         List<String> rendered = new ArrayList<>();
         for (MimePartExtractor.BodyText text : texts) {
             try {
-                rendered.add(text.isHtml()
+                String html = text.isHtml()
                         ? HtmlSanitizer.sanitize(text.text(), room)
-                        : HtmlSanitizer.escapePlainText(text.text(), room));
+                        : HtmlSanitizer.escapePlainText(text.text(), room);
+                // Nothing comes back of a text the sanitizer failed on: it is left out, and
+                // the body is incomplete.
+                if (!html.isEmpty()) {
+                    rendered.add(html);
+                }
             } catch (HtmlSanitizer.BodyTooLargeException e) {
                 if (!leaveOut || rendered.isEmpty()) {
                     throw e;

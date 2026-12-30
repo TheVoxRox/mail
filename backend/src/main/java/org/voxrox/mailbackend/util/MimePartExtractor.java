@@ -352,12 +352,14 @@ public final class MimePartExtractor {
         ReadBody oversizeRich = null;
         DecodingException undecodable = null;
         boolean richLost = false;
+        boolean plainLost = false;
         for (int i = 0; i < multipart.getCount(); i++) {
             Part bodyPart = multipart.getBodyPart(i);
             if (!isBodyText(bodyPart) && !bodyPart.isMimeType("multipart/*")) {
                 continue;
             }
             ReadBody read;
+            boolean incomplete = reading.incomplete;
             try {
                 read = readBody(bodyPart, depth + 1, cap, leading, reading);
             } catch (DecodingException e) {
@@ -368,6 +370,9 @@ public final class MimePartExtractor {
                 continue;
             }
             if (bodyPart.isMimeType("text/plain")) {
+                // A plain form that did not come is no loss beside a rich one.
+                plainLost |= reading.incomplete;
+                reading.incomplete = incomplete;
                 if (textFallback == null || !read.texts().isEmpty()
                         || (textFallback.texts().isEmpty() && read.oversize())) {
                     textFallback = read;
@@ -379,6 +384,7 @@ public final class MimePartExtractor {
                 return read;
             }
         }
+        reading.incomplete |= plainLost;
         if (textFallback != null && !textFallback.texts().isEmpty()) {
             reading.incomplete |= richLost;
             return textFallback;
@@ -426,9 +432,9 @@ public final class MimePartExtractor {
         reading.textsLeft--;
         long cap = Math.min(keepCap, reading.bytes.left);
         byte[] bytes = readBounded(part, cap, reading.bytes);
-        if (bytes.length == 0 && part.getSize() > 0) {
-            // Angus reads an answer without data as an empty part.
+        if (bytes.length == 0 && part.getSize() > 0 && !hasRawData(part)) {
             log.warn("{} The server sent nothing of a text it gives {} bytes.", LogCategory.SYNC, part.getSize());
+            reading.incomplete = true;
         }
         if (bytes.length > cap) {
             log.warn("{} Text body part exceeds the {} bytes left for it; returning the oversize marker.",
@@ -447,6 +453,22 @@ public final class MimePartExtractor {
             return ReadBody.OVERSIZE;
         }
         return new ReadBody(List.of(new BodyText(text, html)), bytes.length, false);
+    }
+
+    /**
+     * Whether the server sends anything of a part that decodes to nothing: a line
+     * end in base64 does, and is an empty text. Angus reads an answer without data
+     * as an empty part, which would pass for one, and a draft opened empty would be
+     * saved over what the server holds.
+     */
+    private static boolean hasRawData(Part part) throws MessagingException, IOException {
+        try (InputStream raw = switch (part) {
+            case MimeBodyPart bodyPart -> bodyPart.getRawInputStream();
+            case MimeMessage message -> message.getRawInputStream();
+            default -> part.getInputStream();
+        }) {
+            return raw.read() >= 0;
+        }
     }
 
     /** Whether the elements of the HTML fit in what is left, and takes them. */

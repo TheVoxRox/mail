@@ -2,7 +2,7 @@ import { prepareForward, prepareReply } from '#lib/api/mailWrite.js';
 import type { AttachmentResponse, MailRequest } from '#lib/types.js';
 import type { ComposeAttachment } from '#lib/compose/request.js';
 import { composeSession, type ComposeSession } from '#lib/compose/session.js';
-import { isMailHtml, mailHtmlToPlainText } from '#lib/mail/content-sanitizer.js';
+import { isMailHtml, mailHtmlToDraftText } from '#lib/mail/content-sanitizer.js';
 import { blobToBase64 } from '#lib/base64.js';
 
 export interface ComposePrefill extends Omit<MailRequest, 'attachments'> {
@@ -202,9 +202,9 @@ export async function loadComposePrefill(
 		]);
 
 		// The content endpoint returns sanitized display HTML; the composer is a
-		// plain-text editor, so flatten it (same as reply/forward do server-side).
+		// plain-text editor, so take the text out of it.
 		const rawBody = content.content ?? '';
-		const body = isMailHtml(rawBody) ? mailHtmlToPlainText(rawBody) : rawBody;
+		const body = isMailHtml(rawBody) ? mailHtmlToDraftText(rawBody) : rawBody;
 
 		// Told by the flag, never by the text: the sentence is the backend's, in
 		// whichever language the request asked for. Checked before the attachments

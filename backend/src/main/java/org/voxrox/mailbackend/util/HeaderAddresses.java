@@ -4,6 +4,9 @@ import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
@@ -27,6 +30,9 @@ import org.jspecify.annotations.Nullable;
  * message.
  */
 public final class HeaderAddresses {
+
+    /** The ones the compose form splits a recipient field at (addresses.ts). */
+    private static final Pattern SEPARATORS = Pattern.compile("[,;\\n]");
 
     private HeaderAddresses() {
     }
@@ -89,6 +95,14 @@ public final class HeaderAddresses {
      * shows as valid and the harvest suggests only addresses the form accepts.
      *
      * <p>
+     * The parser reads comments, routes and groups too, so it finds an address in a
+     * text that is none: {@code eve@evil.example} in
+     * {@code eve@evil.example(@bank.example}. The form marks that text as wrong,
+     * but the draft on the server was addressed to the one inside it. A token
+     * counts only when the field has it as an address of its own
+     * ({@link #writtenIn}).
+     *
+     * <p>
      * A field that will not even tokenize yields no addresses rather than an
      * exception. Every caller needs that: a draft save must not fail on what the
      * user has typed so far, and a sync must not fail on a malformed header.
@@ -96,15 +110,16 @@ public final class HeaderAddresses {
     public static InternetAddress[] parseValidTokens(String raw) {
         InternetAddress[] tokens;
         try {
-            tokens = InternetAddress.parseHeader(raw, false);
+            tokens = tokensOf(raw);
         } catch (AddressException e) {
             return new InternetAddress[0];
         }
+        Set<String> written = writtenIn(raw);
         List<InternetAddress> complete = new ArrayList<>(tokens.length);
         for (InternetAddress token : tokens) {
             // A token left out is half-typed on the compose path (expected on almost
             // every keystroke-triggered autosave), malformed on the sync path.
-            if (EmailAddresses.isValid(token.getAddress())) {
+            if (isWrittenAddress(token, written)) {
                 complete.add(token);
             }
         }
@@ -122,15 +137,46 @@ public final class HeaderAddresses {
      *             is not an address
      */
     public static InternetAddress[] parseAllValid(String raw) throws AddressException {
-        InternetAddress[] tokens = InternetAddress.parseHeader(raw, false);
+        InternetAddress[] tokens = tokensOf(raw);
         if (tokens.length == 0) {
             throw new AddressException("The recipient field holds no address");
         }
+        Set<String> written = writtenIn(raw);
         for (InternetAddress token : tokens) {
-            if (!EmailAddresses.isValid(token.getAddress())) {
+            if (!isWrittenAddress(token, written)) {
                 throw new AddressException("A recipient is not an email address");
             }
         }
         return tokens;
+    }
+
+    /**
+     * A field without a quote or an angle bracket holds bare addresses, and is
+     * split as the form splits it: read as a header, one wrong text with a colon
+     * begins a group there, and every address of the field went with it.
+     */
+    private static InternetAddress[] tokensOf(String raw) throws AddressException {
+        if (raw.indexOf('"') >= 0 || raw.indexOf('<') >= 0) {
+            return InternetAddress.parseHeader(raw, false);
+        }
+        return SEPARATORS.splitAsStream(raw).map(String::trim).filter(piece -> !piece.isEmpty()).map(piece -> {
+            InternetAddress address = new InternetAddress();
+            address.setAddress(piece);
+            return address;
+        }).toArray(InternetAddress[]::new);
+    }
+
+    private static boolean isWrittenAddress(InternetAddress token, Set<String> written) {
+        return EmailAddresses.isValid(token.getAddress()) && written.contains(token.getAddress());
+    }
+
+    /**
+     * What stands between the separators of the field, each piece read as
+     * {@link #labelAddress} reads a label. A quoted name with a comma in it comes
+     * apart here, which costs nothing: the piece with the address still ends with
+     * it.
+     */
+    private static Set<String> writtenIn(String raw) {
+        return SEPARATORS.splitAsStream(raw).map(HeaderAddresses::labelAddress).collect(Collectors.toSet());
     }
 }

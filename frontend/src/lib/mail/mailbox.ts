@@ -302,11 +302,25 @@ async function openMessageDetail(stableId: string): Promise<MailDetailResponse |
 	}
 }
 
+/**
+ * The messages a delete or a move is running for. Their rows stay until the
+ * server has answered, and a second Delete meanwhile was refused by it, so a
+ * delete that went well ended with "message not found". What is asked of them
+ * in that time is dropped, as it is on a row that waits for the reload
+ * (`isLeaving`).
+ */
+const beingRemoved = new Set<string>();
+
+function notBeingRemoved(ids: readonly string[]): string[] {
+	return ids.filter((id) => !beingRemoved.has(id));
+}
+
 async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<BulkResult> {
-	const ids = Array.from(new Set(options.ids));
+	const ids = notBeingRemoved(Array.from(new Set(options.ids)));
 	if (ids.length === 0) {
 		return { succeeded: 0, failed: 0, succeededIds: [], failedIds: [] };
 	}
+	const removes = options.clearDetailIfAffected === true;
 
 	// Compute the focus target before the mutation — after removeMessageLocally
 	// the messages are no longer in the list and findIndex would return -1.
@@ -319,7 +333,10 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 	// rows are still in the list — for the optimistic folder-unread adjustment.
 	const unreadBefore = options.adjustSourceFolderUnread ? unreadByFolder(ids) : [];
 
-	const settled = await Promise.allSettled(ids.map((id) => options.perItem(id)));
+	if (removes) for (const id of ids) beingRemoved.add(id);
+	const settled = await Promise.allSettled(
+		ids.map((id) => options.perItem(id).finally(() => removes && beingRemoved.delete(id)))
+	);
 	const succeededIds = ids.filter((_, i) => settled[i]?.status === 'fulfilled');
 	const failedIds = ids.filter((_, i) => settled[i]?.status !== 'fulfilled');
 	const firstRejection = settled.find(
@@ -547,7 +564,8 @@ function anyMessageInTrash(stableIds: readonly string[]): boolean {
 }
 
 export async function deleteMessages(stableIds: readonly string[]): Promise<BulkResult> {
-	if (anyMessageInTrash(stableIds)) {
+	// Before the question, which a second Delete must not ask again.
+	if (anyMessageInTrash(notBeingRemoved(stableIds))) {
 		const t = get(_);
 		const confirmed = await confirmAction({
 			title: t('messages.permanentDeleteConfirmTitle'),

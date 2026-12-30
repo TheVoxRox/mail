@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.OptionalLong;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -22,6 +23,13 @@ import org.springframework.stereotype.Component;
  * interval.
  *
  * <p>
+ * A count takes a round trip, and a move or a delete can end while it is on its
+ * way. Its {@link #invalidate} then came too early for the count that followed,
+ * which still held the message, and the total was one too high until the next
+ * sync. So whoever reads a count takes {@link #changesSoFar} first, and
+ * {@link #put} leaves out a count from before the last change.
+ *
+ * <p>
  * Lost on app restart by design — the cache is recovered organically by the
  * first periodic sync or first page navigation. No persistence layer needed.
  */
@@ -30,7 +38,9 @@ public class FolderCountCache {
 
     private static final Duration DEFAULT_TTL = Duration.ofSeconds(60);
 
-    private final ConcurrentHashMap<Key, Snapshot> snapshots = new ConcurrentHashMap<>();
+    private static final Entry UNCHANGED = new Entry(0, null);
+
+    private final ConcurrentHashMap<Key, Entry> entries = new ConcurrentHashMap<>();
     private final Clock clock;
     private final Duration ttl;
 
@@ -50,7 +60,7 @@ public class FolderCountCache {
      * overwritten on the next {@link #put} or simply ignored on read.
      */
     public OptionalLong get(long accountId, String folderName) {
-        Snapshot snap = snapshots.get(new Key(accountId, folderName));
+        Snapshot snap = entries.getOrDefault(new Key(accountId, folderName), UNCHANGED).snapshot();
         if (snap == null) {
             return OptionalLong.empty();
         }
@@ -60,11 +70,24 @@ public class FolderCountCache {
         return OptionalLong.of(snap.count());
     }
 
+    /** How many times the folder was invalidated; asked before reading a count. */
+    public long changesSoFar(long accountId, String folderName) {
+        return entries.getOrDefault(new Key(accountId, folderName), UNCHANGED).changes();
+    }
+
     /**
-     * Stores or refreshes the server count snapshot for the folder.
+     * Stores or refreshes the server count snapshot for the folder, unless the
+     * folder has changed since.
+     *
+     * @param changes
+     *            {@link #changesSoFar} from before the count was read
      */
-    public void put(long accountId, String folderName, long count) {
-        snapshots.put(new Key(accountId, folderName), new Snapshot(count, clock.instant()));
+    public void put(long accountId, String folderName, long count, long changes) {
+        Snapshot snapshot = new Snapshot(count, clock.instant());
+        entries.compute(new Key(accountId, folderName), (_, entry) -> {
+            Entry current = entry == null ? UNCHANGED : entry;
+            return current.changes() == changes ? new Entry(changes, snapshot) : current;
+        });
     }
 
     /**
@@ -72,10 +95,14 @@ public class FolderCountCache {
      * folder size and we want the next reader to refresh from IMAP.
      */
     public void invalidate(long accountId, String folderName) {
-        snapshots.remove(new Key(accountId, folderName));
+        entries.compute(new Key(accountId, folderName),
+                (_, entry) -> new Entry(entry == null ? 1 : entry.changes() + 1, null));
     }
 
     private record Key(long accountId, String folderName) {
+    }
+
+    private record Entry(long changes, @Nullable Snapshot snapshot) {
     }
 
     private record Snapshot(long count, Instant timestamp) {

@@ -1036,6 +1036,9 @@ test.describe('Výběr jednotlivých zpráv ve vlákně', () => {
 		await expect(archiveRow(page, 'arch-03')).toBeVisible();
 		await expect(parentBox(page, 'arch-03')).not.toBeChecked();
 		await expect(page.getByRole('button', { name: 'Smazat vybrané' })).toHaveCount(0);
+		await expect(
+			page.getByText('Jedna konverzace už není vybraná, protože se změnily její zprávy.')
+		).toBeAttached();
 	});
 
 	/** The messages the page asks the server to delete from now on. */
@@ -1067,6 +1070,27 @@ test.describe('Výběr jednotlivých zpráv ve vlákně', () => {
 		await page.getByRole('button', { name: 'Smazat vybrané' }).click();
 
 		await expect.poll(deletes).toEqual(['arch-01', 'arch-02', 'arch-03']);
+	});
+
+	test('zaškrtnutí v jiné složce vydrží, i když až potom doběhne hromadné smazání', async ({
+		page
+	}) => {
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+		await parentBox(page, 'arch-03').check();
+		const deletes = await watchDeletes(page);
+		const answer = await holdNextFetch(page, '/arch-0');
+		await page.getByRole('button', { name: 'Smazat vybrané' }).click();
+		await answer.started();
+
+		await page.locator('#workspace-pane a[href$="/INBOX"]').click();
+		await page.waitForURL(`**/mail/${accountId}/INBOX`);
+		const box = page.getByRole('checkbox', { name: 'Vybrat zprávu Projektové podklady' });
+		await box.check();
+		await answer.release();
+
+		await expect.poll(async () => (await deletes()).length).toBeGreaterThan(0);
+		await expect(page.getByText(/^Smazán/).first()).toBeVisible();
+		await expect(box).toBeChecked();
 	});
 
 	test('zaškrtnutí poslední zprávy nevybere tu, kterou otevřená konverzace ještě neukázala', async ({

@@ -208,6 +208,7 @@
 			"selectMemberTo": "Select message to {counterpart}, {date}",
 			"memberNotSelectable": "Cannot be selected, the message is in folder {folder}",
 			"selectedConversations": "{count, plural, one {{count} conversation selected} other {{count} conversations selected}}",
+			"selectionDropped": "{count, plural, one {One conversation is no longer selected, because its messages changed.} other {{count} conversations are no longer selected, because their messages changed.}}",
 			"memberFolder": "In folder {folder}"
 		},
 		"rowActions": {

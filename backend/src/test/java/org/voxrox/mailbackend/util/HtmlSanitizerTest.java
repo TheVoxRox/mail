@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -16,6 +19,7 @@ import org.jsoup.Jsoup;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -23,6 +27,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.voxrox.mailbackend.util.HtmlSanitizer.BodyTooLargeException;
 import org.voxrox.mailbackend.util.HtmlSanitizer.MessageRoom;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * XSS / UI-redressing audit for {@link HtmlSanitizer}.
@@ -182,6 +189,15 @@ class HtmlSanitizerTest {
         @DisplayName("What a URI cannot hold is escaped, and the link stays a link")
         void repaired(String written, String expected) {
             assertThat(hrefOf(written)).isEqualTo(expected);
+        }
+
+        /* It took 7 seconds while the scheme's handler was looked for at each link. */
+        @Test
+        @Timeout(value = 3, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+        @DisplayName("Tens of thousands of phone numbers are sanitized at once")
+        void manyPhoneNumbers() {
+            assertThat(HtmlSanitizer.sanitize("<a href=\"tel:123\">1</a>\n".repeat(80_000)))
+                    .contains("href=\"tel:123\"");
         }
 
         @Test
@@ -633,6 +649,31 @@ class HtmlSanitizerTest {
         }
     }
 
+    @Test
+    @DisplayName("A draft of plain text is stored as the frontend's vectors have it")
+    void draftVectors() throws IOException {
+        JsonNode file;
+        try (InputStream in = HtmlSanitizerTest.class.getResourceAsStream("/text/draft-text-vectors.json")) {
+            file = new ObjectMapper().readTree(Objects.requireNonNull(in, "draft-text-vectors.json"));
+        }
+        assertThat(file.get("vectors")).isNotEmpty();
+        for (JsonNode vector : file.get("vectors")) {
+            assertThat(HtmlSanitizer.escapePlainText(vector.get("text").asString())).as(vector.get("why").asString())
+                    .isEqualTo(vector.get("stored").asString());
+        }
+    }
+
+    @Test
+    @DisplayName("Plain text that begins with an empty line keeps it when it is parsed")
+    void plainTextBeginningWithAnEmptyLine() {
+        String wrapper = "<div class='mail-content-wrapper' style='all: revert;'><pre>";
+
+        // A parser drops one line end right after <pre>.
+        assertThat(HtmlSanitizer.escapePlainText("\n\n-- \nJan")).isEqualTo(wrapper + "\n\n\n-- \nJan</pre></div>");
+        assertThat(HtmlSanitizer.escapePlainText("\r\nJan")).isEqualTo(wrapper + "\n\r\nJan</pre></div>");
+        assertThat(HtmlSanitizer.escapePlainText(" \nJan")).isEqualTo(wrapper + " \nJan</pre></div>");
+    }
+
     @Nested
     @DisplayName("Failure fallback")
     class FallbackBehavior {
@@ -641,10 +682,13 @@ class HtmlSanitizerTest {
         @DisplayName("Extremely long input does not throw — it is just cleaned up")
         void verylongInputDoesNotThrow() {
             String bomb = "<p>" + "x".repeat(100_000) + "</p>";
-            // Must not fail or return the fallback div
-            String out = HtmlSanitizer.sanitize(bomb);
-            assertThat(out).contains("<p>");
-            assertThat(out).doesNotContain("blocked for security reasons");
+            assertThat(HtmlSanitizer.sanitize(bomb)).contains("<p>");
+        }
+
+        @Test
+        @DisplayName("HTML the parser fails on comes out as nothing, not as a sentence of the app")
+        void htmlTheParserFailsOn() {
+            assertThat(HtmlSanitizer.sanitize("<blockquote><p/><big>".repeat(1_000))).isEmpty();
         }
     }
 

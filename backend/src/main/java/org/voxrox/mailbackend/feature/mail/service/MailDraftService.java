@@ -56,8 +56,8 @@ public class MailDraftService {
      * when it names nobody else. No address stands in the reply twice, in whatever
      * case the headers write it.
      */
-    public MailRequest createReplyDraft(MessageEntity original, @Nullable String replyTo, String content,
-            boolean contentIncomplete, boolean replyAll) {
+    public MailRequest createReplyDraft(MessageEntity original, @Nullable String replyTo,
+            MailContentService.ShownContent content, boolean replyAll) {
         String myEmail = original.getAccount().getEmail();
 
         // A subject-less original still gets the "Re: " prefill — the send-side
@@ -72,7 +72,7 @@ public class MailDraftService {
             subject = "Re: " + subject;
         }
 
-        String quotedBody = buildQuotedBody(original, content, contentIncomplete, "mail.quote.originalMessage");
+        String quotedBody = buildQuotedBody(original, content, "mail.quote.originalMessage");
 
         String currentRefs = original.getReferences() != null ? original.getReferences() : "";
         String newReferences = (original.getMessageId() == null)
@@ -106,16 +106,15 @@ public class MailDraftService {
                 quotedBody, List.of(), original.getMessageId(), newReferences);
     }
 
-    public MailRequest createForwardDraft(MessageEntity original, String content, boolean contentIncomplete) {
+    public MailRequest createForwardDraft(MessageEntity original, MailContentService.ShownContent content) {
         String originalSubject = original.getSubject();
         String subject = originalSubject != null ? originalSubject : "";
         if (!SubjectNormalizer.startsWithForwardMarker(subject)) {
             subject = "Fwd: " + subject;
         }
 
-        return new MailRequest("", "", null, subject,
-                buildQuotedBody(original, content, contentIncomplete, "mail.quote.forwardedMessage"), List.of(), null,
-                original.getReferences());
+        return new MailRequest("", "", null, subject, buildQuotedBody(original, content, "mail.quote.forwardedMessage"),
+                List.of(), null, original.getReferences());
     }
 
     /**
@@ -136,19 +135,26 @@ public class MailDraftService {
      * <p>
      * A quote of a body with a part missing says so above it, in the text itself:
      * the recipient has only that, and would take the rest for the whole message.
+     * One with nothing in it, because the body is withheld or could not be loaded,
+     * says that instead: the user would find an empty quote without a reason.
      */
-    private String buildQuotedBody(MessageEntity entity, String content, boolean contentIncomplete, String headingKey) {
+    private String buildQuotedBody(MessageEntity entity, MailContentService.ShownContent content, String headingKey) {
         Locale locale = LocaleContextHolder.getLocale();
         Locale textLocale = Locale.forLanguageTag(message("app.locale", locale));
         String sender = orFallback(entity.getSender(), "mail.message.unknownSender", locale);
         String subject = orFallback(entity.getSubject(), "mail.message.noSubject", locale);
         String date = FORMATTER_SPACE.matcher(QUOTE_DATE.withLocale(textLocale).format(entity.getReceivedAt()))
                 .replaceAll(" ");
-        String plainContent = content == null ? "" : HtmlPlainText.of(content);
+        String plainContent = content.bodyWithheld() ? "" : HtmlPlainText.of(content.html());
+        String note = "";
+        if (content.bodyWithheld() || (content.bodyIncomplete() && plainContent.isEmpty())) {
+            note = message("mail.quote.unavailable", locale);
+        } else if (content.bodyIncomplete()) {
+            note = message("mail.quote.incomplete", locale) + "\n\n";
+        }
         return "\n\n---------- " + message(headingKey, locale) + " ----------\n"
                 + message("mail.quote.from", locale, sender) + "\n" + message("mail.quote.date", locale, date) + "\n"
-                + message("mail.quote.subject", locale, subject) + "\n\n"
-                + (contentIncomplete ? message("mail.quote.incomplete", locale) + "\n\n" : "") + plainContent;
+                + message("mail.quote.subject", locale, subject) + "\n\n" + note + plainContent;
     }
 
     /**

@@ -2,7 +2,12 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isMailHtml, mailHtmlToPlainText, sanitizeMailHtml } from './content-sanitizer.js';
+import {
+	isMailHtml,
+	mailHtmlToDraftText,
+	mailHtmlToPlainText,
+	sanitizeMailHtml
+} from './content-sanitizer.js';
 
 interface HtmlToTextVector {
 	why: string;
@@ -11,23 +16,53 @@ interface HtmlToTextVector {
 	text: string;
 }
 
-// The vectors the backend's HtmlPlainTextTest runs too: a draft opens with the
-// lines a reply would quote.
-const { vectors } = JSON.parse(
-	readFileSync(
-		// Not new URL(…, import.meta.url), which Vite rewrites to an http address here.
-		resolve(
-			import.meta.dirname,
-			'../../../../backend/src/test/resources/text/html-to-text-vectors.json'
-		),
-		'utf8'
-	)
-) as { vectors: HtmlToTextVector[] };
+interface DraftTextVector {
+	why: string;
+	text: string;
+	stored: string;
+}
+
+function readVectors<T>(path: string): T[] {
+	// Not new URL(…, import.meta.url), which Vite rewrites to an http address here.
+	return JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../..', path), 'utf8'))
+		.vectors as T[];
+}
+
+// The vectors the backend's HtmlPlainTextTest runs too: the plain-text view has
+// the lines a reply would quote.
+const vectors = readVectors<HtmlToTextVector>(
+	'backend/src/test/resources/text/html-to-text-vectors.json'
+);
+const draftVectors = readVectors<DraftTextVector>(
+	'backend/src/test/resources/text/draft-text-vectors.json'
+);
 
 describe('the plain text vectors shared with the backend', () => {
 	it.each(vectors)('$why', (vector) => {
 		expect(mailHtmlToPlainText(vector.stored)).toBe(vector.text);
 		expect(mailHtmlToPlainText(vector.message)).toBe(vector.text);
+	});
+});
+
+describe('mailHtmlToDraftText', () => {
+	it.each(draftVectors)('$why', (vector) => {
+		expect(mailHtmlToDraftText(vector.stored)).toBe(vector.text);
+	});
+
+	it('leaves out the line ends the text closes with', () => {
+		expect(mailHtmlToDraftText(draftVectors[0].stored.replace('</pre>', '\r\n\r\n</pre>'))).toBe(
+			draftVectors[0].text
+		);
+	});
+
+	it.each([
+		['of HTML', '<div>Hello,</div>\n<div><br></div>\n<div>Jan</div>', 'Hello,\n\nJan'],
+		['of more than the one text', '<pre>One</pre>\n<div>Two</div>', 'One\nTwo'],
+		['with markup in its preformatted text', '<pre>One<br>  Two</pre>', 'One\n  Two']
+	])('flattens a draft %s', (_which, body, text) => {
+		expect(
+			mailHtmlToDraftText(`<div class='mail-content-wrapper' style='all: revert;'>${body}</div>`)
+		).toBe(text);
 	});
 });
 

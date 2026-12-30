@@ -1,15 +1,20 @@
 package org.voxrox.mailbackend.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * The sender-label readers. The label is what
+ * The readers of a sender label and of a recipient field. The label is what
  * {@code MessageFetcher.formatAddress} stores: {@code personal <address>}, the
  * personal part unquoted.
  */
@@ -40,6 +45,44 @@ class HeaderAddressesTest {
             assertThat(HeaderAddresses.labelAddress("Shop > News")).isEqualTo("Shop > News");
             assertThat(HeaderAddresses.labelAddress("<alice@example.com")).isEqualTo("<alice@example.com");
         }
+    }
+
+    @Nested
+    @DisplayName("A recipient field")
+    class RecipientField {
+
+        private static final String OWN = """
+                jan@example.com -> jan@example.com
+                jan@example.com, eva@example.com;ota@example.com -> jan@example.com eva@example.com ota@example.com
+                "Novak, Jan" <jan@example.com> -> jan@example.com
+                Jan (work) <jan@example.com> -> jan@example.com
+                eva@example.com <jan@example.com> -> jan@example.com
+                """;
+
+        @ParameterizedTest
+        @CsvSource(delimiterString = "->", quoteCharacter = '`', textBlock = OWN)
+        @DisplayName("gives the addresses written in it")
+        void own(String field, String addresses) throws AddressException {
+            assertThat(HeaderAddresses.parseValidTokens(field)).extracting(InternetAddress::getAddress)
+                    .containsExactly(addresses.split(" "));
+            assertThat(HeaderAddresses.parseAllValid(field)).hasSameSizeAs(addresses.split(" "));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"eve@evil.example(@bank.example", "eve@evil.example (x)@bank.example",
+                "eve@evil.example<>@bank.example", "<eve@evil.example>@bank.example", "mailto:eve@evil.example"})
+        @DisplayName("gives no address found inside a text that is none, as the form has it")
+        void insideAnotherText(String field) {
+            assertThat(HeaderAddresses.parseValidTokens(field)).isEmpty();
+            assertThatThrownBy(() -> HeaderAddresses.parseAllValid(field)).isInstanceOf(AddressException.class);
+        }
+    }
+
+    @Test
+    @DisplayName("A text with a colon costs the field no other address")
+    void colonBeginsNoGroup() {
+        assertThat(HeaderAddresses.parseValidTokens("grp:x@bank.example, jan@example.com, eva@example.com"))
+                .extracting(InternetAddress::getAddress).containsExactly("jan@example.com", "eva@example.com");
     }
 
     @Nested

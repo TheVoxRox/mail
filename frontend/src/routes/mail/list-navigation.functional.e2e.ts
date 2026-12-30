@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 import {
 	bodyFrame,
+	holdNextFetch,
 	messageGrid,
 	openApp,
 	rowsOf,
@@ -133,6 +134,33 @@ test.describe('Seznam zpráv v režimu bez podokna čtení', () => {
 		await expect(page.locator('[role="row"][data-stable-id="msg-02"]')).toHaveCount(0);
 		const thirdSubject = page.locator('[role="row"][data-stable-id="msg-03"] [data-col="2"]');
 		await expect(thirdSubject).toBeFocused();
+	});
+
+	test('druhé Delete, než server odpoví, smazanou zprávu nesmaže znovu a nic nehlásí', async ({
+		page
+	}) => {
+		const deletes: string[] = [];
+		page.on('request', (r) => {
+			if (r.method() === 'DELETE') deletes.push(new URL(r.url()).pathname);
+		});
+		await openApp(page, '/mail/1/INBOX');
+		const second = page.locator('[role="row"][data-stable-id="msg-02"] [data-col="2"]');
+		await second.focus();
+		await waitForFocus(second);
+
+		const answer = await holdNextFetch(page, '/msg-02');
+		await page.keyboard.press('Delete');
+		await answer.started();
+		await expect(second).toBeFocused();
+		await page.keyboard.press('Delete');
+		await answer.release();
+
+		await expect(
+			page.locator('[role="row"][data-stable-id="msg-03"] [data-col="2"]')
+		).toBeFocused();
+		await expect(page.getByText(/smazána/i).first()).toBeVisible();
+		await expect(page.getByText('Zpráva nenalezena')).toHaveCount(0);
+		expect(deletes).toHaveLength(1);
 	});
 
 	test('hromadné smazání vrátí fokus na předmět sousedního řádku', async ({ page }) => {

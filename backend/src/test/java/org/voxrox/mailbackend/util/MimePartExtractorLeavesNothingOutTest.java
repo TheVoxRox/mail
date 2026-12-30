@@ -148,6 +148,46 @@ class MimePartExtractorLeavesNothingOutTest {
             assertThat(isIncomplete(multipart("alternative", plain, "Content-Type: text/html\n\n \n"))).isFalse();
         }
 
+        /** A text the server gives a size and answers with {@code raw}. */
+        private static MimeBodyPart answered(String type, String encoding, String raw) throws Exception {
+            MimeBodyPart part = new MimeBodyPart(new jakarta.mail.internet.InternetHeaders(),
+                    raw.getBytes(StandardCharsets.US_ASCII)) {
+                @Override
+                public int getSize() {
+                    return 20;
+                }
+            };
+            part.setHeader("Content-Type", type);
+            part.setHeader("Content-Transfer-Encoding", encoding);
+            return part;
+        }
+
+        private static MimePartExtractor.ExtractedBody bodyOf(String subtype, MimeBodyPart... parts) throws Exception {
+            MimeMultipart multipart = new MimeMultipart(subtype, parts);
+            MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
+            message.setContent(multipart);
+            message.setHeader("Content-Type", multipart.getContentType());
+            return MimePartExtractor.extractBody(message);
+        }
+
+        @Test
+        @DisplayName("A text the server sends nothing of leaves the body incomplete, an empty one does not")
+        void textTheServerSendsNothingOf() throws Exception {
+            MimeBodyPart notSent = answered("text/plain", "7bit", "");
+            MimeBodyPart empty = answered("text/plain", "base64", "\r\n");
+            MimeBodyPart plain = answered("text/plain", "7bit", "plain");
+            MimeBodyPart html = answered("text/html", "7bit", "<p>Hello.</p>");
+            MimeBodyPart htmlNotSent = answered("text/html", "7bit", "");
+
+            assertThat(bodyOf("mixed", notSent)).isEqualTo(new MimePartExtractor.ExtractedBody(List.of(), false, true));
+            assertThat(bodyOf("mixed", empty)).isEqualTo(new MimePartExtractor.ExtractedBody(List.of(), false, false));
+            assertThat(bodyOf("mixed", plain, notSent).incomplete()).isTrue();
+            assertThat(bodyOf("alternative", plain, htmlNotSent).incomplete()).isTrue();
+            assertThat(bodyOf("alternative", notSent, htmlNotSent).incomplete()).isTrue();
+            assertThat(bodyOf("alternative", notSent, html).incomplete()).isFalse();
+            assertThat(bodyOf("alternative", html, notSent).incomplete()).isFalse();
+        }
+
         /*
          * A link between the cells of a table is moved out of it, and the parses after
          * the first find more elements. The first count takes this HTML, the sanitizer

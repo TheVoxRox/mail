@@ -291,6 +291,32 @@ class MailContentGreenMailIT {
                 .containsExactlyInAnyOrder("photo.png", "log.txt", "unnamed.pdf");
     }
 
+    /**
+     * The sentence of the app that stood here was opened for editing with a draft,
+     * and the first save wrote it over the draft on the server.
+     */
+    @Test
+    @DisplayName("HTML the parser fails on is shown as a part missing, beside the text that can be shown")
+    void htmlTheParserFailsOn() throws Exception {
+        String unreadable = "<blockquote><p/><big>".repeat(1_000);
+        MimeMessage alone = emptyMessage("unreadable-alone");
+        alone.setContent(unreadable, "text/html; charset=utf-8");
+        MimeBodyPart plain = new MimeBodyPart();
+        plain.setText("before", "utf-8");
+        MimeBodyPart html = new MimeBodyPart();
+        html.setContent(unreadable, "text/html; charset=utf-8");
+        MimeMessage beside = emptyMessage("unreadable-beside");
+        beside.setContent(new MimeMultipart(plain, html));
+        deliverAndSync(alone);
+        deliverAndSync(beside);
+
+        assertThat(mailContentService.getOrFetchMessageContent(messageBySubject("unreadable-alone").getId()))
+                .isEqualTo(new MailContentService.ShownContent("", false, true));
+        assertThat(messageBySubject("unreadable-alone").getContent()).isNullOrEmpty();
+        assertThat(mailContentService.getOrFetchMessageContent(messageBySubject("unreadable-beside").getId()))
+                .isEqualTo(new MailContentService.ShownContent(HtmlSanitizer.escapePlainText("before"), false, true));
+    }
+
     @Test
     @DisplayName("A declared charset survives real transfer encoding (ISO-8859-2 body decodes correctly)")
     void declaredCharsetDecodedOverTheWire() throws Exception {

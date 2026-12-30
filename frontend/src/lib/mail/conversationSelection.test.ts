@@ -341,6 +341,43 @@ describe('createConversationSelection', () => {
 			expect(selection.awaitsReload).toBe(false);
 		});
 
+		it('says how many selections went because of other messages, not those that went with the row', () => {
+			const selection = selected();
+			selection.toggleConversation(OTHER, true);
+			const other = shown({ ...OTHER, messageIds: OTHER.messageIds });
+			expect(selection.pruneToPage([shown(), other])).toBe(0);
+			expect(selection.pruneToPage([shown({ messageIds: ['new', ...ACTIONABLE] }), other])).toBe(1);
+			expect(selection.pruneToPage([shown()])).toBe(0);
+			expect(selection.isEmpty).toBe(true);
+
+			selection.toggleConversation(CONVERSATION, true);
+			// Ticks stay where the thread is open to show them.
+			expect(selection.pruneToPage([shown({ actionableIds: ['new', ...ACTIONABLE] })])).toBe(0);
+			expect(selection.memberCount).toBe(ACTIONABLE.length);
+		});
+
+		it('counts a message once when a ticked conversation joins a selected one', () => {
+			const selection = createConversationSelection();
+			const joined = { ...CONVERSATION, messageIds: [...ACTIONABLE, 'other'] };
+			selection.toggleMember({
+				...joined,
+				threadId: THREAD,
+				actionableIds: joined.messageIds,
+				memberId: 'other',
+				isSelected: true
+			});
+			selection.toggleConversation({ ...OTHER, messageIds: joined.messageIds }, true);
+
+			selection.pruneToPage([shown({ actionableIds: joined.messageIds })]);
+			expect(selection.pickedMembersOf(THREAD)).toEqual(['other']);
+
+			// The selected row is now this thread's, whichever message stands for it.
+			selection.pruneToPage([
+				shown({ repId: OTHER.repId, threadId: THREAD, actionableIds: joined.messageIds })
+			]);
+			expect(selection.memberCount + selection.conversationCount).toBe(1);
+		});
+
 		it('is dropped when its row is gone after the reload', () => {
 			const selection = selected();
 			selection.pruneToPage([shown({ leaving: true })]);

@@ -22,6 +22,7 @@ import org.springframework.context.support.ResourceBundleMessageSource;
 import org.voxrox.mailbackend.feature.account.entity.AccountEntity;
 import org.voxrox.mailbackend.feature.mail.dto.MailRequest;
 import org.voxrox.mailbackend.feature.mail.entity.MessageEntity;
+import org.voxrox.mailbackend.feature.mail.service.MailContentService.ShownContent;
 import org.voxrox.mailbackend.util.EmailAddresses;
 import org.voxrox.mailbackend.util.HeaderAddresses;
 import org.voxrox.mailbackend.util.HtmlSanitizer;
@@ -64,6 +65,11 @@ class MailDraftServiceTest {
         LocaleContextHolder.resetLocaleContext();
     }
 
+    /** A body shown whole. */
+    private static ShownContent body(String html) {
+        return new ShownContent(html, false, false);
+    }
+
     private MessageEntity newMessage(String sender, String subject) {
         MessageEntity msg = new MessageEntity();
         msg.setAccount(myAccount);
@@ -81,7 +87,7 @@ class MailDraftServiceTest {
         void shouldPrependReWhenMissing() {
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Hello");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "my answer", false, false);
+            MailRequest reply = service.createReplyDraft(orig, null, body("my answer"), false);
 
             assertThat(reply.subject()).isEqualTo("Re: Hello");
         }
@@ -90,7 +96,7 @@ class MailDraftServiceTest {
         void shouldNotDoubleReWhenAlreadyPresent() {
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Re: Hello");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "ans", false, false);
+            MailRequest reply = service.createReplyDraft(orig, null, body("ans"), false);
 
             assertThat(reply.subject()).isEqualTo("Re: Hello");
         }
@@ -100,15 +106,15 @@ class MailDraftServiceTest {
         void shouldNotDoubleLocalizedReplyMarkers() {
             // Shared with the threading normalizer, so this no longer drifts: the
             // old local startsWith("re:") produced "Re: Odp: Faktura".
-            assertThat(service.createReplyDraft(newMessage("a@example.com", "Odp: Faktura"), null, "ans", false, false)
+            assertThat(service.createReplyDraft(newMessage("a@example.com", "Odp: Faktura"), null, body("ans"), false)
                     .subject()).isEqualTo("Odp: Faktura");
-            assertThat(service.createReplyDraft(newMessage("a@example.com", "AW: Rechnung"), null, "ans", false, false)
+            assertThat(service.createReplyDraft(newMessage("a@example.com", "AW: Rechnung"), null, body("ans"), false)
                     .subject()).isEqualTo("AW: Rechnung");
-            assertThat(service.createReplyDraft(newMessage("a@example.com", "Re[2]: Hello"), null, "ans", false, false)
+            assertThat(service.createReplyDraft(newMessage("a@example.com", "Re[2]: Hello"), null, body("ans"), false)
                     .subject()).isEqualTo("Re[2]: Hello");
             // The marker after a leading space still counts; the request then drops the
             // space itself, as MailRequest strips every subject (StoredText).
-            assertThat(service.createReplyDraft(newMessage("a@example.com", " Re: Hello"), null, "ans", false, false)
+            assertThat(service.createReplyDraft(newMessage("a@example.com", " Re: Hello"), null, body("ans"), false)
                     .subject()).isEqualTo("Re: Hello");
         }
 
@@ -119,7 +125,7 @@ class MailDraftServiceTest {
             // Gmail both produce "Re: Fwd: X" here.
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Fwd: Hello");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "ans", false, false);
+            MailRequest reply = service.createReplyDraft(orig, null, body("ans"), false);
 
             assertThat(reply.subject()).isEqualTo("Re: Fwd: Hello");
         }
@@ -128,7 +134,7 @@ class MailDraftServiceTest {
         void shouldDetectReCaseInsensitively() {
             MessageEntity orig = newMessage("Alice <alice@example.com>", "RE: Hello");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "ans", false, false);
+            MailRequest reply = service.createReplyDraft(orig, null, body("ans"), false);
 
             // The original capitalization is preserved — what matters is that a
             // second prefix is NOT added.
@@ -146,7 +152,7 @@ class MailDraftServiceTest {
             orig.setRecipientsTo("me@example.com, bob@example.com");
             orig.setRecipientsCc("carol@example.com");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "x", false, false);
+            MailRequest reply = service.createReplyDraft(orig, null, body("x"), false);
 
             assertThat(reply.to()).isEqualTo("alice@example.com");
             assertThat(reply.cc()).isEmpty();
@@ -158,7 +164,7 @@ class MailDraftServiceTest {
             orig.setRecipientsTo("me@example.com, bob@example.com");
             orig.setRecipientsCc("carol@example.com, dave@example.com");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "x", false, true);
+            MailRequest reply = service.createReplyDraft(orig, null, body("x"), true);
 
             // To: sender + the rest of the original To except me
             assertThat(reply.to()).contains("alice@example.com", "bob@example.com");
@@ -175,7 +181,7 @@ class MailDraftServiceTest {
             orig.setRecipientsTo("me@example.com");
             orig.setRecipientsCc("alice@example.com, bob@example.com");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "x", false, true);
+            MailRequest reply = service.createReplyDraft(orig, null, body("x"), true);
 
             assertThat(reply.to()).contains("alice@example.com");
             assertThat(reply.cc()).doesNotContain("alice@example.com");
@@ -189,7 +195,7 @@ class MailDraftServiceTest {
             // frontend would not know where to send.
             MessageEntity orig = newMessage("me@example.com", "Note to self");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "x", false, false);
+            MailRequest reply = service.createReplyDraft(orig, null, body("x"), false);
 
             assertThat(reply.to()).isEqualTo(MY_EMAIL);
         }
@@ -201,16 +207,16 @@ class MailDraftServiceTest {
             orig.setRecipientsTo("Bob <bob@example.com>, me@example.com, dana@example.com");
             orig.setRecipientsCc("carol@example.com");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "x", false, false);
+            MailRequest reply = service.createReplyDraft(orig, null, body("x"), false);
             assertThat(reply.to()).isEqualTo("bob@example.com, dana@example.com");
             assertThat(reply.cc()).isEmpty();
 
-            MailRequest replyAll = service.createReplyDraft(orig, null, "x", false, true);
+            MailRequest replyAll = service.createReplyDraft(orig, null, body("x"), true);
             assertThat(replyAll.to()).isEqualTo("bob@example.com, dana@example.com");
             assertThat(replyAll.cc()).isEqualTo("carol@example.com");
 
             // A web form in my name says where to answer; its To is not asked.
-            assertThat(service.createReplyDraft(orig, "customer@example.com", "x", false, false).to())
+            assertThat(service.createReplyDraft(orig, "customer@example.com", body("x"), false).to())
                     .isEqualTo("customer@example.com");
         }
 
@@ -220,9 +226,9 @@ class MailDraftServiceTest {
             MessageEntity orig = newMessage("Shop <noreply@shop.example>", "Hi");
             orig.setRecipientsTo(MY_EMAIL);
 
-            assertThat(service.createReplyDraft(orig, "customer@example.com", "x", false, false).to())
+            assertThat(service.createReplyDraft(orig, "customer@example.com", body("x"), false).to())
                     .isEqualTo("customer@example.com");
-            assertThat(service.createReplyDraft(orig, "customer@example.com, desk@shop.example", "x", false, true).to())
+            assertThat(service.createReplyDraft(orig, "customer@example.com, desk@shop.example", body("x"), true).to())
                     .isEqualTo("customer@example.com, desk@shop.example");
         }
 
@@ -231,7 +237,7 @@ class MailDraftServiceTest {
         void replyToAFormSentInMyNameGoesToTheReplyTo() {
             MessageEntity orig = newMessage("Web form <me@example.com>", "Hi");
 
-            assertThat(service.createReplyDraft(orig, "customer@example.com", "x", false, false).to())
+            assertThat(service.createReplyDraft(orig, "customer@example.com", body("x"), false).to())
                     .isEqualTo("customer@example.com");
         }
 
@@ -240,7 +246,7 @@ class MailDraftServiceTest {
         void replyToNamingOnlyMeFallsBackToTheSender() {
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Hi");
 
-            assertThat(service.createReplyDraft(orig, "ME@example.com", "x", false, false).to())
+            assertThat(service.createReplyDraft(orig, "ME@example.com", body("x"), false).to())
                     .isEqualTo("alice@example.com");
         }
 
@@ -255,7 +261,7 @@ class MailDraftServiceTest {
             for (String replyTo : List.of("desk@example.com", "me@example.com, desk@example.com",
                     "alice@example.com, desk@example.com")) {
                 assertThat(service.replyToOtherThanSender(orig, replyTo))
-                        .isEqualTo(service.createReplyDraft(orig, replyTo, "x", false, false).to())
+                        .isEqualTo(service.createReplyDraft(orig, replyTo, body("x"), false).to())
                         .contains("desk@example.com");
             }
         }
@@ -267,7 +273,7 @@ class MailDraftServiceTest {
             orig.setRecipientsTo("Dev@Lists.example, bob@example.com");
             orig.setRecipientsCc("dev@lists.example, BOB@example.com, carol@example.com, alice@example.com");
 
-            MailRequest reply = service.createReplyDraft(orig, "dev@lists.example", "x", false, true);
+            MailRequest reply = service.createReplyDraft(orig, "dev@lists.example", body("x"), true);
 
             assertThat(reply.to()).isEqualTo("dev@lists.example, bob@example.com");
             // The author was copied in by name, so reply-all keeps them.
@@ -286,7 +292,7 @@ class MailDraftServiceTest {
             MessageEntity orig = newMessage(sender, "Hi");
             orig.setRecipientsTo("me@example.com");
 
-            String to = service.createReplyDraft(orig, null, "x", false, false).to();
+            String to = service.createReplyDraft(orig, null, body("x"), false).to();
 
             // What the compose form splits a field at (frontend addresses.ts).
             assertThat(to).doesNotContainPattern("[,;\\n]");
@@ -295,14 +301,14 @@ class MailDraftServiceTest {
             assertThatThrownBy(() -> HeaderAddresses.parseAllValid(to)).isInstanceOf(AddressException.class);
 
             orig.setRecipientsTo("me@example.com, bob@example.com");
-            assertThat(service.createReplyDraft(orig, null, "x", false, true).to()).isEqualTo(to + ", bob@example.com");
+            assertThat(service.createReplyDraft(orig, null, body("x"), true).to()).isEqualTo(to + ", bob@example.com");
         }
 
         @Test
         void replyToBlankSenderShouldFallbackToSelf() {
             MessageEntity orig = newMessage("", "Hi");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "x", false, false);
+            MailRequest reply = service.createReplyDraft(orig, null, body("x"), false);
 
             assertThat(reply.to()).isEqualTo(MY_EMAIL);
         }
@@ -317,7 +323,7 @@ class MailDraftServiceTest {
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Hi");
             orig.setMessageId("<msg-1@example.com>");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "x", false, false);
+            MailRequest reply = service.createReplyDraft(orig, null, body("x"), false);
 
             assertThat(reply.inReplyTo()).isEqualTo("<msg-1@example.com>");
         }
@@ -328,7 +334,7 @@ class MailDraftServiceTest {
             orig.setMessageId("<msg-3@example.com>");
             orig.setReferences("<msg-1@example.com> <msg-2@example.com>");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "x", false, false);
+            MailRequest reply = service.createReplyDraft(orig, null, body("x"), false);
 
             assertThat(reply.references()).isEqualTo("<msg-1@example.com> <msg-2@example.com> <msg-3@example.com>");
         }
@@ -339,7 +345,7 @@ class MailDraftServiceTest {
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Hi");
             orig.setMessageId("<msg-1@example.com>");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "x", false, false);
+            MailRequest reply = service.createReplyDraft(orig, null, body("x"), false);
 
             assertThat(reply.references()).isEqualTo("<msg-1@example.com>");
         }
@@ -350,7 +356,7 @@ class MailDraftServiceTest {
             orig.setMessageId(null);
             orig.setReferences("<msg-1@example.com>");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "x", false, false);
+            MailRequest reply = service.createReplyDraft(orig, null, body("x"), false);
 
             assertThat(reply.inReplyTo()).isNull();
             // Without a new Message-ID, references do not change.
@@ -366,7 +372,7 @@ class MailDraftServiceTest {
         void bodyShouldContainUserContentAndQuotedOriginal() {
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Hi");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "Thanks for the info!", false, false);
+            MailRequest reply = service.createReplyDraft(orig, null, body("Thanks for the info!"), false);
 
             assertThat(reply.body()).contains("Thanks for the info!").contains("Původní zpráva")
                     .contains("Alice <alice@example.com>").contains("Hi");
@@ -378,10 +384,9 @@ class MailDraftServiceTest {
             String stored = HtmlSanitizer.sanitize("<div>Hello,</div><div>see you.</div><p>Jan</p>");
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Hi");
 
-            assertThat(service.createReplyDraft(orig, null, stored, false, false).body())
+            assertThat(service.createReplyDraft(orig, null, body(stored), false).body())
                     .endsWith("Hi\n\nHello,\nsee you.\n\nJan");
-            assertThat(service.createForwardDraft(orig, stored, false).body())
-                    .endsWith("Hi\n\nHello,\nsee you.\n\nJan");
+            assertThat(service.createForwardDraft(orig, body(stored)).body()).endsWith("Hi\n\nHello,\nsee you.\n\nJan");
         }
     }
 
@@ -393,7 +398,7 @@ class MailDraftServiceTest {
         void shouldPrependFwdWhenMissing() {
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Quarterly report");
 
-            MailRequest fwd = service.createForwardDraft(orig, "FYI", false);
+            MailRequest fwd = service.createForwardDraft(orig, body("FYI"));
 
             assertThat(fwd.subject()).isEqualTo("Fwd: Quarterly report");
         }
@@ -402,7 +407,7 @@ class MailDraftServiceTest {
         void shouldNotDoubleFwd() {
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Fwd: Quarterly report");
 
-            MailRequest fwd = service.createForwardDraft(orig, "FYI", false);
+            MailRequest fwd = service.createForwardDraft(orig, body("FYI"));
 
             assertThat(fwd.subject()).isEqualTo("Fwd: Quarterly report");
         }
@@ -414,7 +419,7 @@ class MailDraftServiceTest {
             orig.setRecipientsTo("bob@example.com");
             orig.setRecipientsCc("carol@example.com");
 
-            MailRequest fwd = service.createForwardDraft(orig, "FYI", false);
+            MailRequest fwd = service.createForwardDraft(orig, body("FYI"));
 
             assertThat(fwd.to()).isEmpty();
             assertThat(fwd.cc()).isEmpty();
@@ -426,7 +431,7 @@ class MailDraftServiceTest {
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Hi");
             orig.setMessageId("<msg-1@example.com>");
 
-            MailRequest fwd = service.createForwardDraft(orig, "FYI", false);
+            MailRequest fwd = service.createForwardDraft(orig, body("FYI"));
 
             assertThat(fwd.inReplyTo()).isNull();
         }
@@ -435,7 +440,7 @@ class MailDraftServiceTest {
         void forwardBodyShouldContainUserContentAndQuotedOriginal() {
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Hi");
 
-            MailRequest fwd = service.createForwardDraft(orig, "FYI all", false);
+            MailRequest fwd = service.createForwardDraft(orig, body("FYI all"));
 
             assertThat(fwd.body()).contains("FYI all").contains("Přeposlaná zpráva")
                     .contains("Alice <alice@example.com>");
@@ -452,7 +457,7 @@ class MailDraftServiceTest {
             LocaleContextHolder.setLocale(Locale.ENGLISH);
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Hi");
 
-            String body = service.createReplyDraft(orig, null, "Thanks for the info!", false, false).body();
+            String body = service.createReplyDraft(orig, null, body("Thanks for the info!"), false).body();
 
             // A plain space before AM: CLDR writes a narrow no-break space there,
             // which a recipient's font may not have.
@@ -466,7 +471,7 @@ class MailDraftServiceTest {
             LocaleContextHolder.setLocale(Locale.ENGLISH);
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Hi");
 
-            String body = service.createForwardDraft(orig, "FYI all", false).body();
+            String body = service.createForwardDraft(orig, body("FYI all")).body();
 
             assertThat(body).contains("---------- Forwarded message ----------\nFrom: Alice <alice@example.com>\n");
         }
@@ -476,7 +481,7 @@ class MailDraftServiceTest {
         void czechReplyHeader() {
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Hi");
 
-            String body = service.createReplyDraft(orig, null, "Thanks", false, false).body();
+            String body = service.createReplyDraft(orig, null, body("Thanks"), false).body();
 
             assertThat(body).contains("---------- Původní zpráva ----------\nOd: Alice <alice@example.com>\n"
                     + "Datum: 15. 1. 2026 10:30\nPředmět: Hi\n\nThanks");
@@ -489,12 +494,39 @@ class MailDraftServiceTest {
             String czech = "\nPředmět: Hi\n\nUpozornění: část původní zprávy tu chybí, "
                     + "protože byla příliš velká nebo poškozená.\n\nFirst part.";
 
-            assertThat(service.createReplyDraft(orig, null, "First part.", true, false).body()).endsWith(czech);
-            assertThat(service.createForwardDraft(orig, "First part.", true).body()).endsWith(czech);
+            assertThat(service.createReplyDraft(orig, null, new ShownContent("First part.", false, true), false).body())
+                    .endsWith(czech);
+            assertThat(service.createForwardDraft(orig, new ShownContent("First part.", false, true)).body())
+                    .endsWith(czech);
             LocaleContextHolder.setLocale(Locale.ENGLISH);
-            assertThat(service.createForwardDraft(orig, "First part.", true).body())
+            assertThat(service.createForwardDraft(orig, new ShownContent("First part.", false, true)).body())
                     .endsWith("\nSubject: Hi\n\nNote: a part of the original message is missing here, "
                             + "because it was too large or damaged.\n\nFirst part.");
+        }
+
+        @Test
+        @DisplayName("A quote of a body the app cannot show says that the text is missing, and nothing else")
+        void unavailableQuote() {
+            MessageEntity orig = newMessage("Alice <alice@example.com>", "Hi");
+            String czech = "\nPředmět: Hi\n\nUpozornění: text původní zprávy tu chybí, "
+                    + "protože ho aplikace nemohla načíst nebo zobrazit.";
+
+            for (ShownContent missing : List.of(new ShownContent("", true, false),
+                    new ShownContent("A sentence for the reader.", true, false), new ShownContent("", false, true))) {
+                assertThat(service.createReplyDraft(orig, null, missing, false).body()).endsWith(czech);
+                assertThat(service.createForwardDraft(orig, missing).body()).endsWith(czech);
+            }
+            LocaleContextHolder.setLocale(Locale.ENGLISH);
+            assertThat(service.createForwardDraft(orig, new ShownContent("", true, false)).body())
+                    .endsWith("\nSubject: Hi\n\nNote: the text of the original message is missing here, "
+                            + "because the app could not load or show it.");
+        }
+
+        @Test
+        @DisplayName("A message without a text is quoted without a note")
+        void quoteOfNoText() {
+            assertThat(service.createReplyDraft(newMessage("a@example.com", "Hi"), null, body(""), false).body())
+                    .endsWith("\nPředmět: Hi\n\n");
         }
 
         @Test
@@ -502,7 +534,7 @@ class MailDraftServiceTest {
         void dateIsNotIso() {
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Hi");
 
-            assertThat(service.createReplyDraft(orig, null, "x", false, false).body())
+            assertThat(service.createReplyDraft(orig, null, body("x"), false).body())
                     .doesNotContain("2026-01-15T10:30");
         }
 
@@ -512,7 +544,7 @@ class MailDraftServiceTest {
             LocaleContextHolder.setLocale(Locale.GERMAN);
             MessageEntity orig = newMessage("Alice <alice@example.com>", "Hi");
 
-            String body = service.createReplyDraft(orig, null, "x", false, false).body();
+            String body = service.createReplyDraft(orig, null, body("x"), false).body();
 
             // German would format "15.01.2026, 10:30" under the Czech labels.
             assertThat(body).contains("\nDatum: 15. 1. 2026 10:30\n");
@@ -524,7 +556,7 @@ class MailDraftServiceTest {
             LocaleContextHolder.setLocale(Locale.ENGLISH);
             MessageEntity orig = newMessage(null, null);
 
-            String body = service.createReplyDraft(orig, null, "x", false, false).body();
+            String body = service.createReplyDraft(orig, null, body("x"), false).body();
 
             assertThat(body).contains("From: [Unknown sender]\n").contains("Subject: (No subject)\n")
                     .doesNotContain("null");
@@ -539,7 +571,7 @@ class MailDraftServiceTest {
         void shouldExtractEmailFromAngleBrackets() {
             MessageEntity orig = newMessage("Alice Smith <alice@example.com>", "Hi");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "x", false, false);
+            MailRequest reply = service.createReplyDraft(orig, null, body("x"), false);
 
             assertThat(reply.to()).isEqualTo("alice@example.com");
         }
@@ -548,7 +580,7 @@ class MailDraftServiceTest {
         void shouldUsePlainEmailWhenNoAngleBrackets() {
             MessageEntity orig = newMessage("alice@example.com", "Hi");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "x", false, false);
+            MailRequest reply = service.createReplyDraft(orig, null, body("x"), false);
 
             assertThat(reply.to()).isEqualTo("alice@example.com");
         }
@@ -564,7 +596,7 @@ class MailDraftServiceTest {
             String label = MessageFetcher.formatAddress(new InternetAddress("\"Shop > News\" <news@shop.example>"));
             MessageEntity orig = newMessage(label, "Hi");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "x", false, false);
+            MailRequest reply = service.createReplyDraft(orig, null, body("x"), false);
 
             assertThat(reply.to()).isEqualTo("news@shop.example");
         }
@@ -576,7 +608,7 @@ class MailDraftServiceTest {
                     .formatAddress(new InternetAddress("\"Alice <alice@evil.example>\" <alice@example.com>"));
             MessageEntity orig = newMessage(label, "Hi");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "x", false, false);
+            MailRequest reply = service.createReplyDraft(orig, null, body("x"), false);
 
             assertThat(reply.to()).isEqualTo("alice@example.com");
         }
@@ -595,7 +627,7 @@ class MailDraftServiceTest {
             orig.setRecipientsTo("not-an-email!!! <<<");
             orig.setRecipientsCc("bob@example.com");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "x", false, true);
+            MailRequest reply = service.createReplyDraft(orig, null, body("x"), true);
 
             // Sender is always in To.
             assertThat(reply.to()).contains("alice@example.com");
@@ -614,7 +646,7 @@ class MailDraftServiceTest {
             orig.setRecipientsTo("carol@example.com, jan..novak@example.com");
             orig.setRecipientsCc("\"Novak, Dan\" <dan@example.com>, eva@moje_firma.cz");
 
-            MailRequest reply = service.createReplyDraft(orig, null, "x", false, true);
+            MailRequest reply = service.createReplyDraft(orig, null, body("x"), true);
 
             assertThat(reply.to()).isEqualTo("alice@example.com, carol@example.com");
             assertThat(reply.cc()).isEqualTo("dan@example.com");
@@ -626,7 +658,7 @@ class MailDraftServiceTest {
             orig.setRecipientsTo("");
             orig.setRecipientsCc(null);
 
-            MailRequest reply = service.createReplyDraft(orig, null, "x", false, true);
+            MailRequest reply = service.createReplyDraft(orig, null, body("x"), true);
 
             assertThat(reply.to()).isEqualTo("alice@example.com");
             assertThat(reply.cc()).isEmpty();
