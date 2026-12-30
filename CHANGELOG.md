@@ -407,6 +407,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- minimatch goes to 11.0.25 and postcss-selector-parser to 7.2.1, which close
+  GHSA-p9q2-3w37-w9wr and GHSA-67xj-gfww-g738: a prepared pattern or selector
+  could hold a processor for long. Both are part of the lint alone and do not
+  ship (#1290).
 - knip reports an unlisted package named in `tsconfig.json` again. The exception
   that hid it was there for SvelteKit's `$app/tsconfig`, which knip now
   credits by itself (#1289).
