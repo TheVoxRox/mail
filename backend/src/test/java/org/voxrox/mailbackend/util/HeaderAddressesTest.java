@@ -3,6 +3,8 @@ package org.voxrox.mailbackend.util;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
+
 import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
 
@@ -68,9 +70,21 @@ class HeaderAddressesTest {
             assertThat(HeaderAddresses.parseAllValid(field)).hasSameSizeAs(addresses.split(" "));
         }
 
+        @Test
+        @DisplayName("takes a line end between two addresses, and brackets in a quoted name")
+        void lineEndsAndQuotedBrackets() throws AddressException {
+            for (String field : List.of("jan@example.com\neva@example.com", "jan@example.com\r\neva@example.com",
+                    "\"Jan <home>, Novak\" <jan@example.com>, \"<Eva>\" <eva@example.com>")) {
+                assertThat(HeaderAddresses.parseValidTokens(field)).as(field).extracting(InternetAddress::getAddress)
+                        .containsExactly("jan@example.com", "eva@example.com");
+                assertThat(HeaderAddresses.parseAllValid(field)).as(field).hasSize(2);
+            }
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {"eve@evil.example(@bank.example", "eve@evil.example (x)@bank.example",
-                "eve@evil.example<>@bank.example", "<eve@evil.example>@bank.example", "mailto:eve@evil.example"})
+                "eve@evil.example<>@bank.example", "<eve@evil.example>@bank.example", "mailto:eve@evil.example",
+                "Jan <eve@evil.example><jan@bank.example>", "Jan <eve@evil.example> <jan@bank.example>"})
         @DisplayName("gives no address found inside a text that is none, as the form has it")
         void insideAnotherText(String field) {
             assertThat(HeaderAddresses.parseValidTokens(field)).isEmpty();

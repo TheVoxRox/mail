@@ -179,13 +179,33 @@ class MimePartExtractorLeavesNothingOutTest {
             MimeBodyPart html = answered("text/html", "7bit", "<p>Hello.</p>");
             MimeBodyPart htmlNotSent = answered("text/html", "7bit", "");
 
-            assertThat(bodyOf("mixed", notSent)).isEqualTo(new MimePartExtractor.ExtractedBody(List.of(), false, true));
-            assertThat(bodyOf("mixed", empty)).isEqualTo(new MimePartExtractor.ExtractedBody(List.of(), false, false));
+            assertThat(bodyOf("mixed", notSent))
+                    .isEqualTo(new MimePartExtractor.ExtractedBody(List.of(), false, true, true));
+            assertThat(bodyOf("mixed", empty))
+                    .isEqualTo(new MimePartExtractor.ExtractedBody(List.of(), false, false, false));
             assertThat(bodyOf("mixed", plain, notSent).incomplete()).isTrue();
             assertThat(bodyOf("alternative", plain, htmlNotSent).incomplete()).isTrue();
             assertThat(bodyOf("alternative", notSent, htmlNotSent).incomplete()).isTrue();
             assertThat(bodyOf("alternative", notSent, html).incomplete()).isFalse();
             assertThat(bodyOf("alternative", html, notSent).incomplete()).isFalse();
+
+            // What shows a whole form is kept; what the server may send later is not.
+            assertThat(bodyOf("alternative", notSent, html).unsent()).isFalse();
+            assertThat(bodyOf("alternative", plain, htmlNotSent).unsent()).isTrue();
+            assertThat(bodyOf("alternative", notSent, htmlNotSent).unsent()).isTrue();
+        }
+
+        @Test
+        @DisplayName("A plain text that is the only form and does not come leaves the body incomplete")
+        void onlyPlainFormLost() throws Exception {
+            String damaged = "Content-Type: text/plain\nContent-Transfer-Encoding: base64\n\nAAAAA";
+            String empty = "Content-Type: text/html\n\n \n";
+            MimeBodyPart notSent = answered("text/plain", "7bit", "");
+
+            assertThat(bodyOf("alternative", notSent).incomplete()).isTrue();
+            assertThat(bodyOf("alternative", notSent).unsent()).isTrue();
+            assertThatThrownBy(() -> isIncomplete(multipart("alternative", damaged, empty)))
+                    .isInstanceOf(IOException.class);
         }
 
         /*

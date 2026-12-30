@@ -17,6 +17,11 @@
       "stored": "<div class='mail-content-wrapper' style='all: revert;'><pre>\n\n\n-- \nJan</pre></div>"
     },
     {
+      "why": "Blanks at the end of the text",
+      "text": "Hello  \n  ",
+      "stored": "<div class='mail-content-wrapper' style='all: revert;'><pre>Hello  \n  </pre></div>"
+    },
+    {
       "why": "Markup and entities typed as text",
       "text": "if a<b then &amp; <br> stays",
       "stored": "<div class='mail-content-wrapper' style='all: revert;'><pre>if a&lt;b then &amp;amp; &lt;br&gt; stays</pre></div>"

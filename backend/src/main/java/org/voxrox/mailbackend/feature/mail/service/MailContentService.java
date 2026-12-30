@@ -60,9 +60,17 @@ public class MailContentService {
      * is empty and the caller serves
      * {@link #protectedPlaceholder(MessageProtection)}. Package-private for tests.
      */
-    record FetchedBody(String html, boolean incomplete, boolean oversize, MessageProtection protection) {
-        private static final FetchedBody OVERSIZE = new FetchedBody("", false, true, MessageProtection.NONE);
+    record FetchedBody(String html, boolean incomplete, boolean unsent, boolean oversize,
+            MessageProtection protection) {
+        private static final FetchedBody OVERSIZE = new FetchedBody("", false, false, true, MessageProtection.NONE);
     }
+
+    /**
+     * What versions up to 0.2.3 stored for a text the sanitizer failed on, as if
+     * the sender had written it. Such a body is read from the server again, where
+     * the missing text is now told as missing.
+     */
+    static final String BLOCKED_BY_OLDER_VERSION = ">Email content was blocked for security reasons.</div>";
 
     /**
      * What the content endpoint serves for a message: its sanitized body, or, when
@@ -138,7 +146,7 @@ public class MailContentService {
         }
 
         String content = messageEntity.getContent();
-        if (content != null && !content.isBlank()) {
+        if (content != null && !content.isBlank() && !content.contains(BLOCKED_BY_OLDER_VERSION)) {
             return ShownContent.body(content, incompleteBodyRepository.existsById(messageInternalId));
         }
 
@@ -198,7 +206,7 @@ public class MailContentService {
             try {
                 MessageProtection protection = MimePartExtractor.protectionOf(message);
                 if (protection.hidesContent()) {
-                    return new FetchedBody("", false, false, protection);
+                    return new FetchedBody("", false, false, false, protection);
                 }
                 try {
                     return readTexts(message, protection, false);
@@ -252,7 +260,7 @@ public class MailContentService {
         boolean incomplete = body.incomplete() || pictures.lost() || rendered.size() < body.texts().size();
         // One text, as most messages have, is not copied again.
         String html = rendered.size() == 1 ? rendered.getFirst() : String.join("<br>", rendered);
-        return new FetchedBody(html, incomplete, false, protection);
+        return new FetchedBody(html, incomplete, body.unsent(), false, protection);
     }
 
     /** Stores what the reading brought, and says what to show. */
@@ -287,10 +295,11 @@ public class MailContentService {
             return ShownContent.withheld(withPlaceholders ? protectedPlaceholder(fetched.protection()) : "");
         }
 
-        if (fetched.html().isEmpty() && fetched.incomplete()) {
-            // Nothing to keep. The next open asks the server again, and what it brings then
-            // must not find the note that a part is missing.
-            return ShownContent.body("", true);
+        if (fetched.unsent() || (fetched.html().isEmpty() && fetched.incomplete())) {
+            // Not kept, so the next open asks the server again. A part it did not send this
+            // time would otherwise be missing for good, and what it brings then must not
+            // find the note that one is.
+            return ShownContent.body(fetched.html(), true);
         }
 
         String html = contentPersister.updateLocalCache(messageInternalId, fetched.html(), fetched.incomplete());

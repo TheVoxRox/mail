@@ -293,6 +293,30 @@ describe('a message whose delete or move is still running', () => {
 		await first;
 	});
 
+	it('can be deleted while it is only being marked', async () => {
+		const request = holdRequest(setMessageFlag as Mock);
+		const first = markMessagesSeen(['m1'], true);
+
+		expect(await deleteMessages(['m1'])).toMatchObject({ succeededIds: ['m1'] });
+		request.answer();
+		await first;
+	});
+
+	it('can be deleted again when the first request was never answered', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		try {
+			holdRequest(deleteMessageMock);
+			void deleteMessages(['m1']);
+			vi.advanceTimersByTime(29_000);
+			expect(await deleteMessages(['m1'])).toMatchObject({ succeeded: 0 });
+
+			vi.advanceTimersByTime(2_000);
+			expect(await deleteMessages(['m1'])).toMatchObject({ succeededIds: ['m1'] });
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('is not asked about again in the trash', async () => {
 		messagesStore.set(readyMessages(TRASH_REF, ['m1', 'm2']));
 		confirmActionMock.mockResolvedValue(true);

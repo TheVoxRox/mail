@@ -36,8 +36,9 @@ public class AwaitedAnswers {
     }
 
     /**
-     * Notes the answer to a message no folder holds. Called in the transaction that
-     * looked for it, so no sync can store the message in between.
+     * Notes the answer to a message no folder of the sending account holds. Called
+     * in the transaction that looked for it, so no sync can store the message in
+     * between.
      */
     void await(Long sendingAccountId, String messageId) {
         long now = System.currentTimeMillis();

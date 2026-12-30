@@ -1429,7 +1429,7 @@ export interface components {
 		};
 		MailContentResponse: {
 			/**
-			 * @description True when a part of the message is missing from content, because it is too large or damaged.
+			 * @description True when a part of the message is missing from content, because it is too large or damaged or the server did not send it.
 			 * @example false
 			 */
 			bodyIncomplete?: boolean;

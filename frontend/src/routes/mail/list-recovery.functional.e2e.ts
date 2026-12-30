@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+	countFetches,
 	failFetches,
 	holdNextFetch,
 	openApp,
@@ -43,8 +44,17 @@ for (const { name, messageGrouping, part, col } of LISTS) {
 			await expect(page.getByRole('main').getByText(/^Chyba: /)).toBeVisible();
 			await expect(retry(page)).toBeFocused();
 
+			// While it loads, another press asks for nothing more.
 			await heal();
+			const requests = await countFetches(page, part);
+			const answer = await holdNextFetch(page, part);
 			await page.keyboard.press('Enter');
+			await answer.started();
+			await page.keyboard.press('Enter');
+			await expect(retry(page)).toBeFocused();
+			await expect(retry(page)).toHaveAttribute('aria-disabled', 'true');
+			expect(await requests()).toBe(0);
+			await answer.release();
 			await expect(page.locator('[role="row"][data-stable-id]').first()).toBeVisible();
 			await expect(
 				page.locator(`[role="row"][data-row-index="0"] [data-col="${col}"]`)

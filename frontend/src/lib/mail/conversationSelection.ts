@@ -65,6 +65,14 @@ export interface ShownConversation extends SelectableConversation {
 	actionableIds: readonly string[] | undefined;
 }
 
+/** The conversations a reload took the selection from. */
+export interface DroppedSelections {
+	/** The row stays, and its messages are not those that were selected. */
+	changed: number;
+	/** The page has no row of it any more, and nobody has asked for that here. */
+	gone: number;
+}
+
 export interface ConversationSelection {
 	/** How many whole conversations are selected. */
 	readonly conversationCount: number;
@@ -106,11 +114,10 @@ export interface ConversationSelection {
 	 * (`awaitsReload`). Ticks that turn out to cover the whole conversation become
 	 * the selection of it.
 	 *
-	 * Answers how many conversations lost their selection because their messages
-	 * changed, with nothing ticked instead. The caller says so: the row stays, and only the
-	 * bar with the actions is gone.
+	 * Answers how many conversations lost their selection, with nothing ticked
+	 * instead. The caller says so, since only the bar with the actions is gone.
 	 */
-	pruneToPage(shown: readonly ShownConversation[]): number;
+	pruneToPage(shown: readonly ShownConversation[]): DroppedSelections;
 	/**
 	 * Drops the ticks of threads that are not expanded. Their members are gone
 	 * from the cache, so the ticks could no longer be shown anywhere — not even
@@ -282,7 +289,9 @@ export function createConversationSelection(): ConversationSelection {
 			awaitingReload.clear();
 		},
 		pruneToPage(shown) {
-			let dropped = 0;
+			let changed = 0;
+			// By thread, so that several ticks of one conversation count once.
+			const gone = new Set<string>();
 			const byRepId = new Map(shown.map((conversation) => [conversation.repId, conversation]));
 			const byThreadId = new Map(
 				shown.map((conversation) => [conversation.threadId, conversation])
@@ -298,16 +307,19 @@ export function createConversationSelection(): ConversationSelection {
 				if (sameRow && messagesNow(sameRow).every((stableId) => held.has(stableId))) continue;
 				wholeConversations.delete(repId);
 				const conversation = sameRow ?? (threadId == null ? undefined : byThreadId.get(threadId));
-				if (conversation && !holdTo(conversation, held)) dropped += 1;
+				if (!conversation) gone.add(threadId ?? repId);
+				else if (!holdTo(conversation, held)) changed += 1;
 			}
 			for (const [threadId, held] of [...awaitingReload]) {
 				const now = byThreadId.get(threadId);
 				if (now?.leaving) continue;
 				awaitingReload.delete(threadId);
-				if (now && !holdTo(now, held)) dropped += 1;
+				if (now && !holdTo(now, held)) changed += 1;
 			}
 			for (const [stableId, threadId] of [...tickedMembers]) {
-				if (!byThreadId.has(threadId)) tickedMembers.delete(stableId);
+				if (byThreadId.has(threadId)) continue;
+				tickedMembers.delete(stableId);
+				gone.add(threadId);
 			}
 			for (const conversation of shown) {
 				const { repId, threadId, leaving, expandable, actionableIds } = conversation;
@@ -328,7 +340,7 @@ export function createConversationSelection(): ConversationSelection {
 					collapseComplete(conversation, actionableIds);
 				}
 			}
-			return dropped;
+			return { changed, gone: gone.size };
 		},
 		dropTicksOfCollapsed(isExpanded) {
 			for (const [stableId, threadId] of tickedMembers) {

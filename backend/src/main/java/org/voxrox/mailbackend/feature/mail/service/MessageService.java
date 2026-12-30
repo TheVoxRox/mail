@@ -75,9 +75,11 @@ public class MessageService {
      * answered is left alone.
      *
      * <p>
-     * No copy at all means that the user has just moved or deleted the message, and
-     * it comes back with the next sync of its new folder: it is marked then
-     * ({@link AwaitedAnswers}).
+     * An account that holds no copy can also be one the user has just moved or
+     * deleted the message in, and there it comes back with the next sync of its new
+     * folder: it is marked then ({@link AwaitedAnswers}). Which of the two it is
+     * cannot be told, so the answer is noted whether another account holds a copy
+     * or not, or that copy alone would be marked.
      *
      * @param messageId
      *            the reply's {@code In-Reply-To}. All that a draft finished later
@@ -87,11 +89,10 @@ public class MessageService {
     @Transactional
     public List<MessageCopyRow> markAnsweredByUser(Long sendingAccountId, String messageId) {
         List<MessageCopyRow> copies = messageRepository.findCopies(messageId);
-        if (copies.isEmpty()) {
-            awaitedAnswers.await(sendingAccountId, messageId);
-            return List.of();
-        }
         List<MessageCopyRow> own = copies.stream().filter(copy -> copy.accountId().equals(sendingAccountId)).toList();
+        if (own.isEmpty()) {
+            awaitedAnswers.await(sendingAccountId, messageId);
+        }
         List<MessageCopyRow> marked = (own.isEmpty() ? copies : own).stream().filter(copy -> !copy.answered()).toList();
         for (MessageCopyRow copy : marked) {
             updateFlagByUser(copy.stableId(), MessageFlag.ANSWERED, true);

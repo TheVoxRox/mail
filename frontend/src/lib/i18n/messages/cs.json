@@ -209,6 +209,7 @@
 			"memberNotSelectable": "Vybrat nelze, zpráva je ve složce {folder}",
 			"selectedConversations": "{count, plural, one {{count} vybraná konverzace} few {{count} vybrané konverzace} other {{count} vybraných konverzací}}",
 			"selectionDropped": "{count, plural, one {Jedna konverzace už není vybraná, protože se změnily její zprávy.} few {{count} konverzace už nejsou vybrané, protože se změnily jejich zprávy.} other {{count} konverzací už není vybraných, protože se změnily jejich zprávy.}}",
+			"selectionGone": "{count, plural, one {Jedna konverzace už není vybraná, protože už není na této stránce.} few {{count} konverzace už nejsou vybrané, protože už nejsou na této stránce.} other {{count} konverzací už není vybraných, protože už nejsou na této stránce.}}",
 			"memberFolder": "Ve složce {folder}"
 		},
 		"rowActions": {
@@ -245,7 +246,7 @@
 		"cc": "Kopie:",
 		"date": "Datum:",
 		"incompleteBody": {
-			"notice": "Zpráva není zobrazená celá: její část je příliš velká nebo poškozená. Celou ji otevřete přímo u svého poskytovatele pošty.",
+			"notice": "Zpráva není zobrazená celá: její část se nepodařilo načíst, nebo je příliš velká či poškozená. Celou ji otevřete přímo u svého poskytovatele pošty.",
 			"announcement": "Zpráva není zobrazená celá."
 		},
 		"signedSmime": "Zpráva je elektronicky podepsaná (S/MIME). Aplikace podpis neověřuje.",
@@ -294,7 +295,7 @@
 		"withheldDraft": {
 			"heading": "Koncept nejde upravit",
 			"explanation": "Text tohoto konceptu aplikace zobrazit neumí, a tak ho k úpravě neotevře: uložení by koncept na serveru přepsalo. Na serveru zůstává beze změny.",
-			"incomplete": "Aplikace umí zobrazit jen část tohoto konceptu, zbytek je příliš velký nebo poškozený. K úpravě ho neotevře, protože uložení by chybějící část ze serveru smazalo. Koncept zůstává na serveru beze změny. Dokončete ho v programu, ve kterém vznikl."
+			"incomplete": "Aplikace umí zobrazit jen část tohoto konceptu, zbytek se nepodařilo načíst, nebo je příliš velký či poškozený. K úpravě ho neotevře, protože uložení by chybějící část ze serveru smazalo. Koncept zůstává na serveru beze změny. Dokončete ho v programu, ve kterém vznikl."
 		},
 		"insertSignature": "Vložit podpis",
 		"signatureInserted": "Podpis vložen",

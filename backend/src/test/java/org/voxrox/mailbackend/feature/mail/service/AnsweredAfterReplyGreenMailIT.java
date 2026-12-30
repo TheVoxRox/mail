@@ -224,6 +224,26 @@ class AnsweredAfterReplyGreenMailIT {
     }
 
     @Test
+    @DisplayName("A message moved before its reply goes out is marked also when another account holds a copy")
+    void movedBeforeTheReplyWithACopyElsewhere() throws Exception {
+        String original = arrives(first, INBOX);
+        store(second, INBOX, original);
+        String moved = messageRepository.findCopies(original).stream()
+                .filter(copy -> copy.accountId().equals(first.getId())).findFirst().orElseThrow().stableId();
+        mailFacade.moveToFolder(moved, "Archive");
+
+        smtpMessageService.sendEmailAsync(first.getId(), reply(original), "send-moved-copy", null);
+        await(() -> awaitedAnswers.findAwaited(List.of(original)).isEmpty() ? Optional.empty() : Optional.of(true));
+
+        await(() -> {
+            mailSyncService.performFullSyncCycle(first, "Archive", FolderRole.ARCHIVE);
+            return answeredHere(original).size() < 2 ? Optional.empty() : Optional.of(true);
+        });
+        assertThat(messageRepository.findCopies(original)).filteredOn(copy -> copy.accountId().equals(first.getId()))
+                .singleElement().satisfies(copy -> assertThat(copy.answered()).isTrue());
+    }
+
+    @Test
     @DisplayName("The note of a message that never comes back goes with a later answer, and with its account")
     void noteOfAMessageGoneForGood() {
         long old = System.currentTimeMillis() - AwaitedAnswers.KEPT_FOR.toMillis() - 1_000;

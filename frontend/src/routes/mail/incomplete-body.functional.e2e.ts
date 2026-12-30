@@ -9,7 +9,7 @@ import {
 } from '../e2e-helpers';
 
 const NOTICE =
-	'Zpráva není zobrazená celá: její část je příliš velká nebo poškozená. Celou ji otevřete přímo u svého poskytovatele pošty.';
+	'Zpráva není zobrazená celá: její část se nepodařilo načíst, nebo je příliš velká či poškozená. Celou ji otevřete přímo u svého poskytovatele pošty.';
 
 /*
  * A message whose body is not all of it: the backend left a part out as too
@@ -77,7 +77,7 @@ test('koncept, kterému chybí část, se k úpravě neotevře', async ({ page }
 	).toBeFocused();
 	await expect(
 		page.getByText(
-			'Aplikace umí zobrazit jen část tohoto konceptu, zbytek je příliš velký nebo poškozený. K úpravě ho neotevře, protože uložení by chybějící část ze serveru smazalo. Koncept zůstává na serveru beze změny. Dokončete ho v programu, ve kterém vznikl.'
+			'Aplikace umí zobrazit jen část tohoto konceptu, zbytek se nepodařilo načíst, nebo je příliš velký či poškozený. K úpravě ho neotevře, protože uložení by chybějící část ze serveru smazalo. Koncept zůstává na serveru beze změny. Dokončete ho v programu, ve kterém vznikl.'
 		)
 	).toBeVisible();
 	// The explanation of a draft shown not at all says the opposite.
