@@ -15,9 +15,17 @@
 	 * `query` between navigations. Untracking the comparison keeps those local
 	 * edits out of the effect's dependencies, so it re-runs on navigation only —
 	 * the semantics the `page.subscribe` it replaced had.
+	 *
+	 * And only on one to another search or screen. The results change their page
+	 * in the URL by themselves, when the last result of a page is deleted, and a
+	 * query being typed at that moment went.
 	 */
+	let shown = '';
 	$effect(() => {
 		const nextQuery = page.url.searchParams.get('q') ?? '';
+		const next = `${page.url.pathname}?${nextQuery}`;
+		if (next === shown) return;
+		shown = next;
 		if (nextQuery !== untrack(() => query)) {
 			query = nextQuery;
 		}

@@ -93,6 +93,8 @@
 	let turn = 0;
 	/** The page a running turn is bringing. */
 	let awaited: number | null = null;
+	/** The number the jump box was sent with, until the page it asked for is in. */
+	let jumpedTo: number | null = null;
 
 	async function turnTo(target: number): Promise<void> {
 		// The pager stays while the page loads, so an impatient second press, or a
@@ -112,6 +114,10 @@
 			if (current === turn) {
 				isSlow = false;
 				awaited = null;
+				// The list can end before the page asked for, or on the page it was on:
+				// the box then says the page on screen, unless another is being typed.
+				if (jumpedTo !== null && Number(jumpValue) === jumpedTo) jumpValue = page + 1;
+				jumpedTo = null;
 			}
 		}
 	}
@@ -141,8 +147,8 @@
 	 * list makes the page on screen the last one. So it goes by where focus is as
 	 * the new page is drawn, not by what was pressed: focus moves to the
 	 * counterpart that still works, or to the count when one page is left and the
-	 * controls go. Focus that has gone elsewhere, into the open message too, stays
-	 * there.
+	 * controls go, and from the count to a button when they come back. Focus that
+	 * has gone elsewhere, into the open message too, stays there.
 	 */
 	let held: Element | null = null;
 
@@ -150,7 +156,7 @@
 		void [page, first, last, totalPages];
 		const active = document.activeElement;
 		// Untracked: the pager going would run this again, and forget what it held.
-		held = untrack(() => navElement)?.contains(active) ? active : null;
+		held = untrack(() => navElement ?? countElement)?.contains(active) ? active : null;
 	});
 
 	$effect(() => {
@@ -158,8 +164,9 @@
 		const lost = held;
 		held = null;
 		if (!lost) return;
-		if (!lost.isConnected) untrack(() => countElement)?.focus();
-		else if (!lost.matches(':disabled')) return;
+		if (!lost.isConnected) {
+			untrack(() => countElement ?? (last ? prevButtonEl : nextButtonEl))?.focus();
+		} else if (!lost.matches(':disabled')) return;
 		else if (lost === nextButtonEl || lost === lastButtonEl) prevButtonEl?.focus();
 		else nextButtonEl?.focus();
 	});
@@ -185,7 +192,9 @@
 		const clamped = Math.min(Math.max(1, target), pageCount);
 		jumpValue = clamped;
 		const next = clampPageTarget(clamped - 1, totalPages, page);
-		if (next !== null) void turnTo(next);
+		if (next === null) return;
+		jumpedTo = clamped;
+		void turnTo(next);
 	}
 </script>
 

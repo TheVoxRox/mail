@@ -93,7 +93,7 @@
 		FolderResponse,
 		MailSummaryResponse
 	} from '#lib/types.js';
-	import { getContext, tick, untrack } from 'svelte';
+	import { getContext, onDestroy, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { get } from 'svelte/store';
 
@@ -1725,9 +1725,13 @@
 		grid.clampRow(visibleRows.length);
 	});
 
+	let isGone = false;
+	onDestroy(() => (isGone = true));
+
 	async function navigateToPage(target: number): Promise<void> {
 		if ($conversationsState.status !== 'ready') return;
-		if (!(await turnToConversationsPage(target))) return;
+		// Left meanwhile: another screen has no page of this folder to hear about.
+		if (!(await turnToConversationsPage(target)) || isGone) return;
 		const landed = get(conversationsState);
 		if (landed.status !== 'ready') return;
 		announcePolite(messagesPageInfo($_, landed.page));

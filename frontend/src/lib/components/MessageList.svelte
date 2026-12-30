@@ -59,7 +59,7 @@
 	import { announcePolite } from '#lib/stores/toasts.js';
 	import { readStateShortcut } from '#lib/shortcuts/globalShortcuts.js';
 	import { nativeControlClass } from '#lib/components/ui/native-control/index.js';
-	import { getContext, tick, untrack } from 'svelte';
+	import { getContext, onDestroy, tick, untrack } from 'svelte';
 	import { get } from 'svelte/store';
 
 	const COL_SELECT = 0;
@@ -551,9 +551,13 @@
 		announceBulkActions(selectedCount > 0);
 	});
 
+	let isGone = false;
+	onDestroy(() => (isGone = true));
+
 	async function navigateToPage(target: number) {
 		if ($messagesState.status !== 'ready') return;
-		if (!(await turnToPage(target))) return;
+		// Left meanwhile: another screen has no page of this folder to hear about.
+		if (!(await turnToPage(target)) || isGone) return;
 		const landed = get(messagesState);
 		if (landed.status !== 'ready') return;
 		announcePolite(messagesPageInfo($_, landed.page));

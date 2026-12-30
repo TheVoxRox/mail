@@ -146,7 +146,7 @@ export async function framesFocusWasOutside(page: Page): Promise<string[]> {
 
 /** What `holdNextFetch` keeps on the page. */
 interface HeldFetchWindow {
-	__heldFetch?: { started: boolean; release: () => void };
+	__heldFetches?: { started: boolean; release: () => void }[];
 }
 
 /**
@@ -161,12 +161,13 @@ export async function holdNextFetch(
 	page: Page,
 	pathPart: string
 ): Promise<{ started(): Promise<void>; release(): Promise<void> }> {
-	await page.evaluate((part) => {
+	const index = await page.evaluate((part) => {
 		const original = window.fetch;
 		let release = (): void => {};
 		const gate = new Promise<void>((resolve) => (release = resolve));
 		const held = { started: false, release: () => release() };
-		(window as HeldFetchWindow).__heldFetch = held;
+		const all = ((window as HeldFetchWindow).__heldFetches ??= []);
+		all.push(held);
 		window.fetch = async (...args) => {
 			const url = String(args[0] instanceof Request ? args[0].url : args[0]);
 			if (!url.includes(part)) return original(...args);
@@ -175,13 +176,17 @@ export async function holdNextFetch(
 			await gate;
 			return original(...args);
 		};
+		return all.length - 1;
 	}, pathPart);
 	return {
 		started: async () => {
-			await page.waitForFunction(() => (window as HeldFetchWindow).__heldFetch?.started === true);
+			await page.waitForFunction(
+				(at) => (window as HeldFetchWindow).__heldFetches?.[at].started === true,
+				index
+			);
 		},
 		release: async () => {
-			await page.evaluate(() => (window as HeldFetchWindow).__heldFetch?.release());
+			await page.evaluate((at) => (window as HeldFetchWindow).__heldFetches?.[at].release(), index);
 		}
 	};
 }

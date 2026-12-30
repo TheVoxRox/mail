@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
@@ -111,6 +111,8 @@
 	 * query of the new one. As in createPagedListStore, which holds the mail lists.
 	 */
 	let loadToken = 0;
+	// Left meanwhile: another screen has no page of contacts to hear about.
+	onDestroy(() => (loadToken += 1));
 
 	async function load(
 		query: string,
@@ -120,6 +122,7 @@
 		preserveCurrent = false
 	) {
 		const current = ++loadToken;
+		isRetrying = false;
 		if (!preserveCurrent) listState = { status: 'loading' };
 		// Every list reload — mutation callbacks (create/edit/delete/merge/import
 		// all funnel into onChanged → load), filters, pagination — also refreshes
@@ -185,19 +188,21 @@
 
 	/** The error stays while the page loads again, or the button would go from under the focus. */
 	async function retryLoad(): Promise<void> {
-		if (isRetrying) return;
-		const hadFocus = document.activeElement === retryElement;
-		isRetrying = true;
 		announceNextLoad = true;
-		try {
-			await load(data.query, pageNumber, data.sort, data.labelId, true);
-		} finally {
-			isRetrying = false;
-		}
-		if (!hadFocus || listState.status !== 'ready') return;
+		const loading = load(data.query, pageNumber, data.sort, data.labelId, true);
+		// After the call, which is a new load and so ends the retry before it.
+		isRetrying = true;
+		const current = loadToken;
+		await loading;
+		if (current !== loadToken) return;
+		isRetrying = false;
+		if (listState.status !== 'ready') return;
+		await tick();
+		// Focus that is not nowhere is the user's, in the search box for one.
+		if (document.activeElement !== document.body) return;
 		const [firstContact] = listState.page.content;
 		if (firstContact) restoreFocusContactId = firstContact.id;
-		else if (document.activeElement === document.body) landingTarget()?.focus();
+		else landingTarget()?.focus();
 	}
 
 	/**

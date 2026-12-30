@@ -77,3 +77,12 @@ export function userHasMovedOn(
 	if (active.matches(TEXT_FIELD) || active.isContentEditable) return true;
 	return active.tabIndex >= 0 && !scope.overlay && active.closest(OVERLAY) === null;
 }
+
+/**
+ * `userHasMovedOn` for a list that keeps no scope: whether focus is on a
+ * control outside `list`, where only the user can have put it.
+ */
+export function isFocusElsewhere(list: Element | null): boolean {
+	if (list?.contains(document.activeElement)) return false;
+	return userHasMovedOn({ listing: null, focused: null, overlay: null }, list);
+}
