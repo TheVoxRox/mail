@@ -7,7 +7,7 @@ import { bodyFrame, openApp, setPrefs } from '../e2e-helpers';
  * `allow-popups`, so a sanitizer-forced `target="_blank"` link is a dead click —
  * the engine blocks the popup before it reaches the app. A hash-pinned forwarder
  * `preventDefault`s a genuine anchor click and postMessages the href to the
- * parent, which opens it in the OS browser via shell:allow-open. Without the
+ * parent, which opens it in the OS browser (lib/externalLinks.ts). Without the
  * bridge, clicking a link in an email does nothing (audit finding F1).
  */
 

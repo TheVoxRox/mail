@@ -88,7 +88,6 @@
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "^4.14.1",
-		"@eslint/compat": "^2.1.1",
 		"@eslint/js": "^10.0.1",
 		"@formatjs/icu-messageformat-parser": "^2.11.4",
 		"@playwright/test": "^1.66.1",
@@ -120,6 +119,7 @@
 		"@tauri-apps/api": "^2.13.0",
 		"@tauri-apps/plugin-fs": "^2.8.0",
 		"@tauri-apps/plugin-http": "^2.10.0",
+		"@tauri-apps/plugin-opener": "^2.7.3",
 		"@tauri-apps/plugin-shell": "^2.6.0",
 		"bits-ui": "^2.24.3",
 		"clsx": "^2.1.1",

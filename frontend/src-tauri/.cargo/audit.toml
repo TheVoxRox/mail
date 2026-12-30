@@ -35,19 +35,16 @@
 # Re-reviewed: 2026-12-30 — RUSTSEC-2026-0740 (zbus) and -0741 (zvariant), published
 #   2026-12-29, answered without an entry here: zbus 5.19.0 -> 5.19.2 with zvariant
 #   5.15.2, and zbus 6.9.0 -> 6.10.0. The temporary entry for RUSTSEC-2026-0724 is
-#   gone with them, since 5.19.1 fixes it for zbus 5.
+#   gone with them, since 5.19.1 fixes it for zbus 5. Later that day the entries
+#   for glib (RUSTSEC-2024-0429, fixed in the 0.22 the tree holds) and
+#   proc-macro-error (RUSTSEC-2024-0370, no longer in the tree) went: a run
+#   without this file reports neither.
 # Re-review when a NEW advisory appears (the whole point of the scheduled scan).
 # Check the fixed version before adding an ID: an advisory whose fix is already
 # reachable by `cargo update` does not belong on this list.
 
 [advisories]
 ignore = [
-    # --- gtk-rs GTK3 stack: glib ---
-    # Linux-only transitive dep of webkit2gtk via Tauri. The release ships
-    # Windows-only (see SECURITY_THREAT_MODEL.md §intro), so the crate is not
-    # compiled into the release binary at all.
-    "RUSTSEC-2024-0429", # glib — unsound VariantStrIter
-
     # --- zbus 5 helper crates: unmaintained (merged into zbus 6) ---
     # Linux-only: tauri-plugin-single-instance talks D-Bus through zbus 5 there,
     # and `cargo tree -i zbus --target x86_64-pc-windows-msvc` prints nothing, so
@@ -56,9 +53,6 @@ ignore = [
     "RUSTSEC-2026-0370", # zvariant
     "RUSTSEC-2026-0371", # zbus_names
     "RUSTSEC-2026-0372", # zvariant_derive
-
-    # --- Other unmaintained transitive deps (no maintained drop-in; not our direct deps) ---
-    "RUSTSEC-2024-0370", # proc-macro-error — build-time proc-macro only, not in the runtime binary
 
     # --- TEMPORARY vulnerability ignores (remove as soon as upstream allows) ---
     # The two quick-xml entries that lived here (RUSTSEC-2026-0194

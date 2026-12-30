@@ -325,7 +325,7 @@ jobs:
     environment: release
     permissions:
       contents: write
-      # Required by actions/attest-build-provenance: id-token for Sigstore OIDC,
+      # Required by actions/attest: id-token for Sigstore OIDC,
       # attestations to record the provenance against the repository.
       id-token: write
       attestations: write
@@ -406,7 +406,10 @@ jobs:
       # it is verifiable out-of-band with
       #   gh attestation verify <file> --repo ${{ github.repository }}
       - name: Attest installer build provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        env:
+          # What the attest-build-provenance wrapper set around this action.
+          NODE_OPTIONS: --max-http-header-size=32768
         with:
           subject-path: frontend/src-tauri/target/release/bundle/nsis/voxrox-mail-*-setup.exe
 

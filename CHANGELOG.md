@@ -21,6 +21,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Backend
 
+- The library that repeated a failed connection to the mail server and a write
+  into a busy database is replaced by the support in Spring itself (#1283). The
+  library, spring-retry, is no longer maintained, so a flaw found in it would
+  have stayed. What is repeated, and how many times, is the same. A setting of the
+  retries that makes no sense now stops the start and names the setting.
 - Your own folders can be created, renamed and deleted in the app. It used to
   send you to the provider's webmail for that. The menu "Akce se složkou" in the
   mail pane, after the folders, makes a new folder and, for the folder you
@@ -380,12 +385,25 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Tauri / Release
 
+- Links are opened in the browser by another plugin, since the function used
+  until now is deprecated (#1283). It opens the same kinds of links: web
+  addresses, e-mail addresses and phone numbers. A phone number with its country
+  code, such as `+420`, did not open before and does now. A link in the app
+  itself, such as the one to the releases, now says so when it could not be
+  opened, as a link in a message did.
 - The shell moves up to zip 9.10.0, which writes the log archive. Its fixes are
   to reading archives and to extra fields and comments the app does not write.
   The license list and the notice follow the tree (#1251).
 
 ### Repo
 
+- Deprecated code found by a check of the whole project is replaced: two Spring
+  Boot starters, the attestation action, an ESLint helper package, a test
+  matcher and two withdrawn Rust crates; `license-checker` is pinned, since its
+  author deprecated it, and the tests run with the native access the shipped
+  sidecar has (#1283). The lint for deprecated calls now reads the components,
+  the scripts and the configs too, about 17 seconds a run, and two exceptions of
+  `cargo audit` that no longer matched are gone.
 - An entry of the IMAP/SMTP audit that said open is marked as fixed in #1276 (#1280).
 - The pass over #1271 to #1278 on `main` before a release, for correctness alone: IMAP/SMTP audit 2.95, content rendering audit 2.62, API surface audit 1.79, updater audit 1.51, crypto and storage audit 1.9.
   Nothing blocks. Two Low notes are recorded, and four claims corrected, one of them in this file, on what a draft used to lose. Four audits move their anchor to `175bf8cc`; that of the IMAP/SMTP audit stays, since the measurements of memory were not repeated.

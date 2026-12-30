@@ -24,7 +24,7 @@
  * `preventDefault`s a genuine anchor click and posts the resolved `href` to the
  * parent, which validates it — the protocol, and that it leads out of the app
  * rather than back into it (see `isOpenableMailLink`) — and opens it in the OS
- * browser via `shell:allow-open`, restoring working links without granting the
+ * browser (lib/externalLinks.ts), restoring working links without granting the
  * frame any navigation or popup capability.
  *
  * The CSP hash is over the exact bytes of MAIL_FRAME_SCRIPT; mailFrame.test.ts
@@ -40,6 +40,7 @@
  * holds the two policies together.
  */
 
+import { EXTERNAL_LINK_PROTOCOLS } from '#lib/externalLinks.js';
 import { ROOT_FONT_SIZE, type TextSize } from '#lib/stores/textSize.js';
 import { REMOTE_IMAGE_ATTR, sanitizeMailHtml } from './content-sanitizer.js';
 
@@ -399,16 +400,12 @@ export function printHeightProperties(
 }
 
 /**
- * Protocols the parent will hand to the OS opener. Mirrors the sanitizer's
- * `allowedUriProtocols` (content-sanitizer.ts) so a forwarded href can only ever
- * reach `shell:allow-open` for the same safe schemes the body was allowed to
- * carry — never `file:`, `javascript:`, `about:srcdoc#…` fragments, or a custom
- * scheme, even if a compromised frame posted an arbitrary href.
- */
-const OPENABLE_LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:']);
-
-/**
  * True when a forwarded body-link href is safe to open in the OS browser.
+ *
+ * The protocols are those the sanitizer lets a body carry
+ * (`allowedUriProtocols` in content-sanitizer.ts), so never `file:`,
+ * `javascript:`, an `about:srcdoc#…` fragment or a custom scheme, even if a
+ * compromised frame posted one.
  *
  * The protocol allow-list is not enough on its own, because the href arrives
  * already resolved: the forwarder posts `a.href`, and a `srcdoc` document does
@@ -436,7 +433,7 @@ export function isOpenableMailLink(href: string, appOrigin?: string): boolean {
 		appOrigin ?? (typeof window === 'undefined' ? 'http://localhost' : window.location.origin);
 	try {
 		const url = new URL(href);
-		return OPENABLE_LINK_PROTOCOLS.has(url.protocol) && url.origin !== ownOrigin;
+		return EXTERNAL_LINK_PROTOCOLS.has(url.protocol) && url.origin !== ownOrigin;
 	} catch {
 		return false;
 	}

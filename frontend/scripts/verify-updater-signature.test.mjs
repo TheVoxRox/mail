@@ -241,13 +241,11 @@ describe('verify-updater-signature.mjs', () => {
 	it('fails the build when the config pins a different key', () => {
 		// The scenario in full: a correctly signed installer, a correctly
 		// generated manifest, and a TAURI_UPDATER_PUBKEY from the wrong pair.
-		expect(() => run({ pubkey: REPO_PUBKEY })).toThrowError(
-			new RegExp(`signed by key ${REAL_KEY_ID}`)
-		);
+		expect(() => run({ pubkey: REPO_PUBKEY })).toThrow(new RegExp(`signed by key ${REAL_KEY_ID}`));
 	});
 
 	it('fails when the manifest points at a file the build did not produce', () => {
-		expect(() => run({ assetName: 'voxrox-mail-0.1.0-windows-x64-setup.exe' })).toThrowError(
+		expect(() => run({ assetName: 'voxrox-mail-0.1.0-windows-x64-setup.exe' })).toThrow(
 			/Manifest names voxrox-mail-0\.1\.0-windows-x64-setup\.exe, but no such file exists/
 		);
 	});
@@ -257,7 +255,7 @@ describe('verify-updater-signature.mjs', () => {
 		// flag, not because anything checked. A release that fetches its
 		// manifest over http can be redirected to a hostile one — the signature
 		// still bounds the damage, but nothing should have to rely on that.
-		expect(() => run({ updater: { dangerousInsecureTransportProtocol: true } })).toThrowError(
+		expect(() => run({ updater: { dangerousInsecureTransportProtocol: true } })).toThrow(
 			/dangerousInsecureTransportProtocol/
 		);
 	});

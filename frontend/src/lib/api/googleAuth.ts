@@ -1,5 +1,6 @@
 /** OAuth2 login flow opened in an external browser via the backend sidecar. */
 
+import { openExternalUrl } from '#lib/externalLinks.js';
 import { requireSession } from '#lib/stores/session.js';
 
 /** Builds the absolute URL that starts the OAuth2 flow for a given provider. */
@@ -30,6 +31,5 @@ export async function startOAuthLogin(provider: string): Promise<void> {
 	// the suite's reach. Opening is all that is skipped. Build-time flag: Vite
 	// drops the branch from the real bundle.
 	if (import.meta.env.VITE_E2E_MOCK === '1') return;
-	const { open } = await import('@tauri-apps/plugin-shell');
-	await open(url);
+	await openExternalUrl(url);
 }

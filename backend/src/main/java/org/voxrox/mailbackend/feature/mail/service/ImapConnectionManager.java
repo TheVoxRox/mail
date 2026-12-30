@@ -10,8 +10,10 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.core.retry.RetryException;
+import org.springframework.core.retry.RetryTemplate;
+import org.springframework.core.retry.Retryable;
 import org.springframework.http.HttpStatus;
-import org.springframework.retry.support.RetryTemplate;
 import org.springframework.stereotype.Component;
 import org.voxrox.mailbackend.core.config.MailClientProperties;
 import org.voxrox.mailbackend.core.config.mail.ImapIdleProperties;
@@ -901,44 +903,60 @@ public class ImapConnectionManager {
 
         /*
          * Connect wrapped in RetryTemplate — retries only on transient network errors
-         * (SocketTimeoutException, ConnectException, SSLException, IOException).
-         * AuthenticationFailedException is explicitly false in the retry policy => it
-         * propagates immediately to executeWithLock, which has its own refresh-token
-         * path (retry with backoff would not help here — the token will not fix
-         * itself). The provider's "authenticated but not connected" answer is retried
-         * here despite its type (RetryConfig.ImapConnectClassifier): it passes, and no
-         * token is at fault.
+         * (SocketTimeoutException, ConnectException, SSLException, IOException). The
+         * policy does not retry an AuthenticationFailedException => it propagates
+         * immediately to executeWithLock, which has its own refresh-token path (retry
+         * with backoff would not help here — the token will not fix itself). The
+         * provider's "authenticated but not connected" answer is retried here despite
+         * its type (RetryConfig.isTransientConnectFailure): it passes, and no token is
+         * at fault.
          */
         final int finalPort = port;
         var sample = metrics.startImapConnect();
         String outcome = MailMetrics.OUTCOME_SUCCESS;
         try {
-            imapRetryTemplate.execute(ctx -> {
-                int attempt = ctx.getRetryCount() + 1;
-                if (attempt > 1) {
-                    Throwable lastError = ctx.getLastThrowable();
-                    log.warn("{} IMAP connect retry #{} for account {}: {}", LogCategory.IMAP, attempt, accountId,
-                            lastError != null ? lastError.getMessage() : "n/a");
+            imapRetryTemplate.execute(new Retryable<Store>() {
+                @Override
+                public String getName() {
+                    return "IMAP connect of account " + accountId;
                 }
-                if (details.authType() == AuthType.OAUTH2) {
-                    log.info("{} Connecting (OAuth2 / {}): {}", LogCategory.IMAP, details.oauth2Provider(),
-                            LogMasker.maskEmail(details.email()));
-                    OAuth2TokenService tokenService = oauth2TokenServiceRegistry.resolve(details.oauth2Provider());
-                    String accessToken = tokenService.getAccessToken(accountId, details.passwordOrSecret(),
-                            details.email());
-                    store.connect(details.host(), finalPort, details.email(), accessToken);
-                } else {
-                    log.debug("{} Connecting (Password): {}", LogCategory.IMAP, LogMasker.lazyEmail(details.email()));
-                    store.connect(details.host(), finalPort, details.username(), details.passwordOrSecret());
+
+                @Override
+                public Store execute() throws MessagingException {
+                    if (details.authType() == AuthType.OAUTH2) {
+                        log.info("{} Connecting (OAuth2 / {}): {}", LogCategory.IMAP, details.oauth2Provider(),
+                                LogMasker.maskEmail(details.email()));
+                        OAuth2TokenService tokenService = oauth2TokenServiceRegistry.resolve(details.oauth2Provider());
+                        String accessToken = tokenService.getAccessToken(accountId, details.passwordOrSecret(),
+                                details.email());
+                        store.connect(details.host(), finalPort, details.email(), accessToken);
+                    } else {
+                        log.debug("{} Connecting (Password): {}", LogCategory.IMAP,
+                                LogMasker.lazyEmail(details.email()));
+                        store.connect(details.host(), finalPort, details.username(), details.passwordOrSecret());
+                    }
+                    return store;
                 }
-                return null;
             });
             return store;
-        } catch (RuntimeException | MessagingException e) {
+        } catch (RetryException e) {
             outcome = MailMetrics.OUTCOME_FAILURE;
-            throw e;
+            throw connectFailure(e);
         } finally {
             metrics.recordImapConnect(sample, outcome);
         }
+    }
+
+    /**
+     * The failure of the last attempt, as itself: the callers tell a rejected
+     * sign-in from a lost connection by its type.
+     */
+    private static MessagingException connectFailure(RetryException exhausted) {
+        return switch (exhausted.getCause()) {
+            case MessagingException e -> e;
+            case RuntimeException e -> throw e;
+            case Error e -> throw e;
+            case Throwable e -> throw new IllegalStateException("Unexpected checked exception from an IMAP connect", e);
+        };
     }
 }

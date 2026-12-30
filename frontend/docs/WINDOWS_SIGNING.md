@@ -125,7 +125,7 @@ produced. The workflow publishes:
   contents
 
 The workflow also records a Sigstore-backed **build-provenance attestation** for
-the installer (`actions/attest-build-provenance`). It ties the binary to the
+the installer (`actions/attest`). It ties the binary to the
 workflow + commit that produced it and is the strongest free authenticity check
 for a build without a paid Authenticode certificate. Verify a downloaded
 installer with `gh attestation verify <file> --repo <owner>/<repo>`. The bare

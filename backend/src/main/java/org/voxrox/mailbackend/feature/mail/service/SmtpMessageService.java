@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.retry.support.RetryTemplate;
+import org.springframework.core.retry.RetryTemplate;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.voxrox.mailbackend.core.metrics.MailMetrics;
@@ -299,7 +299,7 @@ public class SmtpMessageService {
         Set<FolderOfCopy> folders = new LinkedHashSet<>();
         try {
             for (MessageCopyRow copy : dbWriteRetryTemplate
-                    .execute(_ -> messageService.markAnsweredByUser(accountId, inReplyTo.trim()))) {
+                    .invoke(() -> messageService.markAnsweredByUser(accountId, inReplyTo.trim()))) {
                 folders.add(new FolderOfCopy(copy.accountId(), copy.folderName()));
             }
             for (FolderOfCopy folder : folders) {

@@ -38,7 +38,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
-import org.springframework.retry.support.RetryTemplate;
+import org.springframework.dao.CannotAcquireLockException;
+import org.voxrox.mailbackend.core.config.RetryConfig;
 import org.voxrox.mailbackend.exception.ErrorCode;
 import org.voxrox.mailbackend.exception.MailOperationException;
 import org.voxrox.mailbackend.exception.ValidationException;
@@ -83,7 +84,7 @@ class FolderManagementServiceTest {
     void setUp() throws Exception {
         service = new FolderManagementService(accountService, connectionManager, imapFolderService, imapActionService,
                 mirror, pendingMoves, locks, guard, new RefusedMoves(pendingMoves), folderListCache,
-                mock(FolderCountCache.class), new RetryTemplate(), sync, Duration.ZERO);
+                mock(FolderCountCache.class), new RetryConfig().dbWriteRetryTemplate(), sync, Duration.ZERO);
         when(account.getEmail()).thenReturn("jan.novak@example.com");
         when(accountService.getAccountOrThrow(ACCOUNT)).thenReturn(account);
         when(imapFolderService.getFolders(ACCOUNT))
@@ -210,6 +211,22 @@ class FolderManagementServiceTest {
 
         assertThat(folderListCache.put(ACCOUNT, List.of(new FolderResponse(WORK, WORK, 0, FolderRole.USER))))
                 .extracting(FolderResponse::folderRef).containsExactlyInAnyOrder("Job", "Job/2026");
+    }
+
+    @Test
+    @DisplayName("A busy database is tried again for the local copy of a folder the server has renamed or deleted")
+    void theLocalCopyWaitsForABusyDatabase() throws Exception {
+        doThrow(new CannotAcquireLockException("busy")).doNothing().when(mirror).rename(any(), any());
+        doThrow(new CannotAcquireLockException("busy")).doNothing().when(mirror).forget(any(), any());
+        when(imapFolderService.listChanged(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(2));
+
+        service.rename(ACCOUNT, new RenameFolderRequest(WORK, "Job"));
+        service.delete(ACCOUNT, confirmed());
+
+        verify(protocol).rename(WORK, "Job");
+        verify(mirror, times(2)).rename(ACCOUNT, Map.of(WORK, "Job", "Work/2026", "Job/2026"));
+        verify(protocol).delete(WORK);
+        verify(mirror, times(2)).forget(ACCOUNT, WORK);
     }
 
     @Test

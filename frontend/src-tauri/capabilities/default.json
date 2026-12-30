@@ -55,6 +55,14 @@
 			"identifier": "shell:allow-kill",
 			"allow": [{ "name": "binaries/voxrox-mail-backend", "sidecar": true, "args": false }]
 		},
-		"shell:allow-open"
+		{
+			"identifier": "opener:allow-open-url",
+			"allow": [
+				{ "url": "http://*" },
+				{ "url": "https://*" },
+				{ "url": "mailto:*" },
+				{ "url": "tel:*" }
+			]
+		}
 	]
 }

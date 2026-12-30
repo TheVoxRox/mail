@@ -50,9 +50,11 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "05aa2d3b2525a90157f0bb9d77bbdfd4779bc62a",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "2924415b1010877ec5c4f0669fbca50ad6b3548d",
       "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "183644e532bf61bb62cbc4430c484bd74ca7f4a0",
-      "backend/src/main/java/org/voxrox/mailbackend/util/HeaderAddresses.java": "32d3724ddc7bd6bc8503c6c6c7fe4a9c83bfedd5"
+      "backend/src/main/java/org/voxrox/mailbackend/util/HeaderAddresses.java": "32d3724ddc7bd6bc8503c6c6c7fe4a9c83bfedd5",
+      "backend/src/main/java/org/voxrox/mailbackend/core/config/RetryConfig.java": "b6702f12dc2cf283bf088b28754dd30830694fe0",
+      "backend/src/main/java/org/voxrox/mailbackend/core/config/mail": "0d459e7731ba20e19b22447a93f302c115d69603"
     },
     "acknowledgements": [
       {
@@ -74,6 +76,10 @@
       {
         "date": "2026-12-30",
         "note": "The scan for holes in the mirrored window reaches from the oldest local row to the forward cursor, not only to the newest local row. What may come back is decided where it was, in the batch transaction, and the room in the local window is shared as before. The other changes are comments. Every changed line was read, by the session that wrote it. Verdict unchanged (2.97)."
+      },
+      {
+        "date": "2026-12-30",
+        "note": "The retries of a connect and of a local write run on the retry support of Spring Framework, not on spring-retry, whose repository is archived. What is retried, how many times and the longest wait are the same, and the last failure reaches the callers as itself. A separate pass read it and found nothing that blocks; the fixes of its Low notes were read by the session that wrote them. Verdict unchanged (2.98)."
       }
     ]
   },
@@ -81,7 +87,9 @@
     "reviewedTrees": {
       "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "183644e532bf61bb62cbc4430c484bd74ca7f4a0",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "d2ec6e452e69af648150fb677070996b88b0c8ad",
-      "frontend/src/lib/components/message-detail": "f6d023e35374a567292bf47a8065f12a2630ae90"
+      "frontend/src/lib/components/message-detail": "cd99be8013af8a4e8f2522271315179e0cf1b054",
+      "frontend/src/lib/mail/mailFrame.ts": "21de08dc374e1e0d38a0235e0b76fc2c1f83294f",
+      "frontend/src/lib/externalLinks.ts": "9d60b1a64a2431abe7cc09cf247b32304290495c"
     },
     "acknowledgements": [
       {
@@ -91,6 +99,10 @@
       {
         "date": "2026-12-30",
         "note": "The message header has one more style class, which breaks a long address or subject. The values are rendered as text as before. Every changed line was read, by the session that wrote it. Verdict unchanged (2.64)."
+      },
+      {
+        "date": "2026-12-30",
+        "note": "A link is opened by tauri-plugin-opener for the same four schemes, not by the deprecated open of the shell plugin. The set of schemes moved to externalLinks.ts, a new code path. The frame, its script and what may pass out of it are unchanged. A separate pass read it and found nothing that blocks. Verdict unchanged (2.65)."
       }
     ]
   },
@@ -102,6 +114,19 @@
       {
         "date": "2026-12-30",
         "note": "The description of bodyIncomplete names one more reason; the field and the endpoint stay. Every changed line was read, by the session that wrote it. Verdict unchanged (1.80)."
+      }
+    ]
+  },
+  "docs/UPDATER_AUDIT.md": {
+    "reviewedTrees": {
+      "frontend/src-tauri/src": "aded5a80034025be6e755a651fc0ae547738e487",
+      "frontend/src-tauri/capabilities": "3550a6d131edbb44cce826d450341a7b84e4d1b5",
+      ".github/workflows/windows-signed-release.yml": "5ea65db30a6935badcf6638052b6063d840171d3"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-30",
+        "note": "The page may open addresses of four schemes through the opener plugin instead of the shell plugin, and the publish job calls actions/attest, which the action it named before had only wrapped. No updater permission is granted, and the commands, the key and the endpoints are the same. A separate pass read it and had no note here. Verdict unchanged (1.52)."
       }
     ]
   }
