@@ -927,7 +927,7 @@
 					<plugin>
 						<groupId>org.pitest</groupId>
 						<artifactId>pitest-maven</artifactId>
-						<version>1.31.0</version>
+						<version>1.31.1</version>
 						<dependencies>
 							<dependency>
 								<!-- Without this PIT does not find the JUnit 5 suite at all and reports 0 tests. -->
