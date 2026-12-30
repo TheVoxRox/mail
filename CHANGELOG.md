@@ -385,6 +385,10 @@ Entries before 2026-09-17 predate that split and are left as written.
   message body and the pulse of the update's progress bar are written the new way.
   Nothing is expected to change on screen or for a screen reader. The license list
   and the notice follow the tree (#1275).
+- The frontend is built with SvelteKit 3.7.0. What it changes is in form
+  functions the app does not use, and the built app is the same as before. The
+  license list and the notice follow the tree. knip, which looks for unused
+  code and does not ship, moves to 6.58.0 (#1288).
 
 ### Tauri / Release
 

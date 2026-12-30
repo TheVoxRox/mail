@@ -142,7 +142,7 @@ Components and their copyright notices:
       tyrealhu and the Svelte team
       git+https://github.com/sveltejs/acorn-typescript.git
 
-  * @sveltejs/kit 3.6.0  [npm]
+  * @sveltejs/kit 3.7.0  [npm]
       (no author in package.json — see git+https://github.com/sveltejs/kit.git#packages/kit)
       git+https://github.com/sveltejs/kit.git#packages/kit
 
