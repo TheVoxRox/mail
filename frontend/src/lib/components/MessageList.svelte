@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { messagesState, loadPage, reloadCurrentPage } from '#lib/stores/messages.js';
+	import { messagesState, reloadCurrentPage, turnToPage } from '#lib/stores/messages.js';
 	import { isLeaving } from '#lib/stores/createPagedListStore.js';
 	import { folders } from '#lib/stores/folders.js';
 	import {
@@ -59,7 +59,7 @@
 	import { announcePolite } from '#lib/stores/toasts.js';
 	import { readStateShortcut } from '#lib/shortcuts/globalShortcuts.js';
 	import { nativeControlClass } from '#lib/components/ui/native-control/index.js';
-	import { getContext, untrack } from 'svelte';
+	import { getContext, tick, untrack } from 'svelte';
 	import { get } from 'svelte/store';
 
 	const COL_SELECT = 0;
@@ -540,15 +540,20 @@
 
 	async function navigateToPage(target: number) {
 		if ($messagesState.status !== 'ready') return;
-		const ctx = $messagesState.context;
-		await loadPage(ctx.accountId, ctx.folderName, target, ctx.size);
-		announcePageChange();
-	}
-
-	function announcePageChange() {
-		const snapshot = get(messagesState);
-		if (snapshot.status !== 'ready') return;
-		announcePolite(messagesPageInfo($_, snapshot.page));
+		const { accountId, folderName } = $messagesState.context;
+		await turnToPage(target);
+		const landed = get(messagesState);
+		// The user can be in another folder by now, whose arrival is its own.
+		if (
+			landed.status !== 'ready' ||
+			landed.context.accountId !== accountId ||
+			landed.context.folderName !== folderName
+		) {
+			return;
+		}
+		announcePolite(messagesPageInfo($_, landed.page));
+		await tick();
+		grid.startPage();
 	}
 </script>
 

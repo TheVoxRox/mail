@@ -318,6 +318,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 - What you tick while a bulk delete, a move or a change of read state runs stays ticked when it ends, in the same folder and in another one. The end of the action
   cleared it without a word, in the grouped list and in the flat one (#1277, #1280).
 - When the server refuses to delete or move part of a conversation, focus stays on that conversation. It went on to another one when the conversation was closed (#1280).
+- Turning a page keeps focus on the button that turned it, in the message lists, the search results and the contacts. The list
+  left the screen while the next page loaded, and focus fell to the document, in the search to the heading. The page now stays until the
+  next one is in, a slow one says that it is loading, and a held Enter turns one page only (#1280).
 - A message with a very long address or a long unbroken subject fits a narrow window and 400% zoom (WCAG 1.4.10). The whole message scrolled sideways (#1280).
 - A list that failed to load has a button "Zkusit znovu". The only way was to go to another folder and back. When a list on
   screen fails to refresh, focus goes to the button instead of nowhere (#1277).

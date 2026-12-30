@@ -50,7 +50,7 @@
 		onEdit: (id: number) => void;
 		onFilterApply?: (filters: { sort: ContactSort | null; labelId: number | null }) => void;
 		/** Where to page to, 0-based; the pager clamps before it calls. */
-		onNavigate: (target: number) => void;
+		onNavigate: (target: number) => void | Promise<void>;
 		/**
 		 * Contact to put the roving focus on once the list renders — the one the
 		 * user just came back from editing. The list unmounts while the form is
@@ -404,6 +404,12 @@
 		} finally {
 			bulkBusy = false;
 		}
+	}
+
+	async function turnToPage(target: number): Promise<void> {
+		await onNavigate(target);
+		await tick();
+		grid.startPage();
 	}
 
 	function handleSortSelectChange(event: Event) {
@@ -767,7 +773,7 @@
 		totalElements={page.totalElements}
 		first={page.first}
 		last={page.last}
-		{onNavigate}
+		onNavigate={turnToPage}
 		landmarkLabel={$_('contacts.paginationLandmark')}
 		variant="contacts"
 	/>

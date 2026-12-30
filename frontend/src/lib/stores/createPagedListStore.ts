@@ -18,6 +18,12 @@
  * focus restore does: the rows it would land on may be about to change.
  * `leaving` names the items on that page which are already gone, so that a key
  * pressed on such a row meanwhile is not taken for one on a message still there.
+ *
+ * `turnTo` does the same for another page of the same list. The pager is part of
+ * the `ready` view, so `loading` took the pressed button out of the page and
+ * focus fell to the document at every turn. The page on screen keeps its own
+ * context until the new one replaces both, so what is done to its rows
+ * meanwhile is done to them.
  */
 import { writable, get, type Writable } from 'svelte/store';
 import { toError } from '#lib/api/errors.js';
@@ -39,6 +45,13 @@ export type PagedListState<TContext, TItem> =
 interface PagedListStore<TContext, TItem> {
 	state: Writable<PagedListState<TContext, TItem>>;
 	load(context: TContext): Promise<void>;
+	/**
+	 * Loads another page of the list on screen, which stays there, `refreshing`,
+	 * until the new one arrives. A list that is not ready is loaded. A reload
+	 * meanwhile asks for the new page too, and this resolves only once the newest
+	 * fetch has, so that the caller can say which page is there.
+	 */
+	turnTo(context: TContext): Promise<void>;
 	/**
 	 * Reloads the current context (no-op in idle state). A ready list stays
 	 * ready, on its current page and `refreshing`, until the new page replaces
@@ -69,16 +82,36 @@ export function createPagedListStore<TContext, TItem>(
 ): PagedListStore<TContext, TItem> {
 	const state = writable<PagedListState<TContext, TItem>>({ status: 'idle' });
 	let token = 0;
+	/** What the newest fetch asked for: during a turn not the context on screen. */
+	let asked: TContext | null = null;
+	let newest: Promise<void> = Promise.resolve();
 
-	async function load(context: TContext): Promise<void> {
-		const current = ++token;
+	function load(context: TContext): Promise<void> {
 		state.set({ status: 'loading', context });
-		await fetchInto(context, current);
+		return fetchNewest(context);
+	}
+
+	async function turnTo(context: TContext): Promise<void> {
+		const snapshot = get(state);
+		if (snapshot.status !== 'ready') return load(context);
+		state.set({ ...snapshot, refreshing: true });
+		let fetched = fetchNewest(context);
+		await fetched;
+		while (fetched !== newest) {
+			fetched = newest;
+			await fetched;
+		}
+	}
+
+	function fetchNewest(context: TContext): Promise<void> {
+		asked = context;
+		newest = fetchInto(context, ++token);
+		return newest;
 	}
 
 	/** Fetches `context` and stores what it answers, unless a newer fetch started since `current`. */
-	async function fetchInto(asked: TContext, current: number): Promise<void> {
-		let context = asked;
+	async function fetchInto(wanted: TContext, current: number): Promise<void> {
+		let context = wanted;
 		try {
 			let page = await loader(context);
 			if (current !== token) return;
@@ -88,6 +121,7 @@ export function createPagedListStore<TContext, TItem>(
 				if (current !== token) return;
 				back = lastPageIfPastEnd(page);
 			}
+			asked = context;
 			state.set({ status: 'ready', context, page });
 		} catch (err) {
 			if (current !== token) return;
@@ -100,11 +134,11 @@ export function createPagedListStore<TContext, TItem>(
 		const snapshot = get(state);
 		if (snapshot.status === 'idle') return;
 		if (snapshot.status !== 'ready') return load(snapshot.context);
-		const current = ++token;
 		// A reload that supersedes another shows the same page: what was leaving still is.
 		const gone = [...(snapshot.leaving ?? []), ...leaving];
 		state.set({ ...snapshot, refreshing: true, ...(gone.length > 0 ? { leaving: gone } : {}) });
-		return fetchInto(snapshot.context, current);
+		// During a turn that is the new page, or the reload would undo the turn.
+		return fetchNewest(asked ?? snapshot.context);
 	}
 
 	function mutateReadyPage(mutator: (page: PagedResponse<TItem>) => PagedResponse<TItem>): void {
@@ -114,7 +148,7 @@ export function createPagedListStore<TContext, TItem>(
 		});
 	}
 
-	return { state, load, reload, mutateReadyPage };
+	return { state, load, turnTo, reload, mutateReadyPage };
 }
 
 /** Whether the item is gone and its row stays only until the running reload ends. */

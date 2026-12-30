@@ -322,11 +322,13 @@
 		await goto(leaveFormHref({ edit: null }));
 	}
 
-	function goToPage(target: number) {
+	async function goToPage(target: number): Promise<void> {
 		if (listState.status !== 'ready') return;
 		announceNextLoad = true;
 		pageNumber = target;
-		void load(data.query, target, data.sort, data.labelId);
+		// The page on screen stays until the new one is in: with it goes the pager
+		// and the focus on its button.
+		await load(data.query, target, data.sort, data.labelId, true);
 	}
 
 	// The list heading, window title and reload announcement all carry the

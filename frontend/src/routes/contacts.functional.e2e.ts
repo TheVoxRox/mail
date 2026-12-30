@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
+	bulkCreateContacts,
 	contactGrid,
 	expectAnnouncedOnce,
 	holdNextFetch,
@@ -8,13 +9,6 @@ import {
 	waitForFocus
 } from './e2e-helpers';
 
-type ContactSeed = {
-	name: string;
-	surname?: string | null;
-	note?: string | null;
-	emails: Array<{ email: string; label?: 'WORK' | 'HOME' | 'OTHER' | null }>;
-};
-
 test.beforeEach(async ({ page }) => {
 	await page.addInitScript(() => {
 		window.localStorage.setItem('mail.locale', 'cs');
@@ -22,23 +16,6 @@ test.beforeEach(async ({ page }) => {
 		window.localStorage.removeItem('mail.e2e.noAccounts');
 	});
 });
-
-async function bulkCreateContacts(page: Page, contacts: ContactSeed[]) {
-	await page.waitForFunction(() => typeof window.__MAIL_MSW__?.reset === 'function');
-	const response = await page.evaluate(async (items) => {
-		const res = await fetch('/api/v1/contacts/bulk', {
-			method: 'POST',
-			headers: {
-				Accept: 'application/json',
-				'Content-Type': 'application/json',
-				'X-API-KEY': 'e2e-test-key'
-			},
-			body: JSON.stringify({ contacts: items })
-		});
-		return { status: res.status };
-	}, contacts);
-	expect(response.status).toBe(200);
-}
 
 test.describe('Contacts', () => {
 	/*

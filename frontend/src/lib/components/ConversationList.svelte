@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import {
 		conversationsState,
-		loadConversationsPage,
+		turnToConversationsPage,
 		reloadCurrentConversationsPage
 	} from '#lib/stores/conversations.js';
 	import { isLeaving } from '#lib/stores/createPagedListStore.js';
@@ -1727,10 +1727,20 @@
 
 	async function navigateToPage(target: number): Promise<void> {
 		if ($conversationsState.status !== 'ready') return;
-		const ctx = $conversationsState.context;
-		await loadConversationsPage(ctx.accountId, ctx.folderName, target, ctx.size);
-		const snapshot = get(conversationsState);
-		if (snapshot.status === 'ready') announcePolite(messagesPageInfo($_, snapshot.page));
+		const { accountId, folderName } = $conversationsState.context;
+		await turnToConversationsPage(target);
+		const landed = get(conversationsState);
+		// The user can be in another folder by now, whose arrival is its own.
+		if (
+			landed.status !== 'ready' ||
+			landed.context.accountId !== accountId ||
+			landed.context.folderName !== folderName
+		) {
+			return;
+		}
+		announcePolite(messagesPageInfo($_, landed.page));
+		await tick();
+		grid.startPage();
 	}
 </script>
 

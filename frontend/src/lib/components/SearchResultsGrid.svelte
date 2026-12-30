@@ -198,6 +198,14 @@
 		grid.clampRow(results.content.length);
 	});
 
+	// Another page of the results, which now replaces the rows in place.
+	let shownPage: number | null = null;
+	$effect(() => {
+		const landed = results.page;
+		if (shownPage !== null && shownPage !== landed) grid.startPage();
+		shownPage = landed;
+	});
+
 	/**
 	 * Moves the roving focus onto `stableId`'s subject cell. Reports back
 	 * whether it happened — the row may not be on this page (a stale request

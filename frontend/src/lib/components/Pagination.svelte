@@ -7,6 +7,7 @@
 	 */
 	const PAGINATION_LABELS = {
 		messages: {
+			loading: 'messages.loading',
 			pageInfo: 'messages.pageInfo',
 			totalCount: 'messages.totalCount',
 			prev: 'messages.prevPage',
@@ -17,6 +18,7 @@
 			jumpButton: 'messages.jumpButton'
 		},
 		contacts: {
+			loading: 'contacts.loading',
 			pageInfo: 'contacts.pageInfo',
 			totalCount: 'contacts.totalCount',
 			prev: 'contacts.prev',
@@ -32,6 +34,8 @@
 </script>
 
 <script lang="ts">
+	import { onDestroy } from 'svelte';
+	import { announcePolite } from '#lib/stores/toasts.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { _ } from '#lib/i18n/index.js';
@@ -48,8 +52,12 @@
 		 * its five controls — including the 1-based jump box — to this, clamps it
 		 * to the range and calls back only for a real move, so the caller is left
 		 * with the load and nothing to re-derive. See lib/paging.ts.
+		 *
+		 * The page on screen, and this pager with the focus on it, has to stay
+		 * until the new one is in. A caller that returns the load gets a slow one
+		 * said: nothing else on screen shows that the press did anything.
 		 */
-		onNavigate: (target: number) => void;
+		onNavigate: (target: number) => void | Promise<void>;
 		landmarkLabel: string;
 		/** Which set of labels to read the pager with. */
 		variant?: PaginationVariant;
@@ -73,6 +81,36 @@
 
 	let jumpValue = $derived(page + 1);
 
+	/** Long enough that a page from the local copy never shows it. */
+	const SLOW_TURN_MS = 700;
+	let isSlow = $state(false);
+	let turn = 0;
+
+	async function turnTo(target: number): Promise<void> {
+		const current = ++turn;
+		const timer = setTimeout(() => {
+			if (current !== turn) return;
+			isSlow = true;
+			announcePolite($_(keys.loading));
+		}, SLOW_TURN_MS);
+		try {
+			await onNavigate(target);
+		} finally {
+			clearTimeout(timer);
+			if (current === turn) isSlow = false;
+		}
+	}
+
+	onDestroy(() => (turn += 1));
+
+	/**
+	 * A held Enter presses the button over and over. The button used to go with
+	 * the first press; now that it stays, a long press would run through pages.
+	 */
+	function dropRepeat(event: KeyboardEvent): void {
+		if (event.key === 'Enter' && event.repeat) event.preventDefault();
+	}
+
 	let firstButtonEl = $state<HTMLButtonElement | null>(null);
 	let prevButtonEl = $state<HTMLButtonElement | null>(null);
 	let nextButtonEl = $state<HTMLButtonElement | null>(null);
@@ -85,6 +123,12 @@
 	// disabled. Plain (non-reactive) so it never itself re-triggers the effect.
 	let pendingFocus: 'forward' | 'backward' | null = null;
 	let lastSeenPage = -1;
+
+	/** Whoever went on elsewhere while the page loaded is not called back. */
+	function forgetFocusThatLeft(event: FocusEvent & { currentTarget: HTMLElement }): void {
+		const next = event.relatedTarget;
+		if (next instanceof Node && !event.currentTarget.contains(next)) pendingFocus = null;
+	}
 
 	$effect(() => {
 		const landedPage = page;
@@ -111,7 +155,7 @@
 		const next = clampPageTarget(target, totalPages, page);
 		if (next === null) return;
 		pendingFocus = next > page ? 'forward' : 'backward';
-		onNavigate(next);
+		void turnTo(next);
 	}
 
 	/*
@@ -134,7 +178,7 @@
 		const clamped = Math.min(Math.max(1, target), pageCount);
 		jumpValue = clamped;
 		const next = clampPageTarget(clamped - 1, totalPages, page);
-		if (next !== null) onNavigate(next);
+		if (next !== null) void turnTo(next);
 	}
 </script>
 
@@ -151,16 +195,19 @@
 {:else}
 	<nav
 		aria-label={landmarkLabel}
+		onfocusout={forgetFocusThatLeft}
 		class="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted px-4 py-2 text-xs"
 	>
 		<span class="text-muted-foreground">
-			{$_(keys.pageInfo, {
-				values: {
-					current: page + 1,
-					total: pageCount,
-					totalCount: $_(keys.totalCount, { values: { count: totalElements } })
-				}
-			})}
+			{isSlow
+				? $_(keys.loading)
+				: $_(keys.pageInfo, {
+						values: {
+							current: page + 1,
+							total: pageCount,
+							totalCount: $_(keys.totalCount, { values: { count: totalElements } })
+						}
+					})}
 		</span>
 		<div class="flex flex-wrap items-center gap-1">
 			<Button
@@ -168,6 +215,7 @@
 				variant="outline"
 				size="xs"
 				onclick={() => navigate(0)}
+				onkeydown={dropRepeat}
 				disabled={first}
 			>
 				{$_(keys.first)}
@@ -177,6 +225,7 @@
 				variant="outline"
 				size="xs"
 				onclick={() => navigate(page - 1)}
+				onkeydown={dropRepeat}
 				disabled={first}
 			>
 				{$_(keys.prev)}
@@ -219,6 +268,7 @@
 				variant="outline"
 				size="xs"
 				onclick={() => navigate(page + 1)}
+				onkeydown={dropRepeat}
 				disabled={last}
 			>
 				{$_(keys.next)}
@@ -228,6 +278,7 @@
 				variant="outline"
 				size="xs"
 				onclick={() => navigate(totalPages - 1)}
+				onkeydown={dropRepeat}
 				disabled={last}
 			>
 				{$_(keys.last)}

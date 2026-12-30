@@ -61,6 +61,7 @@ frontend/src/routes/mail/clear-selection.functional.e2e.ts -- Assertions on wher
 frontend/src/routes/mail/bulk-focus.functional.e2e.ts -- Assertions on where focus goes after a bulk delete, move or change of read state, against Czech UI ("Hromadné akce", "Smazat vybrané", "Tato složka je prázdná.") under mail.locale = 'cs'.
 frontend/src/routes/mail/emptied-page.functional.e2e.ts -- Assertions on the page shown after a removal emptied the one on screen, against Czech UI ("Tato složka je prázdná.", "Stránkování zpráv", "Smazat vybrané") under mail.locale = 'cs'.
 frontend/src/routes/mail/empty-folder.functional.e2e.ts -- Empty Trash / Empty Spam button, confirmation and toast assertions against Czech UI ("Vyprázdnit koš", "Vyprázdnit spam", "Smazat trvale") under mail.locale = 'cs'.
+frontend/src/routes/paging-focus.functional.e2e.ts -- Assertions on where focus stays while a page turns, against Czech UI ("Stránkování zpráv", "Další →", "Načítám zprávy…") under mail.locale = 'cs'.
 frontend/src/routes/palette.functional.e2e.ts -- Command palette assertions against localized command titles.
 frontend/src/routes/performance.functional.e2e.ts -- Performance harness loads the app under cs locale for consistent labels.
 frontend/src/routes/search.functional.e2e.ts -- Search UI assertions against Czech labels.

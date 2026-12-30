@@ -251,7 +251,8 @@
 	function navigateToPage(target: number) {
 		if ($searchState.status !== 'ready') return;
 		announcePageInfoOnReady = true;
-		void goto(searchHref({ page: target }));
+		// `reset: false` leaves focus on the pager, which the results keep on screen.
+		void goto(searchHref({ page: target }), { reset: false });
 	}
 </script>
 
