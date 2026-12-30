@@ -403,6 +403,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- springdoc, which writes the API description, moves to 3.3.1 and the Maven
+  wrapper to 3.4.0. Neither ships, so the license list does not move. The
+  security fix in springdoc (GHSA-x95v-pjqx-w86x) is about an API description
+  served to several clients, which the installed app does not serve (#1286).
 - Deprecated code found by a check of the whole project is replaced: two Spring
   Boot starters, the attestation action, an ESLint helper package, a test
   matcher and two withdrawn Rust crates; `license-checker` is pinned, since its
