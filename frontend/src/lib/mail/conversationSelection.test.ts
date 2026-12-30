@@ -267,6 +267,67 @@ describe('createConversationSelection', () => {
 	 * A whole-conversation tick is stored under the newest message, so deleting
 	 * that one message used to take the selection of all the others with it.
 	 */
+	describe('the end of an action', () => {
+		it('leaves what was ticked while it ran, at both levels', () => {
+			const selection = createConversationSelection();
+			selection.toggleConversation(CONVERSATION, true);
+			const taken = selection.heldMessages();
+			expect([...taken]).toEqual(ACTIONABLE);
+			selection.toggleConversation(OTHER, true);
+			selection.toggleMember({
+				...CONVERSATION,
+				repId: 'rep-3',
+				threadId: 'thread-3',
+				messageIds: ['rep-3', 'n1'],
+				actionableIds: ['rep-3', 'n1'],
+				memberId: 'n1',
+				isSelected: true
+			});
+
+			selection.release(taken);
+
+			expect(selection.isConversationSelected(REP)).toBe(false);
+			expect(selection.isConversationSelected('rep-2')).toBe(true);
+			expect(selection.isMemberTicked('n1')).toBe(true);
+		});
+
+		it('keeps the ticks of the messages it did not take from a conversation completed meanwhile', () => {
+			const selection = createConversationSelection();
+			const toggle = (memberId: string) =>
+				selection.toggleMember({
+					...CONVERSATION,
+					threadId: THREAD,
+					actionableIds: ACTIONABLE,
+					memberId,
+					isSelected: true
+				});
+			toggle('m1');
+			const taken = selection.heldMessages();
+			toggle('m2');
+			toggle(REP);
+			expect(selection.isConversationSelected(REP)).toBe(true);
+
+			selection.release(taken);
+
+			expect(selection.isConversationSelected(REP)).toBe(false);
+			expect(selection.pickedMembersOf(THREAD).sort()).toEqual(['m2', REP].sort());
+		});
+
+		it('takes along a conversation that waits for the reload', () => {
+			const selection = createConversationSelection();
+			selection.toggleConversation(CONVERSATION, true);
+			const taken = selection.heldMessages();
+			selection.pruneToPage([shown({ leaving: true })]);
+			expect(selection.awaitsReload).toBe(true);
+			expect([...selection.heldMessages()]).toEqual(['m1', 'm2']);
+
+			selection.release(taken);
+
+			expect(selection.awaitsReload).toBe(false);
+			expect(selection.isEmpty).toBe(true);
+		});
+	});
+
 	describe('a selected conversation whose representative is deleted', () => {
 		const selected = () => {
 			const selection = createConversationSelection();

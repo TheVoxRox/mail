@@ -259,6 +259,86 @@ describe('createPagedListStore', () => {
 		expect(states).toEqual(['error', 'loading', 'ready']);
 	});
 
+	describe('turning to another page', () => {
+		/** A loader whose answers the test gives, by the order they were asked for. */
+		function held() {
+			const asked: { ctx: Ctx; answer: ReturnType<typeof deferred<PagedResponse<Item>>> }[] = [];
+			const store = createPagedListStore<Ctx, Item>((ctx) => {
+				const answer = deferred<PagedResponse<Item>>();
+				asked.push({ ctx, answer });
+				return answer.promise;
+			});
+			return { store, asked };
+		}
+
+		async function onFirstPage() {
+			const { store, asked } = held();
+			const loaded = store.load({ id: 1 });
+			asked[0].answer.resolve(makePage([{ stableId: 'a' }]));
+			await loaded;
+			return { store, asked };
+		}
+
+		it('keeps the page on screen, under its own context, until the new one arrives', async () => {
+			const { store, asked } = await onFirstPage();
+
+			const turned = store.turnTo({ id: 2 });
+			expect(get(store.state)).toMatchObject({
+				status: 'ready',
+				context: { id: 1 },
+				refreshing: true,
+				page: { content: [{ stableId: 'a' }] }
+			});
+
+			asked[1].answer.resolve(makePage([{ stableId: 'b' }]));
+			await turned;
+			const landed = get(store.state);
+			expect(landed).toMatchObject({ status: 'ready', context: { id: 2 } });
+			expect(landed).not.toHaveProperty('refreshing');
+		});
+
+		it('is not undone by a reload meanwhile, and resolves once that has answered', async () => {
+			const { store, asked } = await onFirstPage();
+			let isTurned = false;
+			const turned = store.turnTo({ id: 2 }).then(() => (isTurned = true));
+
+			const reloaded = store.reload(['a']);
+			expect(asked[2].ctx).toEqual({ id: 2 });
+			expect(isLeaving(get(store.state), 'a')).toBe(true);
+
+			asked[1].answer.resolve(makePage([{ stableId: 'stale' }]));
+			await Promise.resolve();
+			await Promise.resolve();
+			expect(isTurned).toBe(false);
+
+			asked[2].answer.resolve(makePage([{ stableId: 'b' }]));
+			await reloaded;
+			await turned;
+			expect(get(store.state)).toMatchObject({
+				status: 'ready',
+				context: { id: 2 },
+				page: { content: [{ stableId: 'b' }] }
+			});
+		});
+
+		it('that fails leaves the page for the error, which a reload asks for again', async () => {
+			const { store, asked } = await onFirstPage();
+			const turned = store.turnTo({ id: 2 });
+			asked[1].answer.reject(new Error('gone'));
+			await turned;
+			expect(get(store.state)).toMatchObject({ status: 'error', context: { id: 2 } });
+
+			void store.reload();
+			expect(asked[2].ctx).toEqual({ id: 2 });
+		});
+
+		it('loads a list that is not ready', () => {
+			const { store } = held();
+			void store.turnTo({ id: 2 });
+			expect(get(store.state)).toEqual({ status: 'loading', context: { id: 2 } });
+		});
+	});
+
 	describe('a page past the end of the list', () => {
 		interface PageCtx {
 			page: number;

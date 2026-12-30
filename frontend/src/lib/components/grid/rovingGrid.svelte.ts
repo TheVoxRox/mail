@@ -107,6 +107,13 @@ export interface RovingGrid {
 	 * focus is in the grid, where the keys own the position.
 	 */
 	followRow(rowIndex: number): void;
+	/**
+	 * Another page of the list has replaced the rows: the position and the scroll
+	 * go back to its first row, where Shift+Tab from the pager then lands. Moves no
+	 * focus but the one that went with the old rows, when the user walked into
+	 * them while the page loaded; one that is in the grid stays where it is.
+	 */
+	startPage(): void;
 }
 
 interface RovingGridOptions {
@@ -209,6 +216,14 @@ export function createRovingGrid({ element, initialCol, maxCol }: RovingGridOpti
 				untrack(() => col)
 			);
 			root.querySelector(`[data-row-index="${rowIndex}"]`)?.scrollIntoView({ block: 'nearest' });
+		},
+		startPage() {
+			const root = element();
+			const active = document.activeElement;
+			if (!root || root.contains(active)) return;
+			track(0, initialCol);
+			root.scrollTop = 0;
+			if (active === document.body) focusGridCell(root, 0, initialCol);
 		}
 	};
 }

@@ -89,6 +89,8 @@ class FlagSyncServiceTest {
 
     private FlagSyncService service;
     private FolderSyncStateEntity syncState;
+    /** The highest UID the forward sync has passed. */
+    private static final long CURSOR = 100L;
     private FolderSyncContext ctx;
 
     /**
@@ -135,7 +137,7 @@ class FlagSyncServiceTest {
         // see a concrete ID. lenient() — only the handleUidValidity branch reads
         // the getter, other nested groups do not invoke it.
         lenient().when(syncState.getId()).thenReturn(SYNC_STATE_ID);
-        syncState.setLastKnownUid(100L);
+        syncState.setLastKnownUid(CURSOR);
 
         ctx = new FolderSyncContext(account, FOLDER, folder, uidFolder, syncState);
     }
@@ -854,7 +856,7 @@ class FlagSyncServiceTest {
 
             Message m10 = mockMessageOnly();
             Message m12 = mockMessageOnly();
-            when(uidFolder.getMessagesByUID(10L, 12L)).thenReturn(new Message[]{m10, m12});
+            when(uidFolder.getMessagesByUID(10L, CURSOR)).thenReturn(new Message[]{m10, m12});
             when(uidFolder.getUID(m10)).thenReturn(10L);
             when(uidFolder.getUID(m12)).thenReturn(12L);
 
@@ -872,7 +874,7 @@ class FlagSyncServiceTest {
         void deletionsAreCounted() throws Exception {
             when(messageRepository.findUidsByAccountAndFolder(ACCOUNT_ID, FOLDER)).thenReturn(List.of(10L, 11L, 12L));
             Message m10 = mockMessageOnly();
-            when(uidFolder.getMessagesByUID(10L, 12L)).thenReturn(new Message[]{m10});
+            when(uidFolder.getMessagesByUID(10L, CURSOR)).thenReturn(new Message[]{m10});
             when(uidFolder.getUID(m10)).thenReturn(10L);
             when(messageRepository.deleteAllByAccountIdAndFolderNameAndUidIn(ACCOUNT_ID, FOLDER, List.of(11L, 12L)))
                     .thenReturn(2);
@@ -888,7 +890,7 @@ class FlagSyncServiceTest {
 
             Message m10 = mockMessageOnly();
             Message m11 = mockMessageOnly();
-            when(uidFolder.getMessagesByUID(10L, 11L)).thenReturn(new Message[]{m10, m11});
+            when(uidFolder.getMessagesByUID(10L, CURSOR)).thenReturn(new Message[]{m10, m11});
             when(uidFolder.getUID(m10)).thenReturn(10L);
             when(uidFolder.getUID(m11)).thenReturn(11L);
 
@@ -909,7 +911,7 @@ class FlagSyncServiceTest {
 
             Message m10 = mockMessageOnly();
             Message m11broken = mockMessageOnly();
-            when(uidFolder.getMessagesByUID(10L, 11L)).thenReturn(new Message[]{m10, m11broken});
+            when(uidFolder.getMessagesByUID(10L, CURSOR)).thenReturn(new Message[]{m10, m11broken});
             when(uidFolder.getUID(m10)).thenReturn(10L);
             when(uidFolder.getUID(m11broken)).thenThrow(new MessagingException("uid read failed"));
 
@@ -936,7 +938,7 @@ class FlagSyncServiceTest {
             Message m10 = mockMessageOnly();
             Message m11 = mockMessageOnly();
             Message m12 = mockMessageOnly();
-            when(uidFolder.getMessagesByUID(10L, 12L)).thenReturn(new Message[]{m10, m11, m12});
+            when(uidFolder.getMessagesByUID(10L, CURSOR)).thenReturn(new Message[]{m10, m11, m12});
             when(uidFolder.getUID(m10)).thenReturn(10L);
             when(uidFolder.getUID(m11)).thenReturn(11L);
             when(uidFolder.getUID(m12)).thenReturn(12L);
@@ -956,7 +958,7 @@ class FlagSyncServiceTest {
             Message m10 = mockMessageOnly();
             Message m11 = mockMessageOnly();
             Message m12 = mockMessageOnly();
-            when(uidFolder.getMessagesByUID(10L, 12L)).thenReturn(new Message[]{m10, m11, m12});
+            when(uidFolder.getMessagesByUID(10L, CURSOR)).thenReturn(new Message[]{m10, m11, m12});
             when(uidFolder.getUID(m10)).thenReturn(10L);
             when(uidFolder.getUID(m11)).thenReturn(11L);
             when(uidFolder.getUID(m12)).thenReturn(12L);
@@ -978,7 +980,7 @@ class FlagSyncServiceTest {
             Message m10 = mockMessageOnly();
             Message m11 = mockMessageOnly(); // interior hole
             Message m12 = mockMessageOnly();
-            when(uidFolder.getMessagesByUID(10L, 12L)).thenReturn(new Message[]{m8, m10, m11, m12});
+            when(uidFolder.getMessagesByUID(10L, CURSOR)).thenReturn(new Message[]{m8, m10, m11, m12});
             when(uidFolder.getUID(m8)).thenReturn(8L);
             when(uidFolder.getUID(m10)).thenReturn(10L);
             when(uidFolder.getUID(m11)).thenReturn(11L);
@@ -991,12 +993,30 @@ class FlagSyncServiceTest {
         }
 
         @Test
+        @DisplayName("A message the forward sync passed and never stored is a hole, also as the newest of the folder")
+        void serverUidUpToTheCursorIsReportedAsHole() throws Exception {
+            when(messageRepository.findUidsByAccountAndFolder(ACCOUNT_ID, FOLDER)).thenReturn(List.of(10L));
+
+            Message m10 = mockMessageOnly();
+            Message passed = mockMessageOnly();
+            Message arrivedSince = mockMessageOnly();
+            when(uidFolder.getMessagesByUID(10L, CURSOR)).thenReturn(new Message[]{m10, passed, arrivedSince});
+            when(uidFolder.getUID(m10)).thenReturn(10L);
+            when(uidFolder.getUID(passed)).thenReturn(CURSOR);
+            when(uidFolder.getUID(arrivedSince)).thenReturn(CURSOR + 1);
+
+            // What came after the download is new mail. Brought here it would never be
+            // announced, so it waits for the forward sync.
+            assertThat(service.cleanupDeletedInWindow(ctx)).containsExactly(CURSOR);
+        }
+
+        @Test
         @DisplayName("A single local message has no interior -> no holes")
         void singleLocalMessageHasNoHoles() throws Exception {
             when(messageRepository.findUidsByAccountAndFolder(ACCOUNT_ID, FOLDER)).thenReturn(List.of(10L));
 
             Message m10 = mockMessageOnly();
-            when(uidFolder.getMessagesByUID(10L, 10L)).thenReturn(new Message[]{m10});
+            when(uidFolder.getMessagesByUID(10L, CURSOR)).thenReturn(new Message[]{m10});
             when(uidFolder.getUID(m10)).thenReturn(10L);
 
             assertThat(service.cleanupDeletedInWindow(ctx)).isEmpty();

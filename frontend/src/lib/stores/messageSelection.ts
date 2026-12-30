@@ -12,6 +12,16 @@ export function setMessageSelection(ids: readonly string[]): void {
 	selectedMessageIds.set(unique(ids));
 }
 
+/** Unticks these messages and leaves every other tick. */
+export function dropFromMessageSelection(ids: readonly string[]): void {
+	const dropped = new Set(ids);
+	const current = get(selectedMessageIds);
+	const next = current.filter((stableId) => !dropped.has(stableId));
+	if (next.length !== current.length) {
+		selectedMessageIds.set(next);
+	}
+}
+
 export function clearMessageSelection(): void {
 	selectedMessageIds.set([]);
 }

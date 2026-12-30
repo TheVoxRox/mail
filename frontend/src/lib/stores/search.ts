@@ -2,6 +2,7 @@
  * Store for full-text search results (`GET /messages/account/{id}/search`).
  * Parallel model to `messages.ts` built on the shared `createPagedListStore`.
  */
+import { get } from 'svelte/store';
 import { searchMessages } from '#lib/api/mailRead.js';
 import { getClientConfigSnapshot } from '#lib/stores/clientConfig.js';
 import { createPagedListStore } from './createPagedListStore.js';
@@ -20,6 +21,7 @@ const store = createPagedListStore<SearchContext, MailSummaryResponse>((ctx) =>
 
 export const searchState = store.state;
 
+/** Another page of the results on screen leaves them there until it is in. */
 export async function runSearch(
 	accountId: number,
 	query: string,
@@ -27,7 +29,13 @@ export async function runSearch(
 	size?: number
 ): Promise<void> {
 	const finalSize = size ?? getClientConfigSnapshot().mailDefaultPageSize;
-	await store.load({ accountId, query, page, size: finalSize });
+	const context = { accountId, query, page, size: finalSize };
+	const shown = get(store.state);
+	const isSameSearch =
+		shown.status === 'ready' &&
+		shown.context.accountId === accountId &&
+		shown.context.query === query;
+	await (isSameSearch ? store.turnTo(context) : store.load(context));
 }
 
 /** Re-runs the current search (e.g. after a row action mutates a result). */

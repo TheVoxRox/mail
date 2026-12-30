@@ -124,7 +124,8 @@
 {/snippet}
 
 <div class="border-b border-border bg-background px-5 py-4">
-	<Surface variant="subtle" padding="default" class="min-w-0">
+	<!-- An address has no place to break at, and would push the page sideways (WCAG 1.4.10). -->
+	<Surface variant="subtle" padding="default" class="min-w-0 wrap-anywhere">
 		{#if heading.showBackButton}
 			<div class="mb-3">
 				<Button variant="ghost" size="sm" class="-ml-2" onclick={onBack}>

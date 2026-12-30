@@ -1251,6 +1251,33 @@ test.describe('Přístupnost', () => {
 		});
 	}
 
+	test('zpráva s velmi dlouhou adresou se přeskládá na šířku 320 px (1.4.10)', async ({ page }) => {
+		// An address has no blank to break at. The header did not break it, and
+		// the whole message scrolled sideways.
+		await page.addInitScript(() => {
+			const real = window.fetch;
+			window.fetch = async (...args) => {
+				const response = await real(...args);
+				const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+				if (!/\/messages\/msg-07$/.test(url) || !response.ok) return response;
+				const long = `${'dlouhy.ucet.'.repeat(12)}@${'poddomena'.repeat(6)}.example.com`;
+				const detail = await response.json();
+				return Response.json({
+					...detail,
+					subject: 'Predmet'.repeat(30),
+					sender: long,
+					replyTo: `odpoved-${long}`,
+					recipientsTo: `komu-${long}`,
+					recipientsCc: `kopie-${long}`
+				});
+			};
+		});
+		await page.setViewportSize({ width: 320, height: 256 });
+		await openApp(page, '/mail/1/INBOX/msg-07');
+		await expect(page.getByText('kopie-dlouhy')).toBeVisible();
+		expect(await reflowLosses(page)).toEqual([]);
+	});
+
 	test('průvodce účtem řekne, proč nemůže pokračovat (3.3.1)', async ({ page }) => {
 		// Continue used to be disabled until the address was valid: not a tab
 		// stop, so a keyboard user never reached it, and Enter did nothing.

@@ -690,9 +690,9 @@ public class MailSyncService {
                 }
                 List<Long> serverOnlyHoles = syncFlagsAndDeletions(ctx, folder, resyncEvents);
                 /*
-                 * The cleanup's UID set also reveals server-only messages sitting in a hole
-                 * inside the mirrored window — invisible to the user otherwise (forward sync
-                 * only fetches above lastKnownUid, cleanup only deletes), yet counted by the
+                 * The cleanup's UID set also reveals server-only messages sitting in a hole of
+                 * the mirrored window — invisible to the user otherwise (forward sync only
+                 * fetches above lastKnownUid, cleanup only deletes), yet counted by the
                  * folder's unread badge. Re-download them so the mirror is contiguous; they
                  * count as downloaded so the completion event refreshes the client.
                  */

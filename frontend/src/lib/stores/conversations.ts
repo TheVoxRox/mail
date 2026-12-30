@@ -4,6 +4,7 @@
  * `messages` store — the mail layout swaps between the two on the
  * `messageGrouping` preference.
  */
+import { get } from 'svelte/store';
 import { listConversations } from '#lib/api/mailRead.js';
 import { getClientConfigSnapshot } from '#lib/stores/clientConfig.js';
 import { createPagedListStore } from './createPagedListStore.js';
@@ -35,6 +36,12 @@ export async function loadConversationsPage(
 ): Promise<void> {
 	const finalSize = size ?? getClientConfigSnapshot().mailDefaultPageSize;
 	await store.load({ accountId, folderName, page, size: finalSize });
+}
+
+/** Turns to another page of the folder on screen, which stays there until the page is in. */
+export async function turnToConversationsPage(page: number): Promise<void> {
+	const shown = get(store.state);
+	if (shown.status === 'ready') await store.turnTo({ ...shown.context, page });
 }
 
 /**

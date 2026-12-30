@@ -97,6 +97,14 @@ export interface ConversationSelection {
 	/** Select-all over the page: whole conversations, no leftover ticks. */
 	selectAll(conversations: readonly SelectableConversation[]): void;
 	clear(): void;
+	/** Every message the selection holds now, for `release` once an action has taken them. */
+	heldMessages(): ReadonlySet<string>;
+	/**
+	 * Takes the messages of a finished action out of the selection and leaves what
+	 * the user ticked while it ran. A conversation selected meanwhile with other
+	 * messages beside the taken ones keeps those as ticks.
+	 */
+	release(taken: ReadonlySet<string>): void;
 	/**
 	 * Drops what the page in view no longer shows, after a same-view reload
 	 * (sync_completed, a bulk action refetch). A selection nothing on screen
@@ -287,6 +295,34 @@ export function createConversationSelection(): ConversationSelection {
 			wholeConversations.clear();
 			tickedMembers.clear();
 			awaitingReload.clear();
+		},
+		heldMessages() {
+			const held = new Set(tickedMembers.keys());
+			for (const { messageIds } of wholeConversations.values()) {
+				for (const stableId of messageIds) held.add(stableId);
+			}
+			for (const messageIds of awaitingReload.values()) {
+				for (const stableId of messageIds) held.add(stableId);
+			}
+			return held;
+		},
+		release(taken) {
+			for (const stableId of [...tickedMembers.keys()]) {
+				if (taken.has(stableId)) tickedMembers.delete(stableId);
+			}
+			for (const [repId, { threadId, messageIds }] of [...wholeConversations]) {
+				const left = [...messageIds].filter((stableId) => !taken.has(stableId));
+				if (left.length === messageIds.size) continue;
+				wholeConversations.delete(repId);
+				if (threadId == null) continue;
+				for (const stableId of left) tickedMembers.set(stableId, threadId);
+			}
+			for (const [threadId, messageIds] of [...awaitingReload]) {
+				const left = [...messageIds].filter((stableId) => !taken.has(stableId));
+				if (left.length === messageIds.size) continue;
+				if (left.length === 0) awaitingReload.delete(threadId);
+				else awaitingReload.set(threadId, new Set(left));
+			}
 		},
 		pruneToPage(shown) {
 			let changed = 0;

@@ -50,7 +50,7 @@
   ],
   "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "bee442d0ea45273ed49252160ad0a905c7548176",
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "05aa2d3b2525a90157f0bb9d77bbdfd4779bc62a",
       "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "183644e532bf61bb62cbc4430c484bd74ca7f4a0",
       "backend/src/main/java/org/voxrox/mailbackend/util/HeaderAddresses.java": "32d3724ddc7bd6bc8503c6c6c7fe4a9c83bfedd5"
     },
@@ -70,18 +70,27 @@
       {
         "date": "2026-12-30",
         "note": "An answer is noted whenever the sending account holds no copy of the message, not only when no account does. A body of which the server did not send a text is not stored. A piece of a recipient field with two addresses in brackets names neither. No IMAP command, bound, timeout or migration changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.96)."
+      },
+      {
+        "date": "2026-12-30",
+        "note": "The scan for holes in the mirrored window reaches from the oldest local row to the forward cursor, not only to the newest local row. What may come back is decided where it was, in the batch transaction, and the room in the local window is shared as before. The other changes are comments. Every changed line was read, by the session that wrote it. Verdict unchanged (2.97)."
       }
     ]
   },
   "docs/CONTENT_RENDERING_AUDIT.md": {
     "reviewedTrees": {
       "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "183644e532bf61bb62cbc4430c484bd74ca7f4a0",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "d2ec6e452e69af648150fb677070996b88b0c8ad"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "d2ec6e452e69af648150fb677070996b88b0c8ad",
+      "frontend/src/lib/components/message-detail": "f6d023e35374a567292bf47a8065f12a2630ae90"
     },
     "acknowledgements": [
       {
         "date": "2026-12-30",
         "note": "A body of which the server did not send a text is shown with its mark and not stored, and one stored with the sentence an older version put in place of a text is read again. What the sanitizer lets through does not change. Every changed line was read, by the session that wrote it. Verdict unchanged (2.63)."
+      },
+      {
+        "date": "2026-12-30",
+        "note": "The message header has one more style class, which breaks a long address or subject. The values are rendered as text as before. Every changed line was read, by the session that wrote it. Verdict unchanged (2.64)."
       }
     ]
   },

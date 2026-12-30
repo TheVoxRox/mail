@@ -261,6 +261,23 @@ class MailSyncGreenMailIT {
 
         assertThat(messageRepository.countByAccountIdAndFolderName(account.getId(), INBOX)).isEqualTo(3);
         assertThat(messageRepository.findUidsByAccountAndFolder(account.getId(), INBOX)).contains(holeUid);
+
+        // --- Phase 5: the same with the newest message of the folder ---------
+        // Up to v0.2.3 a message with an address the mail library refuses was passed
+        // by the forward cursor and never stored. As the newest it is above every
+        // local row, and stayed missing until another message came.
+        long newestUid = messageRepository.findUidsByAccountAndFolder(account.getId(), INBOX).getLast();
+        messageRepository.deleteAllByAccountIdAndFolderNameAndUidIn(account.getId(), INBOX, List.of(newestUid));
+
+        assertThat(mailSyncService.performFullSyncCycle(account, INBOX)).isTrue();
+
+        assertThat(messageRepository.findUidsByAccountAndFolder(account.getId(), INBOX)).hasSize(3).contains(newestUid);
+        // The client reloads its list, but nothing is announced as new mail.
+        assertThat(completedCycles.last().newMessagesCount()).isOne();
+        assertThat(completedCycles.last().arrivedMessagesCount()).isZero();
+        // And it settles: the next cycle finds nothing more to bring.
+        assertThat(mailSyncService.performFullSyncCycle(account, INBOX)).isTrue();
+        assertThat(completedCycles.last().changedLocalCopy()).isFalse();
     }
 
     /**

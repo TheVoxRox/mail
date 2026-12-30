@@ -137,8 +137,8 @@ Entries before 2026-09-17 predate that split and are left as written.
   the sender, the recipients or `Reply-To`, was enough for the whole message to be missing from its
   folder, and only the log said so: a domain with an underscore or two dots, or nothing after the @.
   It is shown with the address as it came. The messages that every version so far has left out come
-  with a later synchronization, as far back as the app keeps mail; one that is the newest in its
-  folder comes once a newer message does (IMAP/SMTP audit 2.60) (#1227).
+  with a later synchronization, as far back as the app keeps mail, the newest in its folder too
+  (IMAP/SMTP audit 2.60 and 2.97) (#1227, #1280).
 - A reply goes where the message asks for it. The app always answered the sender and ignored the
   `Reply-To` header, so an answer to a web form, a helpdesk or a mailing list went to the wrong
   address, often one nobody reads. The field "Komu" shows where the reply goes, and
@@ -315,7 +315,13 @@ Entries before 2026-09-17 predate that split and are left as written.
 - A second press of Delete before the server answers the first no longer says that the message was not found. It sent
   the same delete again. The same holds for a move, and in the trash the app asks only once. A delete that is never
   answered does not keep the message from being deleted again (#1277, #1279).
-- Conversations ticked in another folder stay ticked when a delete from the folder before ends (#1277).
+- What you tick while a bulk delete, a move or a change of read state runs stays ticked when it ends, in the same folder and in another one. The end of the action
+  cleared it without a word, in the grouped list and in the flat one (#1277, #1280).
+- When the server refuses to delete or move part of a conversation, focus stays on that conversation. It went on to another one when the conversation was closed (#1280).
+- Turning a page keeps focus on the button that turned it, in the message lists, the search results and the contacts. The list
+  left the screen while the next page loaded, and focus fell to the document, in the search to the heading. The page now stays until the
+  next one is in, a slow one says that it is loading, and a held Enter turns one page only (#1280).
+- A message with a very long address or a long unbroken subject fits a narrow window and 400% zoom (WCAG 1.4.10). The whole message scrolled sideways (#1280).
 - A list that failed to load has a button "Zkusit znovu". The only way was to go to another folder and back. When a list on
   screen fails to refresh, focus goes to the button instead of nowhere (#1277).
 - Closing the command palette returns to the list also when the message it was opened from is gone by then. Focus was lost (#1277).
@@ -365,6 +371,7 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- An entry of the IMAP/SMTP audit that said open is marked as fixed in #1276 (#1280).
 - The pass over #1271 to #1278 on `main` before a release, for correctness alone: IMAP/SMTP audit 2.95, content rendering audit 2.62, API surface audit 1.79, updater audit 1.51, crypto and storage audit 1.9.
   Nothing blocks. Two Low notes are recorded, and four claims corrected, one of them in this file, on what a draft used to lose. Four audits move their anchor to `175bf8cc`; that of the IMAP/SMTP audit stays, since the measurements of memory were not repeated.
   Nothing was run in the installed app or heard (#1279).

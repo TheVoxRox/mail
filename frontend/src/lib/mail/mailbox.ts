@@ -32,7 +32,7 @@ import {
 	type MessagesState,
 	messagesState
 } from '#lib/stores/messages.js';
-import { setMessageSelection } from '#lib/stores/messageSelection.js';
+import { dropFromMessageSelection } from '#lib/stores/messageSelection.js';
 import { _ } from '#lib/i18n/index.js';
 import { pushErrorToast } from '#lib/api/errors.js';
 import {
@@ -361,7 +361,9 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 	};
 
 	if (options.pruneSelection) {
-		setMessageSelection(failedIds);
+		// Only what the action took: what failed stays ticked for another try, and
+		// so does what the user ticked while it ran, here or in another folder.
+		dropFromMessageSelection(succeededIds);
 	}
 
 	/*
