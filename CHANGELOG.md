@@ -371,6 +371,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   stays placed by its button when that button is drawn later than the menu. The
   animation classes are not used in the app. The license list and the notice
   follow the tree (#1249).
+- tailwind-variants, which puts together the style classes of the components,
+  moves up to 4.2.0. Every component gets the same classes as before, so nothing
+  changes on screen. The license list and the notice follow the tree (#1285).
 - The frontend is built with SvelteKit 3.6.0 and Vite 8.4.5. Nothing is
   expected to change on screen; the license list and the notice follow the
   tree. The rest of the group is tooling: Playwright 1.66.1, typescript-eslint,
