@@ -175,7 +175,7 @@
 				2027-02-01 (#1088). The webjar bump that brings DOMPurify 3.5.0 deletes
 				that rule.
 
-				springdoc 3.3.0 manages 5.36.0 itself, the version pinned here, so
+				springdoc 3.3.1 manages 5.36.0 itself, the version pinned here, so
 				the pin no longer moves the webjar ahead. It stays for the next one:
 				the upstream move to DOMPurify 3.5.0 (swagger-api/swagger-ui#11171)
 				was merged on 2026-12-17, and the webjar that carries it, the bump
