@@ -336,6 +336,9 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- `cargo audit` passes again. RUSTSEC-2026-0740 (zbus) and RUSTSEC-2026-0741 (zvariant), published on 2026-12-29, failed the
+  required Rust check on every pull request. zbus goes to 5.19.2 and 6.10.0, which fix them and also RUSTSEC-2026-0724, so its
+  temporary exception is gone. D-Bus is Linux-only and the Windows build compiles none of it (#1278).
 - The browser test of new mail in an empty conversation list no longer fails now and then: it sends Delete again when the
   app dropped the key, which it does on purpose until the action before has ended (#1276).
 - Error Prone goes from 2.53.0 to 2.54.0, whose wider check of returned collections found ten methods that gave back
