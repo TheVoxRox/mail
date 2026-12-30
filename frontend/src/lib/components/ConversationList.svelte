@@ -837,6 +837,7 @@
 		const anchor = bulkFocusAnchor(action);
 		runningActionAnchor = anchor;
 		const view = viewsShown;
+		const taken = selection.heldMessages();
 		try {
 			const resolved = await resolveSelection();
 			if (!resolved) {
@@ -860,8 +861,9 @@
 				// The bar's buttons go with the selection, and focus with them. When
 				// nothing was done both stay, for another try.
 				pendingRowFocus = anchor;
-				// What is ticked in another folder by now is not what this action took.
-				if (view === viewsShown) selection.clear();
+				// Only what the action took: the user may have ticked more while it ran.
+				// Another folder shown by now began with nothing selected.
+				if (view === viewsShown) selection.release(taken);
 			}
 		} catch (err) {
 			bulkError = toErrorMessage(err);
@@ -1008,10 +1010,10 @@
 		const outsideThread = (candidate: VisibleRow): boolean =>
 			threadId === null || rowThreadId(candidate) !== threadId;
 		fallbacks.push(
-			...reducedThreadKeys(row),
+			...threadKeys(row),
 			...[...after, ...before]
 				.filter(outsideThread)
-				.flatMap((neighbour) => [rowKey(neighbour), ...reducedThreadKeys(neighbour)])
+				.flatMap((neighbour) => [rowKey(neighbour), ...threadKeys(neighbour)])
 		);
 		return {
 			preferred: key,
@@ -1024,14 +1026,14 @@
 	}
 
 	/**
-	 * The keys a conversation row can come back under when a bulk action took the
-	 * message that represented it and left others: another one represents it then.
+	 * What a conversation row is found by when an action took the message that
+	 * represented it and left others, whether by the user's choice or because the
+	 * server refused them: another one represents it then, under another `rowKey`.
+	 * The thread is the same, also where it is closed and names no other message.
 	 */
-	function reducedThreadKeys(row: VisibleRow): string[] {
-		if (row.kind === 'member') return [];
-		return memberCache
-			.membersOf(row.conversation.threadId)
-			.map((message) => conversationRowKey(message.stableId));
+	function threadKeys(row: VisibleRow): string[] {
+		if (row.kind === 'member' || row.conversation.threadId == null) return [];
+		return [`thread:${row.conversation.threadId}`];
 	}
 
 	/**
@@ -1112,7 +1114,9 @@
 	): { index: number; col: number } {
 		const indexOf = (key: string): number =>
 			rows.findIndex(
-				(row) => rowKey(row) === key && !isLeaving($conversationsState, rowMessage(row).stableId)
+				(row) =>
+					(rowKey(row) === key || threadKeys(row).includes(key)) &&
+					!isLeaving($conversationsState, rowMessage(row).stableId)
 			);
 		let index = indexOf(anchor.preferred);
 		if (index >= 0) return { index, col: anchor.col };

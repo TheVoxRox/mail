@@ -399,8 +399,8 @@ public class FlagSyncService {
      * offer.
      * <p>
      * The same UID set that detects server-side deletions also reveals the reverse:
-     * server-only UIDs sitting in a hole inside the mirrored window. Those are
-     * returned (never fetched here) so the caller can re-download them — see
+     * server-only UIDs sitting in a hole of the mirrored window. Those are returned
+     * (never fetched here) so the caller can re-download them — see
      * {@link #detectServerOnlyHolesInWindow} and
      * {@code MessageDownloader.reconcileServerOnlyUids}.
      *
@@ -437,7 +437,7 @@ public class FlagSyncService {
          * cycle's own retry, which reconnects and runs this again.
          */
         enumerationSchedule.markRan(ctx.getAccountId(), ctx.folderName());
-        return detectServerOnlyHolesInWindow(localUids, serverUids);
+        return detectServerOnlyHolesInWindow(localUids, serverUids, ctx.syncState().getLastKnownUid());
     }
 
     /**
@@ -445,9 +445,9 @@ public class FlagSyncService {
      * available either (e.g. non-Angus IMAPFolder implementations). Compares local
      * UIDs with the server range-fetched metadata.
      * <p>
-     * Here the server UID set is fetched over exactly the local window range
-     * {@code [min, max]}, so every server-only UID it reveals is inside the window
-     * by construction — same reconciliation contract as
+     * Here the server UID set is fetched from the oldest local row up to the
+     * forward cursor, so every server-only UID it reveals belongs to the mirrored
+     * window — same reconciliation contract as
      * {@link #cleanupDeletedViaUidEnumeration}.
      *
      * @return server-only UIDs inside the mirrored window that the caller should
@@ -459,7 +459,8 @@ public class FlagSyncService {
         if (localUids.isEmpty())
             return List.of();
 
-        Message[] serverMessages = ctx.uidFolder().getMessagesByUID(localUids.getFirst(), localUids.getLast());
+        Message[] serverMessages = ctx.uidFolder().getMessagesByUID(localUids.getFirst(),
+                Math.max(localUids.getLast(), ctx.syncState().getLastKnownUid()));
 
         Set<Long> serverUids = new HashSet<>();
         for (Message m : serverMessages) {
@@ -491,12 +492,12 @@ public class FlagSyncService {
                     .deleteAllByAccountIdAndFolderNameAndUidIn(ctx.getAccountId(), ctx.folderName(), toDelete)));
         }
 
-        return detectServerOnlyHolesInWindow(localUids, serverUids);
+        return detectServerOnlyHolesInWindow(localUids, serverUids, ctx.syncState().getLastKnownUid());
     }
 
     /**
-     * Server-only UIDs that fall strictly inside the locally mirrored window
-     * {@code (min(localUids), max(localUids))} yet have no local row — structural
+     * Server-only UIDs above the oldest local row and not above {@code cursor}, the
+     * highest UID the forward sync has passed, that have no local row — structural
      * holes the caller re-downloads (see
      * {@code MessageDownloader.reconcileServerOnlyUids}). A message stuck in such a
      * hole is otherwise invisible forever: forward sync only fetches UIDs above
@@ -505,23 +506,23 @@ public class FlagSyncService {
      * it (it reads the server STATUS UNSEEN), so the folder can read "1 unread"
      * with nothing to show.
      * <p>
-     * Restricted to the window interior on purpose: server UIDs BELOW the window
-     * are the not-yet-backfilled older tail, served on demand by lazy page fetch —
-     * treating them as holes would re-download the whole mailbox every sync cycle.
-     * The rare top-edge case (a hole newer than {@code max(localUids)} but at or
-     * below {@code lastKnownUid}) stays out of scope here; healing it would mean
-     * rewinding the forward cursor, a larger change than this reconcile.
+     * Bounded on both sides on purpose. Server UIDs BELOW the window are the
+     * not-yet-backfilled older tail, served on demand by lazy page fetch — treating
+     * them as holes would re-download the whole mailbox every sync cycle. UIDs
+     * above the cursor are new mail, which only the forward sync may bring, as it
+     * alone announces it. Between the newest local row and the cursor a message was
+     * passed and never stored: up to v0.2.3 one with an address the mail library
+     * refuses, and as the newest of its folder it stayed missing until a newer one
+     * came.
      * <p>
      * {@code localUids} is ascending ({@code findUidsByAccountAndFolder} orders by
-     * uid), so first = min and last = max. The endpoints are always present
-     * locally, so the {@code !localSet.contains} filter already excludes them — the
-     * strict bounds just document that only interior holes qualify.
+     * uid), so first = min and last = max.
      */
-    private static List<Long> detectServerOnlyHolesInWindow(List<Long> localUids, Set<Long> serverUids) {
+    private static List<Long> detectServerOnlyHolesInWindow(List<Long> localUids, Set<Long> serverUids, long cursor) {
         long minLocal = localUids.getFirst();
-        long maxLocal = localUids.getLast();
+        long top = Math.max(localUids.getLast(), cursor);
         Set<Long> localSet = Set.copyOf(localUids);
-        return serverUids.stream().filter(uid -> uid > minLocal && uid < maxLocal && !localSet.contains(uid)).sorted()
+        return serverUids.stream().filter(uid -> uid > minLocal && uid <= top && !localSet.contains(uid)).sorted()
                 .toList();
     }
 }

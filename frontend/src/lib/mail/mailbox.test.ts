@@ -76,7 +76,7 @@ vi.mock('#lib/stores/messages.js', async () => {
 });
 
 vi.mock('#lib/stores/messageSelection.js', () => ({
-	setMessageSelection: vi.fn()
+	dropFromMessageSelection: vi.fn()
 }));
 
 vi.mock('#lib/i18n/index.js', async () => {

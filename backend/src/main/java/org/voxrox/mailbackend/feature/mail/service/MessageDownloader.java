@@ -222,14 +222,15 @@ public class MessageDownloader {
     }
 
     /**
-     * Re-downloads server messages whose UID sits inside the locally mirrored UID
-     * window but has no local row — structural holes detected by the deletion
-     * cleanup ({@link FlagSyncService#cleanupDeletedViaUidEnumeration}). Without
-     * this such a message stays invisible forever: {@link #syncNewMessages} only
-     * fetches UIDs above {@code lastKnownUid}, cleanup only deletes local rows, and
-     * page-0 backfill assumes the missing run is the oldest tail — yet the folder's
-     * unread badge still counts it (it reads the server STATUS UNSEEN), so a folder
-     * can report "1 unread" with nothing to show. Filling the hole makes the local
+     * Re-downloads server messages whose UID sits above the oldest local row and
+     * not above the forward cursor, but has no local row — structural holes
+     * detected by the deletion cleanup
+     * ({@link FlagSyncService#cleanupDeletedViaUidEnumeration}). Without this such
+     * a message stays invisible forever: {@link #syncNewMessages} only fetches UIDs
+     * above {@code lastKnownUid}, cleanup only deletes local rows, and page-0
+     * backfill assumes the missing run is the oldest tail — yet the folder's unread
+     * badge still counts it (it reads the server STATUS UNSEEN), so a folder can
+     * report "1 unread" with nothing to show. Filling the hole makes the local
      * mirror contiguous again.
      * <p>
      * Only the UIDs the caller passes are fetched — a targeted {@code UID FETCH} of
@@ -237,8 +238,7 @@ public class MessageDownloader {
      * number of holes, which is normally zero. Persisted through the same
      * batched-atomic write as every other download, so
      * {@link #dropAlreadyPersisted} keeps it idempotent and {@code lastKnownUid}
-     * only ever advances upward (an interior hole never regresses the forward
-     * cursor).
+     * only ever advances upward (a hole never regresses the forward cursor).
      * <p>
      * Normally zero, but not bounded by anything the server cannot choose: the open
      * folder holds every message it downloads until it closes, and a gap can be as
@@ -554,9 +554,8 @@ public class MessageDownloader {
      * Downloads back the messages whose move or delete the server refused (#1063):
      * the target is gone, the folder is read-only, the command was answered NO. The
      * message is still in this folder on the server, so it comes back where it
-     * actually is (decided 2026-12-01). Without this, a refused move of the newest
-     * message stayed missing here for good, since the hole scan reaches only the
-     * inside of the window.
+     * actually is (decided 2026-12-01). The hole scan reaches it too, but on a
+     * server that reports deletions by itself only at intervals.
      * <p>
      * Shares the pass's room in the local window, as the holes do. With no room
      * left, the records wait for the next pass. A refused message below the oldest

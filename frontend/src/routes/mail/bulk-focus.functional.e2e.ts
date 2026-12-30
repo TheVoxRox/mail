@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
 	conversationGrid,
 	framesFocusWasOutside,
+	holdNextFetch,
 	messageGrid,
 	openApp,
 	rowsFocusEntered,
@@ -53,6 +54,19 @@ async function expectDone(page: Page, text: RegExp): Promise<void> {
 
 const deleteTicked = (page: Page) =>
 	bulkBar(page).getByRole('button', { name: 'Smazat vybrané' }).press('Enter');
+
+/** Every delete of this message fails from now on. */
+const failDelete = (page: Page, stableId: string) =>
+	page.evaluate((id) => {
+		const real = window.fetch;
+		window.fetch = (input, init) => {
+			const url = input instanceof Request ? input.url : String(input);
+			const method = input instanceof Request ? input.method : init?.method;
+			return method === 'DELETE' && url.includes(`/messages/${id}`)
+				? Promise.reject(new TypeError('refused by the test'))
+				: real(input, init);
+		};
+	}, stableId);
 
 async function chooseFromMenu(page: Page, button: string, item: string): Promise<void> {
 	await bulkBar(page).getByRole('button', { name: button, exact: true }).press('Enter');
@@ -245,6 +259,26 @@ for (const view of VIEWS) {
 			await expectFocusOnRow(page, ids[3]);
 		});
 
+		test('zaškrtnutí přidané během mazání po jeho konci zůstane', async ({ page }) => {
+			// The end of the action cleared the whole selection, and the tick went
+			// without a word.
+			await openInbox(page);
+			await tick(view.grid(page), [1, 2]);
+			const added = await rowsOf(view.grid(page)).nth(5).getAttribute('data-stable-id');
+			const box = view.grid(page).locator(`[role="row"][data-stable-id="${added}"]`);
+			const answer = await holdNextFetch(page, '/messages/');
+			await deleteTicked(page);
+			await answer.started();
+
+			await box.getByRole('checkbox').check();
+			await answer.release();
+
+			await expectDone(page, /^Smazán/);
+			await expect(box.getByRole('checkbox')).toBeChecked();
+			await expect(view.grid(page).getByRole('checkbox', { checked: true })).toHaveCount(1);
+			await expect(bulkBar(page)).toContainText(/(^|\s)1 vybran/);
+		});
+
 		test('zrušené smazání v koši nechá fokus na tlačítku', async ({ page }) => {
 			await openApp(page, '/mail/1/TRASH');
 			await expect(rowsOf(view.grid(page))).toHaveCount(2);
@@ -324,16 +358,7 @@ test('částečně neúspěšné smazání nechá fokus na tlačítku u toho, co
 	await openApp(page, '/mail/1/INBOX');
 	await expect(rowsOf(messageGrid(page)).first()).toBeVisible();
 	const [, second] = await rowIds(messageGrid(page));
-	await page.evaluate((id) => {
-		const real = window.fetch;
-		window.fetch = (input, init) => {
-			const url = input instanceof Request ? input.url : String(input);
-			const method = input instanceof Request ? input.method : init?.method;
-			return method === 'DELETE' && url.includes(`/messages/${id}`)
-				? Promise.reject(new TypeError('refused by the test'))
-				: real(input, init);
-		};
-	}, second);
+	await failDelete(page, second);
 	await tick(messageGrid(page), [1, 2]);
 
 	await deleteTicked(page);
@@ -341,4 +366,43 @@ test('částečně neúspěšné smazání nechá fokus na tlačítku u toho, co
 	await expectDone(page, /^Smazán/);
 	await expect(bulkBar(page).getByText('1 vybraná zpráva')).toBeVisible();
 	await expect(bulkBar(page).getByRole('button', { name: 'Smazat vybrané' })).toBeFocused();
+});
+
+test('zaškrtnutí v jiné složce konec mazání nezruší', async ({ page }) => {
+	// The grouped list has this test beside the others of its selection.
+	await setPrefs(page, { locale: 'cs', readingPane: 'off', messageGrouping: 'flat' });
+	await openApp(page, '/mail/1/ARCHIVE');
+	await expect(rowsOf(messageGrid(page)).first()).toBeVisible();
+	await tick(messageGrid(page), [0, 1]);
+	const answer = await holdNextFetch(page, '/messages/');
+	await deleteTicked(page);
+	await answer.started();
+
+	await page.locator('#workspace-pane a[href$="/INBOX"]').click();
+	await page.waitForURL('**/mail/1/INBOX');
+	const box = page.getByRole('checkbox', { name: 'Vybrat zprávu Projektové podklady' });
+	await box.check();
+	await answer.release();
+
+	await expectDone(page, /^Smazán/);
+	await expect(box).toBeChecked();
+});
+
+test('sbalená konverzace, ze které server smaže jen část, fokus nepustí', async ({ page }) => {
+	// Closed all along, so the list knows of no message that could represent it
+	// next. Focus went on to another conversation.
+	await setPrefs(page, { locale: 'cs', readingPane: 'off', messageGrouping: 'grouped' });
+	await setMockFlags(page, { trashThreadMember: true });
+	await openApp(page, '/mail/1/TRASH');
+	const grid = conversationGrid(page);
+	await expect(rowsOf(grid)).toHaveCount(3);
+	await failDelete(page, 'trash-plan-01');
+	await grid.locator('[role="row"][data-stable-id="trash-plan-02"]').getByRole('checkbox').check();
+
+	await deleteTicked(page);
+	await page.getByRole('dialog').getByRole('button', { name: 'Smazat trvale' }).press('Enter');
+
+	await expectDone(page, /smazán/i);
+	await expect(rowsOf(grid)).toHaveCount(3);
+	await expectFocusOnRow(page, 'conversation:trash-plan-01');
 });
