@@ -9,6 +9,7 @@ import {
 	messageGrid,
 	openApp,
 	pushSyncCompleted,
+	rowsFocusEntered,
 	rowsOf,
 	sampleFocusEveryFrame,
 	searchResultsGrid,
@@ -51,6 +52,23 @@ async function shortenTo(page: Page, pathPart: string, pages: number): Promise<v
 	);
 }
 
+/** Answers the next `times` requests for the list with an error of the server. */
+async function refuseNext(page: Page, pathPart: string, times: number): Promise<void> {
+	await page.evaluate(
+		([part, count]) => {
+			const real = window.fetch;
+			let left = count;
+			window.fetch = (...args) => {
+				const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+				if (left === 0 || !url.includes(part)) return real(...args);
+				left -= 1;
+				return Promise.resolve(new Response(null, { status: 500 }));
+			};
+		},
+		[pathPart, times] as const
+	);
+}
+
 /** What the polite live region has said since, in order. */
 async function recordAnnouncements(page: Page): Promise<() => Promise<string[]>> {
 	await page.evaluate(() => {
@@ -68,6 +86,25 @@ async function recordAnnouncements(page: Page): Promise<() => Promise<string[]>>
 }
 
 const contactRows = (page: Page) => page.locator('tbody tr[data-contact-id]');
+
+/** Opens Contacts at two pages or more of a search for them. */
+async function openContacts(page: Page, count: number): Promise<void> {
+	await openApp(page, '/contacts');
+	// Its own list first: created before that loads, the contacts would be in it,
+	// with a pager that the search then replaces.
+	await expect(contactRows(page)).toHaveCount(1);
+	await bulkCreateContacts(
+		page,
+		Array.from({ length: count }, (_, index) => ({
+			name: 'Osoba',
+			surname: String(index + 1).padStart(2, '0'),
+			emails: [{ email: `osoba${index + 1}@example.com` }]
+		}))
+	);
+	await page.locator('#contacts-sidebar-search').fill('example.com');
+	await page.keyboard.press('Enter');
+	await page.waitForURL('**/contacts?q=example.com');
+}
 
 const LISTS = [
 	{
@@ -115,21 +152,7 @@ for (const list of LISTS) {
 			await setPrefs(page, { locale: 'cs', readingPane: 'off', messageGrouping: list.grouping });
 			await setMockFlags(page, { mailPageSize: 10 });
 			if (list.name === 'kontakty') {
-				await openApp(page, '/contacts');
-				// Its own list first: created before that loads, the contacts would be in it,
-				// with a pager that the search then replaces.
-				await expect(contactRows(page)).toHaveCount(1);
-				await bulkCreateContacts(
-					page,
-					Array.from({ length: 60 }, (_, index) => ({
-						name: 'Osoba',
-						surname: String(index + 1).padStart(2, '0'),
-						emails: [{ email: `osoba${index + 1}@example.com` }]
-					}))
-				);
-				await page.locator('#contacts-sidebar-search').fill('example.com');
-				await page.keyboard.press('Enter');
-				await page.waitForURL('**/contacts?q=example.com');
+				await openContacts(page, 60);
 			} else {
 				await openApp(page, list.path);
 			}
@@ -246,6 +269,38 @@ for (const list of LISTS) {
 			await expect(button(page, '← Předchozí')).toBeFocused();
 		});
 
+		test('po skoku na stranu, která mezitím zmizela, sedí číslo i hlášení', async ({ page }) => {
+			await openList(page);
+			await button(page, 'Další →').press('Enter');
+			await expect(pager(page)).toContainText('Strana 2 z 3');
+			await shortenTo(page, list.request, 2);
+			const said = await recordAnnouncements(page);
+			const jump = pager(page).getByRole('spinbutton', { name: 'Přejít na stranu' });
+
+			await jump.fill('3');
+			await jump.press('Enter');
+
+			await expect(pager(page)).toContainText('Strana 2 z 2');
+			await expect(jump).toHaveValue('2');
+			await expect(jump).toBeFocused();
+			await expect.poll(async () => (await said()).join()).toContain('Strana 2 z 2');
+			await page.waitForTimeout(200);
+			expect((await said()).filter((text) => text.includes('Strana 2 z 2'))).toHaveLength(1);
+		});
+
+		test('strana, na kterou se vrátí ze stejného místa, se načte znovu', async ({ page }) => {
+			await openList(page);
+			await button(page, 'Poslední »').press('Enter');
+			await expect(pager(page)).toContainText('Strana 3 z 3');
+			await waitForFocus(button(page, '← Předchozí'));
+			await button(page, '« První').press('Enter');
+			await expect(pager(page)).toContainText('Strana 1 z 3');
+			await waitForFocus(button(page, 'Další →'));
+			await button(page, 'Poslední »').press('Enter');
+			await expect(pager(page)).toContainText('Strana 3 z 3');
+			await expect(button(page, '← Předchozí')).toBeFocused();
+		});
+
 		test('přejde na počet, když zbude jediná strana', async ({ page }) => {
 			await openList(page);
 			await shortenTo(page, list.request, 1);
@@ -296,7 +351,7 @@ for (const list of LISTS.filter(({ path }) => path.startsWith('/mail'))) {
 			await button(page, 'Další →').press('Enter');
 			await expect(pager(page)).toContainText('Strana 2 z');
 			await subject(page, 8).click();
-			await expect(bodyFrame(page)).toBeVisible();
+			await waitForFocus(bodyFrame(page));
 			const openId = await list.rows(page).nth(8).getAttribute('data-stable-id');
 
 			await button(page, '← Předchozí').press('Enter');
@@ -339,6 +394,56 @@ for (const list of LISTS.filter(({ path }) => path.startsWith('/mail'))) {
 			await expect(jump).toHaveValue('2');
 			await jump.press('Enter');
 			await expect(pager(page)).toContainText('Strana 2 z');
+		});
+
+		test('fokus na počtu se vrátí na tlačítko, když přibude strana', async ({ page }) => {
+			await openFolder(page, 'off');
+			await shortenTo(page, list.request, 1);
+			await button(page, 'Další →').press('Enter');
+			await expect(page.locator('p:focus')).toContainText('zpráv');
+			await shortenTo(page, list.request, 3);
+			await pushSyncCompleted(page, 'INBOX');
+			await expect(pager(page)).toContainText('Strana 1 z 3');
+			await expect(button(page, 'Další →')).toBeFocused();
+		});
+
+		test('synchronizace, která složku vyprázdní, dá fokus hlášce', async ({ page }) => {
+			await openFolder(page, 'off');
+			await button(page, 'Další →').focus();
+			await waitForFocus(button(page, 'Další →'));
+			await shortenTo(page, list.request, 0);
+			await pushSyncCompleted(page, 'INBOX');
+			await expect(list.rows(page)).toHaveCount(0);
+			await expect(page.locator('[data-list-state]')).toBeFocused();
+		});
+
+		test('strana, kterou přinese synchronizace, se ohlásí i bez první odpovědi', async ({
+			page
+		}) => {
+			await openFolder(page, 'off');
+			const answer = await holdNextFetch(page, list.request);
+			await button(page, 'Další →').press('Enter');
+			await answer.started();
+			await pushSyncCompleted(page, 'INBOX');
+			await expect(page.locator('#live-region')).toContainText('Strana 2 z');
+			// Longer than a slow page takes to be called one.
+			await page.waitForTimeout(800);
+			await expect(pager(page)).toContainText('Strana 2 z');
+			await answer.release();
+		});
+
+		test('kdo odejde do Kontaktů, neslyší tam stranu pošty', async ({ page }) => {
+			await openFolder(page, 'off');
+			const answer = await holdNextFetch(page, list.request);
+			await button(page, 'Další →').press('Enter');
+			await answer.started();
+			const said = await recordAnnouncements(page);
+			await page.keyboard.press('Control+2');
+			await page.waitForURL('**/contacts');
+			await expect(contactRows(page).first()).toBeVisible();
+			await answer.release();
+			await page.waitForTimeout(300);
+			expect((await said()).filter((text) => text.includes('Strana 2'))).toEqual([]);
 		});
 
 		test('odchod do jiné složky a zpět během načítání ohlásí stranu jednou', async ({ page }) => {
@@ -480,6 +585,178 @@ test('Zpět a Vpřed mezi stranami hledání ohlásí stranu a nechá fokus na t
 	await expect.poll(said).toEqual(['Strana 1 z 3, 25 zpráv', 'Strana 2 z 3, 25 zpráv']);
 });
 
+test('po straně hledání, která mezitím zmizela, vede Zpět rovnou na stranu před ní', async ({
+	page
+}) => {
+	await setPrefs(page, { locale: 'cs' });
+	await setMockFlags(page, { mailPageSize: 10 });
+	await openApp(page, '/search/1?q=zpráva');
+	const pager = page.getByRole('navigation', { name: 'Stránkování výsledků' });
+	const next = pager.getByRole('button', { name: 'Další →' });
+	await next.press('Enter');
+	await expect(pager).toContainText('Strana 2 z 3');
+	await page.waitForURL(/page=1/);
+	await shortenTo(page, '/search', 2);
+	const requests = await countFetches(page, '/search');
+
+	await next.press('Enter');
+	await expect(pager).toContainText('Strana 2 z 2');
+	await page.waitForURL(/page=1/);
+	await expect(pager.getByRole('button', { name: '← Předchozí' })).toBeFocused();
+	// The page past the end and the last one there is, and that one not again.
+	await page.waitForTimeout(200);
+	expect(await requests()).toBe(2);
+
+	await page.goBack();
+	await expect(pager).toContainText('Strana 1 z 2');
+	await expect(page).not.toHaveURL(/page=/);
+});
+
+test('Zpět dřív, než se strana hledání načte, srovná číslo a dovolí ji znovu', async ({ page }) => {
+	await setPrefs(page, { locale: 'cs' });
+	await setMockFlags(page, { mailPageSize: 10 });
+	await openApp(page, '/search/1?q=zpráva');
+	const pager = page.getByRole('navigation', { name: 'Stránkování výsledků' });
+	const jump = pager.getByRole('spinbutton', { name: 'Přejít na stranu' });
+	await expect(pager).toContainText('Strana 1 z 3');
+	const said = await recordAnnouncements(page);
+	const answer = await holdNextFetch(page, '/search');
+	await jump.fill('3');
+	await jump.press('Enter');
+	await answer.started();
+	await page.goBack();
+	await expect(jump).toHaveValue('1');
+	await expect.poll(said).toEqual(['Strana 1 z 3, 25 zpráv']);
+	await jump.fill('3');
+	await jump.press('Enter');
+	await expect(pager).toContainText('Strana 3 z 3');
+	await answer.release();
+	await expect.poll(said).toEqual(['Strana 1 z 3, 25 zpráv', 'Strana 3 z 3, 25 zpráv']);
+});
+
+test('číslo strany jde poslat znovu, i když se strana po Zpět teprve načítá', async ({ page }) => {
+	await setPrefs(page, { locale: 'cs' });
+	await setMockFlags(page, { mailPageSize: 10 });
+	await openApp(page, '/search/1?q=zpráva');
+	const pager = page.getByRole('navigation', { name: 'Stránkování výsledků' });
+	const jump = pager.getByRole('spinbutton', { name: 'Přejít na stranu' });
+	await expect(pager).toContainText('Strana 1 z 3');
+	const third = await holdNextFetch(page, '/search');
+	await jump.fill('3');
+	await jump.press('Enter');
+	await third.started();
+	const first = await holdNextFetch(page, '/search');
+	await page.goBack();
+	await first.started();
+	await jump.fill('3');
+	await jump.press('Enter');
+	await expect(pager).toContainText('Strana 3 z 3');
+	await third.release();
+	await first.release();
+});
+
+test('výsledky, které dorazí po odchodu z hledání, zpět do něj nevedou', async ({ page }) => {
+	await setPrefs(page, { locale: 'cs' });
+	await setMockFlags(page, { mailPageSize: 24 });
+	await openApp(page, '/search/1?q=zpráva&page=1');
+	const cell = rowsOf(searchResultsGrid(page)).first().locator('[data-cell-target][data-col="1"]');
+	await cell.focus();
+	await waitForFocus(cell);
+	const answer = await holdNextFetch(page, '/search');
+	await cell.press('Delete');
+	await answer.started();
+	await page.keyboard.press('Control+2');
+	await page.waitForURL('**/contacts');
+	await expect(contactRows(page).first()).toBeVisible();
+	await answer.release();
+	await page.waitForTimeout(300);
+	await expect(page).toHaveURL(/\/contacts$/);
+});
+
+test('pomalá strana hledání řekne, že se načítá', async ({ page }) => {
+	await setPrefs(page, { locale: 'cs' });
+	await setMockFlags(page, { mailPageSize: 10 });
+	await openApp(page, '/search/1?q=zpráva');
+	const pager = page.getByRole('navigation', { name: 'Stránkování výsledků' });
+	await expect(pager).toContainText('Strana 1 z 3');
+	const answer = await holdNextFetch(page, '/search');
+	await pager.getByRole('button', { name: 'Další →' }).press('Enter');
+	await answer.started();
+	await expect(pager).toContainText('Načítám zprávy…');
+	await expect(page.locator('#live-region')).toContainText('Načítám zprávy…');
+	await answer.release();
+	await expect(pager).toContainText('Strana 2 z 3');
+});
+
+test('hledání, které selže, jde zopakovat tlačítkem i Enterem a dá fokus výsledku', async ({
+	page
+}) => {
+	await setPrefs(page, { locale: 'cs' });
+	await setMockFlags(page, { mailPageSize: 10 });
+	await openApp(page, '/search/1?q=zpráva');
+	const pager = page.getByRole('navigation', { name: 'Stránkování výsledků' });
+	await expect(pager).toContainText('Strana 1 z 3');
+	const alert = page.locator('#main-content').getByRole('alert');
+	const retry = page.getByRole('button', { name: 'Zkusit znovu' });
+	const requests = await countFetches(page, '/search');
+	await refuseNext(page, '/search', 4);
+
+	await pager.getByRole('button', { name: 'Další →' }).press('Enter');
+	await expect(retry).toBeFocused();
+	await expect(alert).toContainText('500');
+	// Refused again: the button stays, with the focus.
+	const second = await holdNextFetch(page, '/search');
+	await retry.press('Enter');
+	await second.started();
+	await expect(alert).toHaveText('Hledám…');
+	await retry.press('Enter');
+	await second.release();
+	await expect(alert).toContainText('500');
+	await expect(retry).toBeFocused();
+	// Enter searches from the first page, and once more when that is refused too.
+	const box = page.locator('#search-input');
+	for (let press = 0; press < 2; press += 1) {
+		await box.press('Enter');
+		await page.waitForTimeout(200);
+		await expect(alert).toContainText('500');
+	}
+	await retry.press('Enter');
+
+	await expect(pager).toContainText('Strana 1 z 3');
+	await expect(
+		rowsOf(searchResultsGrid(page)).first().locator('[data-cell-target][data-col="1"]')
+	).toBeFocused();
+	await expect(page.locator('#live-region')).toContainText('Strana 1 z 3');
+	expect(await requests()).toBe(1);
+});
+
+test('Zpět po straně hledání, která se nenačetla, ohlásí stranu', async ({ page }) => {
+	await setPrefs(page, { locale: 'cs' });
+	await setMockFlags(page, { mailPageSize: 10 });
+	await openApp(page, '/search/1?q=zpráva');
+	const pager = page.getByRole('navigation', { name: 'Stránkování výsledků' });
+	await expect(pager).toContainText('Strana 1 z 3');
+	await refuseNext(page, '/search', 1);
+	await pager.getByRole('button', { name: 'Další →' }).press('Enter');
+	await expect(page.getByRole('button', { name: 'Zkusit znovu' })).toBeFocused();
+	const said = await recordAnnouncements(page);
+	await page.goBack();
+	await expect(pager).toContainText('Strana 1 z 3');
+	await expect.poll(said).toEqual(['Strana 1 z 3, 25 zpráv']);
+});
+
+test('strana hledání, po které nic nezbylo, dá fokus hlášce', async ({ page }) => {
+	await setPrefs(page, { locale: 'cs' });
+	await setMockFlags(page, { mailPageSize: 10 });
+	await openApp(page, '/search/1?q=zpráva');
+	const pager = page.getByRole('navigation', { name: 'Stránkování výsledků' });
+	await expect(pager).toContainText('Strana 1 z 3');
+	await shortenTo(page, '/search', 0);
+	await pager.getByRole('button', { name: 'Další →' }).press('Enter');
+	await expect(rowsOf(searchResultsGrid(page))).toHaveCount(0);
+	await expect(page.locator('[role="status"]:focus')).toContainText('Žádné');
+});
+
 test('adresa za koncem výsledků hledání ukáže poslední stranu', async ({ page }) => {
 	await setPrefs(page, { locale: 'cs' });
 	await setMockFlags(page, { mailPageSize: 10 });
@@ -488,11 +765,14 @@ test('adresa za koncem výsledků hledání ukáže poslední stranu', async ({ 
 	await expect(pager).toContainText('Strana 3 z 3');
 	await expect(rowsOf(searchResultsGrid(page))).toHaveCount(5);
 	await page.waitForURL(/page=2/);
+	// In place of the address that names no page: Back leaves the search.
+	expect(await page.evaluate(() => window.history.length)).toBe(2);
 });
 
 test('smazání posledního výsledku na straně ukáže stranu před ní a dá fokus jejímu konci', async ({
 	page
 }) => {
+	await sampleFocusEveryFrame(page);
 	await setPrefs(page, { locale: 'cs' });
 	await setMockFlags(page, { mailPageSize: 24 });
 	await openApp(page, '/search/1?q=zpráva&page=1');
@@ -501,53 +781,160 @@ test('smazání posledního výsledku na straně ukáže stranu před ní a dá 
 	const cell = rows.first().locator('[data-cell-target][data-col="1"]');
 	await cell.focus();
 	await waitForFocus(cell);
+	await watchFocusWithin(page, '[role="grid"]');
 	await cell.press('Delete');
 	await expect(rows).toHaveCount(24);
 	await expect(rows.last().locator('[data-cell-target]:focus')).toHaveCount(1);
+	// Straight there: a row on the way would be read first.
+	await page.waitForTimeout(200);
+	expect(await rowsFocusEntered(page)).toHaveLength(2);
 	await expect(page).not.toHaveURL(/page=1/);
 });
 
-test('strana kontaktů, která se nenačte, dá fokus tlačítku pro nový pokus', async ({ page }) => {
-	await setPrefs(page, { locale: 'cs' });
-	await openApp(page, '/contacts');
-	// Its own list first: created before that loads, the contacts would be in it,
-	// with a pager that the search then replaces.
-	await expect(contactRows(page)).toHaveCount(1);
-	await bulkCreateContacts(
-		page,
-		Array.from({ length: 30 }, (_, index) => ({
-			name: 'Osoba',
-			surname: String(index + 1).padStart(2, '0'),
-			emails: [{ email: `osoba${index + 1}@example.com` }]
-		}))
-	);
-	await page.locator('#contacts-sidebar-search').fill('example.com');
-	await page.keyboard.press('Enter');
-	await page.waitForURL('**/contacts?q=example.com');
-	const pager = page.getByRole('navigation', { name: 'Stránkování kontaktů' });
-	await expect(pager).toContainText('Strana 1 z 2');
-	const refuse = (times: number) =>
-		page.evaluate((count) => {
-			const real = window.fetch;
-			let left = count;
-			window.fetch = (...args) => {
-				const url = String(args[0] instanceof Request ? args[0].url : args[0]);
-				if (left === 0 || !url.includes('/contacts?')) return real(...args);
-				left -= 1;
-				return Promise.resolve(new Response(null, { status: 500 }));
-			};
-		}, times);
-	await refuse(2);
+for (const [what, pageSize, path, pages] of [
+	['jediného výsledku strany', 24, '/search/1?q=zpráva&page=1', 1],
+	['výsledku', 10, '/search/1?q=zpráva', 0]
+] as const) {
+	test(`dotaz psaný hned po smazání ${what} zůstane v poli i s fokusem`, async ({ page }) => {
+		await setPrefs(page, { locale: 'cs' });
+		await setMockFlags(page, { mailPageSize: pageSize });
+		await openApp(page, path);
+		const cell = rowsOf(searchResultsGrid(page))
+			.first()
+			.locator('[data-cell-target][data-col="1"]');
+		await cell.focus();
+		await waitForFocus(cell);
+		const said = await recordAnnouncements(page);
+		const answer = await holdNextFetch(page, '/search');
+		await cell.press('Delete');
+		await answer.started();
+		const box = page.locator('#search-input');
+		await box.fill('nový');
+		await waitForFocus(box);
+		await answer.release();
+		await expect(rowsOf(searchResultsGrid(page))).toHaveCount(pageSize);
+		// Past the frame a restore waits for.
+		await page.waitForTimeout(200);
+		await expect(box).toHaveValue('nový');
+		// The page is said when it is another one, not for the row that went.
+		expect((await said()).filter((text) => text.includes('Strana'))).toHaveLength(pages);
+		await expect(box).toBeFocused();
+		// Another search is another matter: the box says what is searched for.
+		await box.press('Enter');
+		await page.waitForURL(/q=nov/);
+		await page.goBack();
+		await expect(box).toHaveValue('zpráva');
+	});
+}
 
+test.describe('Strana kontaktů, která se nenačte', () => {
+	const pager = (page: Page) => page.getByRole('navigation', { name: 'Stránkování kontaktů' });
+	const retry = (page: Page) => page.getByRole('button', { name: 'Zkusit znovu' });
+
+	/** Turns to the second page, which the server refuses `times` times. */
+	async function failSecondPage(page: Page, times: number): Promise<void> {
+		await setPrefs(page, { locale: 'cs' });
+		await openContacts(page, 30);
+		await expect(pager(page)).toContainText('Strana 1 z 2');
+		await refuseNext(page, '/contacts?', times);
+		await pager(page).getByRole('button', { name: 'Další →' }).press('Enter');
+		await expect(retry(page)).toBeFocused();
+	}
+
+	test('dá fokus tlačítku pro nový pokus', async ({ page }) => {
+		await failSecondPage(page, 2);
+		const requests = await countFetches(page, '/contacts?');
+		const second = await holdNextFetch(page, '/contacts?');
+		await retry(page).press('Enter');
+		await second.started();
+		await expect(page.locator('#main-content').getByRole('alert')).toHaveText('Načítám…');
+		// Already on its way.
+		await retry(page).press('Enter');
+		await second.release();
+		// Answered, and refused again: the button works once more.
+		await expect(page.locator('#main-content').getByRole('alert')).toContainText('500');
+		expect(await requests()).toBe(1);
+		await expect(retry(page)).toBeFocused();
+		await retry(page).press('Enter');
+		await expect(pager(page)).toContainText('Strana 2 z 2');
+		await expect(contactRows(page).first().locator('[data-col="1"]')).toBeFocused();
+		await expect(page.locator('#live-region')).toContainText('Strana 2 z 2');
+	});
+
+	test('nechá fokus v hledání tomu, kdo tam mezitím odešel', async ({ page }) => {
+		await failSecondPage(page, 1);
+		const answer = await holdNextFetch(page, '/contacts?');
+		await retry(page).press('Enter');
+		await answer.started();
+		const box = page.locator('#contacts-sidebar-search');
+		await box.fill('osoba');
+		await waitForFocus(box);
+		await answer.release();
+		await expect(pager(page)).toContainText('Strana 2 z 2');
+		await page.waitForTimeout(200);
+		await expect(box).toBeFocused();
+	});
+
+	test('dá fokus nadpisu, když už žádný kontakt není', async ({ page }) => {
+		await failSecondPage(page, 1);
+		await shortenTo(page, '/contacts?', 0);
+		await retry(page).press('Enter');
+		await expect(retry(page)).toHaveCount(0);
+		await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+	});
+
+	test('jde zopakovat i po novém hledání, když první pokus visí', async ({ page }) => {
+		await failSecondPage(page, 1);
+		const hung = await holdNextFetch(page, '/contacts?');
+		await retry(page).press('Enter');
+		await hung.started();
+		await refuseNext(page, '/contacts?', 1);
+		await page.locator('#contacts-sidebar-search').fill('osoba2');
+		await page.keyboard.press('Enter');
+		await expect(page.locator('#main-content').getByRole('alert')).toContainText('500');
+		await retry(page).press('Enter');
+		await expect(contactRows(page).first()).toBeVisible();
+		await hung.release();
+	});
+
+	test('neohlásí stranu v poště tomu, kdo tam odejde', async ({ page }) => {
+		await failSecondPage(page, 1);
+		const answer = await holdNextFetch(page, '/contacts?');
+		await retry(page).press('Enter');
+		await answer.started();
+		const said = await recordAnnouncements(page);
+		await page.keyboard.press('Control+1');
+		await page.waitForURL('**/mail/**');
+		await answer.release();
+		await page.waitForTimeout(300);
+		expect((await said()).filter((text) => text.includes('Strana'))).toEqual([]);
+	});
+});
+
+test('fokus, který je při mazání během načítání jinde, tam zůstane', async ({ page }) => {
+	await setPrefs(page, { locale: 'cs', readingPane: 'off', messageGrouping: 'flat' });
+	await setMockFlags(page, { mailPageSize: 10 });
+	await openApp(page, '/mail/1/INBOX');
+	const pager = page.getByRole('navigation', { name: 'Stránkování zpráv' });
+	await expect(pager).toContainText('Strana 1 z 3');
+	const page2 = await holdNextFetch(page, '/messages/account/');
 	await pager.getByRole('button', { name: 'Další →' }).press('Enter');
-	const retry = page.getByRole('button', { name: 'Zkusit znovu' });
-	await expect(retry).toBeFocused();
-	await retry.press('Enter');
-	// Answered, and refused again: the button works once more.
-	await expect(retry).not.toHaveAttribute('aria-disabled', 'true');
-	await expect(retry).toBeFocused();
-	await retry.press('Enter');
-	await expect(pager).toContainText('Strana 2 z 2');
-	await expect(contactRows(page).first().locator('[data-col="1"]')).toBeFocused();
-	await expect(page.locator('#live-region')).toContainText('Strana 2 z 2');
+	await page2.started();
+	const cell = rowsOf(messageGrid(page)).nth(3).locator('[data-cell-target]:has(a[href])').first();
+	await cell.focus();
+	await waitForFocus(cell);
+	const deletion = await holdNextFetch(page, '/messages/');
+	await cell.press('Delete');
+	await deletion.started();
+	const box = page.locator('#search-input');
+	await box.fill('nov');
+	await waitForFocus(box);
+	await deletion.release();
+	await expect(page.getByText(/^Zpráva smazána/).first()).toBeAttached();
+	await page.waitForTimeout(200);
+	await expect(box).toBeFocused();
+	await page2.release();
+	await expect(pager).toContainText('Strana 2 z');
+	await page.waitForTimeout(200);
+	await expect(box).toBeFocused();
 });

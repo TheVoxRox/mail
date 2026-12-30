@@ -52,7 +52,8 @@
 	 * loaded again: it goes only once there is something else to show.
 	 *
 	 * A reload that fails takes the rows away, and the row with focus among them.
-	 * Focus goes to the button then, the one thing left to do here.
+	 * Focus goes to the button then, the one thing left to do here. One that
+	 * brings an empty folder takes the pager too, and focus goes to the message.
 	 */
 	let retryRef: HTMLElement | null = $state.raw(null);
 	let held: Element | null = null;
@@ -68,9 +69,8 @@
 		held = null;
 		if (!lost || lost.isConnected || document.activeElement !== document.body) return;
 		if (listState.status === 'error') untrack(() => retryRef)?.focus();
-		else if (!lost.matches('[data-list-state]')) return;
-		else if (listState.page.content.length > 0) onFilled?.();
-		else untrack(() => emptyRef)?.focus();
+		else if (listState.page.content.length === 0) untrack(() => emptyRef)?.focus();
+		else if (lost.matches('[data-list-state]')) onFilled?.();
 	});
 
 	/*

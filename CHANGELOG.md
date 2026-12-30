@@ -328,6 +328,14 @@ Entries before 2026-09-17 predate that split and are left as written.
 - Back and Forward between pages of search results say which page it is. An address past the end of the results shows the last page; it
   said "page 3 of 2" and showed nothing, also after the only result of the last page was deleted (#1281).
 - Contacts that failed to load have a button "Zkusit znovu", and focus goes to it, as in the message lists (#1281).
+- A search that failed has the button "Zkusit znovu" too, and Enter on the same query asks again; both did nothing or were not there, and
+  only another query helped. A page of results that is slow to come says that it is loading (#1282).
+- Deleting the only result of the last page takes focus straight to the last result of the page before, no longer by way of the first. A
+  query typed right after a deletion keeps its text and the focus (#1282).
+- A page that no longer exists: the page number box says the page shown instead of the one asked for, the search says that page, and the
+  first Back leaves it (#1282).
+- Focus also stays where the user is, or on what is left, when Contacts are tried again while a search is typed, when a sync empties the
+  folder or brings a second page. A page of mail that arrives after leaving for Contacts is no longer announced there (#1282).
 - A message with a very long address or a long unbroken subject fits a narrow window and 400% zoom (WCAG 1.4.10). The whole message scrolled sideways (#1280).
 - A list that failed to load has a button "Zkusit znovu". The only way was to go to another folder and back. When a list on
   screen fails to refresh, focus goes to the button instead of nowhere (#1277).

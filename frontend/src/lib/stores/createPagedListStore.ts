@@ -48,10 +48,11 @@ interface PagedListStore<TContext, TItem> {
 	/**
 	 * Loads another page of the list on screen, which stays there, `refreshing`,
 	 * until the new one arrives. A list that is not ready is loaded. A reload
-	 * meanwhile asks for the new page too, and this resolves only once the newest
-	 * fetch has. The answer is whether this turn brought the page now on screen:
-	 * false after a failure, and when a later turn or load took its place, whose
-	 * caller is the one to say which page is there.
+	 * meanwhile asks for the new page too, and this resolves as the newest fetch
+	 * does, whether or not an older one ever answers. The answer is whether this
+	 * turn brought the page now on screen: false after a failure, and when a later
+	 * turn or load took its place, whose caller is the one to say which page is
+	 * there.
 	 */
 	turnTo(context: TContext): Promise<boolean>;
 	/**
@@ -85,7 +86,8 @@ export function createPagedListStore<TContext, TItem>(
 	let token = 0;
 	/** What the newest fetch asked for: during a turn not the context on screen. */
 	let asked: TContext | null = null;
-	let newest: Promise<void> = Promise.resolve();
+	/** Resolves once the newest fetch, whichever that will be, has answered. */
+	let arrival = Promise.withResolvers<void>();
 	/** Counts loads and turns, not reloads, which ask for the same page again. */
 	let moves = 0;
 
@@ -97,27 +99,27 @@ export function createPagedListStore<TContext, TItem>(
 
 	async function turnTo(context: TContext): Promise<boolean> {
 		const snapshot = get(state);
-		let fetched: Promise<void>;
 		if (snapshot.status === 'ready') {
 			moves += 1;
 			state.set({ ...snapshot, refreshing: true });
-			fetched = fetchNewest(context);
+			void fetchNewest(context);
 		} else {
-			fetched = load(context);
+			void load(context);
 		}
 		const move = moves;
-		await fetched;
-		while (fetched !== newest) {
-			fetched = newest;
-			await fetched;
-		}
+		await arrival.promise;
 		return move === moves && get(state).status === 'ready';
 	}
 
 	function fetchNewest(context: TContext): Promise<void> {
 		asked = context;
-		newest = fetchInto(context, ++token);
-		return newest;
+		return fetchInto(context, ++token);
+	}
+
+	function arrive(answer: PagedListState<TContext, TItem>): void {
+		state.set(answer);
+		arrival.resolve();
+		arrival = Promise.withResolvers<void>();
 	}
 
 	/** Fetches `context` and stores what it answers, unless a newer fetch started since `current`. */
@@ -133,11 +135,11 @@ export function createPagedListStore<TContext, TItem>(
 				back = lastPageIfPastEnd(page);
 			}
 			asked = context;
-			state.set({ status: 'ready', context, page });
+			arrive({ status: 'ready', context, page });
 		} catch (err) {
 			if (current !== token) return;
 			const error = toError(err);
-			state.set({ status: 'error', context, error });
+			arrive({ status: 'error', context, error });
 		}
 	}
 

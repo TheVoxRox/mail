@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { focusRestoreScope, isAnotherListing, userHasMovedOn } from './focusOrigin.js';
+import {
+	focusRestoreScope,
+	isAnotherListing,
+	isFocusElsewhere,
+	userHasMovedOn
+} from './focusOrigin.js';
 
 const INBOX = { accountId: 1, folderName: 'INBOX' };
 
@@ -122,5 +127,22 @@ describe('isAnotherListing', () => {
 		expect(isAnotherListing(focusRestoreScope(null), INBOX)).toBe(false);
 		expect(isAnotherListing(focusRestoreScope(INBOX), null)).toBe(false);
 		expect(isAnotherListing(undefined, INBOX)).toBe(false);
+	});
+});
+
+describe('isFocusElsewhere', () => {
+	it.each(['#search', '#folder', '#delete', '#palette'])('is true on %s', (at) => {
+		focus(at);
+		expect(isFocusElsewhere(list())).toBe(true);
+	});
+
+	it.each(['#row', '#other-row', 'h1'])('is false on %s, where the app puts it', (at) => {
+		focus(at);
+		expect(isFocusElsewhere(list())).toBe(false);
+	});
+
+	it('is false while focus is nowhere', () => {
+		focus('#row').remove();
+		expect(isFocusElsewhere(list())).toBe(false);
 	});
 });

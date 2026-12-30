@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { untrack } from 'svelte';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { accountsState, setActiveAccount } from '#lib/stores/accounts.js';
@@ -8,10 +9,12 @@
 	import { announcePolite } from '#lib/stores/toasts.js';
 	import { requestBodyFocus } from '#lib/mail/bodyFocus.js';
 	import type { DetailCloseContext } from '#lib/mail/detailHost.js';
+	import { isFocusElsewhere } from '#lib/mail/focusOrigin.js';
 	import { messagesPageInfo } from '#lib/mail/pageInfoAnnouncement.js';
 	import MessageDetail from '#lib/components/MessageDetail.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
 	import SearchResultsGrid from '#lib/components/SearchResultsGrid.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { _ } from '#lib/i18n/index.js';
 	import { toErrorMessage } from '#lib/api/errors.js';
 	import { clientConfig } from '#lib/stores/clientConfig.js';
@@ -30,11 +33,12 @@
 	 * Focus stays in the search box (new query) or on the pagination button
 	 * (page change) while the results swap underneath, so neither transition
 	 * is audible on its own. Announce the incoming results once per
-	 * account+query (count) and every other page of them (page info), whether
-	 * the pager or Back brought it.
+	 * account+query (count) and then the page (page info) each time one was asked
+	 * for, by the pager or Back, also when it is the one said before: the results
+	 * can end before the page asked for.
 	 */
 	let lastAnnouncedResultsKey = '';
-	let lastAnnouncedPage = 0;
+	let lastAnnouncedPage: number | null = null;
 	let lastSearchKey = '';
 	let restoreFocusStableId = $state<string | null>(null);
 	let emptyResultsElement = $state<HTMLDivElement | null>(null);
@@ -71,20 +75,29 @@
 	 * does the one an action took the last result of. Replaced, not added, or Back
 	 * would lead to it again. The results are in already, so nothing is searched
 	 * for the new address.
+	 *
+	 * When the pager asked from that very page, its address is the entry before
+	 * this one. Replaced, there would be two of it, and the first Back would do
+	 * nothing, so this goes back to it.
 	 */
-	async function settle(search: Promise<void> | void): Promise<void> {
+	async function settle(
+		search: Promise<void> | void,
+		pagerFrom: number | null = null
+	): Promise<void> {
 		await search;
 		if ($searchState.status !== 'ready' || $searchState.refreshing) return;
 		const { accountId, query, page } = $searchState.context;
 		if (accountId !== data.accountId || query !== data.query || page >= data.page) return;
 		lastSearchKey = searchKey(page);
-		await goto(searchHref({ page }), { replace: true, reset: false });
+		if (page === pagerFrom && !data.message) window.history.back();
+		else await goto(searchHref({ page }), { replace: true, reset: false });
 	}
 
 	const searchKey = (page: number) => `${data.accountId}:${data.query}:${page}`;
 
 	$effect(() => {
-		if ($searchState.status !== 'ready') return;
+		// Not while another page is on its way: Back can come before it does.
+		if ($searchState.status !== 'ready' || $searchState.refreshing) return;
 		const ctx = $searchState.context;
 		// Only announce results belonging to this page's current URL state.
 		// The page check matters after pagination: the URL change re-runs this
@@ -139,14 +152,70 @@
 		const key = searchKey(data.page);
 		if (key === lastSearchKey) return;
 		lastSearchKey = key;
+		lastAnnouncedPage = null;
 
 		// A new query throws away any pending focus restore: it points at a row
 		// of the previous result set, which must not grab focus if the same
 		// message happens to match again.
 		restoreFocusStableId = null;
 		if (data.query && !queryTooLong) {
-			void settle(runSearch(data.accountId, data.query, data.page));
+			follow(settle(runSearch(data.accountId, data.query, data.page), pagerFrom));
 		}
+		pagerFrom = null;
+	});
+
+	/** The page the pager is on its way from, until the search for the new one starts. */
+	let pagerFrom: number | null = null;
+	/** The newest search, for the pager to say when it takes long. */
+	let running: Promise<void> = Promise.resolve();
+	/** Ends the pager's wait when another search takes the place of its own. */
+	let endTurn: () => void = () => undefined;
+
+	function follow(search: Promise<void>): void {
+		endTurn();
+		running = search;
+	}
+
+	function retrySearch(): void {
+		follow(settle(reloadSearch()));
+	}
+
+	// Enter in the search box on the search that failed asks for it again. The
+	// address stays, so nothing above runs for it.
+	afterNavigate(() => {
+		if ($searchState.status === 'error' && searchKey(data.page) === lastSearchKey) retrySearch();
+	});
+
+	/*
+	 * The search that failed, by its context, which a retry keeps. The error stays
+	 * while it runs again, or the button would go from under the focus. As in
+	 * MailListState, and so is what follows: focus goes to the button when the
+	 * failure took away what had it, and to the first result, or to the message
+	 * that there is none, when the results took the button or the pager away.
+	 */
+	let failed = $state.raw<{ context: unknown; error: unknown } | null>(null);
+	let retryElement = $state<HTMLElement | null>(null);
+	let held: Element | null = null;
+
+	const isRetrying = $derived(
+		$searchState.status === 'loading' && failed?.context === $searchState.context
+	);
+
+	$effect.pre(() => {
+		if ($searchState.status === 'error')
+			failed = { context: $searchState.context, error: $searchState.error };
+		held = document.activeElement;
+	});
+
+	$effect(() => {
+		if ($searchState.status !== 'ready' && $searchState.status !== 'error') return;
+		const lost = held;
+		held = null;
+		if (!lost || lost.isConnected || document.activeElement !== document.body) return;
+		if ($searchState.status === 'error') untrack(() => retryElement)?.focus();
+		else if ($searchState.page.content.length === 0) untrack(() => emptyResultsElement)?.focus();
+		else if (lost.matches('[data-list-state]'))
+			restoreFocusStableId = $searchState.page.content[0].stableId;
 	});
 
 	/*
@@ -268,15 +337,29 @@
 		 * message, so focus goes there instead of falling to <body>.
 		 */
 		const target = emptyResultsElement;
-		if (target) requestAnimationFrame(() => target.focus());
+		if (!target) return;
+		requestAnimationFrame(() => {
+			if (!isFocusElsewhere(target)) target.focus();
+		});
 	});
+
+	/** The end of the page before, when the row removed was the only one of its page. */
+	function landingRow(): number {
+		if (!pendingRowRemoval || pendingRowRemoval.neighbour) return 0;
+		return $searchState.status === 'ready' ? Math.max(0, $searchState.page.content.length - 1) : 0;
+	}
 
 	async function navigateToPage(target: number): Promise<void> {
 		// Already the page in the address: its results are on their way, and going
 		// there again would add a second entry for Back to go through.
 		if ($searchState.status !== 'ready' || target === data.page) return;
+		pagerFrom = data.page;
 		// `reset: false` leaves focus on the pager, which the results keep on screen.
 		await goto(searchHref({ page: target }), { reset: false });
+		await new Promise<void>((resolve) => {
+			endTurn = resolve;
+			void running.then(resolve);
+		});
 	}
 </script>
 
@@ -315,19 +398,31 @@
 					values: { length: data.query.length, max: $clientConfig.searchQueryMaxLength }
 				})}
 			</div>
-		{:else if $searchState.status === 'loading' || $searchState.status === 'idle'}
+		{:else if $searchState.status === 'idle' || ($searchState.status === 'loading' && !isRetrying)}
 			<div
 				class="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground"
 				role="status"
 			>
 				{$_('search.searchingStatus')}
 			</div>
-		{:else if $searchState.status === 'error'}
-			<div
-				class="flex flex-1 items-center justify-center p-8 text-sm text-destructive-foreground"
-				role="alert"
-			>
-				{$_('messages.errorPrefix', { values: { message: toErrorMessage($searchState.error) } })}
+		{:else if $searchState.status === 'error' || $searchState.status === 'loading'}
+			<div class="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-sm">
+				<p class="text-destructive-foreground" role="alert">
+					<!-- The other text in between is what has the same error read out again. -->
+					{isRetrying
+						? $_('search.searchingStatus')
+						: $_('messages.errorPrefix', { values: { message: toErrorMessage(failed?.error) } })}
+				</p>
+				<Button
+					bind:ref={retryElement}
+					data-list-state
+					variant="outline"
+					size="xs"
+					aria-disabled={isRetrying}
+					onclick={retrySearch}
+				>
+					{$_('app.retry')}
+				</Button>
 			</div>
 		{:else if $searchState.status === 'ready' && $searchState.page.content.length === 0}
 			<!--
@@ -362,6 +457,7 @@
 				onAfterAction={handleAfterRowAction}
 				{restoreFocusStableId}
 				onFocusRestored={() => (restoreFocusStableId = null)}
+				{landingRow}
 				refreshing={$searchState.status === 'ready' && $searchState.refreshing === true}
 			/>
 

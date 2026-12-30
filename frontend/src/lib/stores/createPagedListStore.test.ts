@@ -321,6 +321,15 @@ describe('createPagedListStore', () => {
 			});
 		});
 
+		it('resolves with the page a reload brought, though its own fetch never answers', async () => {
+			const { store, asked } = await onFirstPage();
+			const turned = store.turnTo({ id: 2 });
+			void store.reload();
+			asked[2].answer.resolve(makePage([{ stableId: 'b' }]));
+			expect(await turned).toBe(true);
+			expect(get(store.state)).toMatchObject({ status: 'ready', context: { id: 2 } });
+		});
+
 		it('that fails leaves the page for the error, which a reload asks for again', async () => {
 			const { store, asked } = await onFirstPage();
 			const turned = store.turnTo({ id: 2 });

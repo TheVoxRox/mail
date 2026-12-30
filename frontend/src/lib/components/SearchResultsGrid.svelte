@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { _, appLocale } from '#lib/i18n/index.js';
 	import { folders } from '#lib/stores/folders.js';
 	import { folderLabelByRef } from '#lib/mail/folderLabel.js';
+	import { isFocusElsewhere } from '#lib/mail/focusOrigin.js';
 	import { messageStatusLabel } from '#lib/mail/messageStatus.js';
 	import { archiveMessage, deleteMessages, markMessagesSeen } from '#lib/mail/mailbox.js';
 	import { readStateShortcut } from '#lib/shortcuts/globalShortcuts.js';
@@ -54,6 +56,13 @@
 		/** Fired once the restore above was attempted, so the caller can clear it. */
 		onFocusRestored?: () => void;
 		/**
+		 * The row focus starts on when another page replaces the rows, the first
+		 * without it. The caller knows of a page that came because the one after it
+		 * was emptied, where focus goes to the end; by way of the first row, a
+		 * screen reader began to read that one.
+		 */
+		landingRow?: () => number;
+		/**
 		 * The search is running again and these are the results from before it.
 		 * A row action waits for the new ones: a result the last action took away
 		 * is still listed until then.
@@ -68,6 +77,7 @@
 		onAfterAction,
 		restoreFocusStableId = null,
 		onFocusRestored,
+		landingRow,
 		refreshing = false
 	}: Props = $props();
 
@@ -202,7 +212,7 @@
 	let shownPage: number | null = null;
 	$effect(() => {
 		const landed = results.page;
-		if (shownPage !== null && shownPage !== landed) grid.startPage();
+		if (shownPage !== null && shownPage !== landed) grid.startPage(untrack(() => landingRow?.()));
 		shownPage = landed;
 	});
 
@@ -228,7 +238,8 @@
 		const stableId = restoreFocusStableId;
 		if (!stableId) return;
 		requestAnimationFrame(() => {
-			if (focusRowSubject(stableId)) onFocusRestored?.();
+			// The search can take a while, and the user may be typing another by then.
+			if (isFocusElsewhere(gridElement) || focusRowSubject(stableId)) onFocusRestored?.();
 		});
 	});
 
