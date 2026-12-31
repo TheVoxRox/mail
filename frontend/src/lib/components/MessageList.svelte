@@ -41,7 +41,12 @@
 		moveMessages,
 		rowAfterRemoving
 	} from '#lib/mail/mailbox.js';
-	import { focusRestoreScope, isAnotherListing, userHasMovedOn } from '#lib/mail/focusOrigin.js';
+	import {
+		focusRestoreScope,
+		isAnotherListing,
+		isFocusUnclaimed,
+		userHasMovedOn
+	} from '#lib/mail/focusOrigin.js';
 	import { rowAfterEmptiedPage } from '#lib/paging.js';
 	import { messagesPageInfo, olderMailOnServerOnly } from '#lib/mail/pageInfoAnnouncement.js';
 	import { printableSelection, printInProgress, printMessages } from '#lib/mail/printMessages.js';
@@ -442,7 +447,7 @@
 		if (idx < 0) {
 			const lastRow = $messagesState.page.content.length - 1;
 			const frame = requestAnimationFrame(() => {
-				if (document.activeElement === document.body && lastRow >= 0) {
+				if (lastRow >= 0 && isFocusUnclaimed(scope, gridElement)) {
 					grid.moveTo(Math.min(grid.row, lastRow), COL_SUBJECT);
 				}
 				clearListFocusRestore();

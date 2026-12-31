@@ -4,6 +4,7 @@ import {
 	contactGrid,
 	expectAnnouncedOnce,
 	holdNextFetch,
+	nameOfFocus,
 	openApp,
 	setMockFlags,
 	waitForFocus
@@ -1092,9 +1093,9 @@ test.describe('Contacts', () => {
 			.getByRole('button', { name: 'Smazat' })
 			.click();
 
-		const empty = page.getByRole('status').filter({ hasText: 'Žádné kontakty' });
-		await expect(empty).toBeVisible();
+		const empty = page.getByRole('status').getByText('Žádné kontakty.');
 		await expect(empty).toBeFocused();
+		expect(await nameOfFocus(page)).toBe('Žádné kontakty.');
 	});
 
 	for (const late of ['výsledek', 'chyba'] as const) {

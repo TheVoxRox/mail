@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { get } from 'svelte/store';
-	import { selectedMessage } from '#lib/stores/selectedMessage.js';
+	import { requestListFocusRestore, selectedMessage } from '#lib/stores/selectedMessage.js';
 	import { downloadAttachment } from '#lib/api/mailRead.js';
 	import { pushErrorToast, toErrorMessage } from '#lib/api/errors.js';
 	import { saveBlobAsFile } from '#lib/download.js';
@@ -48,7 +48,12 @@
 	function closeDetail(context: DetailCloseContext): void | Promise<void> {
 		if (onClose) return onClose(context);
 		// A message that was just removed has no row left to return focus to;
-		// the pipeline has already pointed the list at a neighbour.
+		// the pipeline has already pointed the list at a neighbour. When the list
+		// shows another page there was none, and the list is asked as Escape asks
+		// it: it does not find the row and takes focus where it stands.
+		if (context.removedStableId && context.unplacedFocus) {
+			requestListFocusRestore(context.removedStableId, context.unplacedFocus);
+		}
 		return closeCurrentMessageDetail({ restoreFocus: !context.removedStableId });
 	}
 

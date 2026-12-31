@@ -13,6 +13,8 @@
  * detail is mounted.
  */
 
+import type { FocusRestoreScope } from '#lib/mail/focusOrigin.js';
+
 export type DetailCloseContext = {
 	/**
 	 * Set when the detail is closing because that message was removed (deleted
@@ -20,6 +22,12 @@ export type DetailCloseContext = {
 	 * is gone — and may want to refresh what it is showing.
 	 */
 	removedStableId?: string;
+	/**
+	 * Set when no list on screen has a row of that message, so nobody was asked to
+	 * take focus: it was opened on another page of the list. Where the user was,
+	 * for a host whose list can take focus all the same.
+	 */
+	unplacedFocus?: FocusRestoreScope;
 };
 
 export type DetailCloser = (context: DetailCloseContext) => void | Promise<void>;

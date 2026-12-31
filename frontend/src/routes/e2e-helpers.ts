@@ -62,6 +62,27 @@ export async function waitForFocus(target: Locator): Promise<void> {
 }
 
 /**
+ * The name the browser itself gives the focused element, which is what a screen
+ * reader says as focus arrives. Playwright works names out on its own, and gives
+ * a paragraph none, where Chromium names a focusable one by its text.
+ */
+export async function nameOfFocus(page: Page): Promise<string> {
+	const cdp = await page.context().newCDPSession(page);
+	try {
+		const { result } = await cdp.send('Runtime.evaluate', {
+			expression: 'document.activeElement'
+		});
+		const { nodes } = await cdp.send('Accessibility.getPartialAXTree', {
+			objectId: result.objectId,
+			fetchRelatives: false
+		});
+		return String(nodes[0]?.name?.value ?? '');
+	} finally {
+		await cdp.detach();
+	}
+}
+
+/**
  * Waits for `text` in the polite live region and asserts it is there once: a
  * second copy is read a second time. The count is read once, as soon as the
  * first copy shows, not retried — the region drops each message 1.5 s after

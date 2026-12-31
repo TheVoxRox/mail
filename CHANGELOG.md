@@ -410,6 +410,13 @@ Entries before 2026-09-17 predate that split and are left as written.
   proposes only what the project names itself. The fixes are for page zoom set in
   styles, frames and web components, so nothing is expected to change on screen or
   for a screen reader. The license list and the notice follow the tree.
+- Deleting the last message of a folder says that the folder is empty also in a screen reader's
+  focus mode. NVDA said only "stavový řádek" there, since focus was on an element that has a role
+  and no name; the text now takes the focus. The same holds after the last contact and the last
+  result of a search (#1298).
+- Deleting or moving an open message that is on another page of the list than the one beside it
+  leaves focus in the list. It went to the folder's heading, so the keys of the list did nothing.
+  In the conversation list the same happened when such a message was closed with Escape (#1298).
 
 ### Tauri / Release
 

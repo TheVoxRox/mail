@@ -79,6 +79,22 @@ export function userHasMovedOn(
 }
 
 /**
+ * Whether focus is nobody's, for a restore whose row is not in `list`: it fell
+ * to `<body>`, or the app parked it on a heading meanwhile. Stricter than
+ * `userHasMovedOn`, since such a restore has only a guess to offer: a control
+ * that is still there keeps its focus, and so does anything when no scope says
+ * where the user was.
+ */
+export function isFocusUnclaimed(
+	scope: FocusRestoreScope | undefined,
+	list: Element | null
+): boolean {
+	const active = document.activeElement;
+	if (!active || active === document.body) return true;
+	return scope !== undefined && active !== scope.focused && !userHasMovedOn(scope, list);
+}
+
+/**
  * `userHasMovedOn` for a list that keeps no scope: whether focus is on a
  * control outside `list`, where only the user can have put it.
  */
