@@ -567,7 +567,9 @@ does not know the limit and takes everything. The limit also moves **back**
 what the lockfile already holds and is younger, which is usually a security fix
 taken early. The dry run shows it as `Downgrading`, or as `Removing` with an
 older version of the same crate under `Adding`. List those crates in `$held`
-and update all the others by name:
+and update all the others by name. A crate that would go back although its
+version is old was withdrawn by its author (yanked): find out why before holding
+it, because the fix may be a release that cannot wait (below).
 
 ```powershell
 $held = '^(zbus|zvariant)' # the names from the dry run; '^$' when there are none
@@ -581,7 +583,8 @@ Do not run the whole update and put the held crates back afterwards: moving one
 back up takes the newest version of what it needs, however young. Hold a crate
 of the Tauri set the same way if the update would move it ahead of its npm half.
 
-Then read the difference in `Cargo.lock`, run `cargo audit`, `cargo clippy` and
+Then read the difference in `Cargo.lock`, a new second copy of a `windows-*`
+crate included (what brings it may accept the copy already there). Run `cargo audit`, `cargo clippy` and
 `cargo test --lib`, and build the installer with `npm run tauri:build`. The
 inventory, the notice and the changelog bullet are owed as for a Dependabot pull
 request (steps 3 and 5 above).
