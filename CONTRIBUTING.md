@@ -298,7 +298,8 @@ decide whether everything else is allowed to land.
   `backend/src/main` needs a caller; the report separates dead code from code
   only tests reach and from a method that is merely too visible. A deliberate
   exception carries `@callerless <reason>` on the declaration, in a `//`
-  comment — javadoc would trip Error Prone's `InvalidBlockTag`.
+  comment — javadoc would trip Error Prone's `InvalidBlockTag`. One that
+  waives nothing fails as well.
 - `npm run check:npm-callers` — part of `npm run check`. An entry in
   `frontend/package.json` `scripts` needs something that reaches it: a
   workflow or hook, another entry, or documentation. The report names the

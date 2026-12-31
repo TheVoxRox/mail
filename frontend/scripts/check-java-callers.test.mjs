@@ -338,6 +338,42 @@ describe('check-java-callers', () => {
 		expect(result.output).toContain('waived by @callerless');
 	});
 
+	it('reports a @callerless comment that waives nothing', () => {
+		service(
+			'    // @callerless Named from a configuration file.\n' +
+				'    public void countGrouped() {\n    }'
+		);
+		caller('    void use(ContactService s) {\n        s.countGrouped();\n    }');
+		repo.commit('idle waiver');
+
+		const result = run();
+
+		expect(result.status).toBe(1);
+		expect(result.output).toContain('waive nothing (1)');
+		expect(result.output).toContain('ContactService.java:');
+		expect(result.output).not.toContain('no production code calls');
+	});
+
+	// Five waivers in the repo stood on a constructor, which the gate never
+	// reports, so they excused nothing from the day they were written.
+	it('reports a @callerless comment on a constructor', () => {
+		service(
+			'    // @callerless Hibernate instantiates it.\n' +
+				'    protected ContactService() {\n    }\n' +
+				'    // @callerless Named from logback-spring.xml, never from Java.\n' +
+				'    public void countGrouped() {\n    }'
+		);
+		caller('    ContactService s;');
+		repo.commit('waiver on a constructor');
+
+		const result = run();
+
+		expect(result.status).toBe(1);
+		expect(result.output).toContain('waive nothing (1)');
+		expect(result.output).toContain('Hibernate instantiates it.');
+		expect(result.output).not.toContain('logback-spring.xml');
+	});
+
 	it('ignores a bare @callerless with no reason', () => {
 		service('    // @callerless\n    public void countGrouped() {\n    }');
 		repo.commit('bare tag');

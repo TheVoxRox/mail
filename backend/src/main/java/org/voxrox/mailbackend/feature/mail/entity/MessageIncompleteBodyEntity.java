@@ -23,7 +23,7 @@ public class MessageIncompleteBodyEntity {
     @Column(name = "message_id")
     private Long messageId;
 
-    // @callerless Hibernate instantiates it; the row is written by
+    // Hibernate instantiates it; the row is written by
     // MessageIncompleteBodyRepository.record, never built.
     protected MessageIncompleteBodyEntity() {
     }

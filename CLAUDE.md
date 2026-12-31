@@ -172,7 +172,8 @@ someone a rework at least once. For the human-facing versions see
     mapper and a test asserts through the getter. Deliberate exceptions carry
     `@callerless <reason>` on the declaration, reason required, in a `//`
     comment — javadoc and block comments each cost an Error Prone warning
-    (`InvalidBlockTag`, `AlmostJavadoc`) on every build.
+    (`InvalidBlockTag`, `AlmostJavadoc`) on every build. A waiver that waives
+    nothing fails the gate too.
   - `check:repackage-excludes` — the fat-jar exclude list in `backend/pom.xml`
     is written twice, on `repackage` (what the jar contains) and on
     `process-aot` (what AOT generates `__BeanDefinitions` for), because Maven

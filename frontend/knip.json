@@ -1,11 +1,7 @@
 {
 	"$schema": "https://unpkg.com/knip@6/schema.json",
 	"entry": [
-		"src/routes/**/+{page,layout,server,error}.{svelte,ts,js}!",
-		"src/app.html!",
 		"src/lib/api/type-contract.ts!",
-		"src/routes/**/*.e2e.ts",
-		"src/test-fixtures/msw/worker.ts",
 		// Listed individually, and the line is load-bearing: beta-channel.yml runs
 		// this as `node frontend/scripts/beta-channel-guard.mjs` from the repo root,
 		// while knip runs with cwd frontend/, so its GitHub Actions plugin cannot
@@ -25,8 +21,7 @@
 		"scripts/verify-channel-manifest.mjs",
 		// The .ps1 case above: backend/scripts/package-sidecar-windows.ps1 runs
 		// this one to record the backend source digest in the sidecar image.
-		"scripts/print-backend-source-digest.mjs",
-		"playwright.existing-server.config.ts"
+		"scripts/print-backend-source-digest.mjs"
 	],
 	"project": [
 		"src/**/*.{ts,svelte}!",

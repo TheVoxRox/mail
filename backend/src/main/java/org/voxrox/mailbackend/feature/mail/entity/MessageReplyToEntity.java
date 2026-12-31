@@ -27,7 +27,7 @@ public class MessageReplyToEntity {
     @Column(name = "addresses", nullable = false, columnDefinition = "TEXT")
     private String addresses;
 
-    // @callerless Hibernate instantiates it; the row is written by
+    // Hibernate instantiates it; the row is written by
     // MessageReplyToRepository.upsert, never built.
     protected MessageReplyToEntity() {
     }

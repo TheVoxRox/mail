@@ -38,11 +38,7 @@ public class StartupTimingService {
      * reports in epoch millis. Everything measured after this point uses nanoTime
      * instead, so a clock adjustment mid-boot can shift this one constant but
      * cannot distort a phase duration.
-     *
-     * (TimeInStaticInitializer warns against accidental load-time capture; here the
-     * load-time capture is the measurement.)
      */
-    @SuppressWarnings("TimeInStaticInitializer")
     private static final long ELAPSED_BEFORE_CLASS_INIT_MILLIS = System.currentTimeMillis() - JVM_STARTED_AT_MILLIS;
 
     private static final long CLASS_INIT_NANOS = System.nanoTime();

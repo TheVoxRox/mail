@@ -202,37 +202,7 @@ public abstract class OAuth2TokenService {
         tokenCache.invalidate(accountId);
     }
 
-    /**
-     * Uncached refresh for a token that belongs to no persisted account yet — the
-     * {@code accountId == null} entry into {@link #doRefresh}.
-     * <p>
-     * <b>Currently has no production caller</b> and never had one in this repo
-     * ({@code git log -S} finds it only in the initial import). The javadoc used to
-     * claim the initial OAuth2 login flow used it; that is wrong —
-     * {@code ExternalProviderLoginService} only persists the refresh token via
-     * {@code AccountCredentialService.saveCredentials} and lets the first IMAP
-     * connection do the exchange, by which point the account exists and the cached
-     * {@link #getAccessToken} path applies.
-     * <p>
-     * Kept rather than deleted because removing it would also make the
-     * {@code accountId != null} guard in {@link #doRefresh} unreachable — that
-     * guard is what marks an account {@code requires_reauth} after a permanent
-     * rejection, behaviour {@code docs/OAUTH_AUDIT.md} reasons about. Deciding
-     * between wiring this back up and collapsing the nullable parameter is its own
-     * change, not a cleanup.
-     */
-    // @callerless Deleting it would make the accountId != null guard in
-    // doRefresh unreachable, and that guard is audited behaviour.
-    public final String exchangeRefreshToken(String refreshToken, String email) {
-        return doRefresh(null, refreshToken, email).accessToken();
-    }
-
-    /**
-     * @param accountId
-     *            when {@code null}, this is the initial login flow (the account may
-     *            not yet be persisted / there is no point marking it)
-     */
-    private CachedToken doRefresh(@Nullable Long accountId, String refreshToken, String email) {
+    private CachedToken doRefresh(Long accountId, String refreshToken, String email) {
         MultiValueMap<String, String> body = new LinkedMultiValueMap<>();
         body.add("client_id", clientId());
         body.add("refresh_token", refreshToken);
@@ -288,27 +258,25 @@ public abstract class OAuth2TokenService {
              * hammer the provider's /token endpoint forever and earn a warning ban / AADSTS
              * throttle.
              */
-            if (accountId != null) {
-                tokenCache.invalidate(accountId);
-                try {
-                    accountRepository.updateRequiresReauth(accountId, true);
-                    accountRepository.updateLastError(accountId,
-                            AccountLastError.of(AccountLastErrorCode.OAUTH2_REFRESH_REJECTED,
-                                    Map.of("provider", providerDisplayName()),
-                                    providerDisplayName() + " OAuth: the refresh token or OAuth client was rejected; "
-                                            + "verify the configuration and sign in again."),
-                            LocalDateTime.now());
-                    log.warn("{} Account {} marked as requires_reauth.", LogCategory.AUTH, maskedEmail);
-                    /*
-                     * Inside the try on purpose: the flag is what makes the account unreachable, so
-                     * a failed UPDATE means its connections are still in use and must not be
-                     * closed. Published only after the write went through.
-                     */
-                    eventPublisher.publishEvent(new AccountRequiresReauthEvent(accountId));
-                } catch (Exception markEx) {
-                    log.error("{} Failed to mark account {} as requires_reauth", LogCategory.AUTH, maskedEmail, markEx);
-                    AuditLog.critical("account_reauth_marking_failed", maskedEmail, markEx.getClass().getSimpleName());
-                }
+            tokenCache.invalidate(accountId);
+            try {
+                accountRepository.updateRequiresReauth(accountId, true);
+                accountRepository.updateLastError(accountId,
+                        AccountLastError.of(AccountLastErrorCode.OAUTH2_REFRESH_REJECTED,
+                                Map.of("provider", providerDisplayName()),
+                                providerDisplayName() + " OAuth: the refresh token or OAuth client was rejected; "
+                                        + "verify the configuration and sign in again."),
+                        LocalDateTime.now());
+                log.warn("{} Account {} marked as requires_reauth.", LogCategory.AUTH, maskedEmail);
+                /*
+                 * Inside the try on purpose: the flag is what makes the account unreachable, so
+                 * a failed UPDATE means its connections are still in use and must not be
+                 * closed. Published only after the write went through.
+                 */
+                eventPublisher.publishEvent(new AccountRequiresReauthEvent(accountId));
+            } catch (Exception markEx) {
+                log.error("{} Failed to mark account {} as requires_reauth", LogCategory.AUTH, maskedEmail, markEx);
+                AuditLog.critical("account_reauth_marking_failed", maskedEmail, markEx.getClass().getSimpleName());
             }
 
             metrics.recordOauthRefresh(MailMetrics.OUTCOME_AUTH_REVOKED);
