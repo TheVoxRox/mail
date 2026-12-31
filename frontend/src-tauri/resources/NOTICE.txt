@@ -62,15 +62,15 @@ Components and their copyright notices:
       (no author in package.json — see git+https://github.com/evanw/esbuild.git)
       git+https://github.com/evanw/esbuild.git
 
-  * @floating-ui/core 1.8.0  [npm]
+  * @floating-ui/core 1.8.1  [npm]
       atomiks
       git+https://github.com/floating-ui/floating-ui.git#packages/core
 
-  * @floating-ui/dom 1.8.0  [npm]
+  * @floating-ui/dom 1.8.1  [npm]
       atomiks
       git+https://github.com/floating-ui/floating-ui.git#packages/dom
 
-  * @floating-ui/utils 0.2.12  [npm]
+  * @floating-ui/utils 0.2.13  [npm]
       atomiks
       git+https://github.com/floating-ui/floating-ui.git#packages/utils
 
@@ -510,7 +510,7 @@ Components and their copyright notices:
       Nika Layzell <nika@thelayzells.com>
       https://github.com/mystor/synstructure
 
-  * tabbable 6.5.1  [npm]
+  * tabbable 6.5.3  [npm]
       David Clark
       git+https://github.com/focus-trap/tabbable.git
 

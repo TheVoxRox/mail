@@ -389,6 +389,12 @@ Entries before 2026-09-17 predate that split and are left as written.
   functions the app does not use, and the built app is the same as before. The
   license list and the notice follow the tree. knip, which looks for unused
   code and does not ship, moves to 6.58.0 (#1288).
+- The library that places menus and other pop-ups (Floating UI 1.8.1) and the
+  one that finds what can take focus (tabbable 6.5.3) move up to their latest
+  fixes before the next release (#1295). Both come with bits-ui, and Dependabot
+  proposes only what the project names itself. The fixes are for page zoom set in
+  styles, frames and web components, so nothing is expected to change on screen or
+  for a screen reader. The license list and the notice follow the tree.
 
 ### Tauri / Release
 
