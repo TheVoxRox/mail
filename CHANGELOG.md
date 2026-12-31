@@ -404,6 +404,13 @@ Entries before 2026-09-17 predate that split and are left as written.
 - The shell moves up to zip 9.10.1, which writes the log archive. Its one change
   makes finding a file by name in an archive faster, and the app only writes
   archives. The license list and the notice follow the tree (#1284).
+- The libraries the shell reaches through others move up before the next
+  release, since Dependabot proposes only the ones it names itself (#1293).
+  Among them are the ones that carry the connection to the server the updates
+  come from, check the signature of an update and run the app's background
+  work. No release younger than a week was taken, except field-offset 0.3.8:
+  its author withdrew the version in the tree for a memory error, and only a
+  build for Linux uses it. The license list and the notice follow the tree.
 
 ### Repo
 
