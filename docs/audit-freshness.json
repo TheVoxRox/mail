@@ -120,13 +120,17 @@
   "docs/UPDATER_AUDIT.md": {
     "reviewedTrees": {
       "frontend/src-tauri/src": "aded5a80034025be6e755a651fc0ae547738e487",
-      "frontend/src-tauri/capabilities": "3550a6d131edbb44cce826d450341a7b84e4d1b5",
+      "frontend/src-tauri/capabilities": "55f28593a63ed0ce5cfd9fe416b986708897cd0f",
       ".github/workflows/windows-signed-release.yml": "5ea65db30a6935badcf6638052b6063d840171d3"
     },
     "acknowledgements": [
       {
         "date": "2026-12-30",
         "note": "The page may open addresses of four schemes through the opener plugin instead of the shell plugin, and the publish job calls actions/attest, which the action it named before had only wrapped. No updater permission is granted, and the commands, the key and the endpoints are the same. A separate pass read it and had no note here. Verdict unchanged (1.52)."
+      },
+      {
+        "date": "2026-12-31",
+        "note": "The capability set gains core:webview:allow-set-webview-focus, with which the page takes the keyboard focus back when a file dialog closes. The command moves the focus into the one webview the app has and returns nothing. No updater permission is granted, and the commands, the key and the endpoints are the same. Read by the session that wrote it. Verdict unchanged (1.53)."
       }
     ]
   },
