@@ -733,13 +733,17 @@ test.describe('Accounts', () => {
 		await expect(row.getByText('Vyžaduje nové přihlášení')).toBeVisible();
 		await expect(refusal).toBeVisible();
 
-		await row.getByRole('button', { name: 'Znovu přihlásit' }).click();
+		const signIn = row.getByRole('button', { name: 'Znovu přihlásit' });
+		await signIn.click();
+		await expect(signIn).toBeFocused();
 		// The e2e build opens no browser; this is the sign-in's callback landing.
 		await page.evaluate(() => window.__MAIL_MSW__?.completeReauth(3));
 
 		await expect(row.getByText('Aktivní')).toBeVisible();
 		await expect(refusal).toHaveCount(0);
-		await expect(row.getByRole('button', { name: 'Znovu přihlásit' })).toHaveCount(0);
+		await expect(signIn).toHaveCount(0);
+		// The button took focus with it, which left it on <body>.
+		await expect(row.getByRole('link', { name: 'Upravit' })).toBeFocused();
 		await expect(
 			page
 				.getByRole('region', { name: 'Oznámení' })

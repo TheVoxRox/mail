@@ -66,6 +66,29 @@
 		return badgeVariants({ tone: 'success' });
 	}
 
+	/*
+	 * A sign-in that succeeded takes the button that started it away, and focus
+	 * with it, while the user is still in the browser. They came back to a page
+	 * with focus on <body>: a screen reader read out a blank document, and Tab
+	 * began at the top. Focus goes to the row's next control instead. The list is
+	 * refreshed in place, so the row is the same one.
+	 */
+	let held: Element | null = null;
+
+	$effect.pre(() => {
+		void $accountsState;
+		held = document.activeElement;
+	});
+
+	$effect(() => {
+		void $accountsState;
+		const lost = held;
+		held = null;
+		if (!lost || lost.isConnected || document.activeElement !== document.body) return;
+		const accountId = lost.getAttribute('data-reauth-account');
+		if (accountId) document.getElementById(`account-edit-${accountId}`)?.focus();
+	});
+
 	async function handleReauth(account: AccountResponse) {
 		if (!account.oauth2Provider) return;
 		reauthingId = account.id;
@@ -172,6 +195,7 @@
 										size="xs"
 										onclick={() => handleReauth(account)}
 										aria-disabled={reauthingId === account.id}
+										data-reauth-account={account.id}
 									>
 										{reauthingId === account.id
 											? $_('accounts.reauthStarting')
@@ -184,6 +208,7 @@
 									Same line the contacts row and the search results draw.
 								-->
 								<Button
+									id={`account-edit-${account.id}`}
 									variant="outline"
 									size="xs"
 									href={resolve('/settings/accounts/[id]', { id: String(account.id) })}

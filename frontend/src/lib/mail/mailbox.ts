@@ -11,8 +11,8 @@ import { goto } from '$app/navigation';
 import { get } from 'svelte/store';
 import { deleteMessage, moveMessage, setMessageFlag } from '#lib/api/mailAction.js';
 import { getMessageDetail } from '#lib/api/mailRead.js';
-import { folders as folderList, adjustFolderUnread } from '#lib/stores/folders.js';
-import { searchState } from '#lib/stores/search.js';
+import { folders as folderList } from '#lib/stores/folders.js';
+import { markSearchResultSeenLocally, searchState } from '#lib/stores/search.js';
 import { conversationsState, reloadCurrentConversationsPage } from '#lib/stores/conversations.js';
 import { confirmAction } from '#lib/stores/confirmDialog.js';
 import {
@@ -44,6 +44,7 @@ import {
 import { closeOpenDetail } from '#lib/mail/detailHost.js';
 import { focusRestoreScope, type FocusRestoreScope } from '#lib/mail/focusOrigin.js';
 import { folderLabel } from '#lib/mail/folderLabel.js';
+import { messagesByFolder, shiftFolderUnread } from '#lib/mail/folderUnread.js';
 import { overruleAutoMarkSeen } from '#lib/mail/message-seen.js';
 import { announcePolite, pushToast } from '#lib/stores/toasts.js';
 import type { MailDetailResponse } from '#lib/types.js';
@@ -69,12 +70,12 @@ interface ExecuteBulkOptions {
 	 */
 	clearDetailIfAffected?: boolean;
 	/**
-	 * On success optimistically decrements the source folder's unread count by
-	 * the number of unread messages removed (for delete/move). The server-side
-	 * op is async, so a folder re-fetch here would read the stale pre-op count
-	 * and clobber the heading badge; the next sync reconciles the real value.
+	 * What success does to the unread count of the folders the messages are in:
+	 * the messages in state `of` move it `by` one each. The server-side op is
+	 * async, so a folder re-fetch here would read the stale pre-op count and
+	 * clobber the heading badge; the next sync reconciles the real value.
 	 */
-	adjustSourceFolderUnread?: boolean;
+	unreadShift?: { of: 'read' | 'unread'; by: 1 | -1 };
 	/** i18n key for the toast with {count, failed}. */
 	toastKey?: string;
 	/** Extra values for the toast (e.g. folder). */
@@ -132,65 +133,6 @@ function messageSubjectLabel(stableId: string): string {
 		spokenSubject(openDetail?.subject) ??
 		get(_)('messages.noSubject')
 	);
-}
-
-/**
- * Whether a message was still unread just before the mutation, from whatever
- * holds its state; `false` when nothing does, so an unknown message is never
- * subtracted from a folder's badge.
- *
- * The open detail answers first here, unlike the subject above. It is the copy
- * the app keeps patched — opening a message marks it read through
- * `patchSelectedMessageDetail` — while a grouped row is never patched locally,
- * so trusting the row would subtract a message that had already been counted
- * as read the moment it was opened.
- */
-function wasUnread(stableId: string): boolean {
-	const open = get(selectedMessage);
-	if (open?.stableId === stableId && open.detail) return !open.detail.seen;
-	const messages = currentMessagesState();
-	if (messages.status === 'ready') {
-		const row = messages.page.content.find((message) => message.stableId === stableId);
-		if (row) return !row.seen;
-	}
-	const conversations = get(conversationsState);
-	if (conversations.status === 'ready') {
-		const row = conversations.page.content.find((entry) => entry.latest.stableId === stableId);
-		if (row) return !row.latest.seen;
-	}
-	return false;
-}
-
-/**
- * The folders whose badge counts these messages as unread, with how many it
- * would lose if each of them went.
- *
- * A message counts in the folder it is in, not in the one being listed: opened
- * from the search results it is often in another, and deleting it there took
- * one off the badge of the folder last looked at.
- */
-function unreadByFolder(
-	stableIds: readonly string[]
-): { accountId: number; folderName: string; ids: Set<string> }[] {
-	const listing = currentListingContext();
-	const open = get(selectedMessage);
-	const search = get(searchState);
-	const found = new Map<string, { accountId: number; folderName: string; ids: Set<string> }>();
-	for (const id of stableIds) {
-		if (!wasUnread(id)) continue;
-		const openFolder = open?.stableId === id ? open.detail?.folderName : undefined;
-		const fromSearch =
-			search.status === 'ready' && search.page.content.some((row) => row.stableId === id);
-		// The results can be of an account whose folders were never listed.
-		const accountId = fromSearch ? search.context.accountId : listing?.accountId;
-		const folderName = openFolder || listing?.folderName;
-		if (accountId === undefined || !folderName) continue;
-		const key = `${accountId}/${folderName}`;
-		const entry = found.get(key) ?? { accountId, folderName, ids: new Set<string>() };
-		entry.ids.add(id);
-		found.set(key, entry);
-	}
-	return [...found.values()];
 }
 
 /**
@@ -338,9 +280,9 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 	// Before the request goes out too: the user can move on while it runs.
 	const focusScope = focusRestoreScope(currentListingContext());
 
-	// Snapshot which ids were unread and where — before the mutation, while the
-	// rows are still in the list — for the optimistic folder-unread adjustment.
-	const unreadBefore = options.adjustSourceFolderUnread ? unreadByFolder(ids) : [];
+	// Before the mutation, while the rows are in the list and say the old state.
+	const { unreadShift } = options;
+	const counted = unreadShift ? messagesByFolder(ids, unreadShift.of) : [];
 
 	const since = Date.now();
 	if (removes) for (const id of ids) beingRemoved.set(id, since);
@@ -419,13 +361,7 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 		}
 	}
 
-	for (const { accountId, folderName, ids: unread } of unreadBefore) {
-		const removedUnread = succeededIds.filter((id) => unread.has(id)).length;
-		// Nothing unread went: a zero adjustment writes the folder list back
-		// unchanged, which redraws the sidebar for no news. Same guard the
-		// grouped view's own pipeline keeps.
-		if (removedUnread > 0) adjustFolderUnread(accountId, folderName, -removedUnread);
-	}
+	if (unreadShift) shiftFolderUnread(counted, succeededIds, unreadShift.by);
 
 	if (options.toastKey) {
 		pushToast(
@@ -464,9 +400,11 @@ export async function markMessagesSeen(
 			overruleAutoMarkSeen(id, seen);
 			await setMessageFlag(id, 'seen', seen);
 			markSeenLocally(id, seen);
+			markSearchResultSeenLocally(id, seen);
 			patchSelectedMessageDetail(id, { seen });
 			invalidateMessage(id);
 		},
+		unreadShift: seen ? { of: 'unread', by: -1 } : { of: 'read', by: 1 },
 		// Multi-select bulk action resolves the selection on success, same as
 		// delete/move — the page reload that used to clear it as a side effect
 		// (messagesState leaving `ready`) is gone.
@@ -604,7 +542,7 @@ export async function deleteMessages(stableIds: readonly string[]): Promise<Bulk
 		},
 		pruneSelection: stableIds.length > 1,
 		clearDetailIfAffected: true,
-		adjustSourceFolderUnread: true,
+		unreadShift: { of: 'unread', by: -1 },
 		// Single delete gets a named toast below; bulk keeps the count summary.
 		toastKey: single ? undefined : 'messages.bulkDeleteDone'
 	});
@@ -637,7 +575,7 @@ export async function moveMessages(
 		},
 		pruneSelection: stableIds.length > 1,
 		clearDetailIfAffected: true,
-		adjustSourceFolderUnread: true,
+		unreadShift: { of: 'unread', by: -1 },
 		// The text for a single move has no words for a failure, so a refused one
 		// was reported as done. It is told below, as a single delete is.
 		toastKey: single ? undefined : 'messages.bulkMoveDone',

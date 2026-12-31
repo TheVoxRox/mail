@@ -344,6 +344,22 @@ test.describe('Search', () => {
 		).toBeFocused();
 	});
 
+	test('výsledek otevřený a zavřený už není nepřečtený', async ({ page }) => {
+		// Closing shows the results that were there, without a new search.
+		await openApp(page, '/search/1?q=Projektové');
+
+		const row = searchResultsGrid(page).locator('[role="row"][data-stable-id="msg-01"]');
+		await expect(row.getByText('Nepřečtená.', { exact: true })).toHaveCount(1);
+		await row.locator('[data-col="1"]').press('Enter');
+		await expect(
+			page.getByRole('button', { name: 'Označit jako nepřečtené', exact: true })
+		).toBeVisible();
+		await page.keyboard.press('Escape');
+
+		await expect(row).toBeVisible();
+		await expect(row.getByText('Nepřečtená.', { exact: true })).toHaveCount(0);
+	});
+
 	test('Ctrl+U na výsledku ho označí jako nepřečtený a fokus zůstane v buňce', async ({ page }) => {
 		/*
 		 * The result takes its new state in place. Searching again to show it,

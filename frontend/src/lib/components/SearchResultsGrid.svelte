@@ -7,7 +7,6 @@
 	import { messageStatusLabel } from '#lib/mail/messageStatus.js';
 	import { archiveMessage, deleteMessages, markMessagesSeen } from '#lib/mail/mailbox.js';
 	import { readStateShortcut } from '#lib/shortcuts/globalShortcuts.js';
-	import { markSearchResultSeenLocally } from '#lib/stores/search.js';
 	import MessageRowActionsMenu from '#lib/components/MessageRowActionsMenu.svelte';
 	import MailActionsCell from '#lib/components/mail-list/MailActionsCell.svelte';
 	import MailDateCell from '#lib/components/mail-list/MailDateCell.svelte';
@@ -122,7 +121,7 @@
 		const seen = readStateShortcut(event);
 		if (seen !== null) {
 			event.preventDefault();
-			if (!event.repeat && !rowActionsHeld()) void markResultSeen(message.stableId, seen);
+			if (!event.repeat && !rowActionsHeld()) void markMessagesSeen([message.stableId], seen);
 			return;
 		}
 		// Plain Delete and Backspace, as in the message list: Delete takes what the
@@ -146,11 +145,6 @@
 			return;
 		}
 		grid.navigate(event, rowIndex, results.content.length);
-	}
-
-	async function markResultSeen(stableId: string, seen: boolean): Promise<void> {
-		const result = await markMessagesSeen([stableId], seen);
-		if (result.succeeded > 0) markSearchResultSeenLocally(stableId, seen);
 	}
 
 	/*

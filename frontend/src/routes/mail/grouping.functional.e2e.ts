@@ -1946,15 +1946,15 @@ test.describe('Otevřená zpráva v seskupeném režimu', () => {
 		 *
 		 * Marked unread first, deliberately: opening a message marks it read, so
 		 * without that step there is nothing left for the delete to subtract - in
-		 * either view. The badge is unchanged by both of those (nothing adjusts it
-		 * on open), which is why it still reads three here.
+		 * either view. The badge follows both, down by one and back up, which is
+		 * why it reads three here.
 		 */
 		const inbox = page.getByRole('link', { name: /^Doručené/ });
 		await openGroupedMessage(page, 'INBOX', 'msg-01');
 		await page.getByRole('button', { name: 'Označit jako nepřečtené', exact: true }).click();
 		/*
 		 * Waited for by the button flipping its label, not by the badge, which
-		 * reads three on both sides of the toggle and so says nothing about it
+		 * reads three before the open as well and so says nothing about the toggle
 		 * having landed. The delete that follows reads the same state this label
 		 * is drawn from, and on CI it went first: the message was still marked
 		 * read and there was nothing to subtract.
