@@ -1,12 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+	bodyFrame,
 	conversationGrid,
 	holdNextFetch,
 	messageGrid,
 	openApp,
 	rowsOf,
 	setMockFlags,
-	setPrefs
+	setPrefs,
+	waitForFocus
 } from '../e2e-helpers';
 
 /**
@@ -30,6 +32,20 @@ async function watchForEmptyState(page: Page): Promise<() => Promise<boolean>> {
 		page.evaluate(
 			() => (window as unknown as { __emptyState: { empty: boolean } }).__emptyState.empty
 		);
+}
+
+/** Records what focus enters from now on: a row by its message, all else by its tag. */
+async function recordFocus(page: Page): Promise<() => Promise<string[]>> {
+	await page.evaluate(() => {
+		const entered: string[] = [];
+		(window as unknown as { __focusEntered: string[] }).__focusEntered = entered;
+		document.addEventListener('focusin', ({ target }) => {
+			const row = (target as Element).closest('[role="row"]');
+			entered.push(row?.getAttribute('data-stable-id') ?? (target as Element).tagName);
+		});
+	});
+	return () =>
+		page.evaluate(() => (window as unknown as { __focusEntered: string[] }).__focusEntered);
 }
 
 const VIEWS = [
@@ -283,6 +299,91 @@ for (const view of VIEWS) {
 		});
 	}
 }
+
+/*
+ * The conversation list waits for its reload before it restores focus. Focus went
+ * to the folder heading meanwhile, and a screen reader read that before the row
+ * (heard 2026-12-31).
+ */
+for (const open of [
+	{ name: 'vedle seznamu', readingPane: 'right', otherPage: false },
+	{ name: 'vedle jiné stránky seznamu', readingPane: 'right', otherPage: true },
+	{ name: 'místo seznamu', readingPane: 'off', otherPage: false }
+] as const) {
+	test(`seskupený seznam: Delete ve zprávě otevřené ${open.name} dá fokus rovnou na řádek, ne na nadpis`, async ({
+		page
+	}) => {
+		await setPrefs(page, {
+			locale: 'cs',
+			readingPane: open.readingPane,
+			messageGrouping: 'grouped'
+		});
+		await setMockFlags(page, { mailPageSize: 12 });
+		await openApp(page, '/mail/1/INBOX');
+		const rows = rowsOf(conversationGrid(page));
+		await expect(rows).toHaveCount(12);
+		await rows.nth(3).locator('[data-cell-target][data-col="3"]').press('Enter');
+		await page.waitForURL('**/mail/1/INBOX/*');
+		// Opening the message puts focus in its text, which would take it back below.
+		await waitForFocus(bodyFrame(page));
+		if (open.otherPage) {
+			const pager = page.getByRole('navigation', { name: 'Stránkování zpráv' });
+			await pager.getByRole('button', { name: 'Další →' }).click();
+			await expect(pager).toContainText('Strana 2 z');
+		}
+		const button = page
+			.getByRole('toolbar', { name: 'Akce se zprávami' })
+			.getByRole('button')
+			.first();
+		await button.focus();
+		await waitForFocus(button);
+		const focusEntered = await recordFocus(page);
+		const reload = await holdNextFetch(page, '/messages/account/');
+
+		await page.keyboard.press('Delete');
+		await reload.started();
+		await page.waitForURL((url) => url.pathname === '/mail/1/INBOX');
+		const focused = conversationGrid(page).locator('[data-cell-target]:focus');
+		await expect(focused).toHaveCount(1);
+		await reload.release();
+		await expect(conversationGrid(page).locator('[aria-disabled]')).toHaveCount(0);
+		// Past the frame the restore lands in.
+		await page.waitForTimeout(200);
+
+		await expect(focused).toHaveCount(1);
+		const row = await focused.evaluate((cell) =>
+			cell.closest('[role="row"]')?.getAttribute('data-stable-id')
+		);
+		expect(await focusEntered()).toEqual([row]);
+	});
+}
+
+/*
+ * The conversation keeps its row when other messages of it stay in the folder,
+ * and another message represents it after the reload, under a new row.
+ */
+test('seskupený seznam: Delete v otevřené zprávě vlákna nechá fokus na řádku toho vlákna', async ({
+	page
+}) => {
+	await setPrefs(page, { locale: 'cs', readingPane: 'right', messageGrouping: 'grouped' });
+	await openApp(page, '/mail/1/ARCHIVE');
+	const grid = conversationGrid(page);
+	await grid.locator('[data-stable-id="arch-03"] [data-cell-target][data-col="3"]').press('Enter');
+	await page.waitForURL('**/mail/1/ARCHIVE/arch-03');
+	await waitForFocus(bodyFrame(page));
+	const focusEntered = await recordFocus(page);
+	const reload = await holdNextFetch(page, '/messages/account/');
+
+	await page.keyboard.press('Delete');
+	await reload.started();
+	await expect(grid.locator('[data-stable-id="arch-03"] :focus')).toHaveCount(1);
+	await reload.release();
+	await expect(grid.locator('[data-stable-id="arch-02"] :focus')).toHaveCount(1);
+	// Past the frame the restore lands in.
+	await page.waitForTimeout(200);
+
+	expect(await focusEntered()).toEqual(['arch-03', 'arch-02']);
+});
 
 test('seskupený seznam: řádek, na který se mezitím přejde šipkami, si fokus nechá', async ({
 	page

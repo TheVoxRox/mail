@@ -417,6 +417,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 - Deleting or moving an open message that is on another page of the list than the one beside it
   leaves focus in the list. It went to the folder's heading, so the keys of the list did nothing.
   In the conversation list the same happened when such a message was closed with Escape (#1298).
+- After an open message is deleted or moved in the conversation list, focus goes straight to the
+  row it stays on. It went to the folder's heading first, until the list had loaded again, so a
+  screen reader read the heading before the row, and the keys of the list did nothing in that
+  time (#1299).
 
 ### Tauri / Release
 

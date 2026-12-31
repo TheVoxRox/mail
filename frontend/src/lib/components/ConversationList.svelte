@@ -1146,7 +1146,7 @@
 	 * that stayed has the roving position follow it, for rows that moved under
 	 * it without taking it (`followFocus`).
 	 */
-	let heldFocus: { key: string; col: number } | null = null;
+	let heldFocus: { key: string; index: number; col: number } | null = null;
 
 	$effect.pre(() => {
 		void visibleRows;
@@ -1154,7 +1154,7 @@
 		const active = document.activeElement;
 		if (!gridElement || !(active instanceof HTMLElement) || !gridElement.contains(active)) return;
 		const key = active.closest('[role="row"]')?.getAttribute('data-row-key');
-		if (key) heldFocus = { key, col: untrack(() => grid.col) };
+		if (key) heldFocus = untrack(() => ({ key, index: grid.row, col: grid.col }));
 	});
 
 	$effect(() => {
@@ -1171,8 +1171,18 @@
 			grid.focusNow(index, held.col);
 			return;
 		}
+		if (rows.length === 0) return;
+		const early = placedEarly;
+		if (early?.key === held.key && early.restore === untrack(() => $listFocusRestore)) {
+			// The row changed its key: another message represents the thread now.
+			const found = restoreRowIndex(early.restore, rows);
+			const at = found >= 0 ? found : Math.min(held.index, rows.length - 1);
+			early.key = rowKey(rows[at]);
+			grid.focusNow(at, held.col);
+			return;
+		}
 		const anchor = untrack(() => runningActionAnchor ?? pendingRowFocus);
-		if (!anchor || anchor.preferred !== held.key || rows.length === 0) return;
+		if (!anchor || anchor.preferred !== held.key) return;
 		const target = rowFocusTarget(anchor, rows);
 		anchor.placed = rowKey(rows[target.index]);
 		grid.focusNow(target.index, target.col);
@@ -1246,6 +1256,53 @@
 			: rowOf(restore.fallbackStableId);
 	}
 
+	/** The row `placeBeforeReload` put focus on, and the restore it did it for. */
+	let placedEarly: { restore: ListFocusRestore; key: string } | null = null;
+
+	/**
+	 * Puts focus where the restore will want it without waiting for the reload.
+	 *
+	 * The open message closes at once and takes its toolbar with it, so until the
+	 * reload landed focus was nowhere, and the layout parked it on the folder
+	 * heading: a screen reader read that before the row. The row is taken from
+	 * those still shown, passing over a conversation that goes with the message.
+	 * When every row of the page goes there is none, and the restore waits.
+	 *
+	 * Not out of a dialog or a menu, which hands focus back as it closes.
+	 */
+	function placeBeforeReload(restore: ListFocusRestore, rows: VisibleRow[]): void {
+		const { scope } = restore;
+		if (!scope || placedEarly?.restore === restore || restore.kind === 'emptied') return;
+		if (isAnotherListing(scope, shownListing()) || userHasMovedOn(scope, gridElement)) return;
+		if (document.activeElement?.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')) {
+			return;
+		}
+		let index: number;
+		if (restore.kind === 'conversation') {
+			index = rows.findIndex(
+				(row) =>
+					row.kind === 'conversation' &&
+					row.conversation.threadId === restore.threadId &&
+					row.conversation.folderMessageIds.some((id) => !isLeaving($conversationsState, id))
+			);
+			if (index < 0) {
+				const { fallbackStableId } = restore;
+				if (fallbackStableId === null) return;
+				index = restoreRowIndex({ kind: 'row', stableId: fallbackStableId }, rows);
+			}
+		} else {
+			index = restoreRowIndex(restore, rows);
+			// Deleted beside another page of the list, which keeps its place. Not its
+			// first row: that one moves to the page before when the message was there.
+			if (index < 0) {
+				const firstToStay = shownPage() > 0 ? 1 : 0;
+				index = Math.min(Math.max(firstToStay, grid.row), rows.length - 1);
+			}
+		}
+		if (index < 0 || !grid.focusNow(index, readingAnchorCol(rows[index].kind))) return;
+		placedEarly = { restore, key: rowKey(rows[index]) };
+	}
+
 	/*
 	 * The other restore, and the reason it is not `pendingRowFocus`: an action on
 	 * the OPEN message goes through the flat pipeline (mail/mailbox.ts) even
@@ -1256,7 +1313,12 @@
 	 */
 	$effect(() => {
 		const restore = $listFocusRestore;
-		if (!restore || !settledPage() || !gridElement) return;
+		if (!restore || !gridElement) return;
+		if (!settledPage()) {
+			const shown = visibleRows;
+			if (shown.length > 0) untrack(() => placeBeforeReload(restore, shown));
+			return;
+		}
 		const { scope } = restore;
 		if (isAnotherListing(scope, shownListing())) {
 			clearListFocusRestore();
@@ -1282,7 +1344,9 @@
 			return () => cancelAnimationFrame(frame);
 		}
 		const frame = requestAnimationFrame(() => {
-			if (!userHasMovedOn(scope, gridElement)) {
+			const placedKey = placedEarly?.restore === restore ? placedEarly.key : null;
+			const isPlaced = (row: Element) => row.getAttribute('data-row-key') === placedKey;
+			if (!userHasMovedOn(scope, gridElement, isPlaced)) {
 				grid.moveTo(index, readingAnchorCol(rows[index].kind));
 			}
 			clearListFocusRestore();
