@@ -53,8 +53,8 @@ import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
  * Mockito.
  *
  * Covers the critical paths: cache, refresh happy path, 400 -> requires_reauth,
- * 5xx -> transient, network error, exchangeRefreshToken without accountId, DB
- * failure during mark, EXPIRY_SKEW, parseExpiresIn variants, revoke.
+ * 5xx -> transient, network error, DB failure during mark, EXPIRY_SKEW,
+ * parseExpiresIn variants, revoke.
  */
 @ExtendWith(MockitoExtension.class)
 class GoogleTokenServiceTest {
@@ -318,20 +318,6 @@ class GoogleTokenServiceTest {
         }
 
         @Test
-        void exchangeRefreshTokenWithNullAccountIdMustNotTouchRepository() {
-            // Initial login flow: account does not exist yet, mark would fail with NPE/FK
-            // violation.
-            stubBadRequest();
-
-            assertThatThrownBy(() -> service.exchangeRefreshToken("rt", EMAIL))
-                    .isInstanceOf(MailOperationException.class).extracting("code")
-                    .isEqualTo(ErrorCode.MAIL_AUTHENTICATION_FAILED);
-
-            verify(accountRepository, never()).updateRequiresReauth(anyLong(), eq(true));
-            verify(accountRepository, never()).updateLastError(anyLong(), any(AccountLastError.class), any());
-        }
-
-        @Test
         void dbFailureDuringMarkMustNotMaskOriginalAuthError() {
             // When the DB fails while marking requires_reauth, the original 401 must
             // still propagate.
@@ -368,18 +354,6 @@ class GoogleTokenServiceTest {
             verify(accountRepository).updateRequiresReauth(42L, true);
             verify(accountRepository).updateLastError(eq(42L), any(AccountLastError.class), any(LocalDateTime.class));
             audit.assertFailure("token_refresh", "google_rejected_401");
-        }
-
-        @Test
-        void exchangeRefreshTokenWithNullAccountIdMustNotTouchRepository() {
-            stubUnauthorizedClient();
-
-            assertThatThrownBy(() -> service.exchangeRefreshToken("rt", EMAIL))
-                    .isInstanceOf(MailOperationException.class).extracting("code")
-                    .isEqualTo(ErrorCode.MAIL_AUTHENTICATION_FAILED);
-
-            verify(accountRepository, never()).updateRequiresReauth(anyLong(), eq(true));
-            verify(accountRepository, never()).updateLastError(anyLong(), any(AccountLastError.class), any());
         }
     }
 
@@ -552,34 +526,6 @@ class GoogleTokenServiceTest {
 
             wireMock.verify(0, postRequestedFor(urlEqualTo(REVOKE_PATH)));
             verify(cryptoService, never()).decrypt(anyString(), anyLong());
-        }
-    }
-
-    @Nested
-    @DisplayName("exchangeRefreshToken — initial login")
-    class ExchangeRefreshToken {
-
-        @Test
-        void shouldReturnAccessTokenWithoutCaching() {
-            stubTokenSuccess("initial", 3600);
-
-            String token = service.exchangeRefreshToken("rt", EMAIL);
-
-            assertThat(token).isEqualTo("initial");
-            // Must not interact with the repository — initial flow.
-            verify(accountRepository, never()).updateRequiresReauth(anyLong(), eq(true));
-        }
-
-        @Test
-        void exchangeShouldNotPopulateCacheBecauseAccountIdIsNull() {
-            // ConcurrentHashMap does not allow null keys -> if it were accidentally
-            // cached, it would throw NPE. We verify that 2 calls = 2 HTTP requests.
-            stubTokenSuccess("t", 3600);
-
-            service.exchangeRefreshToken("rt", EMAIL);
-            service.exchangeRefreshToken("rt", EMAIL);
-
-            wireMock.verify(2, postRequestedFor(urlEqualTo(TOKEN_PATH)));
         }
     }
 }

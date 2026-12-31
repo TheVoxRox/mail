@@ -61,7 +61,7 @@ public class PendingServerMoveEntity {
     @Column(name = "waiting_answered")
     private @Nullable Boolean waitingAnswered;
 
-    // @callerless Hibernate instantiates it; rows are inserted natively.
+    // Hibernate instantiates it; rows are inserted natively.
     protected PendingServerMoveEntity() {
     }
 

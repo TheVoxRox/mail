@@ -44,9 +44,8 @@ import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
  * Covers the critical paths: cache, refresh happy path, scope payload
  * (Microsoft requires scopes to be sent on refresh, otherwise it returns a
  * token without IMAP/SMTP), 400 -> requires_reauth (AADSTS), 5xx -> transient,
- * network error, exchangeRefreshToken without accountId, DB failure during
- * mark, EXPIRY_SKEW, parseExpiresIn variants, revoke (no-op for Microsoft, only
- * local cache eviction).
+ * network error, DB failure during mark, EXPIRY_SKEW, parseExpiresIn variants,
+ * revoke (no-op for Microsoft, only local cache eviction).
  */
 @ExtendWith(MockitoExtension.class)
 class MicrosoftTokenServiceTest {
@@ -233,20 +232,6 @@ class MicrosoftTokenServiceTest {
         }
 
         @Test
-        void exchangeRefreshTokenWithNullAccountIdMustNotTouchRepository() {
-            // Initial login flow: account does not exist yet, mark would fail with NPE/FK
-            // violation.
-            stubBadRequest();
-
-            assertThatThrownBy(() -> service.exchangeRefreshToken("rt", EMAIL))
-                    .isInstanceOf(MailOperationException.class).extracting("code")
-                    .isEqualTo(ErrorCode.MAIL_AUTHENTICATION_FAILED);
-
-            verify(accountRepository, never()).updateRequiresReauth(anyLong(), eq(true));
-            verify(accountRepository, never()).updateLastError(anyLong(), any(AccountLastError.class), any());
-        }
-
-        @Test
         void dbFailureDuringMarkMustNotMaskOriginalAuthError() {
             stubBadRequest();
             doThrow(new RuntimeException("DB connection lost")).when(accountRepository).updateRequiresReauth(anyLong(),
@@ -278,18 +263,6 @@ class MicrosoftTokenServiceTest {
 
             verify(accountRepository).updateRequiresReauth(42L, true);
             verify(accountRepository).updateLastError(eq(42L), any(AccountLastError.class), any(LocalDateTime.class));
-        }
-
-        @Test
-        void exchangeRefreshTokenWithNullAccountIdMustNotTouchRepository() {
-            stubUnauthorizedClient();
-
-            assertThatThrownBy(() -> service.exchangeRefreshToken("rt", EMAIL))
-                    .isInstanceOf(MailOperationException.class).extracting("code")
-                    .isEqualTo(ErrorCode.MAIL_AUTHENTICATION_FAILED);
-
-            verify(accountRepository, never()).updateRequiresReauth(anyLong(), eq(true));
-            verify(accountRepository, never()).updateLastError(anyLong(), any(AccountLastError.class), any());
         }
     }
 
@@ -403,31 +376,6 @@ class MicrosoftTokenServiceTest {
             // must proceed. The test only verifies that calling against an empty cache does
             // not throw.
             service.revokeToken(account(99L, EMAIL));
-        }
-    }
-
-    @Nested
-    @DisplayName("exchangeRefreshToken — initial login")
-    class ExchangeRefreshToken {
-
-        @Test
-        void shouldReturnAccessTokenWithoutCaching() {
-            stubTokenSuccess("initial", 3600);
-
-            String token = service.exchangeRefreshToken("rt", EMAIL);
-
-            assertThat(token).isEqualTo("initial");
-            verify(accountRepository, never()).updateRequiresReauth(anyLong(), eq(true));
-        }
-
-        @Test
-        void exchangeShouldNotPopulateCacheBecauseAccountIdIsNull() {
-            stubTokenSuccess("t", 3600);
-
-            service.exchangeRefreshToken("rt", EMAIL);
-            service.exchangeRefreshToken("rt", EMAIL);
-
-            wireMock.verify(2, postRequestedFor(urlEqualTo(TOKEN_PATH)));
         }
     }
 }

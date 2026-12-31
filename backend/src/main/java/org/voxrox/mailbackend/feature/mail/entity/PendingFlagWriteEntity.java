@@ -36,7 +36,7 @@ public class PendingFlagWriteEntity {
     @Column(name = "answered_pending", nullable = false)
     private boolean answeredPending;
 
-    // @callerless Hibernate instantiates it; no code builds one.
+    // Hibernate instantiates it; no code builds one.
     protected PendingFlagWriteEntity() {
     }
 

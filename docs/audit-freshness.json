@@ -129,5 +129,27 @@
         "note": "The page may open addresses of four schemes through the opener plugin instead of the shell plugin, and the publish job calls actions/attest, which the action it named before had only wrapped. No updater permission is granted, and the commands, the key and the endpoints are the same. A separate pass read it and had no note here. Verdict unchanged (1.52)."
       }
     ]
+  },
+  "docs/CRYPTO_STORAGE_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/core/init": "48af7cdba6506335bee1aef20cf2d7c040692de9"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-31",
+        "note": "StartupTimingService loses the suppression of an Error Prone check that no longer reports it. The compiled code is the same. Read by the session that wrote it. Verdict unchanged."
+      }
+    ]
+  },
+  "docs/OAUTH_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/auth": "fc05d4f9a9930e776cc95e497a5dee5aedf5757b"
+    },
+    "acknowledgements": [
+      {
+        "date": "2026-12-31",
+        "note": "OAuth2TokenService loses exchangeRefreshToken, which only tests called, and with it the refresh for a token without an account. The one path left always has the account, so a permanent rejection marks it as before, without the check for null around it. No claim of the audit named the removed path. Every changed line was read, by the session that wrote it. Verdict unchanged."
+      }
+    ]
   }
 }

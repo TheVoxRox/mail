@@ -32,7 +32,7 @@ public class MessageProtectionEntity {
     @Column(name = "kind", nullable = false, length = 32)
     private MessageProtection kind;
 
-    // @callerless Hibernate instantiates it; the row is written by
+    // Hibernate instantiates it; the row is written by
     // MessageProtectionRepository.upsert, never built.
     protected MessageProtectionEntity() {
     }

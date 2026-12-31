@@ -31,9 +31,12 @@ import { codeOnly, withoutAnnotations } from './lib/source-text.mjs';
  * does not know (InvalidBlockTag) and flags a block comment that carries
  * javadoc tags (AlmostJavadoc), so both of those spellings buy a warning on
  * every build for a note addressed to this gate rather than to a caller.
- * ImapCapabilities.hasQresync is the
- * standing example: the probe records a capability the sync does not use yet,
- * and #299 had to write a paragraph hoping the next sweep would read it.
+ * CrlfSafeMessageConverter is the
+ * standing example: logback-spring.xml names it as a string and no Java does.
+ *
+ * A waiver that waives nothing fails as well. It reads as a finding someone
+ * accepted, and it would hide the real one that comes later. Five stood on the
+ * constructors of entities, which this gate never reports.
  *
  * What it cannot see, and why the skip list exists: a framework calling in by
  * reflection. Anything annotated @Bean, @Scheduled, @EventListener, a request
@@ -208,6 +211,14 @@ for (const file of files) {
 	tokenCounts.set(file, counts);
 }
 
+/*
+ * The reason has to sit on the tag's own line: `\s+` swallows the line break,
+ * and then whatever opens the next line — another `//`, a javadoc `*` — reads
+ * as a reason, so a bare `@callerless` would waive a finding while saying
+ * nothing.
+ */
+const WAIVER = /@callerless[^\S\n]+(\S[^\n]*)/;
+
 /**
  * The javadoc and annotations immediately above a line, as raw text — where
  * both the skip rules and the `@callerless` waiver live.
@@ -228,6 +239,11 @@ function preamble(lines, index) {
 	return collected.join('\n');
 }
 
+/** `<file>:<line>` → the reason, for every waiver written in main sources. */
+const waivers = new Map();
+/** The keys of `waivers` that excuse a finding. */
+const usedWaivers = new Set();
+
 const declarations = [];
 /** Files declaring a mapped type — see the @Entity note in the buckets below. */
 const entityFiles = new Set();
@@ -241,6 +257,11 @@ for (const file of files) {
 	const rawLines = raw.split('\n');
 	const codeLines = codeOnly(raw).split('\n');
 	const enclosingTypes = new Set();
+
+	for (let index = 0; index < rawLines.length; index += 1) {
+		const reason = WAIVER.exec(rawLines[index])?.[1];
+		if (reason) waivers.set(`${file}:${index + 1}`, reason.trim());
+	}
 
 	for (const line of codeLines) {
 		const type = TYPE_DECLARATION.exec(line);
@@ -276,18 +297,16 @@ for (const file of files) {
 		const above = preamble(rawLines, index);
 		if (FRAMEWORK_ANNOTATIONS.some((tag) => new RegExp(`@${tag}\\b`).test(above))) continue;
 
-		// The reason has to sit on the tag's own line: `\s+` swallows the line
-		// break, and then whatever opens the next line — another `//`, a javadoc
-		// `*` — reads as a reason, so a bare `@callerless` would waive a finding
-		// while saying nothing.
-		const waiver = /@callerless[^\S\n]+(\S[^\n]*)/.exec(above);
+		const waivedAt = above.split('\n').findIndex((candidate) => WAIVER.test(candidate));
 		declarations.push({
 			file,
 			line: index + 1,
 			name,
 			kind: type ? 'type' : 'method',
 			visible: /\b(?:public|protected)\b/.test(codeLines[index]),
-			waiver: waiver?.[1]?.trim()
+			// `above` ends on the line before this one.
+			waiver:
+				waivedAt === -1 ? undefined : `${file}:${index + 1 - above.split('\n').length + waivedAt}`
 		});
 	}
 }
@@ -386,14 +405,16 @@ for (const declaration of declarations) {
 
 	if (declaration.waiver) {
 		waived.push({ ...declaration, bucket });
+		usedWaivers.add(declaration.waiver);
 		continue;
 	}
 	findings[bucket].push(declaration);
 }
 
 const total = findings.dead.length + findings.testOnly.length + findings.internal.length;
+const idleWaivers = [...waivers].filter(([place]) => !usedWaivers.has(place));
 
-if (total === 0) {
+if (total === 0 && idleWaivers.length === 0) {
 	console.log(
 		`Java caller check OK: ${declarations.length} declaration(s) in main sources, ` +
 			`every one reachable${waived.length > 0 ? `, ${waived.length} waived by @callerless` : ''}.`
@@ -418,6 +439,15 @@ const SECTIONS = [
 		'Narrow to `private`. The caller is in the same class, and a wider signature promises a contract nobody asked for.'
 	]
 ];
+
+if (idleWaivers.length > 0) {
+	console.error(`@callerless comments that waive nothing (${idleWaivers.length}):\n`);
+	for (const [place, reason] of idleWaivers) console.error(`      ${place}  ${reason}`);
+	console.error(
+		'    This gate reports nothing there. Drop the tag; the rest of the comment may stay.\n'
+	);
+}
+if (total === 0) process.exit(1);
 
 console.error('Java declarations in main sources that no production code calls:\n');
 for (const [bucket, heading, advice] of SECTIONS) {

@@ -64,7 +64,8 @@ in-process (forked javac swallows its own diagnostics on Windows).
   (`AlmostJavadoc`), so either spelling buys a warning on every build for a
   note addressed to this gate rather than to a caller. The reason is required
   and must sit on the tag's own line, or whatever opens the next line reads
-  as the reason.
+  as the reason. A waiver that waives nothing fails the gate: it reads as an
+  accepted finding that is not there.
 - **No empty catch blocks.** Best-effort cleanup paths (`store.close()` in
   pool eviction, key zeroing at shutdown) log at DEBUG instead of swallowing —
   the 2026-06 reviews showed that silent error paths are exactly where this

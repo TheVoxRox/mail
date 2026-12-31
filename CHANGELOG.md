@@ -407,6 +407,16 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- js-yaml goes to 4.3.3, which closes GHSA-2xrw-5p2q-h55j, a file that could
+  hold the parser for long. The override in `frontend/package.json` named 4.3.2
+  exactly, so npm could not take the fix by itself. Only the generator of the API
+  types reads with it, and it does not ship (#1291).
+- Every exception from the checks was tried without it, and those that excused
+  nothing are gone: five `@callerless` comments, two rules for generated
+  classes, two settings of Error Prone, one suppression and a few entries of the
+  knip and `check:refs` lists. `check:java-callers` now fails on a waiver that
+  waives nothing. `exchangeRefreshToken`, kept by a waiver though only tests
+  called it, is deleted (#1291).
 - minimatch goes to 11.0.25 and postcss-selector-parser to 7.2.1, which close
   GHSA-p9q2-3w37-w9wr and GHSA-67xj-gfww-g738: a prepared pattern or selector
   could hold a processor for long. Both are part of the lint alone and do not

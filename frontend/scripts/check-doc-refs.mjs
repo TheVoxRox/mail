@@ -89,9 +89,7 @@ const problems = [];
  * kind of check: green locally, red in CI.
  */
 const GENERATED_REFS = new Set([
-	'frontend/bom.json', // written by scripts/generate-sbom.mjs, gitignored
-	'backend/target/bom.json', // CycloneDX Maven plugin output
-	'backend/target/bom.xml'
+	'frontend/bom.json' // written by scripts/generate-sbom.mjs, gitignored
 ]);
 
 /**

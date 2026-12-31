@@ -329,11 +329,11 @@
 					NullAway is disabled for test sources: Mockito mocks and @BeforeEach
 					initialization would produce noise without adding safety.
 
-					ExcludedPaths skips everything under target/ — Spring AOT (-Paot)
-					generates sources that are not ours to fix.
+					The sources Spring AOT (-Paot) generates need no exclusion: process-aot
+					compiles them itself, without this plugin.
 
 					ExcludedFieldAnnotations covers JPA fields whose lifecycle belongs to
-					Hibernate, not to our constructors: @Id / @GeneratedValue are assigned
+					Hibernate, not to our constructors: @Id is assigned
 					on persist, @Version on the first flush. They are null only in the
 					transient window before save(); declaring them @Nullable would push
 					meaningless null checks into every call site that reads the id of an
@@ -408,7 +408,7 @@
 									Migrating to Instant/UTC is a schema + product decision tracked
 									in ../docs/STATIC_ANALYSIS.md, not something to silence per call.
 								-->
-								<arg>-Xplugin:ErrorProne -XepExcludedPaths:.*[\\/]target[\\/].* -Xep:JavaTimeDefaultTimeZone:OFF -Xep:NullAway:ERROR -XepOpt:NullAway:AnnotatedPackages=org.voxrox -XepOpt:NullAway:ExcludedFieldAnnotations=jakarta.persistence.Id,jakarta.persistence.GeneratedValue,jakarta.persistence.Version</arg>
+								<arg>-Xplugin:ErrorProne -Xep:JavaTimeDefaultTimeZone:OFF -Xep:NullAway:ERROR -XepOpt:NullAway:AnnotatedPackages=org.voxrox -XepOpt:NullAway:ExcludedFieldAnnotations=jakarta.persistence.Id,jakarta.persistence.Version</arg>
 							</compilerArgs>
 						</configuration>
 					</execution>
@@ -423,7 +423,7 @@
 								<arg>-Werror</arg>
 								<!-- Same reference check on tests; see default-compile above. -->
 								<arg>-Xdoclint:reference/private</arg>
-								<arg>-Xplugin:ErrorProne -XepExcludedPaths:.*[\\/]target[\\/].* -Xep:JavaTimeDefaultTimeZone:OFF -Xep:NullAway:OFF</arg>
+								<arg>-Xplugin:ErrorProne -Xep:JavaTimeDefaultTimeZone:OFF -Xep:NullAway:OFF</arg>
 							</compilerArgs>
 						</configuration>
 					</execution>
@@ -733,8 +733,6 @@
 						<configuration>
 							<dataFile>${project.build.directory}/jacoco-merged.exec</dataFile>
 							<excludes>
-								<exclude>**/*SpringCGLIB*</exclude>
-								<exclude>**/*Accessor_*</exclude>
 								<exclude>**/MailBackendApplication.class</exclude>
 							</excludes>
 							<rules>
