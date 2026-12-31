@@ -205,6 +205,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Frontend
 
+- The keyboard works right after a file is chosen for an attachment or for the
+  import of contacts, and after Escape in the dialog where files are chosen. The
+  window of the app kept the focus and passed nothing on to the page, so no key
+  did anything and a screen reader read out only the title of the window, until
+  you switched to another window and back (#1297).
 - A message you read leaves the unread count of its folder at once. The row in the
   list said read, but the folder pane, the heading and the tray icon went on
   counting the message until the folders were next loaded, so all three said one
