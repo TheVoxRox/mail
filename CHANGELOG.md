@@ -414,6 +414,11 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- A `cargo update` run by hand can wait the same week as Dependabot, by a command
+  in `CONTRIBUTING.md` that also keeps the security fixes taken early. It is not a
+  setting in the repository, because cargo would then move those fixes back
+  (docs/DECISIONS.md, "Dependabot proposes a release only once it is a week
+  old") (#1294).
 - js-yaml goes to 4.3.3, which closes GHSA-2xrw-5p2q-h55j, a file that could
   hold the parser for long. The override in `frontend/package.json` named 4.3.2
   exactly, so npm could not take the fix by itself. Only the generator of the API

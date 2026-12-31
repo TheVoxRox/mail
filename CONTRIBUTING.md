@@ -549,6 +549,57 @@ commit of yours on its own branch before it merges, the _record commit_:
    the background and leave the working tree alone until it ends. Then
    `gh pr merge <number> --auto --squash`.
 
+### Refreshing the crates behind the ones we name
+
+Dependabot proposes only the crates `Cargo.toml` names. The ones they bring in
+move when someone runs `cargo update` by hand, which is worth doing before a
+release, in a pull request of its own. A hand run does not wait the week
+Dependabot waits, so give cargo (1.100 or newer) the same limit for the
+session. In PowerShell, from `frontend/src-tauri/`:
+
+```powershell
+$env:CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE = '7 days'
+cargo update --dry-run
+```
+
+The `Locking` line cargo prints has to end in `as of 7 days ago`; an older cargo
+does not know the limit and takes everything. The limit also moves **back**
+what the lockfile already holds and is younger, which is usually a security fix
+taken early. The dry run shows it as `Downgrading`, or as `Removing` with an
+older version of the same crate under `Adding`. List those crates in `$held`
+and update all the others by name. A crate that would go back although its
+version is old was withdrawn by its author (yanked): find out why before holding
+it, because the fix may be a release that cannot wait (below).
+
+```powershell
+$held = '^(zbus|zvariant)' # the names from the dry run; '^$' when there are none
+$specs = (cargo metadata --locked --format-version 1 | ConvertFrom-Json).packages |
+  Where-Object { $_.source -and $_.name -notmatch $held } |
+  ForEach-Object { "$($_.name)@$($_.version)" }
+cargo update @specs
+```
+
+Do not run the whole update and put the held crates back afterwards: moving one
+back up takes the newest version of what it needs, however young. Hold a crate
+of the Tauri set the same way if the update would move it ahead of its npm half.
+
+Then read the difference in `Cargo.lock`, a new second copy of a `windows-*`
+crate included (what brings it may accept the copy already there). Run `cargo audit`, `cargo clippy` and
+`cargo test --lib`, and build the installer with `npm run tauri:build`. The
+inventory, the notice and the changelog bullet are owed as for a Dependabot pull
+request (steps 3 and 5 above).
+
+**A fix that cannot wait** is taken alone, in a session without the limit:
+`cargo update -p <crate> --precise <version>`. With the limit set, cargo refuses
+it as `too new`, `--precise` or not, until
+`CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE` is `allow`. Either way the exception
+is not for the one crate: whatever else has to move with it comes in its newest
+version, so read what the command lists.
+
+The limit also covers `cargo add` and a version raised in `Cargo.toml`. Why it is
+a command and not a setting in the repository: [DECISIONS.md](docs/DECISIONS.md)
+"Dependabot proposes a release only once it is a week old".
+
 ### When the vulnerability scan goes red
 
 `vuln-scan.yml` runs OWASP Dependency-Check over the backend, `npm run audit:ci`

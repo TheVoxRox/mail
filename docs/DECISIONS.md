@@ -2225,10 +2225,43 @@ was proposed within six days, now within thirteen. An update that cannot wait
 is bumped by hand, which the cooldown does not hold back, so that is the moment
 to look at how old the release is.
 
-**Revisit when:** an update the project needs is held back by it twice (then
-exclude that package or shorten the window), or the package managers refuse a
-release younger than a set age on install, which would cover the hand bumps
-too.
+**Revised 2026-12-31** (#1294). Cargo 1.100 can refuse a young release itself
+(`registry.global-min-publish-age`), so a hand-run `cargo update` waits the same
+seven days, by the command in [CONTRIBUTING.md](../CONTRIBUTING.md) "Refreshing
+the crates behind the ones we name". The limit is set for the session, not in a
+cargo config file in the repository. Tried on a copy of the shell's manifest and
+lockfile with cargo 1.100.1:
+
+- Builds would not mind the setting: `build`, `clippy` and `test` with `--locked`
+  accept a lockfile that holds a crate two days old (run on a small crate, not on
+  the shell), and `cargo metadata` without `--locked` leaves the shell's lockfile
+  alone. Cargo finds the setting from the directory it runs
+  in, not from `--manifest-path`. Cargo older than 1.100 ignores it, by its
+  documentation.
+- **It undoes security fixes.** A plain `cargo update` moves back what the
+  lockfile holds and is younger than the limit. On that day it took zbus 6.10.0
+  to 6.8.0 and 5.19.2 to 5.19.0, and `cargo audit` then found the advisories
+  #1278 had closed. `resolver.incompatible-publish-age` does not help: `deny` is
+  the default that does this, and `allow` turns the limit off. As a default in the
+  repository this would meet anyone who runs `cargo update`; as a documented
+  command it comes with the step that holds those crates.
+- **It would hold back Dependabot's security updates.** Dependabot copies the
+  repository's cargo config into its run and passes nothing that lifts the limit
+  for a security update, as it does for npm. That is read from its source, not
+  tried, and it does not bite yet: its image has cargo 1.99.
+
+The cost is that nothing reminds a person who does not read the section.
+
+npm can do the same (`min-release-age` in `.npmrc`, with
+`min-release-age-exclude` for single packages). It is not set, and was not tried
+here.
+
+**Revisit when:** an update the project needs is held back by the cooldown twice
+(then exclude that package or shorten the window); or stable cargo is 1.103 or
+newer, which keeps a locked version that is too new instead of moving it back
+(rust-lang/cargo#17850), and Dependabot lifts the limit for its security updates
+in Cargo. With both, the setting belongs in the repository. For npm, the question
+is open.
 
 ### The Tauri set moves in one pull request
 
