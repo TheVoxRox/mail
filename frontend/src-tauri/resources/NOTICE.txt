@@ -8,12 +8,12 @@ attached to the component. The product itself is licensed under
 the terms of the LICENSE file shipped alongside this notice in the
 installation directory.
 
-Total third-party components: 508
+Total third-party components: 510
   npm    121
   maven  104
-  cargo  283
+  cargo  285
 
-Generated: 2026-12-30
+Generated: 2026-12-31
 
 Machine-readable CycloneDX SBOM files for each ecosystem are
 published alongside the installer on the GitHub Releases page.
@@ -194,7 +194,7 @@ Components and their copyright notices:
       Hunter Johnston
       git+https://github.com/huntabyte/bits-ui.git
 
-  * bytes 1.12.1  [cargo]
+  * bytes 1.12.2  [cargo]
       Carl Lerche <me@carllerche.com>, Sean McArthur <sean@seanmonstar.com>
       https://github.com/tokio-rs/bytes
 
@@ -250,7 +250,7 @@ Components and their copyright notices:
       (no author in package.json — see git+https://github.com/sveltejs/devalue.git)
       git+https://github.com/sveltejs/devalue.git
 
-  * dom_query 0.30.0  [cargo]
+  * dom_query 0.30.1  [cargo]
       niklak <morgenpurple@gmail.com>, importcjj <importcjj@gmail.com>
       https://github.com/niklak/dom_query
 
@@ -298,7 +298,7 @@ Components and their copyright notices:
       Terkel Gjervig
       git+https://github.com/terkelg/globrex.git
 
-  * h2 0.4.20  [cargo]
+  * h2 0.4.21  [cargo]
       Carl Lerche <me@carllerche.com>, Sean McArthur <sean@seanmonstar.com>
       https://github.com/hyperium/h2
 
@@ -310,11 +310,11 @@ Components and their copyright notices:
       Carl Lerche <me@carllerche.com>, Lucio Franco <luciofranco14@gmail.com>, Sean McArthur <sean@seanmonstar.com>
       https://github.com/hyperium/http-body
 
-  * hyper 1.12.0  [cargo]
+  * hyper 1.13.1  [cargo]
       Sean McArthur <sean@seanmonstar.com>
       https://github.com/hyperium/hyper
 
-  * hyper-util 0.1.21  [cargo]
+  * hyper-util 0.1.22  [cargo]
       Sean McArthur <sean@seanmonstar.com>
       https://github.com/hyperium/hyper-util
 
@@ -374,11 +374,11 @@ Components and their copyright notices:
       Rich Harris
       git+https://github.com/Rich-Harris/magic-string.git
 
-  * minisign-verify 0.3.0  [cargo]
+  * minisign-verify 0.3.2  [cargo]
       Frank Denis <github@pureftpd.org>
       https://github.com/jedisct1/rust-minisign-verify
 
-  * mio 1.2.4  [cargo]
+  * mio 1.2.6  [cargo]
       Carl Lerche <me@carllerche.com>, Thomas de Zeeuw <thomasdezeeuw@gmail.com>, Tokio Contributors <team@tokio.rs>
       https://github.com/tokio-rs/mio
 
@@ -410,7 +410,7 @@ Components and their copyright notices:
       Sebastian Thiel <byronimo@gmail.com>
       https://github.com/Byron/open-rs
 
-  * os_pipe 1.2.3  [cargo]
+  * os_pipe 1.2.4  [cargo]
       Jack O'Connor
       https://github.com/oconnor663/os_pipe.rs
 
@@ -434,8 +434,8 @@ Components and their copyright notices:
       Jon Schlinkert
       git+https://github.com/micromatch/picomatch.git
 
-  * plist 1.10.3  [cargo]
-      Ed Barnard <eabarnard@gmail.com>
+  * plist 1.11.0  [cargo]
+      Ed Barnard <me@eab.ie>
       https://github.com/ebarnard/rust-plist/
 
   * postcss 8.5.35  [npm]
@@ -538,7 +538,7 @@ Components and their copyright notices:
       Superchupu
       git+https://github.com/SuperchupuDev/tinyglobby.git
 
-  * tokio 1.54.1  [cargo]
+  * tokio 1.55.0  [cargo]
       Tokio Contributors <team@tokio.rs>
       https://github.com/tokio-rs/tokio
 
@@ -570,15 +570,15 @@ Components and their copyright notices:
       Tower Maintainers <team@tower-rs.com>
       https://github.com/tower-rs/tower
 
-  * tracing 0.1.44  [cargo]
+  * tracing 0.1.45  [cargo]
       Eliza Weisman <eliza@buoyant.io>, Tokio Contributors <team@tokio.rs>
       https://github.com/tokio-rs/tracing
 
-  * tracing-attributes 0.1.31  [cargo]
+  * tracing-attributes 0.1.32  [cargo]
       Tokio Contributors <team@tokio.rs>, Eliza Weisman <eliza@buoyant.io>, David Barsky <dbarsky@amazon.com>
       https://github.com/tokio-rs/tracing
 
-  * tracing-core 0.1.36  [cargo]
+  * tracing-core 0.1.37  [cargo]
       Tokio Contributors <team@tokio.rs>
       https://github.com/tokio-rs/tracing
 
@@ -622,7 +622,7 @@ Components and their copyright notices:
       (copyright not declared)
       https://github.com/wravery/webview2-rs
 
-  * winnow 1.0.4  [cargo]
+  * winnow 1.0.5  [cargo]
       (copyright not declared)
       https://github.com/winnow-rs/winnow
 
@@ -640,7 +640,7 @@ Components and their copyright notices:
 
 ------------------------------------------------------------------
 
-## MIT OR Apache-2.0  —  143 component(s)
+## MIT OR Apache-2.0  —  145 component(s)
 
 License text: see https://spdx.org/licenses/MIT%20OR%20Apache-2.0.html
 
@@ -662,7 +662,7 @@ Components and their copyright notices:
       (no author in package.json — see git+https://github.com/tauri-apps/plugins-workspace.git)
       git+https://github.com/tauri-apps/plugins-workspace.git
 
-  * anyhow 1.0.104  [cargo]
+  * anyhow 1.0.105  [cargo]
       David Tolnay <dtolnay@gmail.com>
       https://github.com/dtolnay/anyhow
 
@@ -678,7 +678,7 @@ Components and their copyright notices:
       The Rust Project Developers
       https://github.com/bitflags/bitflags
 
-  * block-buffer 0.12.1  [cargo]
+  * block-buffer 0.12.3  [cargo]
       RustCrypto Developers
       https://github.com/RustCrypto/utils
 
@@ -694,7 +694,7 @@ Components and their copyright notices:
       Alex Crichton <alex@alexcrichton.com>
       https://github.com/rust-lang/cfg-if
 
-  * cookie 0.18.3  [cargo]
+  * cookie 0.18.4  [cargo]
       Sergio Benitez <sb@sergio.bz>, Alex Crichton <alex@alexcrichton.com>
       https://github.com/SergioBenitez/cookie-rs
 
@@ -702,11 +702,11 @@ Components and their copyright notices:
       Thom Chiovoloni <chiovolonit@gmail.com>
       https://github.com/thomcc/core_detect
 
-  * cpufeatures 0.3.1  [cargo]
+  * cpufeatures 0.3.2  [cargo]
       RustCrypto Developers
       https://github.com/RustCrypto/utils
 
-  * crc32fast 1.5.4  [cargo]
+  * crc32fast 1.5.6  [cargo]
       Sam Rijs <srijs@airpost.net>, Alex Crichton <alex@alexcrichton.com>
       https://github.com/srijs/rust-crc32fast
 
@@ -754,7 +754,7 @@ Components and their copyright notices:
       David Tolnay <dtolnay@gmail.com>
       https://github.com/dtolnay/dyn-clone
 
-  * erased-serde 0.4.11  [cargo]
+  * erased-serde 0.4.12  [cargo]
       David Tolnay <dtolnay@gmail.com>
       https://github.com/dtolnay/erased-serde
 
@@ -802,7 +802,7 @@ Components and their copyright notices:
       The Rand Project Developers
       https://github.com/rust-random/getrandom
 
-  * getrandom 0.4.3  [cargo]
+  * getrandom 0.4.4  [cargo]
       The Rand Project Developers
       https://github.com/rust-random/getrandom
 
@@ -814,7 +814,7 @@ Components and their copyright notices:
       Amanieu d'Antras <amanieu@gmail.com>
       https://github.com/rust-lang/hashbrown
 
-  * hashbrown 0.17.1  [cargo]
+  * hashbrown 0.17.2  [cargo]
       (copyright not declared)
       https://github.com/rust-lang/hashbrown
 
@@ -826,7 +826,7 @@ Components and their copyright notices:
       The html5ever Project Developers
       https://github.com/servo/html5ever
 
-  * http 1.5.0  [cargo]
+  * http 1.6.0  [cargo]
       Alex Crichton <alex@alexcrichton.com>, Carl Lerche <me@carllerche.com>, Sean McArthur <sean@seanmonstar.com>
       https://github.com/hyperium/http
 
@@ -834,7 +834,7 @@ Components and their copyright notices:
       Sean McArthur <sean@seanmonstar.com>
       https://github.com/seanmonstar/httparse
 
-  * hybrid-array 0.4.15  [cargo]
+  * hybrid-array 0.4.16  [cargo]
       RustCrypto Developers
       https://github.com/RustCrypto/hybrid-array
 
@@ -850,11 +850,11 @@ Components and their copyright notices:
       The rust-url developers
       https://github.com/servo/rust-url/
 
-  * ipnet 2.12.2  [cargo]
+  * ipnet 2.12.3  [cargo]
       Kris Price <kris@krisprice.nz>
       https://github.com/krisprice/ipnet
 
-  * itoa 1.0.18  [cargo]
+  * itoa 1.0.19  [cargo]
       David Tolnay <dtolnay@gmail.com>
       https://github.com/dtolnay/itoa
 
@@ -870,7 +870,7 @@ Components and their copyright notices:
       Pyfisch <pyfisch@posteo.org>
       https://github.com/rust-windowing/keyboard-types
 
-  * libc 0.2.191  [cargo]
+  * libc 0.2.192  [cargo]
       (copyright not declared)
       https://github.com/rust-lang/libc
 
@@ -886,11 +886,11 @@ Components and their copyright notices:
       The html5ever Project Developers
       https://github.com/servo/html5ever
 
-  * mime 0.3.17  [cargo]
+  * mime 0.3.18  [cargo]
       Sean McArthur <sean@seanmonstar.com>
       https://github.com/hyperium/mime
 
-  * notify-rust 4.19.0  [cargo]
+  * notify-rust 4.19.1  [cargo]
       Hendrik Sollich <hendrik@hoodie.de>
       https://github.com/hoodie/notify-rust
 
@@ -930,7 +930,7 @@ Components and their copyright notices:
       David Tolnay <dtolnay@gmail.com>
       https://github.com/dtolnay/quote
 
-  * rand 0.10.3  [cargo]
+  * rand 0.10.5  [cargo]
       The Rand Project Developers, The Rust Project Developers
       https://github.com/rust-random/rand
 
@@ -958,7 +958,7 @@ Components and their copyright notices:
       Sean McArthur <sean@seanmonstar.com>
       https://github.com/seanmonstar/reqwest
 
-  * rustls-pki-types 1.15.1  [cargo]
+  * rustls-pki-types 1.16.0  [cargo]
       (copyright not declared)
       https://github.com/rustls/pki-types
 
@@ -998,7 +998,7 @@ Components and their copyright notices:
       David Tolnay <dtolnay@gmail.com>
       https://github.com/dtolnay/serde-repr
 
-  * serde_spanned 1.1.2  [cargo]
+  * serde_spanned 1.1.3  [cargo]
       (copyright not declared)
       https://github.com/toml-rs/toml
 
@@ -1006,11 +1006,11 @@ Components and their copyright notices:
       Anthony Ramine <n.oxyde@gmail.com>
       https://github.com/nox/serde_urlencoded
 
-  * serde_with 3.24.0  [cargo]
+  * serde_with 3.25.0  [cargo]
       Jonas Bushart, Marcin Kaźmierczak
       https://github.com/jonasbb/serde_with/
 
-  * serde_with_macros 3.24.0  [cargo]
+  * serde_with_macros 3.25.0  [cargo]
       Jonas Bushart
       https://github.com/jonasbb/serde_with/
 
@@ -1038,15 +1038,15 @@ Components and their copyright notices:
       Hans Kratz <hans@appfour.com>
       https://github.com/rusticstuff/simdutf8
 
-  * siphasher 1.0.4  [cargo]
+  * siphasher 1.0.6  [cargo]
       Frank Denis <github@pureftpd.org>
       https://github.com/jedisct1/rust-siphash
 
-  * smallvec 1.16.4  [cargo]
+  * smallvec 1.16.7  [cargo]
       The Servo Project Developers
-      https://github.com/servo/rust-smallvec
+      https://github.com/smallvec/smallvec
 
-  * socket2 0.6.5  [cargo]
+  * socket2 0.6.7  [cargo]
       Alex Crichton <alex@alexcrichton.com>, Thomas de Zeeuw <thomasdezeeuw@gmail.com>
       https://github.com/rust-lang/socket2
 
@@ -1062,7 +1062,7 @@ Components and their copyright notices:
       David Tolnay <dtolnay@gmail.com>
       https://github.com/dtolnay/syn
 
-  * syn 3.0.9  [cargo]
+  * syn 3.0.10  [cargo]
       David Tolnay <dtolnay@gmail.com>
       https://github.com/dtolnay/syn
 
@@ -1078,11 +1078,11 @@ Components and their copyright notices:
       Keegan McAllister <mcallister.keegan@gmail.com>, Simon Sapin <simon.sapin@exyr.org>, Chris Morgan <me@chrismorgan.info>
       https://github.com/servo/html5ever
 
-  * thiserror 2.0.21  [cargo]
+  * thiserror 2.0.24  [cargo]
       David Tolnay <dtolnay@gmail.com>
       https://github.com/dtolnay/thiserror
 
-  * thiserror-impl 2.0.21  [cargo]
+  * thiserror-impl 2.0.24  [cargo]
       David Tolnay <dtolnay@gmail.com>
       https://github.com/dtolnay/thiserror
 
@@ -1102,19 +1102,19 @@ Components and their copyright notices:
       (copyright not declared)
       https://github.com/rustls/tokio-rustls
 
-  * toml 1.1.8+spec-1.1.0  [cargo]
+  * toml 1.2.3+spec-1.1.0  [cargo]
       (copyright not declared)
       https://github.com/toml-rs/toml
 
-  * toml_datetime 1.1.2+spec-1.1.0  [cargo]
+  * toml_datetime 1.1.3+spec-1.1.0  [cargo]
       (copyright not declared)
       https://github.com/toml-rs/toml
 
-  * toml_parser 1.1.5+spec-1.1.0  [cargo]
+  * toml_parser 1.1.7+spec-1.1.0  [cargo]
       (copyright not declared)
       https://github.com/toml-rs/toml
 
-  * toml_writer 1.1.3+spec-1.1.0  [cargo]
+  * toml_writer 1.2.0+spec-1.1.0  [cargo]
       (copyright not declared)
       https://github.com/toml-rs/toml
 
@@ -1134,7 +1134,7 @@ Components and their copyright notices:
       (copyright not declared)
       https://github.com/paholg/typenum
 
-  * unicode-segmentation 1.13.3  [cargo]
+  * unicode-segmentation 1.14.0  [cargo]
       kwantam <kwantam@gmail.com>, Manish Goregaokar <manishsmail@gmail.com>
       https://github.com/unicode-rs/unicode-segmentation
 
@@ -1178,6 +1178,10 @@ Components and their copyright notices:
       (copyright not declared)
       https://github.com/microsoft/windows-rs
 
+  * windows-link 0.101.0  [cargo]
+      (copyright not declared)
+      https://github.com/microsoft/windows-rs
+
   * windows-link 0.2.1  [cargo]
       (copyright not declared)
       https://github.com/microsoft/windows-rs
@@ -1195,6 +1199,10 @@ Components and their copyright notices:
       https://github.com/microsoft/windows-rs
 
   * windows-strings 0.5.1  [cargo]
+      (copyright not declared)
+      https://github.com/microsoft/windows-rs
+
+  * windows-sys 0.101.0  [cargo]
       (copyright not declared)
       https://github.com/microsoft/windows-rs
 
@@ -1735,7 +1743,7 @@ Components and their copyright notices:
       (copyright not declared)
       https://github.com/xerial/sqlite-jdbc
 
-  * sync_wrapper 1.0.2  [cargo]
+  * sync_wrapper 1.0.3  [cargo]
       Actyx AG <developer@actyx.io>
       https://github.com/Actyx/sync_wrapper
 
@@ -1784,7 +1792,7 @@ Components and their copyright notices:
       RustCrypto Developers
       https://github.com/RustCrypto/formats
 
-  * ctor 1.0.13  [cargo]
+  * ctor 1.0.15  [cargo]
       Matt Mastracci <matthew@mastracci.com>
       https://github.com/mmastrac/linktime
 
@@ -1804,11 +1812,11 @@ Components and their copyright notices:
       (copyright not declared)
       https://github.com/bluss/indexmap
 
-  * indexmap 2.14.2  [cargo]
+  * indexmap 2.15.0  [cargo]
       (copyright not declared)
       https://github.com/indexmap-rs/indexmap
 
-  * muda 0.22.2  [cargo]
+  * muda 0.22.3  [cargo]
       (copyright not declared)
       https://github.com/tauri-apps/muda
 
@@ -1820,7 +1828,7 @@ Components and their copyright notices:
       (copyright not declared)
       https://github.com/taiki-e/pin-project-lite
 
-  * rustc-hash 2.1.3  [cargo]
+  * rustc-hash 2.1.5  [cargo]
       The Rust Project Developers
       https://github.com/rust-lang/rustc-hash
 
@@ -1888,8 +1896,8 @@ Components and their copyright notices:
       Henri Sivonen <hsivonen@hsivonen.fi>
       https://github.com/hsivonen/utf8_iter
 
-  * uuid 1.29.0  [cargo]
-      Ashley Mannix<ashleymannix@live.com.au>, Dylan DPC<dylan.dpc@gmail.com>, Hunar Roop Kahlon<hunar.roop@gmail.com>
+  * uuid 1.30.0  [cargo]
+      (copyright not declared)
       https://github.com/uuid-rs/uuid
 
   * window-vibrancy 0.8.1  [cargo]
@@ -1900,7 +1908,7 @@ Components and their copyright notices:
       Tauri Programme within The Commons Conservancy
       https://github.com/tauri-apps/wry
 
-  * zeroize 1.9.1  [cargo]
+  * zeroize 1.9.2  [cargo]
       The RustCrypto Project Developers
       https://github.com/RustCrypto/utils
 
@@ -2054,7 +2062,7 @@ Components and their copyright notices:
       Alexey Raspopov
       git+https://github.com/alexeyraspopov/picocolors.git
 
-  * rustls-webpki 0.103.16  [cargo]
+  * rustls-webpki 0.103.17  [cargo]
       (copyright not declared)
       https://github.com/rustls/webpki
 
@@ -2272,11 +2280,11 @@ Components and their copyright notices:
       Andrew Gallant <jamslam@gmail.com>
       https://github.com/BurntSushi/aho-corasick
 
-  * byteorder 1.5.0  [cargo]
+  * byteorder 1.5.1  [cargo]
       Andrew Gallant <jamslam@gmail.com>
       https://github.com/BurntSushi/byteorder
 
-  * memchr 2.8.3  [cargo]
+  * memchr 2.8.4  [cargo]
       Andrew Gallant <jamslam@gmail.com>, bluss
       https://github.com/BurntSushi/memchr
 
@@ -2284,7 +2292,7 @@ Components and their copyright notices:
       Andrew Gallant <jamslam@gmail.com>
       https://github.com/BurntSushi/same-file
 
-  * walkdir 2.5.0  [cargo]
+  * walkdir 2.5.1  [cargo]
       Andrew Gallant <jamslam@gmail.com>
       https://github.com/BurntSushi/walkdir
 
@@ -2300,11 +2308,11 @@ License text: see https://spdx.org/licenses/Apache-2.0%20OR%20ISC%20OR%20MIT.htm
 
 Components and their copyright notices:
 
-  * hyper-rustls 0.27.10  [cargo]
+  * hyper-rustls 0.27.11  [cargo]
       (copyright not declared)
       https://github.com/rustls/hyper-rustls
 
-  * rustls 0.23.46  [cargo]
+  * rustls 0.23.49  [cargo]
       (copyright not declared)
       https://github.com/rustls/rustls
 
@@ -2316,7 +2324,7 @@ License text: see https://spdx.org/licenses/CC0-1.0%20OR%20MIT-0%20OR%20Apache-2
 
 Components and their copyright notices:
 
-  * constant_time_eq 0.6.1  [cargo]
+  * constant_time_eq 0.6.2  [cargo]
       Cesar Eduardo Barros <cesarb@cesarb.eti.br>
       https://codeberg.org/cesarb/constant_time_eq
 
@@ -2492,7 +2500,7 @@ License text: see https://spdx.org/licenses/BSD-3-Clause%20AND%20MIT.html
 
 Components and their copyright notices:
 
-  * brotli 9.1.1  [cargo]
+  * brotli 9.1.6  [cargo]
       Daniel Reiter Horn <danielrh@dropbox.com>, The Brotli Authors
       https://github.com/dropbox/rust-brotli
 
@@ -2504,7 +2512,7 @@ License text: see https://spdx.org/licenses/BSD-3-Clause%20OR%20MIT.html
 
 Components and their copyright notices:
 
-  * brotli-decompressor 6.2.0  [cargo]
+  * brotli-decompressor 6.4.2  [cargo]
       Daniel Reiter Horn <danielrh@dropbox.com>, The Brotli Authors
       https://github.com/dropbox/rust-brotli-decompressor
 
@@ -2528,7 +2536,7 @@ License text: see https://spdx.org/licenses/CDLA-Permissive-2.0.html
 
 Components and their copyright notices:
 
-  * webpki-roots 1.0.11  [cargo]
+  * webpki-roots 1.0.12  [cargo]
       (copyright not declared)
       https://github.com/rustls/webpki-roots
 
