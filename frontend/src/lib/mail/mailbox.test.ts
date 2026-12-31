@@ -29,7 +29,8 @@ vi.mock('#lib/stores/folders.js', async () => {
 vi.mock('#lib/stores/search.js', async () => {
 	const { writable } = await import('svelte/store');
 	return {
-		searchState: writable({ status: 'idle' })
+		searchState: writable({ status: 'idle' }),
+		markSearchResultSeenLocally: vi.fn()
 	};
 });
 
@@ -114,7 +115,7 @@ import { pushErrorToast } from '#lib/api/errors.js';
 import { deleteMessage, moveMessage, setMessageFlag } from '#lib/api/mailAction.js';
 import { getMessageDetail } from '#lib/api/mailRead.js';
 import { folders } from '#lib/stores/folders.js';
-import { searchState } from '#lib/stores/search.js';
+import { markSearchResultSeenLocally, searchState } from '#lib/stores/search.js';
 import { confirmAction } from '#lib/stores/confirmDialog.js';
 import { messagesState } from '#lib/stores/messages.js';
 import { conversationsState, reloadCurrentConversationsPage } from '#lib/stores/conversations.js';
@@ -158,6 +159,7 @@ interface RowSpec {
 	subject?: string;
 	/** Only when the row is not in the folder being listed. */
 	folderName?: string;
+	seen?: boolean;
 }
 
 function readyRows(folderName: string, rows: RowSpec[]) {
@@ -742,6 +744,73 @@ describe('deleteMessages - the badge of the folder the message was in', () => {
 			[1, 'INBOX', -1],
 			[1, 'Reports', -1]
 		]);
+	});
+});
+
+describe('markMessagesSeen - the count of the folder the message is in', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		foldersStore.set(folderList());
+		conversationsStore.set({ status: 'idle' });
+		messagesStore.set(
+			readyRows('INBOX', [
+				{ stableId: 'read', seen: true },
+				{ stableId: 'unread-1', seen: false },
+				{ stableId: 'unread-2', seen: false }
+			])
+		);
+		selectedStore.set(null);
+		searchStore.set({ status: 'idle' });
+	});
+
+	afterEach(() => {
+		selectedStore.set(null);
+		searchStore.set({ status: 'idle' });
+		messagesStore.set({ status: 'idle' });
+	});
+
+	it('loses the unread ones marked read, and not one that was read already', async () => {
+		await markMessagesSeen(['read', 'unread-1', 'unread-2'], true);
+
+		expect(adjustFolderUnreadMock).toHaveBeenCalledExactlyOnceWith(1, 'INBOX', -2);
+	});
+
+	it('gains the read ones marked unread, and not one that was unread already', async () => {
+		await markMessagesSeen(['read', 'unread-1'], false);
+
+		expect(adjustFolderUnreadMock).toHaveBeenCalledExactlyOnceWith(1, 'INBOX', 1);
+	});
+
+	it('stays for a message the server refused to mark', async () => {
+		(setMessageFlag as Mock).mockRejectedValueOnce(new Error('refused'));
+
+		await markMessagesSeen(['unread-1', 'unread-2'], true);
+
+		expect(adjustFolderUnreadMock).toHaveBeenCalledExactlyOnceWith(1, 'INBOX', -1);
+	});
+
+	it('goes by the open message rather than by a row that lags behind it', async () => {
+		selectedStore.set(openMessage('unread-1', { folderName: 'INBOX', seen: true }));
+
+		await markMessagesSeen(['unread-1'], true);
+
+		expect(adjustFolderUnreadMock).not.toHaveBeenCalled();
+	});
+
+	it('is the one a search result is in, not the one last listed', async () => {
+		const results = readyRows('Reports', [{ stableId: 's1', seen: false }]);
+		searchStore.set({ ...results, context: { accountId: 2, query: 'x', page: 0, size: 50 } });
+
+		await markMessagesSeen(['s1'], true);
+
+		expect(adjustFolderUnreadMock).toHaveBeenCalledExactlyOnceWith(2, 'Reports', -1);
+		expect(markSearchResultSeenLocally).toHaveBeenCalledWith('s1', true);
+	});
+
+	it('stays for a message nothing knows the state of', async () => {
+		await markMessagesSeen(['elsewhere'], true);
+
+		expect(adjustFolderUnreadMock).not.toHaveBeenCalled();
 	});
 });
 

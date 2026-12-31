@@ -205,6 +205,16 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Frontend
 
+- A message you read leaves the unread count of its folder at once. The row in the
+  list said read, but the folder pane, the heading and the tray icon went on
+  counting the message until the folders were next loaded, so all three said one
+  more than there was. Marking a message read or unread by hand now moves the
+  count too. A search result you opened no longer says unread once you close it.
+- After signing in to an account again, the focus stays in the account's row in
+  Settings → Accounts. The button "Znovu přihlásit" goes once the sign-in
+  succeeds and took the focus with it: a screen reader read out an empty
+  document, and Tab began at the top of the page. The focus now goes to
+  "Upravit" beside it.
 - A dialog that is saving stays open when Escape is pressed or the mouse is
   clicked beside it. It used to close; when the server then refused, nothing said
   so, and the same dialog did not open again until the page was reloaded. The

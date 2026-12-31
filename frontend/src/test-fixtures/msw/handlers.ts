@@ -5,6 +5,7 @@ import {
 	fixtureState,
 	forwardFor,
 	getFolderMessages,
+	incrementFolderUnreadCount,
 	listPage,
 	moveMessageToFolder,
 	plainBodyFor,
@@ -1137,6 +1138,10 @@ function messageRoutes(
 			detail[type] = value;
 			for (const [key, messages] of Object.entries(fixtureState.messagesByFolder)) {
 				const folderName = key.split(':')[1];
+				// The folder's unread count follows, as the server's does.
+				if (type === 'seen' && messages.some((m) => m.stableId === stableId && m.seen !== value)) {
+					incrementFolderUnreadCount(Number(key.split(':')[0]), folderName, value ? -1 : 1);
+				}
 				replaceFolderMessages(
 					Number(key.split(':')[0]),
 					folderName,

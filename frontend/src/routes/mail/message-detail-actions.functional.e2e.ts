@@ -44,6 +44,25 @@ test.describe('Akce v otevřené zprávě (off mód)', () => {
 		await expect(page.locator('#compose-subject')).toHaveValue(fixture.replySubject);
 	});
 
+	/*
+	 * The row said read at once, but the folder went on counting the message
+	 * until the folders were next loaded: the pane, the heading and the tray icon
+	 * said one more than there was.
+	 */
+	test('přečtení zprávy sníží počet nepřečtených u složky a vrácení ho zvýší', async ({ page }) => {
+		await openApp(page, `/mail/${fixture.accountId}/${fixture.folderName}`);
+		const inbox = page.getByRole('link', { name: /^Doručené/ });
+		await expect(inbox).toHaveAccessibleName('Doručené 3 nepřečtené');
+
+		await page.locator(`[role="row"][data-stable-id="${fixture.stableId}"]`).click();
+
+		await expect(inbox).toHaveAccessibleName('Doručené 2 nepřečtené');
+		await page.getByRole('button', { name: 'Označit jako nepřečtené', exact: true }).click();
+		await expect(inbox).toHaveAccessibleName('Doručené 3 nepřečtené');
+		await page.getByRole('button', { name: 'Označit jako přečtené', exact: true }).click();
+		await expect(inbox).toHaveAccessibleName('Doručené 2 nepřečtené');
+	});
+
 	test('titulek okna otevřené zprávy obsahuje předmět', async ({ page }) => {
 		await openApp(
 			page,
