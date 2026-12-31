@@ -430,15 +430,17 @@
 				The scope sits inside it, so the "nothing" and what was searched are
 				read together: the search reads the local mirror only, and an answer
 				of "nothing" that does not say so reads as "it does not exist" (#972).
+				Not the status itself, which has no name to be read by.
 			-->
-			<div
-				bind:this={emptyResultsElement}
-				tabindex="-1"
-				class="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-sm text-muted-foreground outline-hidden"
-				role="status"
-			>
-				<p>{$_('search.noResults')}</p>
-				<p class="max-w-prose">{$_('search.scope')}</p>
+			<div class="flex flex-1 flex-col" role="status">
+				<div
+					bind:this={emptyResultsElement}
+					tabindex="-1"
+					class="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-sm text-muted-foreground outline-hidden"
+				>
+					<p>{$_('search.noResults')}</p>
+					<p class="max-w-prose">{$_('search.scope')}</p>
+				</div>
 			</div>
 		{:else if $searchState.status === 'ready'}
 			{const pageData = $derived($searchState.page)}

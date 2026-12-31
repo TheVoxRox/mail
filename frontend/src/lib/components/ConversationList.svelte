@@ -69,6 +69,7 @@
 	import {
 		focusRestoreScope,
 		isAnotherListing,
+		isFocusUnclaimed,
 		userHasMovedOn,
 		type FocusRestoreScope
 	} from '#lib/mail/focusOrigin.js';
@@ -1268,11 +1269,17 @@
 		if (memberCache.loadingCount > 0) return;
 		const index = restoreRowIndex(restore, rows);
 		if (index < 0) {
-			// Nothing here to land on — the request belongs to the flat list, which
-			// is the mounted one whenever this is not. Dropped rather than kept, so
-			// it cannot answer itself on some later page.
-			clearListFocusRestore();
-			return;
+			// The message is on another page, or a sync has moved it on. Dropped
+			// rather than kept, so it cannot answer itself on some later page; focus
+			// that is nowhere goes to the row the grid is on, as in the flat list.
+			const frame = requestAnimationFrame(() => {
+				if (isFocusUnclaimed(scope, gridElement)) {
+					const at = Math.min(grid.row, rows.length - 1);
+					grid.moveTo(at, readingAnchorCol(rows[at].kind));
+				}
+				clearListFocusRestore();
+			});
+			return () => cancelAnimationFrame(frame);
 		}
 		const frame = requestAnimationFrame(() => {
 			if (!userHasMovedOn(scope, gridElement)) {

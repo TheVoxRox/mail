@@ -3,6 +3,7 @@ import {
 	bodyFrame,
 	holdNextFetch,
 	messageGrid,
+	nameOfFocus,
 	openApp,
 	rowsOf,
 	setMockFlags,
@@ -198,9 +199,9 @@ test.describe('Seznam zpráv v režimu bez podokna čtení', () => {
 		await expect(rows.first().locator('[data-col="2"]')).toBeFocused();
 		await page.keyboard.press('Delete');
 
-		const empty = page.getByRole('status').filter({ hasText: 'Tato složka je prázdná' });
-		await expect(empty).toBeVisible();
+		const empty = page.getByRole('status').getByText('Tato složka je prázdná.');
 		await expect(empty).toBeFocused();
+		expect(await nameOfFocus(page)).toBe('Tato složka je prázdná.');
 	});
 });
 

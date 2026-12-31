@@ -353,7 +353,10 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 			 * either way — the flag keeps this path from depending on that
 			 * ordering.
 			 */
-			const handled = await closeOpenDetail({ removedStableId: selected.stableId });
+			const handled = await closeOpenDetail({
+				removedStableId: selected.stableId,
+				unplacedFocus: focusTarget ? undefined : focusScope
+			});
 			if (!handled) {
 				clearSelection();
 				await goto(currentFolderHref(), { reset: false });

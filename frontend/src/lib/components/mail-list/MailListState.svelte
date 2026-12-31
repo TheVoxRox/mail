@@ -130,9 +130,16 @@
 {:else if listState.page.content.length === 0}
 	<div class="flex flex-1 items-center justify-center bg-background p-6">
 		<Surface variant="subtle" padding="lg" class="max-w-sm text-center">
-			<StateMessage bind:ref={emptyRef} data-list-state padding="none" role="status" tabindex={-1}>
-				{$_('messages.empty')}
-			</StateMessage>
+			<!--
+				Focus lands on the text, not on the status region around it: a status
+				takes no name from what it holds, so a screen reader in focus mode said
+				only its role.
+			-->
+			<div role="status">
+				<StateMessage bind:ref={emptyRef} data-list-state padding="none" tabindex={-1}>
+					{$_('messages.empty')}
+				</StateMessage>
+			</div>
 		</Surface>
 	</div>
 {:else}

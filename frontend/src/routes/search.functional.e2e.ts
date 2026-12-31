@@ -3,6 +3,7 @@ import {
 	bodyFrame,
 	framesFocusWasOutside,
 	holdNextFetch,
+	nameOfFocus,
 	rowsFocusEntered,
 	openApp,
 	recordSeenWrites,
@@ -551,8 +552,8 @@ test.describe('Search', () => {
 		await rows.locator('[data-col="5"]').click();
 		await page.getByRole('menuitem', { name: 'Smazat' }).click();
 
-		const empty = page.getByRole('status').filter({ hasText: 'Žádné zprávy neodpovídají dotazu' });
-		await expect(empty).toBeVisible();
-		await expect(empty).toBeFocused();
+		const empty = page.getByRole('status').locator(':focus');
+		await expect(empty).toContainText('Žádné zprávy neodpovídají dotazu.');
+		expect(await nameOfFocus(page)).toContain('Žádné zprávy neodpovídají dotazu.');
 	});
 });

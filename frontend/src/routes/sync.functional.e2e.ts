@@ -211,7 +211,7 @@ test.describe('Sync notifications', () => {
 					await expect(rows).toHaveCount(left - 1, { timeout: 1000 });
 				}).toPass();
 			}
-			const empty = page.getByRole('status').filter({ hasText: 'Tato složka je prázdná' });
+			const empty = page.getByRole('status').getByText('Tato složka je prázdná.');
 			await waitForFocus(empty);
 			await watchFocusWithin(page, 'main');
 			await newMailOnTopOfNextListing(page, view.listing);

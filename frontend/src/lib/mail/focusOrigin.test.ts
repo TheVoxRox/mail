@@ -4,6 +4,7 @@ import {
 	focusRestoreScope,
 	isAnotherListing,
 	isFocusElsewhere,
+	isFocusUnclaimed,
 	userHasMovedOn
 } from './focusOrigin.js';
 
@@ -144,5 +145,34 @@ describe('isFocusElsewhere', () => {
 	it('is false while focus is nowhere', () => {
 		focus('#row').remove();
 		expect(isFocusElsewhere(list())).toBe(false);
+	});
+});
+
+describe('isFocusUnclaimed', () => {
+	it('is true while focus is nowhere, with a scope and without', () => {
+		const scope = focusRestoreScope(INBOX);
+		expect(isFocusUnclaimed(scope, list())).toBe(true);
+		expect(isFocusUnclaimed(undefined, list())).toBe(true);
+	});
+
+	it('is true on the heading a navigation parks focus on, when the scope tells it apart', () => {
+		const button = focus('#delete');
+		const scope = focusRestoreScope(INBOX);
+		button.remove();
+		focus('h1');
+		expect(isFocusUnclaimed(scope, list())).toBe(true);
+		expect(isFocusUnclaimed(undefined, list())).toBe(false);
+	});
+
+	it('is false on the control the action began at, while that is still there', () => {
+		focus('#delete');
+		expect(isFocusUnclaimed(focusRestoreScope(INBOX), list())).toBe(false);
+	});
+
+	it.each(['#search', '#folder', '#other-row'])('is false once the user is on %s', (to) => {
+		focus('#row');
+		const scope = focusRestoreScope(INBOX);
+		focus(to);
+		expect(isFocusUnclaimed(scope, list())).toBe(false);
 	});
 });

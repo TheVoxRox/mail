@@ -754,7 +754,7 @@ test('strana hledání, po které nic nezbylo, dá fokus hlášce', async ({ pag
 	await shortenTo(page, '/search', 0);
 	await pager.getByRole('button', { name: 'Další →' }).press('Enter');
 	await expect(rowsOf(searchResultsGrid(page))).toHaveCount(0);
-	await expect(page.locator('[role="status"]:focus')).toContainText('Žádné');
+	await expect(page.getByRole('status').locator(':focus')).toContainText('Žádné');
 });
 
 test('adresa za koncem výsledků hledání ukáže poslední stranu', async ({ page }) => {

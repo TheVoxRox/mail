@@ -473,12 +473,17 @@
 </div>
 
 {#if page.content.length === 0}
-	<!-- Focus target after the last contact was deleted (see the pending-focus effect). -->
-	<StateMessage bind:ref={emptyStateElement} padding="lg" role="status" tabindex={-1}>
-		{activeLabelName
-			? $_('contacts.emptyLabeled', { values: { label: activeLabelName } })
-			: $_('contacts.empty')}
-	</StateMessage>
+	<!--
+		Focus target after the last contact was deleted (see the pending-focus effect).
+		The text and not the status around it, which has no name to be read by.
+	-->
+	<div role="status">
+		<StateMessage bind:ref={emptyStateElement} padding="lg" tabindex={-1}>
+			{activeLabelName
+				? $_('contacts.emptyLabeled', { values: { label: activeLabelName } })
+				: $_('contacts.empty')}
+		</StateMessage>
+	</div>
 {:else}
 	<div
 		class="flex min-h-11 flex-wrap items-center gap-2 border-b border-border bg-muted/20 px-4 py-2 text-xs"

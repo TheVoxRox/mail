@@ -249,6 +249,41 @@ test('plochý seznam: zavření zprávy z jiné stránky dá fokus do seznamu a 
 	await expect(rows.first().locator(':focus')).toHaveCount(0);
 });
 
+/*
+ * A delete or a move of such a message found no row to hand focus to and asked
+ * for none, so focus ended on the folder heading (heard 2026-12-31).
+ */
+for (const view of VIEWS) {
+	for (const key of ['Escape', 'Delete'] as const) {
+		test(`${view.name}: ${key} ve zprávě z jiné stránky dá fokus do seznamu`, async ({ page }) => {
+			await setPrefs(page, {
+				locale: 'cs',
+				readingPane: 'right',
+				messageGrouping: view.messageGrouping
+			});
+			await setMockFlags(page, { mailPageSize: 12 });
+			await openApp(page, '/mail/1/INBOX');
+			const rows = rowsOf(view.grid(page));
+			await expect(rows).toHaveCount(12);
+			await rows.first().locator('[data-cell-target][data-col="3"]').press('Enter');
+			await page.waitForURL('**/mail/1/INBOX/*');
+			const pager = page.getByRole('navigation', { name: 'Stránkování zpráv' });
+			await pager.getByRole('button', { name: 'Další →' }).click();
+			await expect(pager).toContainText('Strana 2 z');
+
+			const toolbar = page.getByRole('toolbar', { name: 'Akce se zprávami' });
+			await toolbar.getByRole('button').first().press(key);
+
+			await page.waitForURL((url) => url.pathname === '/mail/1/INBOX');
+			await expect(view.grid(page).locator('[data-cell-target]:focus')).toHaveCount(1);
+			await expect(pager).toContainText('Strana 2 z');
+			// Past the navigation and the reload, either of which can take it again.
+			await page.waitForTimeout(300);
+			await expect(view.grid(page).locator('[data-cell-target]:focus')).toHaveCount(1);
+		});
+	}
+}
+
 test('seskupený seznam: řádek, na který se mezitím přejde šipkami, si fokus nechá', async ({
 	page
 }) => {
