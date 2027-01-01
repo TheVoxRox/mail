@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { fromAccountLabel, resolveComposeFromAccount } from './controller.js';
+import {
+	fromAccountLabel,
+	resolveComposeFromAccount,
+	shouldFocusComposeBody
+} from './controller.js';
 import type { AccountResponse } from '#lib/types.js';
 
 function account(id: number): AccountResponse {
@@ -28,6 +32,18 @@ describe('resolveComposeFromAccount', () => {
 
 	it('returns null while the account list is empty (accounts not ready)', () => {
 		expect(resolveComposeFromAccount(1, [], 1)).toBeNull();
+	});
+});
+
+describe('shouldFocusComposeBody', () => {
+	it.each([
+		['reply=1&all=0', true],
+		['draft=1', true],
+		['forward=1', false],
+		['to=jan.novak@example.com', false],
+		['', false]
+	])('with "%s" is %s', (query, expected) => {
+		expect(shouldFocusComposeBody(new URLSearchParams(query))).toBe(expected);
 	});
 });
 
