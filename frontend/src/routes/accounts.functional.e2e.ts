@@ -672,7 +672,7 @@ test.describe('Accounts', () => {
 		await expect(workRow.getByRole('link', { name: 'Upravit' })).toBeVisible();
 		await expect(workRow.getByRole('button', { name: 'Smazat' })).toBeVisible();
 
-		const personalRow = page.getByRole('listitem').filter({ hasText: 'Osobní účet' });
+		const personalRow = page.getByRole('listitem').filter({ hasText: 'Soukromý účet' });
 		await expect(personalRow.getByText('personal@another.test')).toBeVisible();
 		await expect(personalRow.getByRole('link', { name: 'Upravit' })).toBeVisible();
 
@@ -681,6 +681,39 @@ test.describe('Accounts', () => {
 		// stays a button — it makes an account rather than opening one.
 		await workRow.getByRole('link', { name: 'Upravit' }).click();
 		await page.waitForURL('**/settings/accounts/1');
+	});
+
+	/*
+	 * By name, not in the order added: the fixture adds the Gmail account last.
+	 * The From field and the "Contact us" form name an account by its sender, so
+	 * the order shows there by the address. The account switcher's order is held
+	 * in a11y.e2e.ts.
+	 */
+	test('Nastavení, pole Od i Napište nám řadí účty podle názvu a předvyberou aktivní účet', async ({
+		page
+	}) => {
+		await setMockFlags(page, { oauthAccount: true });
+		await setPrefs(page, { activeAccountId: 1 });
+		await openApp(page, '/settings/accounts');
+
+		await expect(
+			page.getByRole('main').getByRole('listitem').filter({ hasText: 'Upravit' })
+		).toContainText(['Gmail', 'Pracovní účet', 'Soukromý účet']);
+
+		for (const [path, name] of [
+			['/compose', 'Od:'],
+			['/settings/feedback', 'Odeslat z účtu']
+		] as const) {
+			await openApp(page, path);
+
+			const from = page.getByRole('combobox', { name, exact: true });
+			await expect(from.getByRole('option')).toHaveText([
+				'oauth.user@gmail.com',
+				'Tester <tester@example.com>',
+				'personal@another.test'
+			]);
+			await expect(from).toHaveValue('1');
+		}
 	});
 
 	test('účet s trvalou chybou má v seznamu chybový stav místo Aktivní', async ({ page }) => {
@@ -763,14 +796,14 @@ test.describe('Accounts', () => {
 
 		await openApp(page, '/settings/accounts');
 
-		const personalRow = page.getByRole('listitem').filter({ hasText: 'Osobní účet' });
+		const personalRow = page.getByRole('listitem').filter({ hasText: 'Soukromý účet' });
 		await personalRow.getByRole('button', { name: 'Smazat' }).click();
 
 		const dialog = page.getByRole('dialog', { name: 'Smazat účet' });
 		await expect(dialog).toBeVisible();
 		await dialog.getByRole('button', { name: 'Smazat' }).click();
 
-		await expect(page.getByText('Osobní účet')).toHaveCount(0);
+		await expect(page.getByText('Soukromý účet')).toHaveCount(0);
 		await expect(page.getByText('Pracovní účet')).toBeVisible();
 		expect(deleteUrls).toHaveLength(1);
 		expect(deleteUrls[0]).toMatch(/\/api\/v1\/accounts\/2$/);
@@ -791,21 +824,21 @@ test.describe('Accounts', () => {
 		await openApp(page, '/settings/accounts/2');
 
 		await expect(
-			page.getByRole('heading', { level: 1, name: /Upravit účet: Osobní účet/ })
+			page.getByRole('heading', { level: 1, name: /Upravit účet: Soukromý účet/ })
 		).toBeVisible();
 
 		const accountNameInput = page.locator('#acc-accountName');
-		await expect(accountNameInput).toHaveValue('Osobní účet');
-		await accountNameInput.fill('Osobní – přejmenovaný');
+		await expect(accountNameInput).toHaveValue('Soukromý účet');
+		await accountNameInput.fill('Soukromý – přejmenovaný');
 
 		await page.getByRole('button', { name: 'Uložit změny' }).click();
 
 		await page.waitForURL('**/settings/accounts');
-		await expect(page.getByText('Osobní – přejmenovaný')).toBeVisible();
+		await expect(page.getByText('Soukromý – přejmenovaný')).toBeVisible();
 
 		expect(putBodies).toHaveLength(1);
 		expect(putBodies[0]).toMatchObject({
-			accountName: 'Osobní – přejmenovaný',
+			accountName: 'Soukromý – přejmenovaný',
 			email: 'personal@another.test'
 		});
 		// Nothing touched the login, so the save must not have gone near the
@@ -828,9 +861,9 @@ test.describe('Accounts', () => {
 		});
 
 		await openApp(page, '/settings/accounts/2');
-		await expect(page.locator('#acc-accountName')).toHaveValue('Osobní účet');
+		await expect(page.locator('#acc-accountName')).toHaveValue('Soukromý účet');
 
-		await page.locator('#acc-accountName').fill('  Osobní účet ');
+		await page.locator('#acc-accountName').fill('  Soukromý účet ');
 		// A pasted address with a trailing space: the form's check trims it, the
 		// server's used to refuse it.
 		await page.locator('#acc-email').fill('personal@another.test ');
@@ -843,7 +876,7 @@ test.describe('Accounts', () => {
 		await page.waitForURL('**/settings/accounts');
 		expect(putBodies).toHaveLength(1);
 		expect(putBodies[0]).toMatchObject({
-			accountName: 'Osobní účet',
+			accountName: 'Soukromý účet',
 			email: 'personal@another.test',
 			displayName: null,
 			signature: '  Jan Novák\n  VoxRox'

@@ -1414,6 +1414,7 @@ test.describe('Přístupnost', () => {
 		 * button those keys do nothing, and inside the menu they only move the
 		 * highlight; Enter on an item is the one thing that switches.
 		 */
+		await setMockFlags(page, { oauthAccount: true });
 		await openApp(page, '/mail/1/INBOX');
 		await expect(rowsOf(messageGrid(page)).first()).toBeVisible();
 
@@ -1421,7 +1422,7 @@ test.describe('Přístupnost', () => {
 			name: 'Aktivní účet: Pracovní účet: tester@example.com'
 		});
 		await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
-		for (const key of ['End', 'PageDown', 'o']) {
+		for (const key of ['End', 'PageDown', 's']) {
 			await trigger.press(key);
 			await expect(trigger).toBeFocused();
 		}
@@ -1434,30 +1435,38 @@ test.describe('Přístupnost', () => {
 				'focusin',
 				(e) => {
 					const role = (e.target as HTMLElement | null)?.getAttribute?.('role');
-					if (role === 'menu' || role === 'menuitemradio') seen.push(role);
+					if (role === 'menu' || role === 'menuitem') seen.push(role);
 				},
 				true
 			);
 		});
 		await trigger.press('Enter');
 		const menu = page.getByRole('menu', { name: 'Vybrat aktivní účet' });
-		const work = menu.getByRole('menuitemradio', { name: 'Pracovní účet: tester@example.com' });
-		const personal = menu.getByRole('menuitemradio', {
-			name: 'Osobní účet: personal@another.test'
+		const work = menu.getByRole('menuitem', { name: 'Pracovní účet: tester@example.com' });
+		const personal = menu.getByRole('menuitem', {
+			name: 'Soukromý účet: personal@another.test'
 		});
-		await waitForFocus(work);
+		// By name, not in the order added: the Gmail account is the last one added.
+		await expect(menu.getByRole('menuitem')).toHaveText([
+			'Gmail: oauth.user@gmail.com',
+			'Pracovní účet: tester@example.com',
+			'Soukromý účet: personal@another.test'
+		]);
+		await waitForFocus(menu.getByRole('menuitem').first());
 		await page.waitForTimeout(60);
-		// The radio items are items too: focus goes to the first, never the panel.
+		// Focus goes to the first, never the panel.
 		const focused = await page.evaluate(
 			() => (window as unknown as { __menuFocus: string[] }).__menuFocus
 		);
 		expect(focused).not.toContain('menu');
-		await expect(work).toHaveAttribute('aria-checked', 'true');
-		await expect(personal).toHaveAttribute('aria-checked', 'false');
+		// Plain items, the active account marked current: NVDA says a radio item twice.
+		await expect(menu.getByRole('menuitemradio')).toHaveCount(0);
+		await expect(menu.locator('[aria-current]')).toHaveCount(1);
+		await expect(work).toHaveAttribute('aria-current', 'true');
 		await expectNoFindings(page, await wcagScan(page).include('[role="menu"]').analyze());
 
 		// Typeahead moves the highlight and nothing else.
-		await page.keyboard.press('o');
+		await page.keyboard.press('s');
 		await waitForFocus(personal);
 		await page.waitForTimeout(60);
 		expect(new URL(page.url()).pathname).toBe('/mail/1/INBOX');
@@ -1465,7 +1474,7 @@ test.describe('Přístupnost', () => {
 		await page.keyboard.press('Enter');
 		await page.waitForURL('**/mail/2/INBOX');
 		await expect(
-			page.getByRole('button', { name: 'Aktivní účet: Osobní účet: personal@another.test' })
+			page.getByRole('button', { name: 'Aktivní účet: Soukromý účet: personal@another.test' })
 		).toBeVisible();
 	});
 

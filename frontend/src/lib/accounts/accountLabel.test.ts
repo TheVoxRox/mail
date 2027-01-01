@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountOptionLabel, accountShortLabel } from './accountLabel.js';
+import { accountOptionLabel, accountShortLabel, sortAccounts } from './accountLabel.js';
 
 describe('accountShortLabel', () => {
 	const work = { id: 1, accountName: 'Work', email: 'jana@example.com' };
@@ -68,5 +68,53 @@ describe('accountOptionLabel', () => {
 	it('falls back to the e-mail when the name is blank or only separators', () => {
 		expect(accountOptionLabel('', 'info@post.cz')).toBe('info@post.cz');
 		expect(accountOptionLabel('   :  ', 'info@post.cz')).toBe('info@post.cz');
+	});
+});
+
+describe('sortAccounts', () => {
+	const account = (id: number, accountName: string, email = `user${id}@example.com`) => ({
+		id,
+		accountName,
+		email
+	});
+	const ids = (accounts: { id: number }[]) => accounts.map(({ id }) => id);
+
+	it('orders by name whatever the order added and the case, and leaves its input alone', () => {
+		const added = [account(1, 'Work'), account(2, 'gmail'), account(3, 'Outlook')];
+
+		expect(ids(sortAccounts(added, 'en'))).toEqual([2, 3, 1]);
+		expect(ids(added)).toEqual([1, 2, 3]);
+	});
+
+	it('keeps accounts of one name together, by address, ahead of a longer name', () => {
+		const accounts = [
+			account(1, 'Gmail Work', 'a@gmail.com'),
+			account(2, 'Gmail', 'petr@gmail.com'),
+			// A legacy "<Provider>: <email>" name is "Gmail" in the switcher.
+			account(3, 'Gmail: jana@gmail.com', 'jana@gmail.com')
+		];
+
+		expect(ids(sortAccounts(accounts, 'en'))).toEqual([3, 2, 1]);
+	});
+
+	it('places an account by its address when the name only repeats it', () => {
+		const accounts = [
+			account(1, 'Home'),
+			account(2, 'info', 'info@example.com'),
+			account(3, ' : ', 'anna@example.com')
+		];
+
+		expect(ids(sortAccounts(accounts, 'en'))).toEqual([3, 1, 2]);
+	});
+
+	it('follows the alphabet of the language', () => {
+		const accounts = [account(1, 'Chata'), account(2, 'Domov'), account(3, 'Hudba')];
+
+		expect(ids(sortAccounts(accounts, 'cs'))).toEqual([2, 3, 1]);
+		expect(ids(sortAccounts(accounts, 'en'))).toEqual([1, 2, 3]);
+	});
+
+	it('compares a number in front by value', () => {
+		expect(ids(sortAccounts([account(1, '10 Work'), account(2, '2 Home')], 'en'))).toEqual([2, 1]);
 	});
 });

@@ -345,6 +345,8 @@ const allMessages = [
 
 function createInitialState(): E2EFixtureState {
 	return {
+		// The app lists accounts by name and starts on the first one. Most tests
+		// start on account 1, so its name has to stay the first of these two.
 		accounts: [
 			{
 				id: 1,
@@ -373,7 +375,7 @@ function createInitialState(): E2EFixtureState {
 			},
 			{
 				id: 2,
-				accountName: 'Osobní účet',
+				accountName: 'Soukromý účet',
 				email: 'personal@another.test',
 				displayName: null,
 				signature: null,

@@ -4,12 +4,19 @@
  * The account list is loaded from `/accounts`. The active account is
  * persisted in localStorage (just the ID; details are derived from the
  * list).
+ *
+ * The backend returns the accounts in no stated order, in practice the one they
+ * were added in. They are sorted here, by name, so that every list built from
+ * the store has the same order, and the first account, which is the default
+ * active one, is the one at the top of those lists.
  */
 
 import { derived, get, writable } from 'svelte/store';
+import { sortAccounts } from '#lib/accounts/accountLabel.js';
 import { listAccounts } from '#lib/api/accounts.js';
 import { toError } from '#lib/api/errors.js';
 import { unlessAborted } from '#lib/delay.js';
+import { appLocale } from '#lib/i18n/index.js';
 import type { AccountResponse } from '#lib/types.js';
 
 const ACTIVE_ACCOUNT_KEY = 'mail.activeAccountId';
@@ -21,6 +28,20 @@ export type AccountsState =
 	| { status: 'error'; error: Error };
 
 export const accountsState = writable<AccountsState>({ status: 'idle' });
+
+/*
+ * The alphabet belongs to the language, so a switch of it in Settings sorts the
+ * loaded list again. Only a changed order is written: a write makes everything
+ * built on the accounts run again.
+ */
+appLocale.subscribe((locale) => {
+	const state = get(accountsState);
+	if (state.status !== 'ready') return;
+	const accounts = sortAccounts(state.accounts, locale);
+	if (accounts.some((account, index) => account !== state.accounts[index])) {
+		accountsState.set({ status: 'ready', accounts });
+	}
+});
 
 function readStoredActiveId(): number | null {
 	if (typeof localStorage === 'undefined') return null;
@@ -72,7 +93,8 @@ export async function loadAccounts({ signal }: { signal?: AbortSignal } = {}): P
 > {
 	accountsState.set({ status: 'loading' });
 	try {
-		const accounts = await unlessAborted(listAccounts({ signal }), signal);
+		const loaded = await unlessAborted(listAccounts({ signal }), signal);
+		const accounts = sortAccounts(loaded, get(appLocale));
 		accountsState.set({ status: 'ready', accounts });
 
 		const current = get(activeAccountId);
@@ -103,7 +125,7 @@ export async function loadAccounts({ signal }: { signal?: AbortSignal } = {}): P
  */
 export async function refreshAccounts(): Promise<AccountResponse[]> {
 	try {
-		const accounts = await listAccounts();
+		const accounts = sortAccounts(await listAccounts(), get(appLocale));
 		accountsState.set({ status: 'ready', accounts });
 		return accounts;
 	} catch {
