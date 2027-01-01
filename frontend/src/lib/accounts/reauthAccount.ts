@@ -21,7 +21,7 @@ import { delayWithAbort } from '#lib/delay.js';
 import { _ } from '#lib/i18n/index.js';
 import { refreshAccounts } from '#lib/stores/accounts.js';
 import { markSyncRecovered } from '#lib/stores/syncHealth.js';
-import { pushToast } from '#lib/stores/toasts.js';
+import { pushToastOnReturn } from '#lib/stores/toasts.js';
 import type { AccountResponse } from '#lib/types.js';
 import { pollForReauth } from './oauthPoll.js';
 
@@ -78,7 +78,7 @@ async function waitForReauth(accountId: number, controller: AbortController): Pr
 	void triggerAccountSync(accountId).catch((err) => {
 		console.warn('Sync after a new sign-in could not be started.', err);
 	});
-	pushToast(get(_)('accounts.reauthDoneToast', { values: { account: renewed.email } }), {
+	pushToastOnReturn(get(_)('accounts.reauthDoneToast', { values: { account: renewed.email } }), {
 		tone: 'success'
 	});
 }

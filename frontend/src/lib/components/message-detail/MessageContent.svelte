@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getContext, tick, untrack } from 'svelte';
+	import { getContext, onDestroy, untrack } from 'svelte';
 	import { _ } from '#lib/i18n/index.js';
 	import {
 		buildMailFrameSrcdoc,
@@ -15,6 +15,7 @@
 		mailFrameKeyToEvent
 	} from '#lib/mail/mailFrame.js';
 	import { bodyFocusIntent, clearBodyFocusIntent, shouldFocusBody } from '#lib/mail/bodyFocus.js';
+	import { FOCUS_REPORT_MS } from '#lib/mail/bodyFrameFocus.js';
 	import { mailHtmlToPlainText } from '#lib/mail/content-sanitizer.js';
 	import { openExternalUrl } from '#lib/externalLinks.js';
 	import { trustRemoteImageSender } from '#lib/mail/remoteImageTrust.js';
@@ -130,18 +131,35 @@
 	 * to the frame (the target the deliberate-open path already uses, and the
 	 * thing the user just asked to see), and the outcome is announced.
 	 *
+	 * The frame loads its document anew for the images, and focus given to it
+	 * before that is lost with the old one: a screen reader said "unknown" (see
+	 * mail/bodyFrameFocus.ts). So the banner stays, with the button that has the
+	 * focus, until the new document reports itself.
+	 *
 	 * The announcement goes through pushToast, which writes into the persistent
 	 * polite region ToastRegion keeps mounted. This is not the banner's old live
 	 * region coming back: that one re-read itself on every render, which in split
 	 * mode meant every arrow key. This fires on a press.
 	 */
+	/** Should the new document never report itself. */
+	const REVEAL_FALLBACK_MS = 1000;
+	let revealing = $state(false);
+	let revealFallback: ReturnType<typeof setTimeout> | undefined;
 	function revealRemoteImages(announcement: string): void {
+		if (loadRemoteImages) return;
+		revealing = true;
 		loadRemoteImages = true;
 		pushToast(announcement, { tone: 'success' });
-		void tick().then(() => {
-			if (frameElement?.isConnected) frameElement.focus();
-		});
+		revealFallback = setTimeout(finishReveal, REVEAL_FALLBACK_MS);
 	}
+
+	function finishReveal(): void {
+		clearTimeout(revealFallback);
+		revealFallback = undefined;
+		if (frameElement?.isConnected) frameElement.focus();
+		setTimeout(() => (revealing = false), FOCUS_REPORT_MS);
+	}
+	onDestroy(() => clearTimeout(revealFallback));
 
 	/*
 	 * "Always from <address>": persist to the allow-list, then load for this
@@ -182,6 +200,7 @@
 	});
 
 	let frameElement = $state<HTMLIFrameElement | null>(null);
+	let frameBox = $state<HTMLDivElement | null>(null);
 	let textElement = $state<HTMLElement | null>(null);
 
 	/*
@@ -297,6 +316,7 @@
 				// Until its images are in, the body has a height but is not worth
 				// printing yet; the sheet stops waiting for them on its own.
 				if (event.data.loaded) signalPrintReady();
+				if (revealFallback !== undefined) finishReveal();
 			}
 		}
 
@@ -305,7 +325,7 @@
 		 * scrollbar. On paper there is no scrolling: whatever the box does not
 		 * show is simply not printed, which is how a print of a long message used
 		 * to end mid-sentence without saying so. Between these two events the
-		 * frame is given the heights its own document reported, one for each width
+		 * box around it is given the heights its own document reported, one for each width
 		 * the paper can give it, and app.css picks the pair that fits the paper, so
 		 * the body runs onto as many sheets as it needs; Chromium paginates the
 		 * frame once nothing clips it (app.css lifts the reading path's overflow
@@ -318,16 +338,16 @@
 		 */
 		let printProperties: ReturnType<typeof printHeightProperties> = null;
 		function onBeforePrint() {
-			if (printProperties !== null) return;
+			if (printProperties !== null || !frameBox) return;
 			printProperties = printHeightProperties(printHeights, node.srcdoc);
 			if (printProperties === null) return;
-			for (const [name, value] of printProperties) node.style.setProperty(name, value);
-			node.dataset.printMeasured = '';
+			for (const [name, value] of printProperties) frameBox.style.setProperty(name, value);
+			frameBox.dataset.printMeasured = '';
 		}
 		function onAfterPrint() {
 			if (printProperties === null) return;
-			for (const [name] of printProperties) node.style.removeProperty(name);
-			delete node.dataset.printMeasured;
+			for (const [name] of printProperties) frameBox?.style.removeProperty(name);
+			delete frameBox?.dataset.printMeasured;
 			printProperties = null;
 		}
 
@@ -426,7 +446,7 @@
 		<p class="mb-2 max-w-3xl text-sm text-foreground">{$_('detail.incompleteBody.notice')}</p>
 	{/if}
 	{#if renderAsHtml}
-		{#if showRemoteBanner && !printOnly}
+		{#if (showRemoteBanner || revealing) && !printOnly}
 			<!--
 				Opt-in banner for blocked remote images; the two buttons are the only
 				way remote content ever loads.
@@ -458,6 +478,7 @@
 			-->
 			<div
 				class="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted px-3 py-2 text-sm"
+				data-print="chrome"
 				role="region"
 				aria-label={$_('detail.remoteImages.regionLabel')}
 			>
@@ -498,15 +519,17 @@
 			it back with the next image, which would tie messages together across
 			senders and accounts (audit F8).
 		-->
-		<iframe
-			bind:this={frameElement}
-			{@attach mailFrame}
-			title={$_('detail.iframeTitle')}
-			sandbox="allow-scripts"
-			credentialless
-			srcdoc={buildMailFrameSrcdoc(content, { loadRemoteImages, textSize: $textSize })}
-			class="h-[65vh] min-h-96 w-full rounded-md border border-border bg-white {focusRingFrame}"
-		></iframe>
+		<div bind:this={frameBox}>
+			<iframe
+				bind:this={frameElement}
+				{@attach mailFrame}
+				title={$_('detail.iframeTitle')}
+				sandbox="allow-scripts"
+				credentialless
+				srcdoc={buildMailFrameSrcdoc(content, { loadRemoteImages, textSize: $textSize })}
+				class="h-[65vh] min-h-96 w-full rounded-md border border-border bg-white {focusRingFrame}"
+			></iframe>
+		</div>
 	{:else}
 		<div
 			bind:this={textElement}

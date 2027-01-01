@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { bodyFrame, openApp, setPrefs, waitForFocus } from '../e2e-helpers';
 
 /*
@@ -230,5 +230,95 @@ test.describe('Prstenec kolem těla zprávy ukazuje fokus', () => {
 		await expectRing(frame);
 		await page.emulateMedia({ media: 'print' });
 		await expectNoRing(frame);
+	});
+});
+
+/*
+ * A body removed, or loaded anew, while it has the focus makes the browser report
+ * the focus in a document that is gone, and NVDA said "unknown" before the row.
+ * The DOM shows it as focus that was nowhere just before the app placed it: the
+ * tests read where each move of the focus came from.
+ */
+test.describe('tělo zprávy nezmizí s fokusem v sobě', () => {
+	const recordFocusOrigins = (page: Page) =>
+		page.addInitScript(() => {
+			const w = window as unknown as { __origins: string[] };
+			w.__origins = [];
+			const focus = HTMLElement.prototype.focus;
+			HTMLElement.prototype.focus = function (this: HTMLElement, options) {
+				const from = document.activeElement;
+				if (from !== this) w.__origins.push(from?.tagName ?? 'none');
+				focus.call(this, options);
+			};
+		});
+	const origins = (page: Page) =>
+		page.evaluate(() => (window as unknown as { __origins: string[] }).__origins);
+	const forgetOrigins = (page: Page) =>
+		page.evaluate(() => {
+			(window as unknown as { __origins: string[] }).__origins = [];
+		});
+
+	for (const readingPane of ['off', 'right'] as const) {
+		for (const key of ['Escape', 'Delete']) {
+			test(`${key} předá fokus řádku přímo z těla (podokno čtení: ${readingPane})`, async ({
+				page
+			}) => {
+				await recordFocusOrigins(page);
+				await setPrefs(page, { readingPane, messageBodyView: 'html' });
+				await openApp(page, '/mail/1/INBOX/msg-02');
+				const body = bodyFrame(page);
+				await body.focus();
+				await waitForFocus(body);
+				await forgetOrigins(page);
+
+				await page.keyboard.press(key);
+
+				await expect(page.locator('[role="row"] :focus')).toBeVisible();
+				expect((await origins(page))[0]).toBe('IFRAME');
+				// The body does not stay behind.
+				await expect(page.locator('iframe')).toHaveCount(0);
+			});
+		}
+	}
+
+	test('Escape ve výsledku hledání předá fokus řádku přímo z těla', async ({ page }) => {
+		await recordFocusOrigins(page);
+		await setPrefs(page, { messageBodyView: 'html' });
+		await openApp(page, '/search/1?q=zpr%C3%A1va&message=msg-02');
+		const body = bodyFrame(page);
+		await body.focus();
+		await waitForFocus(body);
+		await forgetOrigins(page);
+
+		await page.keyboard.press('Escape');
+
+		await expect(page.locator('[role="row"] :focus')).toBeVisible();
+		expect((await origins(page))[0]).toBe('IFRAME');
+		await expect(page.locator('iframe')).toHaveCount(0);
+	});
+
+	test('načtení obrázků předá fokus tělu přímo z tlačítka, až je načtené znovu', async ({
+		page
+	}) => {
+		await recordFocusOrigins(page);
+		await setPrefs(page, { messageBodyView: 'html' });
+		await page.route('https://cdn.example.test/**', (route) =>
+			route.fulfill({
+				contentType: 'image/svg+xml',
+				body: '<svg xmlns="http://www.w3.org/2000/svg"/>'
+			})
+		);
+		await openApp(page, '/mail/1/INBOX/msg-02');
+		const load = page.getByRole('button', { name: 'Načíst obrázky' });
+		await load.focus();
+		await waitForFocus(load);
+		await forgetOrigins(page);
+
+		await page.keyboard.press('Enter');
+
+		await waitForFocus(bodyFrame(page));
+		expect(await origins(page)).toEqual(['BUTTON']);
+		await expect(load).toHaveCount(0);
+		await waitForFocus(bodyFrame(page));
 	});
 });

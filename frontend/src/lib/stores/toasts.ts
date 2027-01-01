@@ -119,6 +119,37 @@ export function pushToast(
 	return id;
 }
 
+/**
+ * How long after the return a held toast waits. The reader first says the window
+ * and what has focus in it, and drops what was queued before that.
+ */
+const RETURN_SETTLE_MS = 1000;
+
+/**
+ * A toast for the end of something the user is doing in another program, as a
+ * sign-in in the browser: it ends while they are still there. Said and shown at
+ * once, it was gone before they came back. So it waits for the window to have the
+ * focus. A key or a click counts as well, should the window have the focus and the
+ * document not know it.
+ */
+export function pushToastOnReturn(
+	message: string,
+	options: Parameters<typeof pushToast>[1] = {}
+): void {
+	if (document.hasFocus()) {
+		pushToast(message, options);
+		return;
+	}
+	const returned = new AbortController();
+	const show = () => {
+		returned.abort();
+		setTimeout(() => pushToast(message, options), RETURN_SETTLE_MS);
+	};
+	for (const name of ['focus', 'keydown', 'pointerdown'] as const) {
+		window.addEventListener(name, show, { signal: returned.signal });
+	}
+}
+
 function announce(message: string, assertive: boolean): void {
 	const id = nextId++;
 	const store = assertive ? assertiveAnnouncements : politeAnnouncements;

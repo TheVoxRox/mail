@@ -7,6 +7,7 @@
  * box, say, and a restore that lands anyway takes the rest of what they type
  * to the list.
  */
+import { isHeldBody } from '#lib/mail/bodyFrameFocus.js';
 import type { ListingContext } from '#lib/mail/currentListing.js';
 
 /** Where the user was when the action that asks for the restore began. */
@@ -67,7 +68,7 @@ export function userHasMovedOn(
 ): boolean {
 	const active = document.activeElement;
 	if (!scope || !(active instanceof HTMLElement) || active === document.body) return false;
-	if (active === scope.focused) return false;
+	if (active === scope.focused || isHeldBody(active)) return false;
 	if (list?.contains(active)) {
 		const row = active.closest('[role="row"]');
 		return row !== null && !isPlaced(row);
@@ -76,6 +77,12 @@ export function userHasMovedOn(
 	if (overlay) return overlay !== scope.overlay;
 	if (active.matches(TEXT_FIELD) || active.isContentEditable) return true;
 	return active.tabIndex >= 0 && !scope.overlay && active.closest(OVERLAY) === null;
+}
+
+/** Whether what had focus is gone and nothing has taken it since. */
+export function isFocusNowhere(): boolean {
+	const active = document.activeElement;
+	return active === document.body || isHeldBody(active);
 }
 
 /**
@@ -90,7 +97,7 @@ export function isFocusUnclaimed(
 	list: Element | null
 ): boolean {
 	const active = document.activeElement;
-	if (!active || active === document.body) return true;
+	if (!active || active === document.body || isHeldBody(active)) return true;
 	return scope !== undefined && active !== scope.focused && !userHasMovedOn(scope, list);
 }
 

@@ -377,7 +377,7 @@ export const NO_MAIL_FRAME_PRINT_HEIGHTS: MailFramePrintHeights = { srcdoc: '', 
 
 /**
  * The style properties that give the frame its size on paper, by name, or null
- * for "keep the one it has". app.css reads them (`iframe[data-print-measured]`).
+ * for "keep the one it has". app.css reads them (`[data-print-measured]`).
  *
  * A measurement belongs to the document it was taken on, and the frame gets a
  * new one whenever the remote images are loaded or the text size changes — the

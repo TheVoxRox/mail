@@ -22,6 +22,7 @@
 	import type { AttachmentResponse } from '#lib/types.js';
 	import { landingTarget } from '#lib/landingFocus.js';
 	import { closeCurrentMessageDetail } from '#lib/mail/actions.js';
+	import { holdFocusedBody } from '#lib/mail/bodyFrameFocus.js';
 	import { registerDetailCloser, type DetailCloseContext } from '#lib/mail/detailHost.js';
 	import MailToolbar from '#lib/components/MailToolbar.svelte';
 
@@ -46,6 +47,7 @@
 	$effect(() => registerDetailCloser((context) => closeDetail(context)));
 
 	function closeDetail(context: DetailCloseContext): void | Promise<void> {
+		holdFocusedBody();
 		if (onClose) return onClose(context);
 		// A message that was just removed has no row left to return focus to;
 		// the pipeline has already pointed the list at a neighbour. When the list

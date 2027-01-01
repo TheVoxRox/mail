@@ -361,23 +361,42 @@ main h1[tabindex='-1']:focus {
  * sheets. In a print the width asked here is the paper's between its margins,
  * and each limit leaves room for the padding around the body, which grows with
  * the text size.
+ *
+ * The sizes are the box's around the frame, and the frame fills it out of the
+ * flow. In the flow a frame is one piece that cannot be broken: one that did not
+ * fit under the header of the message went to the next sheet whole, and left the
+ * rest of the first one empty.
  */
 @media print {
-	iframe[data-print-measured] {
+	[data-print-measured] {
+		position: relative !important;
+	}
+
+	[data-print-measured] > iframe {
+		position: absolute !important;
+		top: 0 !important;
+		left: 0 !important;
+		width: 100% !important;
+		height: 100% !important;
+	}
+}
+
+@media print {
+	[data-print-measured] {
 		width: 400px !important;
 		height: var(--mail-print-height-400) !important;
 	}
 }
 
 @media print and (min-width: 700px) {
-	iframe[data-print-measured] {
+	[data-print-measured] {
 		width: 640px !important;
 		height: var(--mail-print-height-640) !important;
 	}
 }
 
 @media print and (min-width: 1020px) {
-	iframe[data-print-measured] {
+	[data-print-measured] {
 		width: 960px !important;
 		height: var(--mail-print-height-960) !important;
 	}

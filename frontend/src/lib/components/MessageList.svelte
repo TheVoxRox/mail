@@ -44,6 +44,7 @@
 	import {
 		focusRestoreScope,
 		isAnotherListing,
+		isFocusNowhere,
 		isFocusUnclaimed,
 		userHasMovedOn
 	} from '#lib/mail/focusOrigin.js';
@@ -390,7 +391,7 @@
 		 * that is nowhere waits on the neighbour, and the restore stands.
 		 */
 		if ($messagesState.refreshing) {
-			if (restore.kind === 'row' && document.activeElement === document.body) {
+			if (restore.kind === 'row' && isFocusNowhere()) {
 				const beside = $messagesState.page.content.findIndex(
 					(message) => message.stableId === restore.stableId
 				);

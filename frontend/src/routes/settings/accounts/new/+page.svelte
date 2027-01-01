@@ -7,7 +7,7 @@
 	import { triggerAccountSync } from '#lib/api/mailAction.js';
 	import { resolveProviderByEmail } from '#lib/api/providers.js';
 	import { loadAccounts, setActiveAccount } from '#lib/stores/accounts.js';
-	import { pushToast } from '#lib/stores/toasts.js';
+	import { pushToast, pushToastOnReturn } from '#lib/stores/toasts.js';
 	import { startOAuthLogin } from '#lib/api/googleAuth.js';
 	import {
 		isOtherIdentity,
@@ -193,7 +193,7 @@
 			await loadAccounts();
 			setActiveAccount(match.id);
 			void triggerInitialSync(match.id);
-			pushToast(
+			pushToastOnReturn(
 				isOtherIdentity(match, email)
 					? $_('accounts.wizard.oauthAddedAsOther', { values: { email: match.email } })
 					: $_('accounts.createdToast'),
