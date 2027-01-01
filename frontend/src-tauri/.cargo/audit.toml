@@ -39,6 +39,10 @@
 #   for glib (RUSTSEC-2024-0429, fixed in the 0.22 the tree holds) and
 #   proc-macro-error (RUSTSEC-2024-0370, no longer in the tree) went: a run
 #   without this file reports neither.
+# Re-reviewed: 2027-01-01 — RUSTSEC-2026-0752 (zbus, published 2026-12-31) answered
+#   without an entry here: zbus 5.19.2 -> 5.19.3 and zbus 6.10.0 -> 6.12.0. Neither
+#   is in the Windows build: `cargo tree -i zbus@<version> --target
+#   x86_64-pc-windows-msvc` prints nothing for both.
 # Re-review when a NEW advisory appears (the whole point of the scheduled scan).
 # Check the fixed version before adding an ID: an advisory whose fix is already
 # reachable by `cargo update` does not belong on this list.

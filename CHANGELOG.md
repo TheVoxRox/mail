@@ -446,6 +446,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- `cargo audit` passes again, and with it the vulnerability scan. RUSTSEC-2026-0752
+  (zbus, published on 2026-12-31) is a deadlock that stops a D-Bus service from
+  answering calls. zbus goes to 5.19.3 and 6.12.0, which fix it, so no exception
+  is needed. D-Bus is Linux-only and the Windows build compiles none of it (#1300).
 - A `cargo update` run by hand can wait the same week as Dependabot, by a command
   in `CONTRIBUTING.md` that also keeps the security fixes taken early. It is not a
   setting in the repository, because cargo would then move those fixes back
