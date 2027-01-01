@@ -211,6 +211,16 @@
 					scopeKey: 'settings.shortcuts.scopes.messageGrid'
 				},
 				{
+					shortcutKey: 'settings.shortcuts.keys.leftRight',
+					actionKey: 'settings.shortcuts.actions.listConversationToggle',
+					scopeKey: 'settings.shortcuts.scopes.conversationGrid'
+				},
+				{
+					shortcut: 'Home',
+					actionKey: 'settings.shortcuts.actions.listMemberCheckbox',
+					scopeKey: 'settings.shortcuts.scopes.conversationMember'
+				},
+				{
 					shortcut: 'Ctrl+Home / Ctrl+End',
 					actionKey: 'settings.shortcuts.actions.listFirstLastMessage',
 					scopeKey: 'settings.shortcuts.scopes.messageGrid'

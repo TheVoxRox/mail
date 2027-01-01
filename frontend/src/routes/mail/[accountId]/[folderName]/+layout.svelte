@@ -249,13 +249,15 @@
 					SvelteKit reuses this layout for every folder, and a heading
 					focused again after its text changed, as a folder switch from
 					the palette did, left JAWS on <main> too. The count is read
-					from the sr-only text; the badge only shows it.
+					from the sr-only text; the badge only shows it. That text brings
+					its own space: markup drops the one between the two, and browse
+					mode read "Inbox3 unread".
 				-->
 				{#key `${accountId}:${folderName}`}
 					<h1 class="flex min-w-0 items-baseline gap-2 px-2 text-lg font-semibold text-foreground">
 						<span class="truncate">{folderLabel}</span>
 						{#if unreadCount > 0}
-							<span class="sr-only">{unreadText}</span>
+							<span class="sr-only whitespace-pre">{` ${unreadText}`}</span>
 							<span class={badgeVariants({ kind: 'count' })} aria-hidden="true">
 								{unreadCount}
 							</span>

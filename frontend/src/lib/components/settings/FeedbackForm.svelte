@@ -456,7 +456,7 @@
 					rel="noopener noreferrer"
 				>
 					{$_('settings.feedback.github.issues')}
-					<span class="sr-only">{$_('common.opensInNewWindow')}</span>
+					<span class="sr-only whitespace-pre">{` ${$_('common.opensInNewWindow')}`}</span>
 				</Button>
 			</li>
 			<li>
@@ -469,7 +469,7 @@
 					rel="noopener noreferrer"
 				>
 					{$_('settings.feedback.github.ideas')}
-					<span class="sr-only">{$_('common.opensInNewWindow')}</span>
+					<span class="sr-only whitespace-pre">{` ${$_('common.opensInNewWindow')}`}</span>
 				</Button>
 			</li>
 		</ul>

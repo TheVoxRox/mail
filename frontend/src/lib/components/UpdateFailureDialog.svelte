@@ -41,7 +41,7 @@
 		{#if releasesUrl}
 			<Button href={releasesUrl} target="_blank" rel="noreferrer" variant="outline">
 				{$_('update.failure.openReleases')}
-				<span class="sr-only">{$_('common.opensInNewWindow')}</span>
+				<span class="sr-only whitespace-pre">{` ${$_('common.opensInNewWindow')}`}</span>
 			</Button>
 		{/if}
 		<Button onclick={dismissUpdateFailure}>{$_('common.ok')}</Button>
