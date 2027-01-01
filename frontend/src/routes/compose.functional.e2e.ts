@@ -117,6 +117,49 @@ test.describe('Compose', () => {
 		await expect(page.locator('#compose-subject')).toHaveValue(/Re:/);
 	});
 
+	for (const query of ['reply=msg-01&all=0', 'forward=msg-01']) {
+		test(`${query}: psaní v těle začne nad citací`, async ({ page }) => {
+			await openApp(page, `/compose?${query}`);
+
+			const body = page.locator('#compose-body');
+			await expect(body).toHaveValue(/^\n\n--- /);
+			await body.press('A');
+			await expect(body).toHaveValue(/^A\n\n--- /);
+		});
+	}
+
+	test('psaní v nové zprávě začne nad podpisem, i po změně účtu Od', async ({ page }) => {
+		for (const [id, signature] of [
+			[1, 'Jan Novák'],
+			[2, 'VoxRox']
+		] as const) {
+			// The mock keeps accounts for as long as the page lives.
+			if (id === 1) await openApp(page, '/settings/accounts/1');
+			else await page.locator('a[href="/settings/accounts/2"]').first().click();
+			await page.locator('#acc-signature').fill(signature);
+			await page
+				.getByRole('checkbox', { name: 'Vkládat podpis automaticky do nových zpráv' })
+				.check();
+			await page.getByRole('button', { name: 'Uložit změny' }).click();
+			await page.waitForURL('**/settings/accounts');
+		}
+		await page.getByRole('heading', { level: 1 }).first().waitFor();
+		await page.keyboard.press('Control+1');
+		await page.waitForURL('**/mail/**');
+		await page.keyboard.press('Control+n');
+
+		const body = page.locator('#compose-body');
+		await expect(body).toHaveValue('\n\n-- \nJan Novák');
+		await page.locator('#compose-from').selectOption('2');
+		await expect(body).toHaveValue('\n\n-- \nVoxRox');
+		await body.press('A');
+		await expect(body).toHaveValue('A\n\n-- \nVoxRox');
+		await page.locator('#compose-from').selectOption('1');
+		await expect(body).toHaveValue('A\n\n-- \nJan Novák');
+		await body.press('B');
+		await expect(body).toHaveValue('AB\n\n-- \nJan Novák');
+	});
+
 	/*
 	 * Markdown is rendered by the backend on send, so the composer never shows the
 	 * formatting — this hint is the only place the feature is discoverable. It has
@@ -164,7 +207,8 @@ test.describe('Compose', () => {
 	test('forward prefill doplní Fwd předmět a citované tělo', async ({ page }) => {
 		await openApp(page, '/compose?forward=msg-01');
 
-		await expect(page.locator('#compose-body')).toBeFocused();
+		// A forward has no recipient yet, so it starts where one is typed.
+		await expect(page.locator('#compose-to')).toBeFocused();
 		await expect(page.locator('#compose-subject')).toHaveValue('Fwd: Projektové podklady');
 		await expect(page.locator('#compose-body')).toHaveValue(
 			/\n\n--- Přeposlaná zpráva ---\nText zprávy Projektové podklady/

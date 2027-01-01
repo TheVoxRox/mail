@@ -205,6 +205,14 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Frontend
 
+- A forward opens in the field "Komu", where the address is still to be typed.
+  It opened in the text, as a reply does, and a screen reader went past the
+  empty field without a word. A reply and a draft open in the text as before
+  (#1301).
+- The text of a reply or a forward is written above the quoted original, and that
+  of a new message above the signature the app put in. The cursor stood at the
+  end of the text, below both, although the app leaves empty lines for what you
+  write (#1301).
 - The keyboard works right after a file is chosen for an attachment or for the
   import of contacts, and after Escape in the dialog where files are chosen. The
   window of the app kept the focus and passed nothing on to the page, so no key

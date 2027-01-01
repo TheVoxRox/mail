@@ -216,6 +216,12 @@
 		const kind = composeKind(searchParams);
 		const focusBodyAfterPrefill = shouldFocusComposeBody(searchParams);
 		autofocusTo = !focusBodyAfterPrefill;
+		/*
+		 * Where writing starts. Filling a textarea leaves its caret at the end,
+		 * below the quoted original or the signature; an answer is written above
+		 * the one and a new message above the other. A draft keeps the end.
+		 */
+		let bodyCaret: number | null = kind === 'draft' ? null : 0;
 		try {
 			const prefill = await loadComposePrefill(searchParams);
 			if (isWithheldDraft(prefill)) {
@@ -229,6 +235,7 @@
 				// non-null (possibly '') so this compose keeps managing the block across
 				// later From-account switches.
 				const sig = autoSignature(currentFromAccount());
+				bodyCaret = body.length;
 				body = appendSignature(body, sig);
 				appliedSignature = sig;
 				signatureSyncedAccountId = fromAccountId;
@@ -250,10 +257,9 @@
 					continuesNewestSave
 				});
 				prefillDone = true;
-				if (focusBodyAfterPrefill) {
-					await tick();
-					bodyTextarea?.focus();
-				}
+				await tick();
+				if (bodyCaret !== null) bodyTextarea?.setSelectionRange(bodyCaret, bodyCaret);
+				if (focusBodyAfterPrefill) bodyTextarea?.focus();
 			}
 		}
 	});
@@ -615,6 +621,11 @@
 			if (accountId === signatureSyncedAccountId) return;
 			const nextSig = autoSignature(availableAccounts.find((a) => a.id === accountId));
 			const result = swapSignature(body, appliedSignature, nextSig);
+			if (result.body !== body) {
+				// The new text would take the caret below the signature with it.
+				const caret = Math.min(bodyTextarea?.selectionStart ?? 0, result.body.length);
+				void tick().then(() => bodyTextarea?.setSelectionRange(caret, caret));
+			}
 			body = result.body;
 			appliedSignature = result.appliedSignature;
 			signatureSyncedAccountId = accountId;

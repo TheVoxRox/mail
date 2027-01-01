@@ -43,8 +43,13 @@ export function mapComposePrefill(prefill: ComposePrefill | null): ComposePrefil
 	};
 }
 
+/**
+ * Whether the composer opens in its text. A reply has its recipient already and
+ * a draft is taken up where it was left; a forward still lacks one, so it opens
+ * in "To" like a new message, as Outlook does.
+ */
 export function shouldFocusComposeBody(searchParams: Pick<URLSearchParams, 'has'>): boolean {
-	return ['reply', 'forward', 'draft'].some((key) => searchParams.has(key));
+	return ['reply', 'draft'].some((key) => searchParams.has(key));
 }
 
 export function targetHref(url: Pick<URL, 'pathname' | 'search' | 'hash'>): string {
