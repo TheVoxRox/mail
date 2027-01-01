@@ -74,7 +74,7 @@
 		)}
 	>
 		{#if unread}
-			<span class="sr-only">{$_('messages.unreadIndicatorLabel')}.</span>
+			<span class="sr-only whitespace-pre">{`${$_('messages.unreadIndicatorLabel')}. `}</span>
 		{/if}
 		{subject || $_('messages.noSubject')}
 	</a>

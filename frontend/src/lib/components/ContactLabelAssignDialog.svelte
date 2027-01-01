@@ -173,8 +173,8 @@
 								state but not what it means here. The sr-only text spells out that
 								only part of the selection carries the label.
 							-->
-							<span class="sr-only">
-								{$_('contacts.assignPartial', { values: { label: label.name } })}
+							<span class="sr-only whitespace-pre">
+								{` ${$_('contacts.assignPartial', { values: { label: label.name } })}`}
 							</span>
 						{/if}
 					</span>

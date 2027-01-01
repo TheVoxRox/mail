@@ -121,7 +121,8 @@
     "reviewedTrees": {
       "frontend/src-tauri/src": "aded5a80034025be6e755a651fc0ae547738e487",
       "frontend/src-tauri/capabilities": "55f28593a63ed0ce5cfd9fe416b986708897cd0f",
-      ".github/workflows/windows-signed-release.yml": "5ea65db30a6935badcf6638052b6063d840171d3"
+      ".github/workflows/windows-signed-release.yml": "5ea65db30a6935badcf6638052b6063d840171d3",
+      "frontend/src/lib/components/UpdateFailureDialog.svelte": "7851222fb4ff00ef82fde9899f527f759556bdbb"
     },
     "acknowledgements": [
       {
@@ -131,6 +132,10 @@
       {
         "date": "2026-12-31",
         "note": "The capability set gains core:webview:allow-set-webview-focus, with which the page takes the keyboard focus back when a file dialog closes. The command moves the focus into the one webview the app has and returns nothing. No updater permission is granted, and the commands, the key and the endpoints are the same. Read by the session that wrote it. Verdict unchanged (1.53)."
+      },
+      {
+        "date": "2027-01-01",
+        "note": "The dialog after a failed update puts a space before the hidden note that its link opens in a new window, so a screen reader does not read the two as one word. The address, its target and the update itself are the same. Read by the session that wrote it. Verdict unchanged."
       }
     ]
   },

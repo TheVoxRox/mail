@@ -2176,14 +2176,18 @@
 									)}
 								>
 									{#if unread}
-										<span class="sr-only">{$_('messages.unreadIndicatorLabel')}.</span>
+										<span class="sr-only whitespace-pre">
+											{`${$_('messages.unreadIndicatorLabel')}. `}
+										</span>
 									{/if}
 									<span class="truncate">{displaySubject}</span>
 									{#if displayedCount(row.conversation) > 1}
 										<span class={badgeVariants({ kind: 'count' })} aria-hidden="true">
 											{displayedCount(row.conversation)}
 										</span>
-										<span class="sr-only">{conversationLabel(row.conversation)}.</span>
+										<span class="sr-only whitespace-pre">
+											{` ${conversationLabel(row.conversation)}.`}
+										</span>
 									{/if}
 								</a>
 							{/if}
@@ -2234,7 +2238,9 @@
 									class="flex items-center gap-2 no-underline hover:underline"
 								>
 									{#if unread}
-										<span class="sr-only">{$_('messages.unreadIndicatorLabel')}.</span>
+										<span class="sr-only whitespace-pre">
+											{`${$_('messages.unreadIndicatorLabel')}. `}
+										</span>
 									{/if}
 									<span class="truncate">{identity?.values.counterpart}</span>
 									<!--
@@ -2255,10 +2261,10 @@
 										<span class={badgeVariants({ tone: 'muted' })} aria-hidden="true">
 											{memberFolderName}
 										</span>
-										<span class="sr-only">
-											{$_('messages.grouping.memberFolder', {
+										<span class="sr-only whitespace-pre">
+											{` ${$_('messages.grouping.memberFolder', {
 												values: { folder: memberFolderName }
-											})}.
+											})}.`}
 										</span>
 									{/if}
 								</a>

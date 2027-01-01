@@ -205,6 +205,13 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Frontend
 
+- A screen reader in browse mode no longer runs hidden text into the text beside
+  it. The heading of a folder read "Doručené3 nepřečtené", a conversation its
+  subject and "konverzace, 3 zprávy" as one word, and a link the note that it
+  opens in a new window (#1302).
+- The list of keyboard shortcuts in the settings says how to close and open a
+  conversation, and that Home leads to the checkbox of a message inside one. Left
+  arrow goes from there back to the conversation, and nothing said so (#1302).
 - A forward opens in the field "Komu", where the address is still to be typed.
   It opened in the text, as a reply does, and a screen reader went past the
   empty field without a word. A reply and a draft open in the text as before

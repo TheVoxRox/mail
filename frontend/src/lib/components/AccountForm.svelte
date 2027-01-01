@@ -1100,7 +1100,7 @@
 					rel="noopener noreferrer"
 				>
 					{appPasswordHint.helpLabel}
-					<span class="sr-only">{$_('common.opensInNewWindow')}</span>
+					<span class="sr-only whitespace-pre">{` ${$_('common.opensInNewWindow')}`}</span>
 				</Button>
 			{/if}
 			{#if passwordField === 'change'}

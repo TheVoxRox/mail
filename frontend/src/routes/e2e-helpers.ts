@@ -83,6 +83,35 @@ export async function nameOfFocus(page: Page): Promise<string> {
 }
 
 /**
+ * What a screen reader reads of an element in browse mode: the texts inside it
+ * joined as they are, without the spaces the browser puts between boxes when it
+ * works out a name. Hidden text placed beside visible text ran into it there
+ * ("Inbox3 unread"), while `toHaveAccessibleName` saw the space.
+ */
+export async function browseTextOf(target: Locator): Promise<string> {
+	const page = target.page();
+	await target.evaluate((el) => el.setAttribute('data-browse-text', ''));
+	const cdp = await page.context().newCDPSession(page);
+	try {
+		const { result } = await cdp.send('Runtime.evaluate', {
+			expression: 'document.querySelector("[data-browse-text]")'
+		});
+		const { node } = await cdp.send('DOM.describeNode', { objectId: result.objectId });
+		const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+		const byId = new Map(nodes.map((entry) => [entry.nodeId, entry]));
+		const read = (entry: (typeof nodes)[number] | undefined): string => {
+			if (!entry) return '';
+			if (entry.role?.value === 'StaticText') return String(entry.name?.value ?? '');
+			return (entry.childIds ?? []).map((id) => read(byId.get(id))).join('');
+		};
+		return read(nodes.find((entry) => entry.backendDOMNodeId === node.backendNodeId));
+	} finally {
+		await cdp.detach();
+		await target.evaluate((el) => el.removeAttribute('data-browse-text'));
+	}
+}
+
+/**
  * Waits for `text` in the polite live region and asserts it is there once: a
  * second copy is read a second time. The count is read once, as soon as the
  * first copy shows, not retried — the region drops each message 1.5 s after
