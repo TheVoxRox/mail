@@ -1098,12 +1098,26 @@ public final class MimePartExtractor {
             contentType = part.getContentType().split(";", 2)[0].toLowerCase(Locale.ROOT).trim();
         }
 
-        long size = part.getSize();
-        if (size < 0) {
-            size = 0;
-        }
+        return new AttachmentResponse(path, fileName, contentType, fileSize(part));
+    }
 
-        return new AttachmentResponse(path, fileName, contentType, size);
+    /**
+     * The size of the file a part carries. The server gives the size of the part as
+     * sent, and base64 makes a file longer by more than a third: a file of 232 kB
+     * was listed with 318. It is sent in lines of 76 characters, which hold 57
+     * bytes, so the size follows from the structure alone, up to two bytes of
+     * padding over. Of quoted-printable it cannot be told, and the other encodings
+     * send the file as it is.
+     */
+    private static long fileSize(Part part) throws MessagingException {
+        long sent = Math.max(0, part.getSize());
+        String encoding = part instanceof MimePart mimePart ? mimePart.getEncoding() : null;
+        if (encoding == null || !"base64".equalsIgnoreCase(encoding.trim())) {
+            return sent;
+        }
+        long lines = sent / 78;
+        long lastLine = Math.min(76, sent % 78);
+        return lines * 57 + lastLine * 3 / 4;
     }
 
     /**

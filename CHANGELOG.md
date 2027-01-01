@@ -202,6 +202,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   11.0.30 itself, so the version set by hand for CVE-2026-118028 is gone.
   Nothing is expected to change in the app. The license list and the notice
   follow the tree (#1252).
+- A received attachment is listed with the size of the file. The app gave the size it was sent in, which
+  for most files is more than a third larger: 318 kB for a file of 232 kB. Messages whose attachments the
+  app has already stored keep the old number (#1303).
 
 ### Frontend
 
@@ -436,6 +439,15 @@ Entries before 2026-09-17 predate that split and are left as written.
   row it stays on. It went to the folder's heading first, until the list had loaded again, so a
   screen reader read the heading before the row, and the keys of the list did nothing in that
   time (#1299).
+- A printed message starts on the first sheet, under its header. A body that did not fit there went to
+  the next sheet whole and left the rest of the first one empty. The notice of blocked pictures with its
+  buttons, the link "Přidat do kontaktů" and the button that goes back are no longer printed (#1303).
+- NVDA no longer says "neznámý" before the row when you close or delete a message with the focus in its
+  text, or after you load its pictures. The text went away while it had the focus, and the browser
+  reported the focus once more in a document that was gone (#1303).
+- The message that an account was added, or is signed in again, waits until you come back from the
+  browser. It came the moment the sign-in ended and was gone after five seconds, before you were back in
+  the app, and a screen reader did not say it (#1303).
 
 ### Tauri / Release
 

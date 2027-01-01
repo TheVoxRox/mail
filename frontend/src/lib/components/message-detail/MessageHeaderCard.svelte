@@ -116,6 +116,7 @@
 		variant="link"
 		size="sm"
 		class="ml-1.5 h-auto min-h-0 p-0 align-baseline underline"
+		data-print="chrome"
 		{href}
 		aria-label={label}
 	>
@@ -127,7 +128,7 @@
 	<!-- An address has no place to break at, and would push the page sideways (WCAG 1.4.10). -->
 	<Surface variant="subtle" padding="default" class="min-w-0 wrap-anywhere">
 		{#if heading.showBackButton}
-			<div class="mb-3">
+			<div class="mb-3" data-print="chrome">
 				<Button variant="ghost" size="sm" class="-ml-2" onclick={onBack}>
 					{$_('detail.actionBack')}
 				</Button>

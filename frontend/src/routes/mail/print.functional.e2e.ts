@@ -69,7 +69,7 @@ const expectWholeOnPaper = async (
 	await expect
 		.poll(async () => {
 			await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
-			return (await frame.getAttribute('style')) ?? '';
+			return (await frame.locator('..').getAttribute('style')) ?? '';
 		})
 		.not.toBe('');
 
@@ -272,8 +272,53 @@ test.describe('Tisk zprávy', () => {
 
 		// The size is borrowed for the print and handed back, so the reading
 		// pane is exactly what it was.
-		await expect(frame).not.toHaveAttribute('data-print-measured');
-		expect((await frame.getAttribute('style')) ?? '').toBe('');
+		const box = frame.locator('..');
+		await expect(box).not.toHaveAttribute('data-print-measured');
+		expect((await box.getAttribute('style')) ?? '').toBe('');
+	});
+
+	/*
+	 * A frame is one piece to the browser and is not broken between sheets: a body
+	 * longer than the rest of the first sheet went to the next one whole, and the
+	 * first held the header alone. This one is longer than one sheet of A4 and ends
+	 * on the second when it starts under the header.
+	 */
+	test('dlouhé tělo začne na prvním listu, hned pod hlavičkou', async ({ page }) => {
+		await serveBody(page, '<p>Line</p>'.repeat(40));
+		await openApp(page, '/mail/1/INBOX/msg-01');
+		const box = page.locator('[data-print="document"] iframe').locator('..');
+		await expect
+			.poll(async () => {
+				await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+				const height = await box.evaluate((el) =>
+					parseInt(el.style.getPropertyValue('--mail-print-height-640') || '0')
+				);
+				await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+				return height;
+			})
+			.toBeGreaterThan(1123);
+
+		const pdf = await page.pdf({ format: 'A4' });
+		expect((pdf.toString('latin1').match(PAGES) ?? []).length).toBe(2);
+	});
+
+	test('ovládací prvky zprávy se na papír nedostanou', async ({ page }) => {
+		await setPrefs(page, { locale: 'cs', readingPane: 'right' });
+		await openApp(page, '/mail/1/INBOX/msg-02');
+		// This one carries an image from the internet, and so the notice about it.
+		const message = page.locator('[data-print="document"]');
+		const controls = [
+			message.getByRole('region', { name: 'Blokované obrázky z internetu' }),
+			message.getByRole('button', { name: '← Zpět' }),
+			message.getByRole('link', { name: /kontakt/i })
+		];
+		for (const control of controls) await expect(control).toBeVisible();
+
+		await page.emulateMedia({ media: 'print' });
+
+		for (const control of controls) await expect(control).toBeHidden();
+		await expect(message.getByRole('paragraph').filter({ hasText: 'Od:' })).toBeVisible();
+		await expect(message.locator('iframe')).toBeVisible();
 	});
 
 	/*
@@ -621,7 +666,7 @@ test.describe('Tisk vybraných zpráv', () => {
 					w.__paperHeight =
 						document
 							.querySelector<HTMLIFrameElement>('[data-print="selection"] iframe')
-							?.style.getPropertyValue('--mail-print-height-640') ?? null;
+							?.parentElement?.style.getPropertyValue('--mail-print-height-640') || null;
 				};
 			});
 

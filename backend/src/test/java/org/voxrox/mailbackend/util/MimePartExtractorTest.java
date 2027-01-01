@@ -65,6 +65,39 @@ class MimePartExtractorTest {
     }
 
     /**
+     * A message as it came, with a file of {@code length} bytes sent in
+     * {@code encoding}.
+     */
+    private static long listedSize(int length, String encoding) throws Exception {
+        byte[] file = new byte[length];
+        Arrays.fill(file, (byte) 'a');
+        String sent = "base64".equalsIgnoreCase(encoding)
+                ? Base64.getMimeEncoder().encodeToString(file)
+                : new String(file, StandardCharsets.US_ASCII);
+        String raw = "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nText\r\n"
+                + "--b\r\nContent-Type: application/pdf; name=a.pdf\r\nContent-Transfer-Encoding: " + encoding
+                + "\r\nContent-Disposition: attachment; filename=a.pdf\r\n\r\n" + sent + "\r\n--b--\r\n";
+        MimeMessage message = new MimeMessage(null, new ByteArrayInputStream(raw.getBytes(StandardCharsets.US_ASCII)));
+        return MimePartExtractor.extractAttachmentMetadata(message, "").getFirst().size();
+    }
+
+    @Test
+    @DisplayName("a file sent in base64 is listed with its own size, not with the longer one it was sent in")
+    void base64AttachmentIsListedWithTheSizeOfTheFile() throws Exception {
+        for (int length : new int[]{0, 1, 2, 3, 56, 57, 58, 114, 115, 1000, 232_455}) {
+            assertThat(listedSize(length, "base64")).as("%d bytes", length).isBetween((long) length, length + 2L);
+        }
+        assertThat(listedSize(5700, "BASE64")).isEqualTo(5700);
+    }
+
+    @Test
+    @DisplayName("a file sent as it is keeps the size the server gives")
+    void attachmentSentAsItIsKeepsItsSize() throws Exception {
+        assertThat(listedSize(5700, "7bit")).isEqualTo(5700);
+        assertThat(listedSize(5700, "binary")).isEqualTo(5700);
+    }
+
+    /**
      * A mocked text part serving {@code bytes} through {@code getInputStream()} —
      * the path {@link MimePartExtractor} reads bodies through since the B1-1
      * bounded-fetch fix.
