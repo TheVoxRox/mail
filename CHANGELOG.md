@@ -208,6 +208,16 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Frontend
 
+- Your accounts are listed by name, in the alphabet of the app's language. They
+  stood in the order they were added, which the app says nowhere, so finding the
+  one to switch to meant going through them all. The account switcher, the
+  settings, the field "Od" and the "Contact us" form share the one order, and
+  accounts of the same name stand together, by address. With no account chosen
+  yet, or after the active one is removed, the app opens the first in that order.
+- The account switcher says less to a screen reader. NVDA in browse mode said the
+  name of the first account twice when the menu opened and then read on through
+  the others, each with its "not checked". The accounts are now plain menu items
+  like those of every other menu, and the active one is marked as current.
 - A screen reader in browse mode no longer runs hidden text into the text beside
   it. The heading of a folder read "Doručené3 nepřečtené", a conversation its
   subject and "konverzace, 3 zprávy" as one word, and a link the note that it

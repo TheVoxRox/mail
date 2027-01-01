@@ -53,6 +53,32 @@ export function accountShortLabel(
 }
 
 /**
+ * The accounts in the order every list of them uses: by the name the account
+ * switcher shows, then by address, so accounts of one name stand together. An
+ * account whose name says nothing beyond its address is placed by the address,
+ * which is what the switcher shows for it.
+ *
+ * The alphabet is that of the app's language (Czech puts "ch" after "h"), and
+ * numbers compare by value, so "2 Home" comes before "10 Work". The name and
+ * the address are compared apart, not as the one label "Gmail: jana@...",
+ * which would put "Gmail Work" ahead of "Gmail".
+ */
+export function sortAccounts<T extends Pick<AccountResponse, 'id' | 'accountName' | 'email'>>(
+	accounts: readonly T[],
+	locale: string | null
+): T[] {
+	const collator = new Intl.Collator(locale ?? undefined, { numeric: true });
+	const shownName = (account: T) =>
+		meaningfulAccountName(account.accountName, account.email) ?? account.email;
+	return [...accounts].sort(
+		(a, b) =>
+			collator.compare(shownName(a), shownName(b)) ||
+			collator.compare(a.email, b.email) ||
+			a.id - b.id
+	);
+}
+
+/**
  * The account name with any embedded address and dangling separators removed,
  * or null when nothing is left that the address does not already say.
  */
