@@ -1175,7 +1175,9 @@
 		const early = placedEarly;
 		if (early?.key === held.key && early.restore === untrack(() => $listFocusRestore)) {
 			// The row changed its key: another message represents the thread now.
-			const found = restoreRowIndex(early.restore, rows);
+			const found = early.anchor
+				? rowFocusTarget(early.anchor, rows).index
+				: restoreRowIndex(early.restore, rows);
 			const at = found >= 0 ? found : Math.min(held.index, rows.length - 1);
 			early.key = rowKey(rows[at]);
 			grid.focusNow(at, held.col);
@@ -1256,8 +1258,15 @@
 			: rowOf(restore.fallbackStableId);
 	}
 
-	/** The row `placeBeforeReload` put focus on, and the restore it did it for. */
-	let placedEarly: { restore: ListFocusRestore; key: string } | null = null;
+	/**
+	 * The row `placeBeforeReload` put focus on, and the restore it did it for.
+	 * `anchor` is the row that goes, where the restore names that one alone.
+	 */
+	let placedEarly: {
+		restore: ListFocusRestore;
+		key: string;
+		anchor?: RowFocusAnchor;
+	} | null = null;
 
 	/**
 	 * Puts focus where the restore will want it without waiting for the reload.
@@ -1265,7 +1274,9 @@
 	 * The open message closes at once and takes its toolbar with it, so until the
 	 * reload landed focus was nowhere, and the layout parked it on the folder
 	 * heading: a screen reader read that before the row. The row is taken from
-	 * those still shown, passing over a conversation that goes with the message.
+	 * those still shown, passing over a conversation that goes with the message,
+	 * and over the row of the message itself in an expanded thread: its neighbour
+	 * is the one the list's own delete of that row goes to.
 	 * When every row of the page goes there is none, and the restore waits.
 	 *
 	 * Not out of a dialog or a menu, which hands focus back as it closes.
@@ -1278,6 +1289,7 @@
 			return;
 		}
 		let index: number;
+		let anchor: RowFocusAnchor | undefined;
 		if (restore.kind === 'conversation') {
 			index = rows.findIndex(
 				(row) =>
@@ -1297,10 +1309,13 @@
 			if (index < 0) {
 				const firstToStay = shownPage() > 0 ? 1 : 0;
 				index = Math.min(Math.max(firstToStay, grid.row), rows.length - 1);
+			} else if (isLeaving($conversationsState, rowMessage(rows[index]).stableId)) {
+				anchor = focusAnchorFor(rows[index]);
+				index = rowFocusTarget(anchor, rows).index;
 			}
 		}
 		if (index < 0 || !grid.focusNow(index, readingAnchorCol(rows[index].kind))) return;
-		placedEarly = { restore, key: rowKey(rows[index]) };
+		placedEarly = { restore, key: rowKey(rows[index]), anchor };
 	}
 
 	/*

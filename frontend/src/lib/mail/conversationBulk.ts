@@ -17,7 +17,7 @@ import { get } from 'svelte/store';
 import { deleteMessage, moveMessage, setMessageFlag } from '#lib/api/mailAction.js';
 import { confirmAction } from '#lib/stores/confirmDialog.js';
 import { reloadCurrentConversationsPage } from '#lib/stores/conversations.js';
-import { adjustFolderUnread, folders as folderList } from '#lib/stores/folders.js';
+import { folders as folderList } from '#lib/stores/folders.js';
 import {
 	invalidateMessage,
 	patchSelectedMessageDetail,
@@ -25,6 +25,7 @@ import {
 } from '#lib/stores/selectedMessage.js';
 import { closeOpenDetail } from '#lib/mail/detailHost.js';
 import { folderLabel } from '#lib/mail/folderLabel.js';
+import { beginUnreadChange, type ListedUnread, type UnreadChange } from '#lib/mail/folderUnread.js';
 import { overruleAutoMarkSeen } from '#lib/mail/message-seen.js';
 import { _ } from '#lib/i18n/index.js';
 import { announcePolite, pushToast } from '#lib/stores/toasts.js';
@@ -69,6 +70,11 @@ async function runPerItem(
 	return { succeeded, failed };
 }
 
+function listedUnread(ctx: ConversationBulkContext): ListedUnread {
+	const { accountId, folderName, unreadMemberIds } = ctx;
+	return { accountId, folderName, unreadIds: unreadMemberIds };
+}
+
 function reportOutcome(
 	outcome: RunOutcome,
 	toastKey: string,
@@ -111,6 +117,17 @@ async function closeDetailIfRemoved(removedIds: readonly string[]): Promise<void
 	if (open && removedIds.includes(open)) await closeOpenDetail({ removedStableId: open });
 }
 
+/** Takes what was removed off the screen: the open message, the count, the rows. */
+async function showRemoved(outcome: RunOutcome, change: UnreadChange): Promise<void> {
+	change.apply();
+	try {
+		await closeDetailIfRemoved(outcome.succeeded);
+		await reloadCurrentConversationsPage(outcome.succeeded);
+	} finally {
+		change.end();
+	}
+}
+
 export async function deleteConversationMembers(
 	memberIds: readonly string[],
 	ctx: ConversationBulkContext
@@ -127,12 +144,11 @@ export async function deleteConversationMembers(
 		});
 		if (!confirmed) return false;
 	}
-	const outcome = await runPerItem(memberIds, (id) => deleteMessage(id));
-	await closeDetailIfRemoved(outcome.succeeded);
-	const unread = new Set(ctx.unreadMemberIds);
-	const removedUnread = outcome.succeeded.filter((id) => unread.has(id)).length;
-	if (removedUnread > 0) adjustFolderUnread(ctx.accountId, ctx.folderName, -removedUnread);
-	await reloadCurrentConversationsPage(outcome.succeeded);
+	const change = beginUnreadChange(memberIds, 'gone', listedUnread(ctx));
+	const outcome = await runPerItem(memberIds, (id) =>
+		deleteMessage(id).then(() => change.done(id))
+	);
+	await showRemoved(outcome, change);
 	reportDeleted(outcome, ctx.named);
 	// Nothing changed server-side when every item failed — keep the selection so
 	// the user can retry without reselecting.
@@ -147,14 +163,11 @@ export async function moveConversationMembers(
 	if (memberIds.length === 0) return false;
 	const target = get(folderList).find((folder) => folder.folderRef === targetFolderRef);
 	const label = target ? folderLabel(target, get(_)) : targetFolderRef;
+	const change = beginUnreadChange(memberIds, 'gone', listedUnread(ctx));
 	const outcome = await runPerItem(memberIds, (id) =>
-		moveMessage(id, { folderRef: targetFolderRef })
+		moveMessage(id, { folderRef: targetFolderRef }).then(() => change.done(id))
 	);
-	await closeDetailIfRemoved(outcome.succeeded);
-	const unread = new Set(ctx.unreadMemberIds);
-	const removedUnread = outcome.succeeded.filter((id) => unread.has(id)).length;
-	if (removedUnread > 0) adjustFolderUnread(ctx.accountId, ctx.folderName, -removedUnread);
-	await reloadCurrentConversationsPage(outcome.succeeded);
+	await showRemoved(outcome, change);
 	reportOutcome(outcome, 'messages.bulkMoveDone', { folder: label });
 	return outcome.succeeded.length > 0;
 }
@@ -183,20 +196,18 @@ export async function markConversationMembersSeen(
 	ctx: ConversationBulkContext
 ): Promise<boolean> {
 	if (memberIds.length === 0) return false;
+	// Marking read clears unread members; marking unread re-adds members that were seen.
+	const change = beginUnreadChange(memberIds, seen ? 'read' : 'unread', listedUnread(ctx));
 	const outcome = await runPerItem(memberIds, (id) => {
 		// Same as the flat pipeline: a member being marked here may be the message
 		// that is open, whose own mark-as-read can still be in flight.
 		overruleAutoMarkSeen(id, seen);
-		return setMessageFlag(id, 'seen', seen);
+		return setMessageFlag(id, 'seen', seen).then(() => change.done(id));
 	});
 	followInOpenMessage(outcome.succeeded, { seen });
-	// Marking read clears unread members; marking unread re-adds members that were seen.
-	const unread = new Set(ctx.unreadMemberIds);
-	const delta = seen
-		? -outcome.succeeded.filter((id) => unread.has(id)).length
-		: outcome.succeeded.filter((id) => !unread.has(id)).length;
-	if (delta !== 0) adjustFolderUnread(ctx.accountId, ctx.folderName, delta);
-	await reloadCurrentConversationsPage();
+	const reload = reloadCurrentConversationsPage();
+	change.end(reload);
+	await reload;
 	reportOutcome(outcome, seen ? 'messages.bulkMarkReadDone' : 'messages.bulkMarkUnreadDone');
 	return outcome.succeeded.length > 0;
 }

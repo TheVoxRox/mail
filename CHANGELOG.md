@@ -208,6 +208,16 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Frontend
 
+- A folder's unread count loses one for one message, also when two things happen
+  to the message at once. Deleting a message before the app had marked it as read
+  took two off, and so did Ctrl+Q pressed twice; Ctrl+Q and then Ctrl+U took one off
+  although the message ended unread. The next sync put the count right (#1305).
+- In an open conversation with the message beside the list, deleting the message
+  takes focus straight to the next one. It first went to the row of the message just
+  deleted, and a screen reader read it again (#1305).
+- After "Načíst obrázky", focus goes to the text of the message only when you are
+  still at the button. Pressing Shift+Tab right after it took you to the control
+  before and then back into the text (#1305).
 - Your accounts are listed by name, in the alphabet of the app's language. They
   stood in the order they were added, which the app says nowhere, so finding the
   one to switch to meant going through them all. The account switcher, the
@@ -483,6 +493,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The pass over #1296 to #1304 on `main`, by a separate agent: nothing blocks. Of its five Low notes four
+  are fixed here and one is accepted, a key pressed in a message that is just closing. The IMAP/SMTP audit
+  2.100 moves its anchor to `00dd8d45` and clears its seven acknowledgements. Its figures of memory were not
+  measured again and stay those of `80a81855`, which the audit says where it gives them (#1305).
 - `cargo audit` passes again, and with it the vulnerability scan. RUSTSEC-2026-0752
   (zbus, published on 2026-12-31) is a deadlock that stops a D-Bus service from
   answering calls. zbus goes to 5.19.3 and 6.12.0, which fix it, so no exception

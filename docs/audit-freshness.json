@@ -48,50 +48,11 @@
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
   ],
-  "docs/IMAP_SMTP_AUDIT.md": {
-    "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "2924415b1010877ec5c4f0669fbca50ad6b3548d",
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "3529a143d7e7c008e96752e21055e7c88a81626f",
-      "backend/src/main/java/org/voxrox/mailbackend/util/HeaderAddresses.java": "32d3724ddc7bd6bc8503c6c6c7fe4a9c83bfedd5",
-      "backend/src/main/java/org/voxrox/mailbackend/core/config/RetryConfig.java": "b6702f12dc2cf283bf088b28754dd30830694fe0",
-      "backend/src/main/java/org/voxrox/mailbackend/core/config/mail": "0d459e7731ba20e19b22447a93f302c115d69603"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-29",
-        "note": "Four private methods return their collection read-only (Error Prone 2.54.0): the conversation sizes and the excluded folders of ConversationViewService, the folders of an answered message in SmtpMessageService and the threads to absorb in ThreadingService. No caller changes what it gets; the contents and the order stay, and nothing is copied. Every changed line was read, by the session that wrote it. Verdict unchanged (2.92)."
-      },
-      {
-        "date": "2026-12-29",
-        "note": "A message that no folder holds when a reply to it goes out is noted by its Message-ID and marked answered in the transaction that stores it again; the mark is tried again under a held write lock, and a folder failure that cannot be recorded is logged. No IMAP command, bound or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.93)."
-      },
-      {
-        "date": "2026-12-30",
-        "note": "A recipient counts only when its address stands on its own between the separators of the form, and a field of bare addresses is split as the form splits it. A folder count read before a change of the folder is not cached. A text the server sends nothing of is marked as missing, and a quote with no text says why. No IMAP command, bound or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.94)."
-      },
-      {
-        "date": "2026-12-30",
-        "note": "An answer is noted whenever the sending account holds no copy of the message, not only when no account does. A body of which the server did not send a text is not stored. A piece of a recipient field with two addresses in brackets names neither. No IMAP command, bound, timeout or migration changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.96)."
-      },
-      {
-        "date": "2026-12-30",
-        "note": "The scan for holes in the mirrored window reaches from the oldest local row to the forward cursor, not only to the newest local row. What may come back is decided where it was, in the batch transaction, and the room in the local window is shared as before. The other changes are comments. Every changed line was read, by the session that wrote it. Verdict unchanged (2.97)."
-      },
-      {
-        "date": "2026-12-30",
-        "note": "The retries of a connect and of a local write run on the retry support of Spring Framework, not on spring-retry, whose repository is archived. What is retried, how many times and the longest wait are the same, and the last failure reaches the callers as itself. A separate pass read it and found nothing that blocks; the fixes of its Low notes were read by the session that wrote them. Verdict unchanged (2.98)."
-      },
-      {
-        "date": "2027-01-01",
-        "note": "The listed size of an attachment sent in base64 is the size of the file, worked out from the size and the encoding in the BODYSTRUCTURE. It bounds no read. No IMAP command, bound or timeout changes. Every changed line was read, by the session that wrote it. Verdict unchanged (2.99)."
-      }
-    ]
-  },
   "docs/CONTENT_RENDERING_AUDIT.md": {
     "reviewedTrees": {
       "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "3529a143d7e7c008e96752e21055e7c88a81626f",
       "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "d2ec6e452e69af648150fb677070996b88b0c8ad",
-      "frontend/src/lib/components/message-detail": "d71179dc690f857577f28b1b18a8a9ee1ba06cb9",
+      "frontend/src/lib/components/message-detail": "8b0029422d2f64434572e9ad0a41917bac10bb28",
       "frontend/src/lib/mail/mailFrame.ts": "21de08dc374e1e0d38a0235e0b76fc2c1f83294f",
       "frontend/src/lib/externalLinks.ts": "9d60b1a64a2431abe7cc09cf247b32304290495c"
     },
@@ -111,6 +72,10 @@
       {
         "date": "2027-01-01",
         "note": "The frame of a closed message is kept until the focus has left it, out of sight and with nobody listening to it; its document, sandbox and policy stay. On paper a box around the frame has the measured height. The listed size of an attachment is worked out from its base64. Every changed line was read, by the session that wrote it. Verdict unchanged (2.66)."
+      },
+      {
+        "date": "2027-01-02",
+        "note": "Once the pictures are loaded the focus goes to the frame only when it is still where the press left it, on the banner or nowhere. What loads the pictures, the frame, its sandbox and its policy stay. Every changed line was read, by the session that wrote it. Verdict unchanged (2.67)."
       }
     ]
   },

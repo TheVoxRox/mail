@@ -16,6 +16,11 @@
 	} from '#lib/mail/mailFrame.js';
 	import { bodyFocusIntent, clearBodyFocusIntent, shouldFocusBody } from '#lib/mail/bodyFocus.js';
 	import { FOCUS_REPORT_MS } from '#lib/mail/bodyFrameFocus.js';
+	import {
+		focusRestoreScope,
+		userHasMovedOn,
+		type FocusRestoreScope
+	} from '#lib/mail/focusOrigin.js';
 	import { mailHtmlToPlainText } from '#lib/mail/content-sanitizer.js';
 	import { openExternalUrl } from '#lib/externalLinks.js';
 	import { trustRemoteImageSender } from '#lib/mail/remoteImageTrust.js';
@@ -134,7 +139,8 @@
 	 * The frame loads its document anew for the images, and focus given to it
 	 * before that is lost with the old one: a screen reader said "unknown" (see
 	 * mail/bodyFrameFocus.ts). So the banner stays, with the button that has the
-	 * focus, until the new document reports itself.
+	 * focus, until the new document reports itself. Whoever has gone on to
+	 * another control by then keeps it.
 	 *
 	 * The announcement goes through pushToast, which writes into the persistent
 	 * polite region ToastRegion keeps mounted. This is not the banner's old live
@@ -145,8 +151,11 @@
 	const REVEAL_FALLBACK_MS = 1000;
 	let revealing = $state(false);
 	let revealFallback: ReturnType<typeof setTimeout> | undefined;
-	function revealRemoteImages(announcement: string): void {
+	let revealedFrom: FocusRestoreScope | undefined;
+	let bannerElement = $state<HTMLDivElement | null>(null);
+	function revealRemoteImages(announcement: string, from = focusRestoreScope(null)): void {
 		if (loadRemoteImages) return;
+		revealedFrom = from;
 		revealing = true;
 		loadRemoteImages = true;
 		pushToast(announcement, { tone: 'success' });
@@ -156,7 +165,10 @@
 	function finishReveal(): void {
 		clearTimeout(revealFallback);
 		revealFallback = undefined;
-		if (frameElement?.isConnected) frameElement.focus();
+		// Either button of the banner counts as staying: both go with it.
+		if (frameElement?.isConnected && !userHasMovedOn(revealedFrom, bannerElement)) {
+			frameElement.focus();
+		}
 		setTimeout(() => (revealing = false), FOCUS_REPORT_MS);
 	}
 	onDestroy(() => clearTimeout(revealFallback));
@@ -169,11 +181,13 @@
 	 */
 	async function trustSender(): Promise<void> {
 		if (!canTrustSender) return;
+		const from = focusRestoreScope(null);
 		allowInFlight = true;
 		try {
 			await trustRemoteImageSender(accountId, senderEmail);
 			revealRemoteImages(
-				$_('detail.remoteImages.senderAllowedAnnouncement', { values: { email: senderEmail } })
+				$_('detail.remoteImages.senderAllowedAnnouncement', { values: { email: senderEmail } }),
+				from
 			);
 		} catch (error) {
 			console.warn('[mail] failed to trust sender for remote images', error);
@@ -477,6 +491,7 @@
 				button can be what reports the result — see revealRemoteImages.
 			-->
 			<div
+				bind:this={bannerElement}
 				class="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted px-3 py-2 text-sm"
 				data-print="chrome"
 				role="region"

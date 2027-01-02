@@ -321,4 +321,30 @@ test.describe('tělo zprávy nezmizí s fokusem v sobě', () => {
 		await expect(load).toHaveCount(0);
 		await waitForFocus(bodyFrame(page));
 	});
+
+	test('načtení obrázků nechá fokus tomu, kdo mezitím odešel jinam', async ({ page }) => {
+		await setPrefs(page, { messageBodyView: 'html' });
+		// Without the frame's report only the fallback ends the wait, so the move
+		// below is sure to come before it.
+		await page.addInitScript(() => {
+			window.addEventListener('message', (event) => {
+				if ((window as { __holdFrame?: boolean }).__holdFrame) event.stopImmediatePropagation();
+			});
+		});
+		await page.route('https://cdn.example.test/**', (route) => route.abort());
+		await openApp(page, '/mail/1/INBOX/msg-02');
+		await waitForFocus(bodyFrame(page));
+		const load = page.getByRole('button', { name: 'Načíst obrázky' });
+		await load.focus();
+		await waitForFocus(load);
+		await page.evaluate(() => ((window as { __holdFrame?: boolean }).__holdFrame = true));
+
+		await page.keyboard.press('Enter');
+		await page.keyboard.press('Shift+Tab');
+
+		// The banner goes only after the app has decided about the focus.
+		await expect(load).toHaveCount(0);
+		await expect(bodyFrame(page)).not.toBeFocused();
+		expect(await page.evaluate(() => document.activeElement?.tagName)).toMatch(/^(A|BUTTON)$/);
+	});
 });

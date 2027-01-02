@@ -385,6 +385,40 @@ test('seskupený seznam: Delete v otevřené zprávě vlákna nechá fokus na ř
 	expect(await focusEntered()).toEqual(['arch-03', 'arch-02']);
 });
 
+/*
+ * In an expanded thread the message has a row of its own, which stays until the
+ * reload: focus went to it first, and a screen reader read the message that had
+ * just been deleted.
+ */
+test('seskupený seznam: Delete v otevřené zprávě rozbaleného vlákna dá fokus rovnou na další zprávu', async ({
+	page
+}) => {
+	await setPrefs(page, { locale: 'cs', readingPane: 'right', messageGrouping: 'grouped' });
+	await openApp(page, '/mail/1/ARCHIVE');
+	const grid = conversationGrid(page);
+	const member = (id: string) => grid.locator(`[data-row-kind="member"][data-stable-id="${id}"]`);
+	await grid
+		.locator('[data-row-kind="conversation"][data-stable-id="arch-03"] [data-col="3"]')
+		.press('ArrowRight');
+	await expect(member('arch-02')).toBeVisible();
+	await member('arch-02').locator('[data-cell-target][data-col="4"]').press('Enter');
+	await page.waitForURL('**/mail/1/ARCHIVE/arch-02');
+	await waitForFocus(bodyFrame(page));
+	const focusEntered = await recordFocus(page);
+	const reload = await holdNextFetch(page, '/messages/account/');
+
+	await page.keyboard.press('Delete');
+	await reload.started();
+	await expect(member('arch-03').locator(':focus')).toHaveCount(1);
+	await reload.release();
+	await expect(member('arch-02')).toHaveCount(0);
+	// Past the frame the restore lands in.
+	await page.waitForTimeout(200);
+
+	await expect(member('arch-03').locator(':focus')).toHaveCount(1);
+	expect(new Set(await focusEntered())).toEqual(new Set(['arch-03']));
+});
+
 test('seskupený seznam: řádek, na který se mezitím přejde šipkami, si fokus nechá', async ({
 	page
 }) => {

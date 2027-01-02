@@ -15,10 +15,113 @@ import { messagesState } from '#lib/stores/messages.js';
 import { searchState } from '#lib/stores/search.js';
 import { selectedMessage } from '#lib/stores/selectedMessage.js';
 
-export interface FolderMessages {
+/** A folder, and which of its messages are unread. */
+export interface ListedUnread {
 	accountId: number;
 	folderName: string;
-	ids: ReadonlySet<string>;
+	unreadIds: readonly string[];
+}
+
+/** What a folder's count holds of a message that is being changed. */
+interface Counted {
+	accountId: number;
+	folderName: string;
+	unread: boolean;
+	gone: boolean;
+	/** The changes that are running for the message. */
+	changes: number;
+	/** When the first of them began. */
+	since: number;
+}
+
+/**
+ * How long a change of a message is waited for. The backend answers from its
+ * own database, in far less, and a request has no timeout: one that is never
+ * answered must not decide about the message until the app is restarted.
+ */
+export const CHANGE_ANSWER_MS = 30_000;
+
+/**
+ * The messages being changed, by what the counts hold of them.
+ *
+ * Two changes of one message can run at once: opening a message marks it read
+ * by itself and the user deletes it meanwhile, or presses Ctrl+Q twice. Each
+ * then found the message unread as it began and took it off the count, which
+ * ended one too low. Here the second finds what the first has done to it.
+ */
+const changing = new Map<string, Counted>();
+
+/** One change of some messages, from before its requests until the rows say it. */
+export interface UnreadChange {
+	/** It went through for this message. In the order the answers come. */
+	done(stableId: string): void;
+	/** Moves the counts on screen by what went through so far. */
+	apply(): void;
+	/**
+	 * Applies, and lets the messages go once whatever lists them says the new
+	 * state: at once, or after the reload that brings it.
+	 */
+	end(reload?: Promise<void> | void): void;
+}
+
+/**
+ * Starts a change of the messages to read or unread, or their removal. Before
+ * the requests: afterwards the rows are gone or already say the new state.
+ *
+ * `listed` is what a list knows of its messages that no store holds: the
+ * members of a conversation. Without it each message is looked up.
+ */
+export function beginUnreadChange(
+	stableIds: readonly string[],
+	to: 'read' | 'unread' | 'gone',
+	listed?: ListedUnread
+): UnreadChange {
+	const mine = new Map<string, Counted>();
+	for (const id of new Set(stableIds)) {
+		const running = changing.get(id);
+		const answers = running && Date.now() - running.since <= CHANGE_ANSWER_MS;
+		const counted = answers ? running : countedNow(id, listed);
+		if (!counted) continue;
+		counted.changes++;
+		changing.set(id, counted);
+		mine.set(id, counted);
+	}
+	const shifts = new Map<string, { accountId: number; folderName: string; by: number }>();
+
+	const release = () => {
+		for (const [id, counted] of mine) {
+			if (--counted.changes === 0 && changing.get(id) === counted) changing.delete(id);
+		}
+		mine.clear();
+	};
+	const apply = () => {
+		for (const { accountId, folderName, by } of shifts.values()) {
+			// A zero adjustment would redraw the sidebar for no news.
+			if (by !== 0) adjustFolderUnread(accountId, folderName, by);
+		}
+		shifts.clear();
+	};
+	return {
+		done(stableId) {
+			const counted = mine.get(stableId);
+			if (!counted || counted.gone) return;
+			const unread = to === 'unread';
+			const by = Number(unread) - Number(counted.unread);
+			counted.unread = unread;
+			counted.gone = to === 'gone';
+			const { accountId, folderName } = counted;
+			const key = `${accountId}/${folderName}`;
+			const shift = shifts.get(key) ?? { accountId, folderName, by: 0 };
+			shift.by += by;
+			shifts.set(key, shift);
+		},
+		apply,
+		end(reload) {
+			apply();
+			if (reload) void reload.finally(release);
+			else release();
+		}
+	};
 }
 
 /**
@@ -52,53 +155,39 @@ function knownSeen(stableId: string): boolean | undefined {
 }
 
 /**
- * Those of the messages that are read, or unread, by the folder whose count
- * they belong to. Take it before the change: afterwards the rows are gone or
- * already say the new state.
+ * What the count of its folder holds of a message that nothing is changing, or
+ * `undefined` when that is not known.
  *
  * A message counts in the folder it is in, not in the one being listed: opened
  * from the search results it is often in another, and deleting it there took
  * one off the badge of the folder last looked at.
  */
-export function messagesByFolder(
-	stableIds: readonly string[],
-	state: 'read' | 'unread'
-): FolderMessages[] {
+function countedNow(id: string, listed: ListedUnread | undefined): Counted | undefined {
+	const since = Date.now();
+	if (listed) {
+		const { accountId, folderName, unreadIds } = listed;
+		return {
+			accountId,
+			folderName,
+			unread: unreadIds.includes(id),
+			gone: false,
+			changes: 0,
+			since
+		};
+	}
+	const seen = knownSeen(id);
+	if (seen === undefined) return undefined;
 	const listing = currentListingContext();
 	const open = get(selectedMessage);
 	const search = get(searchState);
-	const found = new Map<string, { accountId: number; folderName: string; ids: Set<string> }>();
-	for (const id of stableIds) {
-		if (knownSeen(id) !== (state === 'read')) continue;
-		const openFolder = open?.stableId === id ? open.detail?.folderName : undefined;
-		const result =
-			search.status === 'ready'
-				? { row: search.page.content.find((row) => row.stableId === id), context: search.context }
-				: undefined;
-		// The results can be of an account whose folders were never listed.
-		const accountId = result?.row ? result.context.accountId : listing?.accountId;
-		const folderName = openFolder || result?.row?.folderName || listing?.folderName;
-		if (accountId === undefined || !folderName) continue;
-		const key = `${accountId}/${folderName}`;
-		const entry = found.get(key) ?? { accountId, folderName, ids: new Set<string>() };
-		entry.ids.add(id);
-		found.set(key, entry);
-	}
-	return [...found.values()];
-}
-
-/**
- * Moves each folder's count by its messages that the change went through for.
- * A folder none of them is in is left alone: a zero adjustment writes the
- * folder list back unchanged, which redraws the sidebar for no news.
- */
-export function shiftFolderUnread(
-	folders: readonly FolderMessages[],
-	changedIds: readonly string[],
-	by: 1 | -1
-): void {
-	for (const { accountId, folderName, ids } of folders) {
-		const changed = changedIds.filter((id) => ids.has(id)).length;
-		if (changed > 0) adjustFolderUnread(accountId, folderName, by * changed);
-	}
+	const openFolder = open?.stableId === id ? open.detail?.folderName : undefined;
+	const result =
+		search.status === 'ready'
+			? { row: search.page.content.find((row) => row.stableId === id), context: search.context }
+			: undefined;
+	// The results can be of an account whose folders were never listed.
+	const accountId = result?.row ? result.context.accountId : listing?.accountId;
+	const folderName = openFolder || result?.row?.folderName || listing?.folderName;
+	if (accountId === undefined || !folderName) return undefined;
+	return { accountId, folderName, unread: !seen, gone: false, changes: 0, since };
 }
