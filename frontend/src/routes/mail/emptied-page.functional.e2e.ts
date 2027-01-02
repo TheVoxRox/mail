@@ -419,6 +419,48 @@ test('seskupený seznam: Delete v otevřené zprávě rozbaleného vlákna dá f
 	expect(new Set(await focusEntered())).toEqual(new Set(['arch-03']));
 });
 
+/*
+ * With one message left the thread is no longer expandable: the row focus went to
+ * is gone after the reload, and the message has the row of a conversation.
+ */
+test('seskupený seznam: Delete v otevřené zprávě vlákna o dvou nechá fokus na té zbylé', async ({
+	page
+}) => {
+	await setPrefs(page, { locale: 'cs', readingPane: 'right', messageGrouping: 'grouped' });
+	await openApp(page, '/mail/1/INBOX');
+	const grid = conversationGrid(page);
+	// An older message below the thread, which focus must not go on to.
+	await grid.locator('[data-stable-id="msg-20"] [data-col="3"]').press('Backspace');
+	await expect(grid.locator('[data-stable-id="msg-20"]')).toHaveCount(0);
+	await page
+		.getByRole('navigation', { name: 'Složky' })
+		.getByRole('link', { name: 'Archiv' })
+		.click();
+	await page.waitForURL('**/mail/1/ARCHIVE');
+	await expect(grid.locator('[data-stable-id="msg-20~archive"]')).toBeVisible();
+	const member = (id: string) => grid.locator(`[data-row-kind="member"][data-stable-id="${id}"]`);
+	await grid
+		.locator('[data-row-kind="conversation"][data-stable-id="arch-03"] [data-col="3"]')
+		.press('ArrowRight');
+	await member('arch-02').locator('[data-cell-target][data-col="4"]').press('Delete');
+	await expect(member('arch-02')).toHaveCount(0);
+	await expect(member('arch-03').locator(':focus')).toHaveCount(1);
+	await member('arch-01').locator('[data-cell-target][data-col="4"]').press('Enter');
+	await page.waitForURL('**/mail/1/ARCHIVE/arch-01');
+	await waitForFocus(bodyFrame(page));
+	const focusEntered = await recordFocus(page);
+
+	await page.keyboard.press('Delete');
+	await expect(member('arch-01')).toHaveCount(0);
+	// Past the frame the restore lands in.
+	await page.waitForTimeout(200);
+
+	await expect(
+		grid.locator('[data-row-kind="conversation"][data-stable-id="arch-03"] :focus')
+	).toHaveCount(1);
+	expect(new Set(await focusEntered())).toEqual(new Set(['arch-03']));
+});
+
 test('seskupený seznam: řádek, na který se mezitím přejde šipkami, si fokus nechá', async ({
 	page
 }) => {

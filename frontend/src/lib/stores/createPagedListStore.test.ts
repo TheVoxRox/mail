@@ -31,6 +31,9 @@ function deferred<T>() {
 	return { promise, resolve, reject };
 }
 
+/** Lets everything that is already answered run through. */
+const flush = () => new Promise((resolve) => setTimeout(resolve));
+
 describe('createPagedListStore', () => {
 	it('starts in idle state', () => {
 		const store = createPagedListStore<Ctx, Item>(async () => makePage([]));
@@ -197,12 +200,16 @@ describe('createPagedListStore', () => {
 		await store.load({ id: 1 });
 		const first = store.reload();
 		const second = store.reload();
+		let settled = false;
+		void first?.then(() => (settled = true));
 		answers[0].resolve(makePage([{ stableId: 'first' }]));
-		await first;
+		await flush();
+		// Nobody is told that the list is up to date while it still shows the old page.
+		expect(settled).toBe(false);
 		let snap = get(store.state);
 		expect(snap.status === 'ready' && snap.refreshing).toBe(true);
 		answers[1].resolve(makePage([{ stableId: 'second' }]));
-		await second;
+		await Promise.all([first, second]);
 		snap = get(store.state);
 		expect(snap.status === 'ready' && snap.page.content[0].stableId).toBe('second');
 		expect(snap.status === 'ready' && snap.refreshing).toBeUndefined();
@@ -448,13 +455,13 @@ describe('createPagedListStore', () => {
 		// A sync event reloads the list while the first reload is out.
 		const sync = store.reload();
 		pages[0].resolve(makePage([{ stableId: 'a' }]));
-		await removal;
+		await flush();
 		expect(isLeaving(get(store.state), 'a')).toBe(true);
 		expect(isLeaving(get(store.state), 'b')).toBe(false);
 
 		// A move the server refused brings the message back: it is no longer leaving.
 		pages[1].resolve(makePage([{ stableId: 'a' }]));
-		await sync;
+		await Promise.all([removal, sync]);
 		expect(isLeaving(get(store.state), 'a')).toBe(false);
 	});
 

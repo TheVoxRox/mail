@@ -29,6 +29,7 @@
 	import { messageStatusLabel } from '#lib/mail/messageStatus.js';
 	import { messagesPageInfo } from '#lib/mail/pageInfoAnnouncement.js';
 	import { noteExpandedMembers } from '#lib/mail/adjacentMessage.js';
+	import { registerMemberRows } from '#lib/mail/memberRows.js';
 	import { requestBodyFocus, suppressBodyFocus } from '#lib/mail/bodyFocus.js';
 	import {
 		EFFECTIVE_READING_PANE_CONTEXT_KEY,
@@ -1758,11 +1759,22 @@
 				.filter((conversation) => conversation.threadId != null)
 				.map((conversation) => [conversation.threadId as string, conversation])
 		);
-		void memberCache.refreshExpanded((threadId) => {
+		memberRefetch = memberCache.refreshExpanded((threadId) => {
 			const conversation = byThreadId.get(threadId);
 			return conversation != null && isExpandable(conversation);
 		});
 	});
+
+	let memberRefetch = Promise.resolve();
+	$effect(() =>
+		registerMemberRows(async () => {
+			let awaited: Promise<void>;
+			do {
+				awaited = memberRefetch;
+				await awaited;
+			} while (awaited !== memberRefetch);
+		})
+	);
 
 	// Prune selection to still-visible conversations after a same-view reload
 	// (e.g. sync_completed or a bulk action refetch), and once a representative

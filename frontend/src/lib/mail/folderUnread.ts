@@ -9,6 +9,7 @@
  */
 import { get } from 'svelte/store';
 import { currentListingContext } from '#lib/mail/currentListing.js';
+import { memberRowsArrived } from '#lib/mail/memberRows.js';
 import { conversationsState } from '#lib/stores/conversations.js';
 import { adjustFolderUnread } from '#lib/stores/folders.js';
 import { messagesState } from '#lib/stores/messages.js';
@@ -32,6 +33,8 @@ interface Counted {
 	changes: number;
 	/** When the first of them began. */
 	since: number;
+	/** What took its place when it was no longer waited for. */
+	replacedBy?: Counted;
 }
 
 /**
@@ -59,7 +62,8 @@ export interface UnreadChange {
 	apply(): void;
 	/**
 	 * Applies, and lets the messages go once whatever lists them says the new
-	 * state: at once, or after the reload that brings it.
+	 * state: at once, or after the reload of the conversations that brings it and
+	 * the fetch of the messages under them.
 	 */
 	end(reload?: Promise<void> | void): void;
 }
@@ -82,6 +86,7 @@ export function beginUnreadChange(
 		const answers = running && Date.now() - running.since <= CHANGE_ANSWER_MS;
 		const counted = answers ? running : countedNow(id, listed);
 		if (!counted) continue;
+		if (running && running !== counted) running.replacedBy = counted;
 		counted.changes++;
 		changing.set(id, counted);
 		mine.set(id, counted);
@@ -103,7 +108,9 @@ export function beginUnreadChange(
 	};
 	return {
 		done(stableId) {
-			const counted = mine.get(stableId);
+			let counted = mine.get(stableId);
+			// Answered late: whoever did not wait for it counts from here on.
+			while (counted?.replacedBy) counted = counted.replacedBy;
 			if (!counted || counted.gone) return;
 			const unread = to === 'unread';
 			const by = Number(unread) - Number(counted.unread);
@@ -118,7 +125,7 @@ export function beginUnreadChange(
 		apply,
 		end(reload) {
 			apply();
-			if (reload) void reload.finally(release);
+			if (reload) void reload.then(memberRowsArrived).finally(release);
 			else release();
 		}
 	};

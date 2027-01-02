@@ -12,6 +12,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -43,6 +44,7 @@ import org.voxrox.mailbackend.feature.mail.repository.MessageProtectionRepositor
 import org.voxrox.mailbackend.feature.mail.repository.MessageRepository;
 import org.voxrox.mailbackend.feature.mail.service.ImapConnectionManager.Lane;
 import org.voxrox.mailbackend.feature.mail.service.MailContentService.ShownContent;
+import org.voxrox.mailbackend.util.HtmlSanitizer;
 
 /**
  * Unit tests for {@link MailContentService}.
@@ -276,6 +278,18 @@ class MailContentServiceTest {
                         .thenReturn(new MailContentService.FetchedBody("", true, false, false, MessageProtection.NONE));
 
                 assertThat(service.getOrFetchMessageContent(MESSAGE_ID)).isEqualTo(new ShownContent("", false, true));
+            }
+
+            @Test
+            @DisplayName("A message that quotes that sentence is read from the cache like any other")
+            void messageQuotingTheSentenceIsCached() {
+                String stored = HtmlSanitizer.sanitize("<div style='color: red; padding: 10px; border: 1px solid red;"
+                        + " font-family: sans-serif;'>Email content was blocked for security reasons.</div>");
+                when(messageRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(createMessageEntity(stored)));
+
+                assertThat(service.getOrFetchMessageContent(MESSAGE_ID))
+                        .isEqualTo(new ShownContent(stored, false, false));
+                verifyNoInteractions(folderExecutor);
             }
 
             /* Stored, the note would stay with the whole body a later open brings. */

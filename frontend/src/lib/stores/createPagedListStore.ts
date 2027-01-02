@@ -59,7 +59,8 @@ interface PagedListStore<TContext, TItem> {
 	 * Reloads the current context (no-op in idle state). A ready list stays
 	 * ready, on its current page and `refreshing`, until the new page replaces
 	 * it. `leaving` are the ids of items the caller has just removed, kept in the
-	 * state until that page arrives.
+	 * state until that page arrives. Resolves once the list is up to date: with the
+	 * newest fetch, when another has replaced this one.
 	 */
 	reload(leaving?: readonly string[]): Promise<void> | void;
 	/**
@@ -146,12 +147,17 @@ export function createPagedListStore<TContext, TItem>(
 	function reload(leaving: readonly string[] = []): Promise<void> | void {
 		const snapshot = get(state);
 		if (snapshot.status === 'idle') return;
-		if (snapshot.status !== 'ready') return load(snapshot.context);
+		const arrived = arrival.promise;
+		if (snapshot.status !== 'ready') {
+			void load(snapshot.context);
+			return arrived;
+		}
 		// A reload that supersedes another shows the same page: what was leaving still is.
 		const gone = [...(snapshot.leaving ?? []), ...leaving];
 		state.set({ ...snapshot, refreshing: true, ...(gone.length > 0 ? { leaving: gone } : {}) });
 		// During a turn that is the new page, or the reload would undo the turn.
-		return fetchNewest(asked ?? snapshot.context);
+		void fetchNewest(asked ?? snapshot.context);
+		return arrived;
 	}
 
 	function mutateReadyPage(mutator: (page: PagedResponse<TItem>) => PagedResponse<TItem>): void {

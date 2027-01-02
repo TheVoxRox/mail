@@ -48,34 +48,25 @@
     "Both clocks reset the same way: re-verify the audit, bump `Audited commit`,",
     "and delete the entry from this file."
   ],
-  "docs/CONTENT_RENDERING_AUDIT.md": {
+  "docs/IMAP_SMTP_AUDIT.md": {
     "reviewedTrees": {
-      "backend/src/main/java/org/voxrox/mailbackend/util/MimePartExtractor.java": "3529a143d7e7c008e96752e21055e7c88a81626f",
-      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "d2ec6e452e69af648150fb677070996b88b0c8ad",
-      "frontend/src/lib/components/message-detail": "8b0029422d2f64434572e9ad0a41917bac10bb28",
-      "frontend/src/lib/mail/mailFrame.ts": "21de08dc374e1e0d38a0235e0b76fc2c1f83294f",
-      "frontend/src/lib/externalLinks.ts": "9d60b1a64a2431abe7cc09cf247b32304290495c"
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service": "138244377d13b0c57bf3b511b4157165cebd0350"
     },
     "acknowledgements": [
       {
-        "date": "2026-12-30",
-        "note": "A body of which the server did not send a text is shown with its mark and not stored, and one stored with the sentence an older version put in place of a text is read again. What the sanitizer lets through does not change. Every changed line was read, by the session that wrote it. Verdict unchanged (2.63)."
-      },
-      {
-        "date": "2026-12-30",
-        "note": "The message header has one more style class, which breaks a long address or subject. The values are rendered as text as before. Every changed line was read, by the session that wrote it. Verdict unchanged (2.64)."
-      },
-      {
-        "date": "2026-12-30",
-        "note": "A link is opened by tauri-plugin-opener for the same four schemes, not by the deprecated open of the shell plugin. The set of schemes moved to externalLinks.ts, a new code path. The frame, its script and what may pass out of it are unchanged. A separate pass read it and found nothing that blocks. Verdict unchanged (2.65)."
-      },
-      {
-        "date": "2027-01-01",
-        "note": "The frame of a closed message is kept until the focus has left it, out of sight and with nobody listening to it; its document, sandbox and policy stay. On paper a box around the frame has the measured height. The listed size of an attachment is worked out from its base64. Every changed line was read, by the session that wrote it. Verdict unchanged (2.66)."
-      },
+        "date": "2027-01-02",
+        "note": "A stored body is read from the server again only when it holds the whole element an older version put in place of a text, not the sentence alone, which a sender can quote. Every changed line was read, by the session that wrote it. Verdict unchanged (2.101)."
+      }
+    ]
+  },
+  "docs/CONTENT_RENDERING_AUDIT.md": {
+    "reviewedTrees": {
+      "backend/src/main/java/org/voxrox/mailbackend/feature/mail/service/MailContentService.java": "7d1e7833dc6b10a4f3589203820e2f94c8d5eaad"
+    },
+    "acknowledgements": [
       {
         "date": "2027-01-02",
-        "note": "Once the pictures are loaded the focus goes to the frame only when it is still where the press left it, on the banner or nowhere. What loads the pictures, the frame, its sandbox and its policy stay. Every changed line was read, by the session that wrote it. Verdict unchanged (2.67)."
+        "note": "A stored body is read from the server again only when it holds the whole element an older version put in place of a text, not the sentence alone, which a sender can quote. Every changed line was read, by the session that wrote it. Verdict unchanged (2.69)."
       }
     ]
   },
@@ -87,28 +78,6 @@
       {
         "date": "2026-12-30",
         "note": "The description of bodyIncomplete names one more reason; the field and the endpoint stay. Every changed line was read, by the session that wrote it. Verdict unchanged (1.80)."
-      }
-    ]
-  },
-  "docs/UPDATER_AUDIT.md": {
-    "reviewedTrees": {
-      "frontend/src-tauri/src": "aded5a80034025be6e755a651fc0ae547738e487",
-      "frontend/src-tauri/capabilities": "55f28593a63ed0ce5cfd9fe416b986708897cd0f",
-      ".github/workflows/windows-signed-release.yml": "5ea65db30a6935badcf6638052b6063d840171d3",
-      "frontend/src/lib/components/UpdateFailureDialog.svelte": "7851222fb4ff00ef82fde9899f527f759556bdbb"
-    },
-    "acknowledgements": [
-      {
-        "date": "2026-12-30",
-        "note": "The page may open addresses of four schemes through the opener plugin instead of the shell plugin, and the publish job calls actions/attest, which the action it named before had only wrapped. No updater permission is granted, and the commands, the key and the endpoints are the same. A separate pass read it and had no note here. Verdict unchanged (1.52)."
-      },
-      {
-        "date": "2026-12-31",
-        "note": "The capability set gains core:webview:allow-set-webview-focus, with which the page takes the keyboard focus back when a file dialog closes. The command moves the focus into the one webview the app has and returns nothing. No updater permission is granted, and the commands, the key and the endpoints are the same. Read by the session that wrote it. Verdict unchanged (1.53)."
-      },
-      {
-        "date": "2027-01-01",
-        "note": "The dialog after a failed update puts a space before the hidden note that its link opens in a new window, so a screen reader does not read the two as one word. The address, its target and the update itself are the same. Read by the session that wrote it. Verdict unchanged."
       }
     ]
   },
