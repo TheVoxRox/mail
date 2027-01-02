@@ -120,12 +120,14 @@ async function closeDetailIfRemoved(removedIds: readonly string[]): Promise<void
 /** Takes what was removed off the screen: the open message, the count, the rows. */
 async function showRemoved(outcome: RunOutcome, change: UnreadChange): Promise<void> {
 	change.apply();
+	let reload: Promise<void> | void = undefined;
 	try {
 		await closeDetailIfRemoved(outcome.succeeded);
-		await reloadCurrentConversationsPage(outcome.succeeded);
+		reload = reloadCurrentConversationsPage(outcome.succeeded);
 	} finally {
-		change.end();
+		change.end(reload);
 	}
+	await reload;
 }
 
 export async function deleteConversationMembers(

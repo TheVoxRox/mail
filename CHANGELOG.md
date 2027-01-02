@@ -21,6 +21,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Backend
 
+- A message that quotes the sentence "Email content was blocked for security
+  reasons." is kept in the app like any other. Older versions showed that sentence
+  for a text they could not display, and the message was taken for one of those: it
+  was downloaded at every opening and could not be read offline (#1306).
 - The library that repeated a failed connection to the mail server and a write
   into a busy database is replaced by the support in Spring itself (#1283). The
   library, spring-retry, is no longer maintained, so a flaw found in it would
@@ -212,6 +216,9 @@ Entries before 2026-09-17 predate that split and are left as written.
   to the message at once. Deleting a message before the app had marked it as read
   took two off, and so did Ctrl+Q pressed twice; Ctrl+Q and then Ctrl+U took one off
   although the message ended unread. The next sync put the count right (#1305).
+- The same for a message in an open conversation: deleting it or pressing Ctrl+Q
+  right after it opened took a second one off the folder's unread count, because
+  its row still said unread for a moment (#1306).
 - In an open conversation with the message beside the list, deleting the message
   takes focus straight to the next one. It first went to the row of the message just
   deleted, and a screen reader read it again (#1305).
@@ -493,6 +500,10 @@ Entries before 2026-09-17 predate that split and are left as written.
 
 ### Repo
 
+- The pass over #1282, #1283, #1291 and #1305 on `main`, by a separate agent: nothing blocks. Its four Low
+  notes are fixed here, and the eight faults it planted that no test caught have a test each. Content rendering
+  audit 2.68 and updater audit 1.54 move their anchors to `97aad131`, clear eight acknowledgements and correct
+  the claims the code had outgrown (#1306).
 - The pass over #1296 to #1304 on `main`, by a separate agent: nothing blocks. Of its five Low notes four
   are fixed here and one is accepted, a key pressed in a message that is just closing. The IMAP/SMTP audit
   2.100 moves its anchor to `00dd8d45` and clears its seven acknowledgements. Its figures of memory were not

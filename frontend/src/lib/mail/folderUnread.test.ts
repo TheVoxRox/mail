@@ -1,5 +1,5 @@
 import { get } from 'svelte/store';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountResponse, FolderResponse, MailDetailResponse } from '#lib/types.js';
 
 /*
@@ -37,7 +37,9 @@ import { accountsState, activeAccountId } from '#lib/stores/accounts.js';
 import { folders, refreshFolders } from '#lib/stores/folders.js';
 import { selectedMessage } from '#lib/stores/selectedMessage.js';
 import { deleteConversationMembers, markConversationMembersSeen } from './conversationBulk.js';
+import { CHANGE_ANSWER_MS } from './folderUnread.js';
 import { deleteMessages, markMessagesSeen } from './mailbox.js';
+import { registerMemberRows } from './memberRows.js';
 import { markMessageSeen } from './message-seen.js';
 
 const MEMBERS = {
@@ -58,6 +60,9 @@ function held(api: typeof setMessageFlag | typeof deleteMessage) {
 	);
 	return answers;
 }
+
+/** Lets everything that is already answered run through. */
+const flush = () => new Promise((resolve) => setTimeout(resolve));
 
 const count = () => get(folders).find((folder) => folder.folderRef === 'INBOX')?.unreadCount;
 
@@ -165,18 +170,117 @@ describe('the unread count with two changes of one message at once', () => {
 		expect(count()).toBe(9);
 	});
 
-	it('loses one for a second Ctrl+Q on a row that is still loading the first', async () => {
-		// The row says unread until the conversations are loaded again.
-		listing.grouped = true;
-		vi.mocked(setMessageFlag).mockResolvedValue(undefined);
-		let loaded = () => {};
-		reload.mockReturnValueOnce(new Promise<void>((resolve) => (loaded = resolve)));
-		const first = markConversationMembersSeen(['m1'], true, MEMBERS);
-		await vi.waitFor(() => expect(count()).toBe(9));
-		await markConversationMembersSeen(['m1'], true, MEMBERS);
-		loaded();
-		await first;
+	it('a deletion is final, whatever is answered after it', async () => {
+		const marks = held(setMessageFlag);
+		vi.mocked(deleteMessage).mockResolvedValue(undefined);
+		const unread = markMessagesSeen(['m1'], false);
+		await deleteMessages(['m1']);
+		expect(count()).toBe(9);
+		marks[0].answer();
+		await unread;
 
 		expect(count()).toBe(9);
+	});
+
+	/*
+	 * A row of a conversation says unread until the conversations are loaded again,
+	 * and the row of a message under it until those are, whatever marked it read.
+	 */
+	const MARKS = [
+		['on its row', () => markConversationMembersSeen(['m1'], true, MEMBERS)],
+		['in the open message', () => markMessagesSeen(['m1'], true)],
+		['by opening it', () => markMessageSeen('m1')]
+	] as const;
+
+	it.each(MARKS)('loses one for a second Ctrl+Q while the first loads, %s', async (_, mark) => {
+		listing.grouped = true;
+		vi.mocked(setMessageFlag).mockResolvedValue(undefined);
+		const page = Promise.withResolvers<void>();
+		const members = Promise.withResolvers<void>();
+		const unregister = registerMemberRows(() => members.promise);
+		reload.mockReturnValueOnce(page.promise);
+		const first = mark();
+		await vi.waitFor(() => expect(count()).toBe(9));
+		await markConversationMembersSeen(['m1'], true, MEMBERS);
+		expect(count()).toBe(9);
+
+		page.resolve();
+		await first;
+		await flush();
+		await deleteConversationMembers(['m1'], MEMBERS);
+		expect(count()).toBe(9);
+		members.resolve();
+		unregister();
+		await flush();
+	});
+
+	it.each(MARKS)('counts afresh once the rows are loaded, %s', async (_, mark) => {
+		listing.grouped = true;
+		vi.mocked(setMessageFlag).mockResolvedValue(undefined);
+		await mark();
+		await flush();
+		expect(count()).toBe(9);
+
+		// Another client marked it unread meanwhile, and the row says so.
+		await markConversationMembersSeen(['m1'], true, MEMBERS);
+		expect(count()).toBe(8);
+	});
+
+	it('a change that ends does not end the other one that runs', async () => {
+		listing.grouped = true;
+		const marks = held(setMessageFlag);
+		const first = markMessageSeen('m1');
+		const second = markMessagesSeen(['m1'], true);
+		marks[0].answer();
+		await first;
+		await flush();
+		const third = markConversationMembersSeen(['m1'], true, MEMBERS);
+		marks[1].answer();
+		marks[2].answer();
+		await Promise.all([second, third]);
+
+		expect(count()).toBe(9);
+	});
+
+	describe('when a request is not answered in time', () => {
+		beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+		afterEach(() => vi.useRealTimers());
+
+		it.each(['before the newer one', 'after it', 'after it was let go'])(
+			'loses one when the answer comes late, %s',
+			async (when) => {
+				listing.grouped = true;
+				const marks = held(setMessageFlag);
+				const late = markConversationMembersSeen(['m1'], true, MEMBERS);
+				vi.setSystemTime(Date.now() + CHANGE_ANSWER_MS + 1);
+				const newer = markConversationMembersSeen(['m1'], true, MEMBERS);
+
+				const order = when === 'before the newer one' ? [0, 1] : [1, 0];
+				for (const index of order) {
+					marks[index].answer();
+					await [late, newer][index];
+					if (when === 'after it was let go') await flush();
+				}
+
+				expect(count()).toBe(9);
+			}
+		);
+
+		it('the late one does not end the newer one', async () => {
+			listing.grouped = true;
+			const marks = held(setMessageFlag);
+			const late = markConversationMembersSeen(['m1'], true, MEMBERS);
+			vi.setSystemTime(Date.now() + CHANGE_ANSWER_MS + 1);
+			const newer = markConversationMembersSeen(['m1'], true, MEMBERS);
+			marks[0].answer();
+			await late;
+			await flush();
+			const third = markConversationMembersSeen(['m1'], true, MEMBERS);
+			marks[1].answer();
+			marks[2].answer();
+			await Promise.all([newer, third]);
+
+			expect(count()).toBe(9);
+		});
 	});
 });

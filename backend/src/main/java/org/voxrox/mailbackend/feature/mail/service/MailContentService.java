@@ -68,9 +68,11 @@ public class MailContentService {
     /**
      * What versions up to 0.2.3 stored for a text the sanitizer failed on, as if
      * the sender had written it. Such a body is read from the server again, where
-     * the missing text is now told as missing.
+     * the missing text is now told as missing. With its style, which no sender's
+     * text keeps, so a message that quotes the sentence is not taken for one.
      */
-    static final String BLOCKED_BY_OLDER_VERSION = ">Email content was blocked for security reasons.</div>";
+    static final String BLOCKED_BY_OLDER_VERSION = "<div style='color: red; padding: 10px; border: 1px solid red;"
+            + " font-family: sans-serif;'>Email content was blocked for security reasons.</div>";
 
     /**
      * What the content endpoint serves for a message: its sanitized body, or, when

@@ -2163,6 +2163,45 @@ test.describe('Otevření zprávy v seskupeném režimu (#1108)', () => {
 	});
 });
 
+/*
+ * The messages under a conversation are fetched after its row. Until then the row
+ * of the message just opened says unread, and an action on it took the message
+ * off the folder's count a second time.
+ */
+for (const key of ['Control+q', 'Delete']) {
+	test(`${key} na řádku zprávy, kterou otevření právě označilo, neodečte počet složky podruhé`, async ({
+		page
+	}) => {
+		await setPrefs(page, { readingPane: 'right' });
+		await openApp(page, `/mail/${accountId}/ARCHIVE`);
+		const parent = archiveRow(page, 'arch-03');
+		await parent.press('Control+u');
+		const heading = page.getByRole('heading', { level: 1 });
+		await expect(heading).toContainText('3 nepřečtené');
+		await parent.locator('[data-expand-toggle]').click();
+		const sender = (stableId: string) =>
+			archiveMember(page, stableId).locator('[data-cell-target][data-col="4"]');
+		await waitForFocus(sender('arch-01'));
+		await expect(sender('arch-02')).toContainText('Nepřečtená.');
+
+		const members = await holdNextFetch(page, '/threads/');
+		await page.keyboard.press('ArrowDown');
+		await members.started();
+		await expect(heading).toContainText('2 nepřečtené');
+		await expect(sender('arch-02')).toContainText('Nepřečtená.');
+		await waitForFocus(sender('arch-02'));
+		await page.keyboard.press(key);
+		await expect(
+			page.getByRole('status').filter({ hasText: /Označena|Zpráva smazána/ })
+		).toBeVisible();
+
+		await expect(heading).toContainText('2 nepřečtené');
+		await members.release();
+		await expect(sender('arch-03')).toContainText('Nepřečtená.');
+		await expect(heading).toContainText('2 nepřečtené');
+	});
+}
+
 test.describe('Ctrl+Q a Ctrl+U v seskupeném režimu', () => {
 	test('Ctrl+U na řádku konverzace označí její členy v aktuální složce jako nepřečtené', async ({
 		page

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { bodyFrame, openApp, setPrefs, waitForFocus } from '../e2e-helpers';
+import { bodyFrame, holdNextFetch, openApp, setPrefs, waitForFocus } from '../e2e-helpers';
 
 /*
  * Screen-reader guidance into an opened message (MessageContent.svelte):
@@ -322,10 +322,11 @@ test.describe('tělo zprávy nezmizí s fokusem v sobě', () => {
 		await waitForFocus(bodyFrame(page));
 	});
 
-	test('načtení obrázků nechá fokus tomu, kdo mezitím odešel jinam', async ({ page }) => {
+	/** Opens a message with blocked pictures and puts focus on a button of the notice. */
+	async function openBlocked(page: Page, name: string): Promise<Locator> {
 		await setPrefs(page, { messageBodyView: 'html' });
-		// Without the frame's report only the fallback ends the wait, so the move
-		// below is sure to come before it.
+		// Without the frame's report only the fallback ends the wait, so a move of
+		// the focus is sure to come before it.
 		await page.addInitScript(() => {
 			window.addEventListener('message', (event) => {
 				if ((window as { __holdFrame?: boolean }).__holdFrame) event.stopImmediatePropagation();
@@ -334,10 +335,43 @@ test.describe('tělo zprávy nezmizí s fokusem v sobě', () => {
 		await page.route('https://cdn.example.test/**', (route) => route.abort());
 		await openApp(page, '/mail/1/INBOX/msg-02');
 		await waitForFocus(bodyFrame(page));
-		const load = page.getByRole('button', { name: 'Načíst obrázky' });
-		await load.focus();
-		await waitForFocus(load);
+		const button = page.getByRole('button', { name });
+		await button.focus();
+		await waitForFocus(button);
 		await page.evaluate(() => ((window as { __holdFrame?: boolean }).__holdFrame = true));
+		return button;
+	}
+
+	test('fokus na druhém tlačítku lišty se počítá, jako by uživatel neodešel', async ({ page }) => {
+		const load = await openBlocked(page, 'Načíst obrázky');
+		const always = page.getByRole('button', { name: 'Vždy načítat obrázky od' });
+
+		await page.keyboard.press('Enter');
+		await page.keyboard.press('Tab');
+		await expect(always).toBeFocused();
+
+		// That button goes with the notice as well.
+		await expect(load).toHaveCount(0);
+		await waitForFocus(bodyFrame(page));
+	});
+
+	test('povolení odesílatele nechá fokus tomu, kdo odešel, než se uložilo', async ({ page }) => {
+		const always = await openBlocked(page, 'Vždy načítat obrázky od');
+		const saved = await holdNextFetch(page, '/remote-images/allowlist');
+
+		await page.keyboard.press('Enter');
+		await saved.started();
+		const reply = page.getByRole('button', { name: 'Odpovědět', exact: true });
+		await reply.focus();
+		await expect(reply).toBeFocused();
+		await saved.release();
+
+		await expect(always).toHaveCount(0);
+		await expect(reply).toBeFocused();
+	});
+
+	test('načtení obrázků nechá fokus tomu, kdo mezitím odešel jinam', async ({ page }) => {
+		const load = await openBlocked(page, 'Načíst obrázky');
 
 		await page.keyboard.press('Enter');
 		await page.keyboard.press('Shift+Tab');
