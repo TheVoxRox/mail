@@ -1,6 +1,6 @@
 import { setMessageFlag } from '#lib/api/mailAction.js';
 import { groupedListingIsShowing } from '#lib/mail/currentListing.js';
-import { messagesByFolder, shiftFolderUnread } from '#lib/mail/folderUnread.js';
+import { beginUnreadChange } from '#lib/mail/folderUnread.js';
 import { reloadCurrentConversationsPage } from '#lib/stores/conversations.js';
 import { markSeenLocally } from '#lib/stores/messages.js';
 import { markSearchResultSeenLocally } from '#lib/stores/search.js';
@@ -91,14 +91,18 @@ export async function markMessageSeen(stableId: string): Promise<void> {
 	 */
 	if (overruled.get(stableId) === false) return;
 
-	const counted = messagesByFolder([stableId], 'unread');
-	await setMessageFlag(stableId, 'seen', true);
+	const change = beginUnreadChange([stableId], 'read');
+	try {
+		await setMessageFlag(stableId, 'seen', true);
+	} catch (err) {
+		change.end();
+		throw err;
+	}
 	const asked = overruled.get(stableId);
 	overruled.delete(stableId);
 
 	if (asked !== false) {
-		// A user who asked for read as well has their own request, which counts it.
-		if (asked === undefined) shiftFolderUnread(counted, [stableId], -1);
+		change.done(stableId);
 		markSeenLocally(stableId, true);
 		markSearchResultSeenLocally(stableId, true);
 		patchSelectedMessageDetail(stableId, { seen: true });
@@ -112,9 +116,11 @@ export async function markMessageSeen(stableId: string): Promise<void> {
 		 * view's own actions. The listing is local data on the backend, with no
 		 * sync behind it, and is not awaited: the pane already shows the message.
 		 */
-		if (groupedListingIsShowing()) void reloadCurrentConversationsPage();
+		change.end(groupedListingIsShowing() ? reloadCurrentConversationsPage() : undefined);
 		return;
 	}
+	// It ends unread, and their request counts it if the folder did not.
+	change.end();
 
 	/*
 	 * The user asked for unread while this was in flight. Their request and this

@@ -44,7 +44,7 @@ import {
 import { closeOpenDetail } from '#lib/mail/detailHost.js';
 import { focusRestoreScope, type FocusRestoreScope } from '#lib/mail/focusOrigin.js';
 import { folderLabel } from '#lib/mail/folderLabel.js';
-import { messagesByFolder, shiftFolderUnread } from '#lib/mail/folderUnread.js';
+import { beginUnreadChange, CHANGE_ANSWER_MS } from '#lib/mail/folderUnread.js';
 import { overruleAutoMarkSeen } from '#lib/mail/message-seen.js';
 import { announcePolite, pushToast } from '#lib/stores/toasts.js';
 import type { MailDetailResponse } from '#lib/types.js';
@@ -70,12 +70,12 @@ interface ExecuteBulkOptions {
 	 */
 	clearDetailIfAffected?: boolean;
 	/**
-	 * What success does to the unread count of the folders the messages are in:
-	 * the messages in state `of` move it `by` one each. The server-side op is
-	 * async, so a folder re-fetch here would read the stale pre-op count and
-	 * clobber the heading badge; the next sync reconciles the real value.
+	 * What success makes of the messages, for the unread count of the folders
+	 * they are in. The server-side op is async, so a folder re-fetch here would
+	 * read the stale pre-op count and clobber the heading badge; the next sync
+	 * reconciles the real value.
 	 */
-	unreadShift?: { of: 'read' | 'unread'; by: 1 | -1 };
+	unreadChange?: 'read' | 'unread' | 'gone';
 	/** i18n key for the toast with {count, failed}. */
 	toastKey?: string;
 	/** Extra values for the toast (e.g. folder). */
@@ -249,20 +249,15 @@ async function openMessageDetail(stableId: string): Promise<MailDetailResponse |
  * server has answered, and a second Delete meanwhile was refused by it, so a
  * delete that went well ended with "message not found". What is asked of them
  * in that time is dropped, as it is on a row that waits for the reload
- * (`isLeaving`).
- *
- * By when it began. The backend answers from its own database, in far less than
- * `REMOVAL_ANSWER_MS`, and a request has no timeout: one that is never answered
- * must not keep the message from being deleted until the app is restarted.
+ * (`isLeaving`). By when it began, for one that is never answered.
  */
 const beingRemoved = new Map<string, number>();
-const REMOVAL_ANSWER_MS = 30_000;
 
 function notBeingRemoved(ids: readonly string[]): string[] {
 	const now = Date.now();
 	return ids.filter((id) => {
 		const since = beingRemoved.get(id);
-		return since === undefined || now - since > REMOVAL_ANSWER_MS;
+		return since === undefined || now - since > CHANGE_ANSWER_MS;
 	});
 }
 
@@ -281,13 +276,17 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 	const focusScope = focusRestoreScope(currentListingContext());
 
 	// Before the mutation, while the rows are in the list and say the old state.
-	const { unreadShift } = options;
-	const counted = unreadShift ? messagesByFolder(ids, unreadShift.of) : [];
+	const change = options.unreadChange && beginUnreadChange(ids, options.unreadChange);
 
 	const since = Date.now();
 	if (removes) for (const id of ids) beingRemoved.set(id, since);
 	const settled = await Promise.allSettled(
-		ids.map((id) => options.perItem(id).finally(() => removes && beingRemoved.delete(id)))
+		ids.map((id) =>
+			options
+				.perItem(id)
+				.then(() => change?.done(id))
+				.finally(() => removes && beingRemoved.delete(id))
+		)
 	);
 	const succeededIds = ids.filter((_, i) => settled[i]?.status === 'fulfilled');
 	const failedIds = ids.filter((_, i) => settled[i]?.status !== 'fulfilled');
@@ -320,9 +319,11 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 	 * message on screen for a round trip would be a worse answer than a list
 	 * that redraws a moment later.
 	 */
-	if (result.succeeded > 0 && groupedListingIsShowing()) {
-		void reloadCurrentConversationsPage(options.clearDetailIfAffected ? succeededIds : []);
-	}
+	const reload =
+		result.succeeded > 0 && groupedListingIsShowing()
+			? reloadCurrentConversationsPage(options.clearDetailIfAffected ? succeededIds : [])
+			: undefined;
+	change?.end(reload);
 
 	if (options.clearDetailIfAffected) {
 		/*
@@ -363,8 +364,6 @@ async function executeBulkMessageAction(options: ExecuteBulkOptions): Promise<Bu
 			}
 		}
 	}
-
-	if (unreadShift) shiftFolderUnread(counted, succeededIds, unreadShift.by);
 
 	if (options.toastKey) {
 		pushToast(
@@ -407,7 +406,7 @@ export async function markMessagesSeen(
 			patchSelectedMessageDetail(id, { seen });
 			invalidateMessage(id);
 		},
-		unreadShift: seen ? { of: 'unread', by: -1 } : { of: 'read', by: 1 },
+		unreadChange: seen ? 'read' : 'unread',
 		// Multi-select bulk action resolves the selection on success, same as
 		// delete/move — the page reload that used to clear it as a side effect
 		// (messagesState leaving `ready`) is gone.
@@ -545,7 +544,7 @@ export async function deleteMessages(stableIds: readonly string[]): Promise<Bulk
 		},
 		pruneSelection: stableIds.length > 1,
 		clearDetailIfAffected: true,
-		unreadShift: { of: 'unread', by: -1 },
+		unreadChange: 'gone',
 		// Single delete gets a named toast below; bulk keeps the count summary.
 		toastKey: single ? undefined : 'messages.bulkDeleteDone'
 	});
@@ -578,7 +577,7 @@ export async function moveMessages(
 		},
 		pruneSelection: stableIds.length > 1,
 		clearDetailIfAffected: true,
-		unreadShift: { of: 'unread', by: -1 },
+		unreadChange: 'gone',
 		// The text for a single move has no words for a failure, so a refused one
 		// was reported as done. It is told below, as a single delete is.
 		toastKey: single ? undefined : 'messages.bulkMoveDone',

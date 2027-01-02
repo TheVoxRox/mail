@@ -12,10 +12,10 @@ vi.mock('#lib/mail/currentListing.js', () => ({
 	groupedListingIsShowing: vi.fn().mockReturnValue(false)
 }));
 
-vi.mock('#lib/mail/folderUnread.js', () => ({
-	messagesByFolder: vi.fn(),
-	shiftFolderUnread: vi.fn()
-}));
+vi.mock('#lib/mail/folderUnread.js', () => {
+	const change = { done: vi.fn(), apply: vi.fn(), end: vi.fn() };
+	return { beginUnreadChange: vi.fn(() => change) };
+});
 
 vi.mock('#lib/stores/search.js', () => ({
 	markSearchResultSeenLocally: vi.fn()
@@ -39,7 +39,7 @@ import {
 } from './message-seen.js';
 import { setMessageFlag } from '#lib/api/mailAction.js';
 import { groupedListingIsShowing } from '#lib/mail/currentListing.js';
-import { messagesByFolder, shiftFolderUnread } from '#lib/mail/folderUnread.js';
+import { beginUnreadChange } from '#lib/mail/folderUnread.js';
 import { reloadCurrentConversationsPage } from '#lib/stores/conversations.js';
 import { markSeenLocally } from '#lib/stores/messages.js';
 import { markSearchResultSeenLocally } from '#lib/stores/search.js';
@@ -48,6 +48,9 @@ import {
 	patchSelectedMessageDetail,
 	type SelectedMessage
 } from '#lib/stores/selectedMessage.js';
+
+/** The one change the mock hands out. */
+const change = vi.mocked(beginUnreadChange)([], 'read');
 
 const idleTracker: MessageSeenTracker = {
 	selectedStableId: null,
@@ -159,17 +162,15 @@ describe('markMessageSeen', () => {
 	});
 
 	it('takes the message off the unread count of its folder', async () => {
-		const counted = [{ accountId: 1, folderName: 'INBOX', ids: new Set(['msg-42']) }];
-		vi.mocked(messagesByFolder).mockReturnValueOnce(counted);
-
 		await markMessageSeen('msg-42');
 
-		expect(messagesByFolder).toHaveBeenCalledExactlyOnceWith(['msg-42'], 'unread');
+		expect(beginUnreadChange).toHaveBeenCalledExactlyOnceWith(['msg-42'], 'read');
 		// Asked before the request: afterwards the message already says read.
-		expect(vi.mocked(messagesByFolder).mock.invocationCallOrder[0]).toBeLessThan(
+		expect(vi.mocked(beginUnreadChange).mock.invocationCallOrder[0]).toBeLessThan(
 			vi.mocked(setMessageFlag).mock.invocationCallOrder[0]
 		);
-		expect(shiftFolderUnread).toHaveBeenCalledExactlyOnceWith(counted, ['msg-42'], -1);
+		expect(change.done).toHaveBeenCalledExactlyOnceWith('msg-42');
+		expect(change.end).toHaveBeenCalledOnce();
 	});
 
 	it('says read on the search result it was opened from', async () => {
@@ -210,7 +211,8 @@ describe('markMessageSeen', () => {
 		expect(patchSelectedMessageDetail).not.toHaveBeenCalled();
 		expect(markSeenLocally).not.toHaveBeenCalled();
 		// It ends unread, as the folder counted it.
-		expect(shiftFolderUnread).not.toHaveBeenCalled();
+		expect(change.done).not.toHaveBeenCalled();
+		expect(change.end).toHaveBeenCalledOnce();
 		expect(vi.mocked(setMessageFlag).mock.calls).toEqual([
 			['msg-42', 'seen', true],
 			['msg-42', 'seen', false]
@@ -250,8 +252,6 @@ describe('markMessageSeen', () => {
 
 		expect(patchSelectedMessageDetail).toHaveBeenCalledWith('msg-42', { seen: true });
 		expect(vi.mocked(setMessageFlag).mock.calls).toEqual([['msg-42', 'seen', true]]);
-		// Their request takes the message off the count; twice would be one too many.
-		expect(shiftFolderUnread).not.toHaveBeenCalled();
 	});
 
 	it('does not run at all when the user got there first', async () => {
@@ -287,7 +287,8 @@ describe('markMessageSeen', () => {
 		vi.mocked(setMessageFlag).mockRejectedValueOnce(new Error('boom'));
 		await expect(markMessageSeen('msg-42')).rejects.toThrow('boom');
 		expect(markSeenLocally).not.toHaveBeenCalled();
-		expect(shiftFolderUnread).not.toHaveBeenCalled();
+		expect(change.done).not.toHaveBeenCalled();
+		expect(change.end).toHaveBeenCalledOnce();
 		expect(patchSelectedMessageDetail).not.toHaveBeenCalled();
 		expect(invalidateMessage).not.toHaveBeenCalled();
 	});
